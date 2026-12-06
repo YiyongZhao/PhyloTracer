@@ -277,7 +277,7 @@ def get_model(clade, sptree):
     Returns
     -------
     str
-        Canonical GD type (AABB/AXBB/AABX/Complex).
+        Canonical GD type (AABB/Asymmetric/Complex).
     """
     return normalize_model(detector_get_model(clade, sptree))
 
@@ -385,8 +385,8 @@ def get_process_gd_clade(gd_type_dic, gd_count_dic):
     """
     gd_clade = []
     for k, v in gd_type_dic.items():
-        asymmetric_num = v["AXBB"] + v["AABX"]
-        total_num = v["AXBB"] + v["AABX"] + v["AABB"]
+        asymmetric_num = v.get("Asymmetric", 0)
+        total_num = asymmetric_num + v.get("AABB", 0)
         if total_num != 0:
             type_ratio = asymmetric_num / total_num
             if total_num >= 10 and type_ratio >= 0.1:

@@ -308,7 +308,7 @@ Required Parameters:
     - ``--deepvar``                 Maximum variance of depth (default is 1).
 
 Optional Parameters:
-    - ``--gdtype_mode``             GD type assignment mode: ``relaxed`` (default) or ``strict``.
+    - ``--gdtype_mode``             GD type assignment mode: ``relaxed`` (default) or ``strict`` (see GD types below).
     - ``--output_dir``              Output directory (default: current working directory).
 
 Support values:
@@ -322,6 +322,20 @@ Support values:
     not ete3's default root value 1.0; leaves count as 100 %. The ``gd_support``
     output column reports this value on the tree's own scale. GD_Loss_Tracker
     and Tree_Visualizer ``--visual_gd`` use the same rule.
+
+GD types:
+    For each GD, A and B are the two child lineages of the mapped species-tree
+    node. In relaxed mode a lineage is covered by a GD copy when the copy contains
+    at least one species of that lineage. Strict mode additionally requires the
+    covered species to reach the lineage: their species-tree LCA may lie at most
+    ``--deepvar`` nodes below the lineage node. Without gene loss both modes agree.
+    Types are ``AABB`` (both lineages carry both copies), ``Asymmetric`` (one
+    lineage carries only one copy; it is named in ``single_copy_lineage``) and
+    ``Complex``. A and B are sister lineages without biological order, so the
+    AXBB/AABX split of earlier versions (which depended only on the Newick order
+    of the species tree) is no longer reported. ``gd_node`` gives the gene-tree
+    node (N#); ``Tree ID`` + ``gd_node`` identifies a GD in GD_Detector and
+    GD_Loss_Tracker outputs alike.
 
 Output:
     - ``gd_result_relaxed.txt`` (or ``gd_result_strict.txt``)  Tab-delimited GD event table.

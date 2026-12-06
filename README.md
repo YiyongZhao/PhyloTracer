@@ -70,7 +70,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 7. **OrthoFilter_Mono:** Iteratively removes tips that break expected monophyly (e.g., a Brassicaceae gene nested inside Fabaceae). Candidates are ranked by how distant, how deeply inserted, and how isolated they are relative to the dominant lineage, and pruning stops once the target purity or removal cap is reached.
 8. **TreeTopology_Summarizer:** Summarizes frequencies of absolute and relative topologies across gene trees or predefined clades. Visualization outputs are vector PDFs: each topology panel is rendered at A4 width and merged in a single-column, top-to-bottom layout (no PNG rasterization).
 9. **Tree_Visualizer:** Renders multi-layer gene trees with tip annotations, optional expression heatmaps, and GD-node overlays; also maps duplication counts onto species trees. All outputs are publication-ready vector PDFs with deterministic, label-stable coloring.
-10. **GD_Detector:** Identifies gene duplication events by reconciling gene trees with the species tree. Each duplication is further classified into a retention model—AABB (both child lineages retain genes from both sides of the species tree), AXBB/AABX (asymmetric loss on one side), or Complex—providing insight into post-duplication evolutionary fate. Supports relaxed and strict detection modes.
+10. **GD_Detector:** Identifies gene duplication events by reconciling gene trees with the species tree. Each duplication is further classified into a retention model—AABB (both child lineages retain genes from both sides of the species tree), Asymmetric (one child lineage of the mapped species-tree node keeps only one copy; the lineage is named in the output), or Complex—providing insight into post-duplication evolutionary fate. Supports relaxed and strict detection modes.
 11. **GD_Visualizer:** Displays detected duplication nodes in a species tree context.
 12. **GD_Loss_Tracker:** Traces the two GD child lineages, exports numeric paths and mode-specific loss-transition counts, and supports GD-origin filtering with `--gd_node`. States 0/1/2 describe represented child lineages rather than individual gene counts. See the [English and Chinese guide](docs/gd_loss_tracker.rst).
 13. **GD_Loss_Visualizer:** Renders pie charts of copy-state distributions (2-2/2-1/2-0) at each species tree node for visual identification of lineage-specific gene loss patterns.
@@ -91,7 +91,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
 
 - **GD detection with type classification** (via `GD_Detector`):  
-  Identifies gene duplication events via species-overlap reconciliation and classifies each into evolutionary models (AABB, AXBB, AABX, Complex) in both relaxed and strict modes.
+  Identifies gene duplication events via species-overlap reconciliation and classifies each into retention classes (AABB, Asymmetric, Complex) in both relaxed and strict modes.
 
 - **Per-species copy-state tracking** (via `GD_Loss_Tracker`):  
   Traces post-duplication lineage states and 2→1 / 1→0 / 2→0 transitions, with target-species filtering and GD-origin selection through `--gd_node`.
@@ -600,7 +600,17 @@ Required parameters:
     --deepvar               Maximum tolerated depth-variance score. Depth variance measures how symmetrically the species under a GD node are distributed in the species tree. A value of 0 requires perfect depth symmetry; higher values allow more asymmetric GD events to pass. Default = 1 . For polyploid taxa or rapidly radiating lineages, consider increasing to 2-3 to avoid discarding genuine GD events.
 
 Optional parameters:
-    --gdtype_mode           GD type assignment mode: relaxed uses species-overlap mapping only; strict additionally enforces depth-consistency filtering with --deepvar, default = relaxed
+    --gdtype_mode           GD type assignment mode, default = relaxed.
+                            relaxed: a child lineage (A or B) of the mapped species-tree node is covered by a GD copy
+                            when the copy contains at least one species of that lineage.
+                            strict: as relaxed, and the covered species must reach the lineage: their LCA may lie at most
+                            --deepvar nodes below the lineage node, otherwise that slot counts as not covered.
+                            Without gene loss both modes give identical types.
+                            Types: AABB (both lineages carry both copies), Asymmetric (one lineage carries one copy; the
+                            lineage is written in column single_copy_lineage), Complex (other patterns).
+                            A and B are sister lineages with no biological order, so AXBB and AABX of earlier versions
+                            are reported together as Asymmetric. Output columns gd_node (gene-tree node, N#) and
+                            single_copy_lineage are appended; Tree ID + gd_node identifies a GD across modules.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1
@@ -639,9 +649,10 @@ PhyloTracer GD_Loss_Tracker \
 - `--parsimony_min_support_ratio` (default `0.5`): affected fraction within the **candidate node's** descendant species. The current full-clade cover makes the fraction 1 for selected nodes; this is not gene-tree branch support.
 - `--parsimony_min_support_species` (default `2`): minimum affected species at an internal candidate node. Rejected clades are skipped, not re-expanded; terminal assignments are exempt. Both support options are ignored in accumulate mode.
 - `--include_unobserved_species`: include species absent from the entire family in terminal classification. By default `Species final loss type` is `NA` for them (internal reason `missing_data`). Numeric paths and GD detection do not change.
+- `--gd_support`, `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`: GD detection thresholds, same meaning as in GD_Detector (defaults 50, 0, 0, 2, 1). Use the same values as in GD_Detector so that both outputs describe the same GD events; join the two tables on `Tree ID` + `GD node` (gene-tree node name), not on `GD ID`, which is a running number in each module.
 - `--output_dir DIR`: write directly in DIR; otherwise use the command-specific output folder.
 
-Outputs: `gd_loss.csv`, `gd_loss_node_summary.tsv`, and `numed_sptree.nwk`.
+Outputs: `gd_loss.csv`, `gd_loss_events.tsv`, `gd_loss_node_summary.tsv`, and `numed_sptree.nwk`.
 The node summary contains `P2_0/P2_1/P1_0` or `C2_0/C2_1/C1_0`, but no retention (`2_2`) column. Neither mode directly exports cumulative inherited-state histories.
 
 **Transition definitions:** `2_1` means 2→1, `1_0` means 1→0, and `2_0` means 2→0 between adjacent numeric path nodes. Each is one transition record; `2_0` is not counted twice. Terminal `2_0` instead means absence from both GD child subclades and does not distinguish direct from sequential loss. See the [detailed guide and Chinese translation](docs/gd_loss_tracker.rst) for examples, output fields, missing-data limits and cumulative-history summaries.
@@ -695,7 +706,7 @@ Optional parameters:
     --mrca_node             Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.
     --split_groups          Number of partitions for HYDE batch processing, default = 1
     --min_gd_count          Minimum number of classified GD events required at a species-tree node to include it in HyDe testing. Default = 10 Nodes with too few GD events lack statistical power for HyDe.
-    --min_asymmetric_ratio  Minimum fraction of asymmetric GD models (AXBB + AABX) required at a species-tree node to include it in HyDe testing. Accepted range: 0.0-1.0. Default: 0.1 Background: asymmetric gene loss after duplication is a hallmark of hybridization/introgression-driven genome fractionation. Nodes with very low asymmetric ratios are more consistent with simple speciation and are excluded from hybridization testing.
+    --min_asymmetric_ratio  Minimum fraction of Asymmetric GD events required at a species-tree node to include it in HyDe testing. Accepted range: 0.0-1.0. Default: 0.1 Background: asymmetric gene loss after duplication is a hallmark of hybridization/introgression-driven genome fractionation. Nodes with very low asymmetric ratios are more consistent with simple speciation and are excluded from hybridization testing.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap

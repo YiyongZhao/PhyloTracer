@@ -27,6 +27,7 @@ from phylotracer import (
     get_node_support,
     infer_support_scale,
     get_species_set,
+    map_species_set_to_node,
     get_gene_pairs,
     gene_id_transfer,
     read_and_return_dict,
@@ -107,7 +108,8 @@ def write_gene_duplication_results(
     with open(output_file, "w") as fout:
         fout.write(
             "#tree_ID\tgd_id\tgd_support\tgene1\tgene2\t"
-            "level\tspecies\tGD_dup_sps\tdup_ratio\tgd_type\tcomment\n"
+            "level\tspecies\tGD_dup_sps\tdup_ratio\tgd_type\tcomment\t"
+            "gd_node\tsingle_copy_lineage\n"
         )
 
         for tree_id, tree_path in tree_paths.items():
@@ -158,14 +160,17 @@ def write_gene_duplication_results(
                     continue
 
                 if gdtype_mode == "strict":
-                    raw_model = get_model_strict(
+                    gd_type_for_output, single_copy_lineage = classify_gd_strict(
                         clade,
                         species_tree,
                         max_topology_distance,
                     )
                 else:
-                    raw_model = get_model(clade, species_tree)
-                gd_type_for_output = normalize_model(raw_model)
+                    gd_type_for_output, single_copy_lineage = classify_gd_relaxed(clade, species_tree)
+                single_copy_label = (
+                    voucher_to_taxa.get(single_copy_lineage, single_copy_lineage)
+                    if single_copy_lineage else "NA"
+                )
 
                 # Keep numerator/denominator consistent with `gd_clade_count`
                 # by excluding leaf-level mappings from GD ratio counting.
@@ -193,7 +198,8 @@ def write_gene_duplication_results(
                         f"{new_name_to_gene.get(gene_b, 'NA')}\t"
                         f"{level}\t{species}\t"
                         f"{dup_species_count}\t{dup_ratio * 100:.2f}%\t"
-                        f"{gd_type_for_output}\t-\n"
+                        f"{gd_type_for_output}\t-\t"
+                        f"{clade.name}\t{single_copy_label}\n"
                     )
 
                 gd_num += 1
@@ -217,8 +223,7 @@ def write_gene_duplication_results(
                 "NUM": clade_count,
                 "GD_ratio": ratio_str,
                 "AABB": type_counter.get("AABB", 0),
-                "AXBB": type_counter.get("AXBB", 0),
-                "AABX": type_counter.get("AABX", 0),
+                "Asymmetric": type_counter.get("Asymmetric", 0),
                 "Complex": type_counter.get("Complex", 0),
             }
         )
@@ -241,30 +246,34 @@ def write_gene_duplication_results(
 
 def normalize_model(raw_model: str) -> str:
     """
-    Normalize a raw duplication model string into canonical types.
+    Normalize a raw four-slot duplication model into a canonical GD type.
 
     Parameters
     ----------
     raw_model : str
-        Raw model string composed of A/B/X labels.
+        Raw model string in slot order ``copy1-A, copy2-A, copy1-B, copy2-B``
+        (letters A/B for covered, X for not covered), or a legacy label.
 
     Returns
     -------
     str
-        Canonical model label (ABAB, AAB, ABB, or Complex).
+        ``AABB`` (both child lineages carry both copies), ``Asymmetric`` (one
+        child lineage carries only one copy) or ``Complex`` (anything else).
 
-    Assumptions
-    -----------
-    Canonical models are defined by A/B counts and symmetry rules.
+    Notes
+    -----
+    The two child lineages of a species-tree node are sisters, so which one is
+    called "A" has no biological meaning. Earlier versions reported AXBB and
+    AABX separately; that split depended only on the Newick order of the species
+    tree, so both are now reported as ``Asymmetric``. Legacy labels (AXBB, AABX,
+    ABB, AAB, ABAB) found in older result files are mapped accordingly.
     """
-    if raw_model in ("AXBB", "XABB"):
-        return "AXBB"
-    if raw_model in ("AABX", "AAXB"):
-        return "AABX"
-    if raw_model in ("AABB"):
+    if raw_model in ("AABB", "ABAB"):
         return "AABB"
-    else:
-        return 'Complex'
+    if raw_model in ("AXBB", "XABB", "AABX", "AAXB", "ABB", "AAB", "Asymmetric"):
+        return "Asymmetric"
+    return "Complex"
+
 
 def order_children_by_name(n):
     c1, c2 = n.get_children()
@@ -273,96 +282,86 @@ def order_children_by_name(n):
         return int(m) if m else 10**18
     return (c1, c2) if key(c1) <= key(c2) else (c2, c1)
 
-def get_model(clade: object, species_tree: object) -> str:
-    """
-    Assign GD type (ABAB / ABB / AAB / OTHER) in a tree2gd-equivalent manner.
 
-    Notes
-    -----
-    - max_topology_distance is ignored (kept only for interface compatibility)
-    - No topology distance is used
-    - No grandchild decomposition is used
-    """
+def _species_node_depth(node) -> int:
+    """Topological depth of a species-tree node (root = 0)."""
+    return len(node.get_ancestors())
 
-    # 1. duplication node 在 species tree 上的映射节点 S
+
+def _single_copy_lineage(raw_model: str, lineage_a, lineage_b):
+    """Name of the species-tree child lineage that kept only one copy, or None."""
+    if raw_model in ("AXBB", "XABB"):
+        return lineage_a.name
+    if raw_model in ("AABX", "AAXB"):
+        return lineage_b.name
+    return None
+
+
+def _raw_model(clade, species_tree, deepvar=None):
+    """Raw four-slot code for one duplication node.
+
+    For each GD copy (gene-tree child) and each child lineage (A, B) of the mapped
+    species-tree node, the slot is covered when the copy contains at least one
+    species of that lineage. With ``deepvar`` set (strict mode) a covered slot is
+    additionally required to reach the lineage: the species-tree LCA of the
+    covered species must lie at most ``deepvar`` nodes below the lineage node,
+    otherwise the slot is X. Copies and lineages are assigned by species
+    membership, never by child order.
+    """
     map_node = species_tree & clade.map
+    lineage_a, lineage_b = order_children_by_name(map_node)
+    a_species = get_species_set(lineage_a)
+    b_species = get_species_set(lineage_b)
+    copy1, copy2 = clade.get_children()
 
-    # 2. species tree 的二分：A / B
-    map_node_A, map_node_B = order_children_by_name(map_node)
-    A_species = get_species_set(map_node_A)
-    B_species = get_species_set(map_node_B)
+    def slot(copy, lineage, lineage_species, letter):
+        covered = get_species_set(copy) & lineage_species
+        if not covered:
+            return "X"
+        if deepvar is None:
+            return letter
+        lca = map_species_set_to_node(species_tree, covered)
+        if lca is None:
+            return "X"
+        gap = _species_node_depth(lca) - _species_node_depth(lineage)
+        return letter if gap <= deepvar else "X"
 
-    # 3. duplication node 的两个子 clade（只看这一层）
-    left_clade, right_clade = clade.get_children()
+    raw = (
+        slot(copy1, lineage_a, a_species, "A")
+        + slot(copy2, lineage_a, a_species, "A")
+        + slot(copy1, lineage_b, b_species, "B")
+        + slot(copy2, lineage_b, b_species, "B")
+    )
+    return raw, lineage_a, lineage_b
 
-    # 4. 各子 clade 覆盖的物种集合
-    left_species = get_species_set(left_clade)
-    right_species = get_species_set(right_clade)
 
-    gdtype=''
-    gdtype+='A' if left_species & A_species else 'X'
-    gdtype+='A' if right_species & A_species else 'X'
-    gdtype+='B' if left_species & B_species else 'X'
-    gdtype+='B' if right_species & B_species else 'X'
-
-    return gdtype
+def get_model(clade: object, species_tree: object) -> str:
+    """Raw relaxed model: coverage of the two child lineages by the two copies."""
+    return _raw_model(clade, species_tree)[0]
 
 
 def get_model_strict(clade: object, species_tree: object, deepvar: int) -> str:
+    """Raw strict model: relaxed coverage plus the depth requirement.
+
+    A covered slot becomes X when the copy reaches the lineage only through a
+    clade more than ``deepvar`` nodes below the lineage node. Without gene loss
+    strict and relaxed models are identical.
     """
-    Assign a strict raw GD model using branch-depth constrained matching.
-
-    Parameters
-    ----------
-    clade : object
-        Duplication node in the gene tree.
-    species_tree : object
-        Numbered species tree used for mapping.
-    deepvar : int
-        Maximum allowed absolute depth difference for A/B assignment.
-
-    Returns
-    -------
-    str
-        Raw four-character model string in ``A A B B`` slot order.
-
-    Assumptions
-    -----------
-    The duplication node is binary and both child clades are binary.
-    """
-    map_node = species_tree & clade.map
-    map_node_a, map_node_b = order_children_by_name(map_node)
+    return _raw_model(clade, species_tree, deepvar=deepvar)[0]
 
 
-    left_child, right_child = order_children_by_name(clade)
-    if len(left_child.get_children()) != 2 or len(right_child.get_children()) != 2:
-        return "XXXX"
+def classify_gd_relaxed(clade: object, species_tree: object):
+    """Return ``(gd_type, single_copy_lineage_name or None)`` in relaxed mode."""
+    raw, la, lb = _raw_model(clade, species_tree)
+    gd_type = normalize_model(raw)
+    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type == "Asymmetric" else None)
 
-    left_a, left_b = order_children_by_name(left_child)
-    right_a, right_b = order_children_by_name(right_child)
-    
-    if abs(left_a.depth - map_node_a.depth) <= deepvar:
-        type1='A'
-    else:
-        type1='X'
-    
-    if abs(right_a.depth - map_node_a.depth) <= deepvar:
-        type2='A'
-    else:
-        type2='X'
-    if abs(left_b.depth - map_node_b.depth) <= deepvar:
-        type3='B'
-    else:
-        type3='X'
-    
-    if abs(right_b.depth - map_node_b.depth) <= deepvar:
-        type4='B'
-    else:
-        type4='X'
-    
-    gdtype=type1+type2+type3+type4
-    
-    return gdtype
+
+def classify_gd_strict(clade: object, species_tree: object, deepvar: int):
+    """Return ``(gd_type, single_copy_lineage_name or None)`` in strict mode."""
+    raw, la, lb = _raw_model(clade, species_tree, deepvar=deepvar)
+    gd_type = normalize_model(raw)
+    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type == "Asymmetric" else None)
 
 
 # ======================================================

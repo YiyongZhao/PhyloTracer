@@ -298,6 +298,11 @@ GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action='stor
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony', 'accumulate'], default='parsimony', help='Loss-transition counting mode (default: parsimony).\nparsimony: group species sharing a transition type into fully affected clades; count each\n           assigned Tree ID + GD ID + node + type once in the node summary.\naccumulate: count each descendant-species path transition, including repeated ancestral steps.\nChanges GD loss pattern and node-summary counts, not numeric path states or GD detection.\nCounts are transition records, not numbers of lost genes or cumulative inherited states.')
 GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_ratio', type=float, default=0.5, help='Minimum affected-species fraction within a candidate parsimony node (default: 0.5).\nDenominator: all descendant species of that candidate node, not the entire GD clade.\nCurrent full-clade cover makes this fraction 1 for selected nodes; not branch support.\nInternal nodes only; ignored in accumulate mode.')
 GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_species', type=int, default=2, help='Minimum affected descendant-species count for an internal parsimony node (default: 2).\nA rejected clade is skipped, not re-expanded into terminal assignments.\nTerminal assignments are exempt; ignored in accumulate mode.')
+GD_Loss_Tracker_parser.add_argument('--gd_support', metavar='INT', type=bounded_int(0, 100), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
+GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='INT', type=bounded_int(0, 100), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
+GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
+GD_Loss_Tracker_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
+GD_Loss_Tracker_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1.\nUse the same five detection values as GD_Detector so both outputs describe the same events\n(join them on Tree ID + GD node).')
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
@@ -752,6 +757,11 @@ def handle_gd_loss_tracker(cli_args):
             node_count_mode=cli_args.node_count_mode,
             parsimony_min_support_ratio=cli_args.parsimony_min_support_ratio,
             parsimony_min_support_species=cli_args.parsimony_min_support_species,
+            gd_support=cli_args.gd_support,
+            subclade_support=cli_args.subclade_support,
+            dup_species_proportion=cli_args.dup_species_proportion,
+            dup_species_num=cli_args.dup_species_num,
+            deepvar=cli_args.deepvar,
         )
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(

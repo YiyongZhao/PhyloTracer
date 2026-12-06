@@ -545,6 +545,11 @@ def get_path_str_with_count_num_lst(
     node_count_mode: str = "parsimony",
     parsimony_min_support_ratio: float = 0.5,
     parsimony_min_support_species: int = 2,
+    gd_support: float = 50,
+    subclade_support: float = 0,
+    dup_species_proportion: float = 0,
+    dup_species_num: int = 2,
+    deepvar: int = 1,
 ):
     """
     Process duplication nodes and record gene pairs and loss paths.
@@ -575,7 +580,16 @@ def get_path_str_with_count_num_lst(
     """
     records = []
     path_info_list = []
-    dup_nodes = find_dup_node(genetree, renamed_sptree, support_scale_mode="auto")
+    dup_nodes = find_dup_node(
+        genetree,
+        renamed_sptree,
+        gd_support,
+        subclade_support,
+        dup_species_num,
+        dup_species_proportion,
+        deepvar,
+        support_scale_mode="auto",
+    )
     support_scale = infer_support_scale(genetree)
 
     gd_id = gd_id_start
@@ -705,6 +719,7 @@ def get_path_str_with_count_num_lst(
                     "tre_id": tre_id,
                     "gd_id": gd_id,
                     "support": get_node_support(dup_node, support_scale),
+                    "gd_gene_tree_node": dup_node.name,
                     "gd_level_name": gd_level_name,
                     "species_display": voucher2taxa_dic.get(species_voucher, species_voucher),
                     "species_voucher": species_voucher,
@@ -833,6 +848,11 @@ def get_path_str_num_dic(
     node_count_mode: str = "parsimony",
     parsimony_min_support_ratio: float = 0.5,
     parsimony_min_support_species: int = 2,
+    gd_support: float = 50,
+    subclade_support: float = 0,
+    dup_species_proportion: float = 0,
+    dup_species_num: int = 2,
+    deepvar: int = 1,
 ):
     """
     Aggregate loss-path statistics with optional filtering constraints.
@@ -880,6 +900,9 @@ def get_path_str_num_dic(
             logger.warning("%s is not a binary tree, skipping.", tre_id)
             continue
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
+        # Same postorder node names (N0, N1, ...) as GD_Detector, so that
+        # Tree ID + GD node identifies one duplication in both outputs.
+        num_tre_node(t1)
         annotate_gene_tree(t1,renamed_sptree)
         records, path_info_list, new_gd_id = get_path_str_with_count_num_lst(
             tre_id,
@@ -892,6 +915,11 @@ def get_path_str_num_dic(
             node_count_mode=node_count_mode,
             parsimony_min_support_ratio=parsimony_min_support_ratio,
             parsimony_min_support_species=parsimony_min_support_species,
+            gd_support=gd_support,
+            subclade_support=subclade_support,
+            dup_species_proportion=dup_species_proportion,
+            dup_species_num=dup_species_num,
+            deepvar=deepvar,
         )
         global_gd_id = new_gd_id
 
@@ -1097,6 +1125,7 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             "GD loss node": event_info["loss_node_text"],
             "GD loss pattern": event_info["loss_pattern_text"],
             "GD support": rec.get("support", LOSS_TYPE_NA),
+            "GD node": rec.get("gd_gene_tree_node", LOSS_TYPE_NA),
             "Species": rec.get("species_display", LOSS_TYPE_NA),
             "GD subclade A genes": rec.get("gene1", LOSS_TYPE_NA),
             "GD subclade B genes": rec.get("gene2", LOSS_TYPE_NA),
@@ -1140,7 +1169,7 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
     one GD and must not be compared across GD events.
     """
     columns = [
-        "Tree ID", "GD ID", "GD burst node", "Count mode", "Loss node", "Loss type",
+        "Tree ID", "GD ID", "GD node", "GD burst node", "Count mode", "Loss node", "Loss type",
         "Lost copy", "Retained copy", "N affected species", "Affected species",
         "Affected species absent from family", "Retained copy genes",
     ]
@@ -1149,10 +1178,11 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         tre_id = str(rec.get("tre_id", LOSS_TYPE_NA))
         gd_id = str(rec.get("gd_id", LOSS_TYPE_NA))
         burst = str(rec.get("gd_level_name", LOSS_TYPE_NA))
+        gd_node = str(rec.get("gd_gene_tree_node", LOSS_TYPE_NA))
         species = str(rec.get("species_display", LOSS_TYPE_NA))
         unobserved = rec.get("loss_confidence") == "unobserved_in_family"
         for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
-            key = (tre_id, gd_id, burst, str(node_name), str(loss_type), str(lost_copy))
+            key = (tre_id, gd_id, gd_node, burst, str(node_name), str(loss_type), str(lost_copy))
             ev = events.setdefault(key, {"species": [], "absent": [], "genes": []})
             if species not in ev["species"]:
                 ev["species"].append(species)
@@ -1164,7 +1194,7 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
                         ev["genes"].extend(g for g in str(gene_field).split(",") if g)
 
     rows = []
-    for (tre_id, gd_id, burst, node_name, loss_type, lost_copy), ev in events.items():
+    for (tre_id, gd_id, gd_node, burst, node_name, loss_type, lost_copy), ev in events.items():
         if loss_type == LOSS_TYPE_2_1 and lost_copy == LOST_COPY_A:
             retained = LOST_COPY_B
         elif loss_type == LOSS_TYPE_2_1 and lost_copy == LOST_COPY_B:
@@ -1176,6 +1206,7 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         rows.append({
             "Tree ID": tre_id,
             "GD ID": gd_id,
+            "GD node": gd_node,
             "GD burst node": burst,
             "Count mode": node_count_mode,
             "Loss node": node_name,

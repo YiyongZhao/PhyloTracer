@@ -36,6 +36,17 @@ both when that species is classifiable. Terminal ``2_0`` does not distinguish
 2→0 from 2→1→0. There is no separate terminal ``1_0`` class. A species with
 three genes in child A and one in child B is still terminal ``2_2``, not state 4.
 
+GD detection thresholds
+~~~~~~~~~~~~~~~~~~~~~~~
+
+GD_Loss_Tracker detects duplications itself. ``--gd_support``,
+``--subclade_support``, ``--dup_species_proportion``, ``--dup_species_num`` and
+``--deepvar`` have the same meaning as in GD_Detector (defaults 50, 0, 0, 2, 1).
+Use the same values in both modules when their results are reported together;
+otherwise the two tools describe different event sets. ``GD ID`` is a running
+number within each module; join tables on ``Tree ID`` + ``GD node`` (the
+gene-tree node name, also written by GD_Detector as ``gd_node``).
+
 Selecting a GD origin with --gd_node
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

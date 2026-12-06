@@ -11,7 +11,31 @@
   species, affected species absent from the family, and the retained copy's
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
+### Changed
+- **GD types** (`GD_Detector`, `GD_Visualizer`, `Hybrid_Tracer`): `AXBB` and
+  `AABX` are reported together as `Asymmetric`. The two classes differed only by
+  which child of the mapped species-tree node was written first in the Newick
+  file (reversing the species tree swapped their counts exactly). The child
+  lineage that kept a single copy is now written in the new column
+  `single_copy_lineage`, and the gene-tree node of each GD in `gd_node`; both are
+  appended after `comment`. `gd_type_*.tsv` has the columns AABB, Asymmetric,
+  Complex. Older result files with AXBB/AABX/ABB/AAB/ABAB labels are still read.
+- **GD_Loss_Tracker** accepts the GD detection thresholds of GD_Detector
+  (`--gd_support`, `--subclade_support`, `--dup_species_proportion`,
+  `--dup_species_num`, `--deepvar`; defaults unchanged) and writes `GD node`
+  to `gd_loss.csv` and `gd_loss_events.tsv`. With the same thresholds both
+  modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
+
 ### Fixed
+- **Strict GD typing** compared depths only and never checked which species each
+  copy contains: a copy that had lost a whole child lineage was typed AABB, and
+  the type changed when gene-tree children were swapped. Strict mode now starts
+  from the relaxed coverage and marks a covered lineage as missing only when the
+  covered species lie more than `--deepvar` nodes below the lineage. Without
+  gene loss strict equals relaxed; strict never reports more coverage than
+  relaxed. 22-species dataset (5,692 GDs): strict AABB / Asymmetric / Complex
+  changed from 4,744 / 790 / 158 to 3,236 / 2,421 / 35.
+
 - **GD support scale** (`GD_Detector`, `GD_Loss_Tracker`, `Tree_Visualizer --visual_gd`):
   support values are no longer converted to percent one value at a time. The
   scale (0-100 or 0-1) is decided once per gene tree, so a real 1 % bootstrap is

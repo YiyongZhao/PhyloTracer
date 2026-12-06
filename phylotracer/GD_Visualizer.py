@@ -6,6 +6,8 @@ nodes, and renders annotated species trees with duplication summaries.
 """
 
 import logging
+
+from phylotracer.GD_Detector import normalize_model
 import os
 from collections import defaultdict
 
@@ -59,14 +61,9 @@ def process_gd_result(gd_file: str) -> list:
 
             gd_id = parts[1]
             level = parts[5]
-            gd_type_raw = parts[9]
-            # Backward compatibility for historical labels.
-            legacy_to_current = {
-                "ABAB": "AABB",
-                "ABB": "AXBB",
-                "AAB": "AABX",
-            }
-            gd_type = legacy_to_current.get(gd_type_raw, gd_type_raw)
+            # Current labels are AABB / Asymmetric / Complex; older result files
+            # (AXBB, AABX, ABB, AAB, ABAB) are mapped by normalize_model.
+            gd_type = normalize_model(parts[9])
 
             records.append((gd_id, level, gd_type))
 
@@ -118,7 +115,7 @@ def get_present_gd_types(count_dic: dict, type_order: list | None = None) -> lis
     list
         Ordered list of GD types with at least one non-zero count.
     """
-    ordered_types = type_order or ["AABB", "AXBB", "AABX", "Complex"]
+    ordered_types = type_order or ["AABB", "Asymmetric", "Complex"]
     present_types = []
     for gd_type in ordered_types:
         if any(level_counts.get(gd_type, 0) > 0 for level_counts in count_dic.values()):
@@ -199,11 +196,10 @@ def mark_sptree(
 
     type_colors = {
         "AABB": "#1f77b4",
-        "AXBB": "#ff7f0e",
-        "AABX": "#2ca02c",
+        "Asymmetric": "#ff7f0e",
         "Complex": "#d62728",
     }
-    type_order = ["AABB", "AXBB", "AABX", "Complex"]
+    type_order = ["AABB", "Asymmetric", "Complex"]
     visible_types = get_present_gd_types(count_dic, type_order=type_order)
 
     ts.title.add_face(TextFace(" GD Events Distribution ", fsize=6, ftype="Arial"), column=0)
