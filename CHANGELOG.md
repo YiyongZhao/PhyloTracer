@@ -185,8 +185,8 @@ modules give different (corrected) results; see Changed and Fixed.
   (they were already out of date in 1.0: the 1.0 code did not reproduce 65 of
   them). `hyde_gene_matrices_unified.csv` (3 MB) is not bundled. Files written
   only by older versions (HaploFinder `color_label.txt`, `gd_pairs_dotplot.*`,
-  `gene_conversion*.txt`; GD_Loss_Visualizer `gd_loss_pie_visualizer.png`) are
-  still present and are not produced by this version.
+  `gene_conversion*.txt`; GD_Loss_Visualizer `gd_loss_pie_visualizer.png`) were
+  removed.
 - Hybrid_Visualizer cannot recompute Hybrid_Tracer's per-matrix Bonferroni
   threshold from `hyde_out.txt`; drawing that file still shows non-significant
   records (a warning is logged). Use `hyde_filtered_out.txt`.
