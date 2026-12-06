@@ -96,7 +96,7 @@ def extract_tree(ev_seqs: set, Phylo_t: object) -> object:
     -----------
     All identifiers in ``ev_seqs`` exist in the tree leaves.
     """
-    Phylo_t.prune(ev_seqs)
+    Phylo_t.prune(ev_seqs, preserve_branch_length=True)
     return Phylo_t
 
 
@@ -874,9 +874,9 @@ def select_outgroup_genes(
 
 def build_rooted_combined_tree(original_tree, ingroup_genes: list[str], outgroup_genes: list[str]):
     """Prune the original tree to ingroup + outgroup genes and reroot by outgroup."""
-    combined = original_tree.copy("newick")
+    combined = original_tree.copy()
     keep_genes = list(dict.fromkeys(ingroup_genes + outgroup_genes))
-    combined.prune(keep_genes)
+    combined.prune(keep_genes, preserve_branch_length=True)
 
     if outgroup_genes:
         if len(outgroup_genes) == 1:

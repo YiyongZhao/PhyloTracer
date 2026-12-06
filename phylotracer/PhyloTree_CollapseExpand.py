@@ -17,6 +17,9 @@ from phylotracer import (
     read_and_return_dict,
     read_tree,
     serialize_tree_by_input_branch_length_style,
+    infer_support_scale,
+    get_node_support_percent,
+    normalize_support_threshold,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
@@ -51,12 +54,21 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     if not hasattr(phylo_tree, "copy") or not hasattr(phylo_tree, "traverse"):
         raise AttributeError("phylo_tree must have 'copy' and 'traverse' methods.")
     phylo_tree_copy = phylo_tree.copy()
+    # Supports are compared on the tree's own scale (0-1 or 0-100, decided once
+    # per tree); a cutoff strictly between 0 and 1 is read as a fraction.
+    scale = infer_support_scale(phylo_tree_copy)
+    cutoff = normalize_support_threshold(node_support_value)
     # collect nodes first to avoid mutate-during-traverse (ete3 skips nodes)
     nodes_to_delete = [node for node in phylo_tree_copy.traverse()
                        if not node.is_leaf() and not node.is_root()
-                       and getattr(node, "support", 0) < node_support_value]
+                       and get_node_support_percent(node, scale) < cutoff]
     for node in nodes_to_delete:
-        node.delete(preserve_branch_length=True)
+        # Move the collapsed branch onto each child so every root-to-tip
+        # distance is unchanged (ete3's preserve_branch_length adds it to the
+        # parent's branch instead, lengthening sister lineages).
+        for child in node.children:
+            child.dist += node.dist
+        node.delete(preserve_branch_length=False)
     return phylo_tree_copy
 
 

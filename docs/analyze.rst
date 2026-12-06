@@ -21,7 +21,7 @@ Required Parameters:
     - ``--input_GF_list``   File containing paths to gene tree files, one per line.
 
 Optional Parameters:
-    - ``--support_value``   Nodes whose support is strictly less than this value will be collapsed (default is 50).
+    - ``--support_value``   Support cutoff in percent; nodes below it are collapsed (default is 50). Supports are read on each tree's own scale (0-1 or 0-100), a value strictly between 0 and 1 is a fraction, and the collapsed branch length is added to each child so root-to-tip distances are unchanged.
     - ``--revert``          Revert the 'comb' structure to a fully resolved binary tree.
     - ``--output_dir``      Output directory (default: current working directory).
 

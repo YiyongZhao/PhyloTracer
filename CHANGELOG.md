@@ -27,6 +27,26 @@
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Branch-length precision in written trees** (Phylo_Rooter, PhyloSupport_Scaler,
+  PhyloTree_CollapseExpand, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever):
+  output copied the input's notation, so one token such as `1e-06` switched the
+  whole tree to `%.0e` (0.345678 -> 3e-01), and midpoint rooting rounded through
+  `copy("newick")` to 6 significant digits. Lengths are now written with 15
+  significant digits; modules that do not change lengths reproduce the input
+  exactly (example data: previously off by up to 5e-4).
+- **Internal labels with several values** (e.g. IQ-TREE `88.5/95`) or names were
+  read as node names and every support became ete3's default 1.0. Multi-value
+  labels now give the first value as support, named nodes are kept as names, and
+  both cases are logged as warnings.
+- **Ortho_Retriever** pruned subtrees without preserving branch length, shortening
+  85 % of within-subtree tip distances on the example data; lengths of collapsed
+  paths are now summed. Subtree membership and topology are unchanged.
+- **PhyloTree_CollapseExpand** added a collapsed branch to its parent, lengthening
+  sister lineages; it is now added to each child so root-to-tip distances are kept.
+  Supports are compared on each tree's own scale and `--support_value` accepts
+  fractions (0.5); previously 0-1 supports collapsed every node at the default 50
+  and fractional cutoffs were rejected. A support label on the trivial split next
+  to a leaf child of the root no longer collapses the root.
 - **Phylo_Rooter scored candidates with stale reconciliation labels**: every
   candidate root is a copy of the starting tree and kept its `is_gd`/`map`
   labels, so duplication count, species overlap and duplication consistency

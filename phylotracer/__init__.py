@@ -148,43 +148,19 @@ def serialize_tree_by_input_branch_length_style(
     fmt: int = 0,
     precision: int = 15,
 ) -> str:
-    """Serialize tree while preserving branch-length notation style from input.
+    """Serialize a tree without losing branch-length precision.
 
-    Rule:
-    - decimal input -> decimal output with input-matched precision
-    - scientific input -> scientific output with input-matched precision
+    Each branch length is written with 15 significant digits (``%.15g``), which
+    keeps every digit an inference program reports while hiding floating-point
+    noise from processing (0.43043299999999995 -> 0.430433). Earlier versions
+    copied the notation of the input file; a single scientific token such as
+    ``1e-06`` then switched the whole tree to ``%.0e`` (0.345678 -> 3e-01), and
+    lengths computed during processing (halved root edges, merged paths) were
+    cut to the input's number of decimals. ``source_tree_path`` and
+    ``precision`` are kept for call compatibility and no longer change values.
     """
-    if not source_tree_path:
-        return tree.write(format=fmt)
-
-    style, inferred_precision = _infer_input_branch_length_format(
-        source_tree_path,
-        default_precision=precision,
-    )
-    target_precision = inferred_precision if inferred_precision >= 0 else precision
-    dist_formatter = f"%.{target_precision}{'e' if style == 'scientific' else 'f'}"
-
-    # Prefer ete's formatter to preserve exact decimal/scientific precision.
-    try:
-        return tree.write(format=fmt, dist_formatter=dist_formatter)
-    except Exception:
-        # Fallback path if formatter is unsupported for a specific tree instance.
-        tree_str = tree.write(format=fmt)
-        token_pat = re.compile(r":([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
-
-        def _fmt_token(match: re.Match) -> str:
-            value = float(match.group(1))
-            if style == "scientific":
-                formatted = f"{value:.{target_precision}e}"
-            else:
-                formatted = f"{value:.{target_precision}f}"
-            return f":{formatted}"
-
-        return token_pat.sub(_fmt_token, tree_str)
-
-# =========================
-# I/O & Mapping Utilities
-# =========================
+    _ = (source_tree_path, precision)
+    return tree.write(format=fmt, dist_formatter="%.15g")
 
 
 def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]:
@@ -324,6 +300,40 @@ def rename_input_tre(tree: Tree, gene2new: Dict[str, str]) -> Tree:
 # =========================
 
 
+_MULTI_SUPPORT_LABEL = re.compile(
+    r"^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)+\s*$"
+)
+
+
+def _apply_internal_label_supports(tree, tree_path) -> None:
+    """Interpret internal labels after a format-1 fallback read.
+
+    Labels such as ``88.5/95`` (IQ-TREE SH-aLRT/UFBoot) become ``support`` =
+    first value, with a warning. Other non-numeric labels are kept as node names
+    and a warning states that support values are unavailable (ete3 then holds
+    its default 1.0, which the per-tree support scale reads as fully supported).
+    """
+    multi = named = 0
+    for node in tree.traverse():
+        if node.is_leaf() or not node.name:
+            continue
+        if _MULTI_SUPPORT_LABEL.match(node.name):
+            node.support = float(node.name.split("/")[0])
+            node.name = ""
+            multi += 1
+        else:
+            named += 1
+    src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
+    if multi:
+        logging.warning(
+            "%s: %d internal labels hold several support values (e.g. SH-aLRT/UFBoot); "
+            "the first value is used as node support.", src, multi)
+    if named:
+        logging.warning(
+            "%s: %d internal nodes carry non-numeric names; support values are not "
+            "available for them and are treated as missing.", src, named)
+
+
 def read_tree(tree_path: str) -> Tree:
     """Read a Newick tree as an ete3.Tree, with format fallback.
 
@@ -339,7 +349,9 @@ def read_tree(tree_path: str) -> Tree:
     try:
         return Tree(tree_path, format=0)
     except Exception:
-        return Tree(tree_path, format=1)
+        tree = Tree(tree_path, format=1)
+        _apply_internal_label_supports(tree, tree_path)
+        return tree
 
 
 def read_phylo_tree(tree_path: str) -> PhyloTree:
@@ -361,7 +373,9 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
         return PhyloTree(tree_path, format=0)
     except Exception:
         try:
-            return PhyloTree(tree_path, format=1)
+            tree = PhyloTree(tree_path, format=1)
+            _apply_internal_label_supports(tree, tree_path)
+            return tree
         except Exception as exc:
             logging.error("Failed to read tree: %s", tree_path)
             raise exc
@@ -395,7 +409,8 @@ def root_tre_with_midpoint_outgroup(tree: Tree) -> Tree:
         Trees with fewer than three leaves are returned unchanged because
         midpoint rooting is undefined.
     """
-    tree_copy = tree.copy("newick")
+    # copy() keeps full float precision; copy("newick") rounded lengths to 6 digits
+    tree_copy = tree.copy()
 
     if is_rooted(tree_copy):
         return tree_copy

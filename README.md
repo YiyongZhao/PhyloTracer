@@ -367,7 +367,7 @@ Description:
     To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. It can also revert this `comb` structure to a fully resolved binary tree, allowing dynamic topology adjustments
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
-    --support_value         Support value threshold for collapsing branches.Branches with support BELOW this value are collapsed.Use the same scale as your tree files:bootstrap percentage → e.g., 50 (for 0-100 scale), posterior probability → e.g., 0.5 (for 0-1 scale), Default = 50
+    --support_value         Support cutoff in percent; internal branches with support BELOW it are collapsed (default = 50). Supports are read on each tree's own scale (0-1 or 0-100, decided once per tree), and a value strictly between 0 and 1 is read as a fraction (0.5 = 50). The collapsed branch length is added to each child branch, so root-to-tip distances are unchanged.
 Optional parameters:
     --revert                If set, expand previously collapsed comb structures back to binary form, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
