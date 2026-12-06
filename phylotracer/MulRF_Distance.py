@@ -10,6 +10,7 @@ import logging
 from typing import Any, Dict, List, Optional, Set
 
 from ete3 import Tree
+from phylotracer import read_tree
 
 from phylotracer import read_and_return_dict
 
@@ -432,7 +433,7 @@ def mulrf_main(
     if mode == "2":
         if not species_tree_path:
             raise ValueError("species_tree_path is required when mode=2.")
-        sp_tree = Tree(species_tree_path)
+        sp_tree = read_tree(species_tree_path)
         for tre_id, tree_path in tre_dic.items():
             try:
                 gt = Tree(tree_path)

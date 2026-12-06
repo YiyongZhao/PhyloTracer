@@ -117,20 +117,8 @@ Required Parameters:
 Optional Parameters:
     - ``--weights OD BLV GD SO GDC RF``
                                 Six space-separated float weights applied when
-                                ``--weight-strategy empirical``; must sum to 1.0.
+                                in the fixed order OD BLV GD SO GDC RF; must sum to 1.0.
                                 Default: ``0.30 0.10 0.30 0.10 0.10 0.10``.
-    - ``--weight-strategy {empirical,entropy}``
-                                Scoring weight strategy (default: ``empirical``).
-
-                                - ``empirical``: uses the biologically-informed prior weights from
-                                  ``--weights``; recommended when the number of candidate roots is
-                                  small (< 10) where entropy estimates are unreliable.
-                                - ``entropy``: Entropy Weight Method (EWM) -- derives weights
-                                  automatically from the candidate distribution; assigns higher
-                                  weight to metrics with greater variance among candidates.
-                                  Recommended when many diverse candidates exist.
-                                Note: when ``empirical`` is used and ``--weights`` is not provided,
-                                the default weights are ``0.30 0.10 0.30 0.10 0.10 0.10``.
     - ``--output_dir``          Output directory (default: current working directory).
 
 Output:
@@ -228,7 +216,7 @@ Description:
 
 Required Parameters:
     - ``--input_GF_list``           File containing paths to gene tree files, one per line.
-    - ``--input_taxa``              Two-column mapping file (``species_id<TAB>clade_or_lineage_label``).
+    - ``--input_taxa``              Two-column mapping file (``gene_id<TAB>clade_or_lineage_label``), one row per gene, as in ``example_data/07_OrthoFilter_Mono/Clade.imap``.
     - ``--input_imap``              File with species classification information corresponding to genes.
     - ``--input_sps_tree``          Species tree file in Newick format.
 
@@ -319,7 +307,7 @@ Required Parameters:
     - ``--input_imap``              File with species classification information corresponding to genes.
     - ``--gd_support``              GD node support (default is 50).
     - ``--subclade_support``        Subclade support of GD node (default is 0).
-    - ``--dup_species_proportion``  Proportion of overlapping species for a GD event (default is 0.2).
+    - ``--dup_species_proportion``  Minimum number of shared species divided by the number of species under the mapped species-tree node (default is 0).
     - ``--dup_species_num``         Minimum number of overlapping duplicated species under a GD node (default is 2).
     - ``--input_sps_tree``          Species tree file in Newick format.
     - ``--deepvar``                 Maximum variance of depth (default is 1).
@@ -549,10 +537,10 @@ Required Parameters:
     - ``--input_sps_tree``  Species tree file in Newick format.
     - ``--species_a``       Name of species A (typically the diploid/donor).
     - ``--species_b``       Name of species B (typically the polyploid/hybrid).
-    - ``--species_a_gff``   Genome annotation file for species A (GFF/GTF-compatible).
-    - ``--species_b_gff``   Genome annotation file for species B (GFF/GTF-compatible).
-    - ``--species_a_lens``  Chromosome-length file for species A (chr<TAB>length).
-    - ``--species_b_lens``  Chromosome-length file for species B (chr<TAB>length).
+    - ``--species_a_gff``   Gene position table for species A in WGDI style: chromosome, gene ID, start, end, strand, gene order (6 tab-separated columns; not raw GFF3).
+    - ``--species_b_gff``   Gene position table for species B in the same 6-column WGDI style.
+    - ``--species_a_lens``  Chromosome file for species A: chromosome<TAB>number of genes (WGDI lens).
+    - ``--species_b_lens``  Chromosome file for species B: chromosome<TAB>number of genes (WGDI lens).
 
 Optional Parameters:
     - ``--gd_support``      Minimum support of GD nodes used for pair extraction

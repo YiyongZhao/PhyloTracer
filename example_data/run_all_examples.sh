@@ -197,7 +197,6 @@ run_cmd m16 1 Hybrid_Visualizer \
   --input_sps_tree "${SCRIPT_DIR}/16_Hybrid_Visualizer/sptree.nwk"
 
 run_cmd m17 1 HaploFinder \
-  --mode haplofinder \
   --input_GF_list "${SCRIPT_DIR}/17_Haplofinder/gf.txt" \
   --input_imap "${SCRIPT_DIR}/17_Haplofinder/gene2sps.imap" \
   --input_sps_tree "${SCRIPT_DIR}/17_Haplofinder/sptree.nwk" \

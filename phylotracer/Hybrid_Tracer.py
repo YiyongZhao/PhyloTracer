@@ -752,7 +752,7 @@ def process_gd_group(
         gd_clade = gd_clade_set[1]
 
         outfile = gdid
-        tre_id1 = outfile.split("-")[0]
+        tre_id1 = outfile.rsplit("-", 1)[0]  # tree IDs may themselves contain '-' 
 
         try:
             seq_dic = create_fasta_dict(seq_path_dic[tre_id1], gene2new_named_gene_dic)

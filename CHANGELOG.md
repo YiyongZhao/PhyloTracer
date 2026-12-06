@@ -34,6 +34,33 @@
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **HaploFinder**: only duplication nodes with the smallest leaf count in each
+  tree were used, so larger independent duplications gave no paralogous pairs
+  (example data: 388 -> 490 pairs, all previous pairs kept); nested duplications
+  still use the innermost node. The chromosome projection is now decided by
+  speciation (red) anchors, so a clean allotetraploid is no longer judged
+  ambiguous; all anchors still count for support. Zone scanning takes its expected
+  background from the inferred projection instead of chromosome numbers (false
+  zones when the B parent was species_a), and the exchange-direction column
+  compares the raw pair colour with that expectation (it was computed from the
+  chromosome-uniform re-coloured pair and could not mark local departures). The
+  log line "Subgenome assigned" no longer counts unresolved genes.
+- **Ortho_Retriever**: a family with an internal polytomy is skipped with a
+  warning instead of aborting the whole run; genes missing from `--input_imap`
+  are reported; single-species groups are no longer written as single-copy trees.
+- **OrthoFilter_LB** logged genes as deleted even when pruning was skipped.
+- **Hybrid_Tracer** lost all events of gene families whose IDs contain `-`.
+- **GD_Loss_Visualizer** fallback (without `gd_loss_node_summary.tsv`) counted
+  `2_0` losses as `1_0`.
+- **CLI**: GD_Detector thresholds and OrthoFilter_LB cutoffs are optional with their
+  documented defaults (they were required); species trees with internal labels
+  (e.g. `numed_sptree.nwk`) are accepted by all modules and by MulRF_Distance
+  mode 2; `example_data/run_all_examples.sh` no longer passes the non-existent
+  `--mode` flag to HaploFinder (that step failed).
+- **Docs**: `--input_taxa` is keyed by gene ID; `--dup_species_proportion` default
+  is 0 and its denominator is the species of the mapped node; HaploFinder GFF and
+  lens inputs are WGDI-style tables; removed the non-existent
+  `--weight-strategy`, `--min_gd_count` and `--min_asymmetric_ratio` options.
 - **OrthoFilter_Mono** ranked non-target candidates by a product of min-max
   normalised factors that was 0 for every candidate at the minimum of either
   factor, so among those the removed tip depended on child order (example data:

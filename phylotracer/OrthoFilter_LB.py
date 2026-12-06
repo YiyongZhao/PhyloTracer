@@ -299,6 +299,7 @@ def remove_long_branches(
         to_remove = set()
         avg_tip_root_distance = get_average_tip_root_distance(pruned_tree)
 
+        pending_rows = []
         for leaf in pruned_tree:
             leaf_name = leaf.name
             tip_root_distance = pruned_tree.get_distance(leaf)
@@ -330,18 +331,17 @@ def remove_long_branches(
 
             if should_remove:
                 to_remove.add(leaf_name)
-                if delete_handle is not None:
-                    delete_handle.write(
-                        f"{tree_id}\t{gene_name}\t{rrbr_value}\t{srbr_value}\n"
-                    )
+                pending_rows.append(f"{tree_id}\t{gene_name}\t{rrbr_value}\t{srbr_value}\n")
 
         if not to_remove:
             break
 
         keep_leaves = set(pruned_tree.get_leaf_names()) - to_remove
         if len(keep_leaves) < 2:
-            break
+            break  # not pruned, so nothing is logged as deleted
         pruned_tree.prune(keep_leaves, preserve_branch_length=True)
+        if delete_handle is not None:
+            delete_handle.writelines(pending_rows)
     return pruned_tree
 
 

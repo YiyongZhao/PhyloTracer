@@ -270,7 +270,7 @@ def infer_projection_color_map(
     gene_count_b = Counter(
         info[0] for info in dict_gff2.values() if info and info[0] in chrs_2
     )
-    anchors = defaultdict(lambda: {"a": set(), "b": set()})
+    anchors = defaultdict(lambda: {"a": set(), "b": set(), "red_a": set(), "red_b": set()})
     for pair_key, color in raw_pair_colors.items():
         if color not in ("red", "blue"):
             continue
@@ -284,6 +284,9 @@ def infer_projection_color_map(
             continue
         anchors[(chr_a, chr_b)]["a"].add(gene_a)
         anchors[(chr_a, chr_b)]["b"].add(gene_b)
+        if color == "red":
+            anchors[(chr_a, chr_b)]["red_a"].add(gene_a)
+            anchors[(chr_a, chr_b)]["red_b"].add(gene_b)
 
     candidates = {}
     for chr_pair, pair_anchors in anchors.items():
@@ -296,9 +299,14 @@ def infer_projection_color_map(
         chromosome_scale = (
             max(gene_count_a[chr_a], 1) * max(gene_count_b[chr_b], 1)
         ) ** 0.5
+        # Which target chromosome corresponds to a donor chromosome is decided
+        # by speciation (red, orthologous) anchors; duplication (blue) anchors
+        # connect the donor to both subgenomes alike and would make a clean
+        # allotetraploid look ambiguous. All anchors still count for support.
+        red_support = min(len(pair_anchors["red_a"]), len(pair_anchors["red_b"]))
         candidates[chr_pair] = {
             "support": support,
-            "score": support / chromosome_scale,
+            "score": red_support / chromosome_scale,
         }
 
     projection_map: Dict[Tuple[str, str], str] = {}
@@ -785,11 +793,18 @@ def write_unified_output(
                 if projection_map else "."
             )
 
-            # Calculate HE_direction (mode-aware)
+            # Direction: compare the raw gene-tree colour with the background the
+            # projection expects for this chromosome pair (the re-coloured pair
+            # colour is uniform within a chromosome pair and cannot show local
+            # departures).
             he_direction = "."
-            if projection != "ambiguous":
+            if projection == "primary" and raw_color == "blue":
+                he_direction = "B_to_A"
+            elif projection == "homeologous" and raw_color == "red":
+                he_direction = "A_to_B"
+            elif projection not in ("primary", "homeologous", "ambiguous"):
                 he_direction = calculate_he_direction(
-                    chr_a, chr_b, color, parent_genome="A",
+                    chr_a, chr_b, raw_color, parent_genome="A",
                     mode=mode, chrs_per_subgenome=chrs_per_subgenome,
                 )
 
@@ -926,6 +941,7 @@ def generate_dotplot(
     zone_records = find_conversion_zones_with_ids_to_file(
         result_conversion, dict_gff1, dict_gff2, mode=mode,
         chrs_per_subgenome=chrs_per_subgenome,
+        projection_map=projection_map,
     )
 
     # Write unified output if pair_source_dict is provided
@@ -1180,16 +1196,23 @@ def collect_duplication_nodes_legacy(
 
 
 def find_independent_dup_nodes(dup_node_list: list) -> list:
-    dup_node_list.sort(key=lambda x: len(x.get_leaf_names()))
-    node_dic: dict = {}
-    for node in dup_node_list:
+    """Duplication nodes that are not nested inside one another.
+
+    Nodes are visited from the smallest; a node is kept unless it contains, or
+    lies inside, an already kept node, so for nested duplications the innermost
+    one is used and every independent duplication contributes pairs. (Earlier
+    versions kept only the nodes with the minimum leaf count of the whole tree,
+    dropping larger independent duplications.)
+    """
+    kept = []
+    for node in sorted(dup_node_list, key=lambda x: (len(x), sorted(x.get_leaf_names()))):
         if len(get_species_set(node)) == 1:
             continue
-        tips = len(node)
-        node_dic.setdefault(tips, []).append(node)
-    if node_dic:
-        return min(node_dic.items(), key=lambda x: x[0])[1]
-    return []
+        leaves = set(node.get_leaf_names())
+        if any(leaves & set(k.get_leaf_names()) for k in kept):
+            continue
+        kept.append(node)
+    return kept
 
 
 # ======================================================
@@ -1528,6 +1551,7 @@ def find_conversion_zones_with_ids_to_file(
     output_file: str = "gene_conversion.txt",
     mode: str = "auto",
     chrs_per_subgenome: int = 10,
+    projection_map: dict = None,
 ) -> list:
     """Scan for gene conversion zones using the corrected red→blue→red pattern.
 
@@ -1583,8 +1607,15 @@ def find_conversion_zones_with_ids_to_file(
             expected blue background, red islands = A→B conversion.
         """
         chr_b_num = _normalize_chr_num(chrom2)
+        projection = (projection_map or {}).get((chrom1, chrom2))
 
-        if mode == "inter":
+        if projection in ("primary", "homeologous"):
+            # The inferred projection says which background to expect: speciation
+            # (red) pairs on the donor's own subgenome, duplication (blue) pairs on
+            # the other one. Chromosome numbers alone get this wrong when the
+            # B-parent is species_a.
+            bg_color, sig_color = ("red", "blue") if projection == "primary" else ("blue", "red")
+        elif mode == "inter":
             # All pairs cross-subgenome: blue background, red signal
             bg_color, sig_color = "blue", "red"
         elif mode == "intra" and chr_b_num is not None:
@@ -1864,7 +1895,9 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     if skipped_trees:
         logger.info("Skipped %d trees (single-species or missing target sp)", skipped_trees)
     if do_subgenome:
-        logger.info("Subgenome assigned to %d %s genes", len(arh_subgenome_dict), sp2)
+        n_assigned = sum(1 for v in arh_subgenome_dict.values() if v in ("A", "B"))
+        logger.info("Subgenome assigned to %d %s genes (%d unresolved)", n_assigned, sp2,
+                    len(arh_subgenome_dict) - n_assigned)
 
     # Note: Conversion_direction calculation removed.
     # HE_direction is now calculated in write_unified_output() based on chromosome positions.

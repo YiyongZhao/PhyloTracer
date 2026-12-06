@@ -5,6 +5,7 @@ This module identifies offcut paralogous clades, separates ortholog groups,
 extracts single-copy subtrees, and writes summary tables for downstream use.
 """
 
+import logging
 import re
 import math
 import hashlib
@@ -21,6 +22,8 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
 )
+
+logger = logging.getLogger(__name__)
 
 # ======================================================
 # Section 1: Identifier and Tree Preparation Utilities
@@ -421,6 +424,8 @@ def get_single_copy_trees(
         OG_L = [new_named_gene2gene_dic.get(OG, None) for OG in OG_S]
         if None in OG_L:
             continue
+        if len({gene.split("_")[0] for gene in OG_S}) < 2:
+            continue  # one species only: no orthologous relationship to report
         Phylo_t0 = read_phylo_tree(tre_path)
         if is_rooted(Phylo_t0):
             Phylo_t = Phylo_t0
@@ -952,14 +957,24 @@ def split_main(
                 Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
 
             Phylo_t2 = rename_input_tre(Phylo_t1, gene2new_named_gene_dic)
-            trees = get_single_copy_trees(
-                Phylo_t2,
-                renamed_len_dic,
-                gene2new_named_gene_dic,
-                new_named_gene2gene_dic,
-                tre_path,
-                tre_ID,
-            )
+            missing = [l for l in Phylo_t1.get_leaf_names() if l not in gene2new_named_gene_dic]
+            if missing:
+                logger.warning(
+                    "%s: %d genes are not in --input_imap (e.g. %s); subtrees containing them are not written.",
+                    tre_ID, len(missing), missing[0])
+            try:
+                trees = get_single_copy_trees(
+                    Phylo_t2,
+                    renamed_len_dic,
+                    gene2new_named_gene_dic,
+                    new_named_gene2gene_dic,
+                    tre_path,
+                    tre_ID,
+                )
+            except TypeError as exc:
+                # ete3 species-overlap reconciliation requires binary internal nodes
+                logger.warning("%s skipped: %s (resolve internal polytomies first).", tre_ID, exc)
+                continue
             if synteny_blocks_path:
                 trees, tree_report_rows = filter_trees_by_synteny(
                     trees,

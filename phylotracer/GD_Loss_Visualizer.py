@@ -411,7 +411,7 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
         loss_two_cover = _get_maximal_cover_nodes(gd_node, event['loss_two_species'])
         covered_by_two = set()
         for node_name in loss_two_cover:
-            parsimony_counts[node_name]['1_0'] += 1
+            parsimony_counts[node_name]['2_0'] += 1
             parsimony_counts[node_name]['total'] += 1
             try:
                 covered_by_two.update((sptree & node_name).get_leaf_names())

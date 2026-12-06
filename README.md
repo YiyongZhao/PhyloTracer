@@ -594,7 +594,7 @@ Required parameters:
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --gd_support            Minimum support of a GD candidate node (accepted range: 0-100; typical: 50-100), default = 50
     --subclade_support      Minimum support required in GD child subclades (accepted range: 0-100), default = 0
-    --dup_species_proportion  Minimum overlap ratio of duplicated species between the two GD child clades (range: 0-1), default = 0.2
+    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node (range: 0-1), default = 0
     --dup_species_num       Minimum number of overlapping duplicated species under a GD node, default = 2
     --input_sps_tree        Species tree file in Newick format
     --deepvar               Maximum tolerated depth-variance score. Depth variance measures how symmetrically the species under a GD node are distributed in the species tree. A value of 0 requires perfect depth symmetry; higher values allow more asymmetric GD events to pass. Default = 1 . For polyploid taxa or rapidly radiating lineages, consider increasing to 2-3 to avoid discarding genuine GD events.
@@ -702,11 +702,10 @@ Required parameters:
     --input_Seq_GF_list     Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
+Node selection uses fixed thresholds: at least 10 classified GD events and an Asymmetric fraction of at least 0.1 (not configurable).
 Optional parameters:
     --mrca_node             Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.
     --split_groups          Number of partitions for HYDE batch processing, default = 1
-    --min_gd_count          Minimum number of classified GD events required at a species-tree node to include it in HyDe testing. Default = 10 Nodes with too few GD events lack statistical power for HyDe.
-    --min_asymmetric_ratio  Minimum fraction of Asymmetric GD events required at a species-tree node to include it in HyDe testing. Accepted range: 0.0-1.0. Default: 0.1 Background: asymmetric gene loss after duplication is a hallmark of hybridization/introgression-driven genome fractionation. Nodes with very low asymmetric ratios are more consistent with simple speciation and are excluded from hybridization testing.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap
@@ -755,10 +754,10 @@ Required parameters:
     --input_sps_tree        Species tree file in Newick format
     --species_a             Name of species A (typically the diploid/donor)
     --species_b             Name of species B (typically the polyploid/hybrid)
-    --species_a_gff         Genome annotation file for species A (GFF/GTF-compatible)
-    --species_b_gff         Genome annotation file for species B (GFF/GTF-compatible)
-    --species_a_lens        Chromosome-length file for species A (chr<TAB>length)
-    --species_b_lens        Chromosome-length file for species B (chr<TAB>length)
+    --species_a_gff         Gene position table for species A, WGDI style: chr, gene_id, start, end, strand, order (6 columns; not raw GFF3)
+    --species_b_gff         Gene position table for species B, same 6-column WGDI style
+    --species_a_lens        Chromosome file for species A: chr<TAB>number of genes (WGDI lens)
+    --species_b_lens        Chromosome file for species B: chr<TAB>number of genes (WGDI lens)
 
 Optional parameters:
     --gd_support            Minimum support of GD nodes used for pair extraction (range: 0-100, default = 50)

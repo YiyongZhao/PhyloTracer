@@ -187,8 +187,8 @@ MulRF_Distance_parser.add_argument('--output', metavar='TSV', default='mulrf_dis
 OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove long-branch outliers from gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5')
 OrthoFilter_LB_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 OrthoFilter_LB_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, required=True, help='RRBR cutoff based on root-to-tip distance, default = 5')
-OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, required=True, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
+OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, help='RRBR cutoff based on root-to-tip distance, default = 5')
+OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
 OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
 OrthoFilter_LB_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
@@ -243,12 +243,12 @@ Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None,
 GD_Detector_parser = subparsers.add_parser('GD_Detector', help='Detect gene-duplication events and classify GD types', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1')
 GD_Detector_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 GD_Detector_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-GD_Detector_parser.add_argument('--gd_support', metavar='INT', type=bounded_int(0, 100), required=True, default=50, help='Minimum support of a GD candidate node (accepted range: 0-100; typical: 50-100), default = 50')
-GD_Detector_parser.add_argument('--subclade_support', metavar='INT', type=bounded_int(0, 100), required=True, default=0, help='Minimum support required in GD child subclades (accepted range: 0-100), default = 0')
-GD_Detector_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), required=True, default=0, help='Minimum overlap ratio of duplicated species between the two GD child clades (range: 0-1), default = 0')
-GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), required=True, default=2, help='Minimum number of overlapping duplicated species under a GD node, default = 2')
+GD_Detector_parser.add_argument('--gd_support', metavar='INT', type=bounded_int(0, 100), default=50, help='Minimum support of a GD candidate node (accepted range: 0-100; typical: 50-100), default = 50')
+GD_Detector_parser.add_argument('--subclade_support', metavar='INT', type=bounded_int(0, 100), default=0, help='Minimum support required in GD child subclades (accepted range: 0-100), default = 0')
+GD_Detector_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum overlap ratio of duplicated species between the two GD child clades (range: 0-1), default = 0')
+GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node, default = 2')
 GD_Detector_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), required=True, default=1, help='Maximum tolerated depth-variance score for GD screening, default = 1')
+GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum tolerated depth-variance score for GD screening, default = 1')
 GD_Detector_parser.add_argument('--gdtype_mode', choices=['relaxed', 'strict'], default='relaxed', help='GD type mode: relaxed (species overlap only) or strict (overlap + depth constraint), default = relaxed')
 GD_Detector_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # GD_Visualizer command
@@ -446,7 +446,7 @@ def handle_phylo_rooter(cli_args):
             "RF": cli_args.weights[5],
         }
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
-        sptree = PhyloTree(cli_args.input_sps_tree)
+        sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         root_main(
@@ -522,7 +522,7 @@ def handle_ortho_filter_mono(cli_args):
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         taxa_dic = read_and_return_dict(cli_args.input_taxa)
-        sptree = PhyloTree(cli_args.input_sps_tree)
+        sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         prune_main_Mono(
             tre_dic,
@@ -611,7 +611,7 @@ def handle_tree_visualizer(cli_args):
         sptree1 = None
 
         if cli_args.input_sps_tree:
-            sptree = Tree(cli_args.input_sps_tree)
+            sptree = read_tree(cli_args.input_sps_tree)
             num_sptree(sptree)
             sptree1 = rename_input_tre(sptree, taxa2voucher_dic)
 
@@ -681,7 +681,7 @@ def handle_gd_detector(cli_args):
     ):
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
-        sptree = PhyloTree(cli_args.input_sps_tree)
+        sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
         sptree.write(outfile='numed_sptree.nwk', format=1, format_root_node=True)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
@@ -721,7 +721,7 @@ def handle_gd_loss_tracker(cli_args):
     if cli_args.input_GF_list and cli_args.input_sps_tree and cli_args.input_imap:
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
-        sptree = PhyloTree(cli_args.input_sps_tree)
+        sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
         sptree.write(format=1, outfile="numed_sptree.nwk", format_root_node=True)
         logger.info("Numbered species tree saved to numed_sptree.nwk")
