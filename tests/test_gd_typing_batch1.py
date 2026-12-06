@@ -201,6 +201,10 @@ def test_gd_result_has_node_and_lineage_columns_and_order_only_swaps_labels(tmp_
     assert {k: swap.get(v, v) for k, v in ta.items()} == tb
     summ = pd.read_csv(tmp_path / "o1" / "gd_type_relaxed.tsv", sep="\t")
     assert ["AABB", "AXBB", "AABX", "Complex"] == [c for c in summ.columns if c in {"AABB", "AXBB", "AABX", "Complex", "Asymmetric"}]
+    totals = summ[["AABB", "AXBB", "AABX", "Complex"]].sum().to_dict()
+    assert totals == {"AABB": 0, "AXBB": 0, "AABX": 1, "Complex": 0}
+    summ_rev = pd.read_csv(tmp_path / "o2" / "gd_type_relaxed.tsv", sep="\t")
+    assert summ_rev[["AABB", "AXBB", "AABX", "Complex"]].sum().to_dict() == {"AABB": 0, "AXBB": 1, "AABX": 0, "Complex": 0}
 
 
 def test_loss_tracker_accepts_detector_thresholds_and_shares_event_key(tmp_path):
@@ -234,8 +238,12 @@ def test_gd_visualizer_type_order():
 def test_hybrid_tracer_node_selection_counts_axbb_plus_aabx():
     from collections import Counter
     from phylotracer.Hybrid_Tracer import get_process_gd_clade
-    # S1: 10 events, 1 AABX (10%) -> selected; S2: 9 events; S3: 9 events
-    types = {"S1": Counter({"AABB": 9, "AABX": 1}), "S2": Counter({"AABB": 9}),
-             "S3": Counter({"AABB": 5, "AXBB": 2, "AABX": 2})}
-    counts = {"S1": ["g1"], "S2": ["g2"], "S3": ["g3"]}
-    assert [k for k, _ in get_process_gd_clade(types, counts)] == ["S1"]
+    # >= 10 classified events and (AXBB + AABX) / (AXBB + AABX + AABB) >= 0.1
+    types = {"S1": Counter({"AABB": 9, "AABX": 1}),            # 10 events, 10 % -> selected
+             "S2": Counter({"AABB": 9}),                       # 9 events
+             "S3": Counter({"AABB": 5, "AXBB": 2, "AABX": 2}), # 9 events
+             "S4": Counter({"AABB": 9, "AXBB": 1}),            # 10 events, 10 % -> selected
+             "S5": Counter({"AABB": 19, "AXBB": 1}),           # 5 % -> not selected
+             "S6": Counter({"AABB": 10, "Complex": 5})}        # no asymmetric event
+    counts = {k: [k] for k in types}
+    assert [k for k, _ in get_process_gd_clade(types, counts)] == ["S1", "S4"]

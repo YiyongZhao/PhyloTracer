@@ -331,7 +331,8 @@ def get_gd_count_dic_and_gd_type_dic(
 
     Assumptions
     -----------
-    Duplication nodes are detected by ``find_dup_node`` with default support.
+    Duplication nodes are detected by ``find_dup_node`` with its default
+    thresholds and the tree-level support rule (``infer_support_scale``).
     """
 
     gd_num = 0

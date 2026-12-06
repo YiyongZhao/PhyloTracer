@@ -112,7 +112,9 @@ def test_auto_mode_keeps_root_gd_when_root_edge_is_strong():
 
 
 def test_auto_mode_rejects_internal_gd_with_one_percent_support():
-    newick = "(((A_1:1,B_1:1)100:1,(A_2:1,B_2:1)100:1)1:1,((C_1:1,D_1:1)100:1,E_1:1)100:1);"
+    # the GD must not be a child of the root: both root children share the
+    # root edge and get its (larger) support
+    newick = "((((A_1:1,B_1:1)100:1,(A_2:1,B_2:1)100:1)1:1,(C_1:1,D_1:1)100:1)100:1,E_1:1);"
     gt, sp = _prep(newick, "(((A:1,B:1):1,(C:1,D:1):1):1,E:1);")
     legacy = find_dup_node(gt, sp, gd_support=50, support_scale_mode="legacy")
     auto = find_dup_node(gt, sp, gd_support=50, support_scale_mode="auto")

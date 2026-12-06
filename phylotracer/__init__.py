@@ -763,6 +763,9 @@ def get_node_support(node, scale: float) -> float:
       used. ``root.support`` itself (ete3 default 1.0) is never used.
     * A child of the root whose sibling is a leaf: its bipartition is that
       terminal edge; returns ``scale`` (100 %).
+    * A child of a bifurcating root whose sibling is internal: both root
+      children define the same bipartition (the root edge), so it gets the
+      root-edge support, i.e. the larger of the two children's values.
     """
     if node.is_leaf():
         return scale
@@ -772,10 +775,12 @@ def get_node_support(node, scale: float) -> float:
             return scale
         return max(child.support for child in children)
     parent = node.up
-    if parent is not None and parent.is_root() and any(
-        sibling.is_leaf() for sibling in parent.get_children() if sibling is not node
-    ):
-        return scale
+    if parent is not None and parent.is_root():
+        siblings = parent.get_children()
+        if any(sibling.is_leaf() for sibling in siblings if sibling is not node):
+            return scale
+        if len(siblings) == 2:
+            return max(child.support for child in siblings)
     return node.support
 
 

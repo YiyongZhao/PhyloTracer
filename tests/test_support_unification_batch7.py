@@ -103,3 +103,51 @@ def test_haplofinder_speciation_pairs_use_the_tree_level_rule(tmp_path):
     lines = []
     collect_speciation_pairs(t, "aaa", "bbb", {g: g for g in t.get_leaf_names()}, lines, set(), 50)
     assert lines == ["aaa_2\tbbb_2\tred\n"]
+
+
+# ---------------------------------------------------------------- review follow-ups
+
+# 0-100 tree rooted on a GD whose root edge is labelled on one side only (95);
+# the other root child holds ete3's default 1.0
+ONE_SIDED_ROOT = "(((a_1:1,b_1:1)90:1,c_1:1)95:1,((a_2:1,b_2:1)90:1,c_2:1):1);"
+
+
+def test_both_root_children_carry_the_root_edge_support():
+    from phylotracer import get_node_support, infer_support_scale
+    gt, sp = _annotated(ONE_SIDED_ROOT)
+    scale = infer_support_scale(gt)
+    left, right = gt.get_children()
+    assert get_node_support(left, scale) == get_node_support(right, scale) == 95
+    # the root GD passes a child-clade cutoff of 50 although one child is unlabelled
+    assert len(find_dup_node(gt, sp, clade_support=50)) == 1
+
+
+def test_haplofinder_reads_a_one_sided_root_label_as_the_root_edge(tmp_path):
+    from phylotracer.HaploFinder import collect_duplication_nodes_legacy
+    t = _haplo_tree(tmp_path, ONE_SIDED_ROOT)
+    assert len(collect_duplication_nodes_legacy(t, "aaa", "bbb", 50)) == 1
+
+
+def test_haplofinder_rejects_a_gd_whose_child_clade_is_unsupported(tmp_path):
+    from phylotracer.HaploFinder import collect_duplication_nodes_legacy
+    nwk = "((((a_1:1,b_1:1)1:1,(a_2:1,b_2:1)90:1)95:1,c_1:1)90:1,d_1:1);"
+    assert collect_duplication_nodes_legacy(_haplo_tree(tmp_path, nwk), "aaa", "bbb", 50) == []
+
+
+def test_haplofinder_never_accepts_nodes_inserted_by_polytomy_resolution(tmp_path):
+    from phylotracer.HaploFinder import (
+        collect_duplication_nodes_legacy,
+        resolve_polytomy_marking_new_nodes,
+    )
+    # unrooted input (trifurcating root): the node ete3 inserts next to a leaf
+    # must not be read as the fully supported terminal edge
+    nwk = "(aaa_1:1,bbb_1:1,((aaa_2:1,bbb_2:1)90:1,ccc_2:1)95:1);"
+    p = tmp_path / "u.nwk"
+    p.write_text(nwk + "\n")
+    t = read_phylo_tree(str(p))
+    resolve_polytomy_marking_new_nodes(t)
+    assert sum(getattr(n, "pt_inserted", False) for n in t.traverse()) == 1
+    sp = PhyloTree(SP3)
+    num_sptree(sp)
+    annotate_gene_tree(t, sp)
+    assert collect_duplication_nodes_legacy(t, "aaa", "bbb", 50) == []

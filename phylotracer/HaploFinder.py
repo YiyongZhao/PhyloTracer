@@ -40,7 +40,6 @@ from tqdm import tqdm
 
 from phylotracer import (
     annotate_gene_tree,
-    find_dup_node,
     gene_id_transfer,
     get_species_set,
     infer_support_scale,
@@ -1104,6 +1103,27 @@ def get_ortholog_pairs_by_species(t, sp1: str, sp2: str) -> List[Tuple[str, str]
     return pairs
 
 
+def resolve_polytomy_marking_new_nodes(tree) -> None:
+    """Resolve polytomies and mark the nodes ete3 inserts (``pt_inserted``).
+
+    Inserted nodes are arbitrary resolutions, not observed bipartitions, so they
+    must never count as supported duplication or speciation nodes. Without the
+    mark the tree-level support rule could read an inserted root child next to a
+    leaf as the (fully supported) terminal edge.
+    """
+    for node in tree.traverse():
+        node.add_feature("pt_original", True)
+    tree.resolve_polytomy(recursive=True, default_dist=0.0)
+    for node in tree.traverse():
+        if not getattr(node, "pt_original", False):
+            node.add_feature("pt_inserted", True)
+
+
+def _supported(node, cutoff, scale) -> bool:
+    """Tree-level support check that rejects nodes inserted by polytomy resolution."""
+    return not getattr(node, "pt_inserted", False) and support_passes(node, cutoff, scale)
+
+
 def collect_speciation_pairs(
     Phylo_t,
     sp1: str,
@@ -1142,7 +1162,7 @@ def collect_speciation_pairs(
             continue
         for gene1, gene2 in get_ortholog_pairs_by_species(spec_node, sp1, sp2):
             pair_node = Phylo_t.get_common_ancestor([gene1, gene2])
-            if support_passes(pair_node, pair_support, scale):
+            if _supported(pair_node, pair_support, scale):
                 gene_a = new_named_gene2gene_dic[gene1]
                 gene_b = new_named_gene2gene_dic[gene2]
                 token = f"{gene2}-r"
@@ -1181,15 +1201,15 @@ def collect_duplication_nodes_legacy(
             continue
         event_nodes = set(event.in_seqs) | set(event.out_seqs)
         dup_node = Phylo_t.get_common_ancestor(list(event_nodes))
-        if not support_passes(dup_node, support_value, scale):
+        if not _supported(dup_node, support_value, scale):
             continue
         children = dup_node.get_children()
         if len(children) != 2:
             continue
         child1, child2 = children
         if not (
-            support_passes(child1, support_value, scale)
-            and support_passes(child2, support_value, scale)
+            _supported(child1, support_value, scale)
+            and _supported(child2, support_value, scale)
         ):
             continue
         sp_set = get_species_set(dup_node)
@@ -1777,7 +1797,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     for tre_ID, tre_path in tre_dic.items():
         Phylo_t0 = read_phylo_tree(tre_path)
-        Phylo_t0.resolve_polytomy(recursive=True, default_dist=0.0)
+        resolve_polytomy_marking_new_nodes(Phylo_t0)
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
 

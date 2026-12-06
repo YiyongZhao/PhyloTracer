@@ -144,8 +144,9 @@ modules give different (corrected) results; see Changed and Fixed.
   from the relaxed coverage and marks a covered lineage as missing only when the
   covered species lie more than `--deepvar` nodes below the lineage. Without
   gene loss strict equals relaxed; strict never reports more coverage than
-  relaxed. 22-species dataset (5,692 GDs): strict AABB / Asymmetric / Complex
-  changed from 4,744 / 790 / 158 to 3,236 / 2,421 / 35.
+  relaxed. 22-species dataset (5,692 GDs): strict AABB / AXBB / AABX / Complex
+  changed from 4,744 / 343 / 447 / 158 to 3,236 / 946 / 1,475 / 35 (relaxed:
+  3,469 / 941 / 1,282 / 0, unchanged).
 
 - **GD support scale** (`GD_Detector`, `GD_Loss_Tracker`, `Tree_Visualizer --visual_gd`):
   support values are no longer converted to percent one value at a time. The
@@ -158,7 +159,12 @@ modules give different (corrected) results; see Changed and Fixed.
   instead of 1.0. Phylo_Rooter, `HaploFinder` (duplication and speciation
   pair nodes), `Hybrid_Tracer` and `calculate_gd_num` use the same rule;
   `find_dup_node` defaults to it (`support_scale_mode="auto"`; `"legacy"`
-  reproduces version 1.0 for comparisons).
+  reproduces version 1.0 for comparisons). Both children of a bifurcating
+  root define the root edge and both get its support (the larger of their two
+  labels), so a root labelled on one side only no longer fails a child-clade
+  cut-off. HaploFinder never accepts nodes that ete3 inserts when resolving
+  polytomies (e.g. at the root of an unrooted input) as duplication or
+  speciation nodes.
   The root's support is the larger of its two children's values, because rooting
   tools often label only one side of the root edge. An internal node without a
   label in a tree on the 0-100 scale holds ete3's default 1.0 and is now read as
