@@ -27,6 +27,22 @@
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Phylo_Rooter scored candidates with stale reconciliation labels**: every
+  candidate root is a copy of the starting tree and kept its `is_gd`/`map`
+  labels, so duplication count, species overlap and duplication consistency
+  (half of the default weight) were not computed for the candidate being
+  scored. Each candidate is now reconciled before scoring; duplication
+  detection inside Phylo_Rooter also uses the per-tree support scale.
+- **Phylo_Rooter depended on how the input was rooted**: an input already
+  rooted on some edge was used as the starting tree, and candidate sets and
+  tie-breaks followed that root. Inputs are now unrooted (keeping the root-edge
+  length) and midpoint-rooted first. Exact score ties, previously decided by
+  floating-point noise (22 of 602 eight-species single-copy trees), now follow
+  the documented candidate order (outgroup, duplication node, MAD, MinVar) and
+  then leaf names. Same tree rooted vs unrooted: roots differed in 92/602 real
+  single-copy trees, now 0. Agreement of the chosen root with the species tree
+  on those trees: 229/602 -> 298/602; known-root simulations are equal or
+  better in all scenarios. Results change for 12 of 68 OrthoBench trees.
 - **Strict GD typing** compared depths only and never checked which species each
   copy contains: a copy that had lost a whole child lineage was typed AABB, and
   the type changed when gene-tree children were swapped. Strict mode now starts

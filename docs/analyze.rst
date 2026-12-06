@@ -100,6 +100,15 @@ Description:
     - ``MulRF`` (Multi-copy RF distance, *lower = better*): normalised Robinson-Foulds distance
       between the rooted gene tree and the species tree. Measures topological concordance.
 
+Candidate generation and selection:
+    The input tree is first unrooted (the two root branches are merged into one
+    edge) and midpoint-rooted, so the result depends only on the unrooted input,
+    not on where the input file happens to be rooted. Each candidate rooting is
+    reconciled with the species tree before it is scored. Because criteria are
+    scaled to 0-1 within each tree, exact ties are common; scores within 1e-9 of
+    the best are treated as tied and resolved by candidate source (outgroup,
+    duplication node, MAD, MinVar) and then by leaf names.
+
 Required Parameters:
     - ``--input_GF_list``       Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree per line.
     - ``--input_imap``          Two-column mapping file (gene_id<TAB>species_name).

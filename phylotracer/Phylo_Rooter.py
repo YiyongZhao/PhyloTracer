@@ -218,6 +218,36 @@ def annotate_mapped_depths(gene_tree, species_tree):
     return gene_tree
 
 
+def _unroot_keep_lengths(tree: object) -> object:
+    """Return an unrooted copy whose former root edge keeps its full length.
+
+    ete3's ``unroot()`` drops the length of the removed root child. Here the
+    two root branches are merged into one edge (length = sum of both), so the
+    unrooted tree is the same whichever edge the input happened to be rooted on.
+    Trees that are already unrooted, or have fewer than three leaves, are
+    returned as copies unchanged.
+    """
+    tree = tree.copy()
+    if len(tree.children) != 2 or len(tree) < 3:
+        return tree
+    a, b = tree.children
+    inner, other = (a, b) if not a.is_leaf() else (b, a)
+    other.dist += inner.dist
+    inner.delete(preserve_branch_length=False)
+    return tree
+
+
+def _canonical_start_tree(tree: object) -> object:
+    """Starting tree for candidate generation that depends only on the unrooted input.
+
+    Candidate roots (outgroup monophyly, duplication nodes, MAD/MinVar ranking)
+    are computed on a rooted starting tree. Using the input's own root made the
+    result depend on where the input file happened to be rooted; the input is
+    therefore unrooted and midpoint-rooted first.
+    """
+    return root_tre_with_midpoint_outgroup(_unroot_keep_lengths(tree))
+
+
 def _root_signature(tree: object) -> tuple:
     """Build a stable signature of the current root split for candidate deduplication."""
     if len(tree.children) < 2:
@@ -469,13 +499,15 @@ def _select_statistical_root_candidate_descriptors(
         max_candidates = 1
     keep_n = min(max_candidates, len(scored))
 
+    # Ties are broken by the candidate's leaf names, not by traversal order,
+    # so the selected set does not depend on how the input tree is written.
     mad_candidates = [
         _candidate_from_leaf_names("MAD", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[0], x[2]))[:keep_n]
+        for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
     ]
     minvar_candidates = [
         _candidate_from_leaf_names("MinVar", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[1], x[2]))[:keep_n]
+        for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
     ]
     return mad_candidates, minvar_candidates
 
@@ -500,6 +532,28 @@ def _merge_unique_root_candidate_descriptors(
             seen.add(sig)
             merged.append(candidate)
     return merged
+
+
+_METHOD_PRIORITY = {"outgroup": 0, "GD": 1, "MAD": 2, "MinVar": 3}
+_SCORE_TIE_TOLERANCE = 1e-9
+
+
+def _select_best_candidate(scores, candidates) -> int:
+    """Index of the best-scoring candidate with a deterministic tie rule.
+
+    Scores within ``_SCORE_TIE_TOLERANCE`` of the maximum are ties (exact ties
+    are common because criteria are min-max scaled within each tree, and
+    floating-point noise must not decide them). Ties go to the candidate source
+    listed first in Methods (outgroup, duplication node, MAD, MinVar) and then to
+    the smallest sorted leaf-name tuple, which does not depend on input order.
+    """
+    scores = list(scores)
+    best = max(scores)
+    tied = [i for i, sc in enumerate(scores) if sc >= best - _SCORE_TIE_TOLERANCE]
+    return min(
+        tied,
+        key=lambda i: (_METHOD_PRIORITY.get(candidates[i].method, 99), candidates[i].leaf_names),
+    )
 
 
 def calculate_tree_statistics(
@@ -577,7 +631,11 @@ def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) ->
     Assumptions:
         Duplication detection is performed by ``find_dup_node``.
     """
-    dup_nodes = find_dup_node(gene_tree, species_tree)
+    # Reconcile the tree being scored: rerooted candidates are copies of the
+    # starting tree and would otherwise carry its is_gd/map labels, which are
+    # wrong for every clade between the old and the new root.
+    annotate_gene_tree(gene_tree, species_tree)
+    dup_nodes = find_dup_node(gene_tree, species_tree, support_scale_mode="auto")
     if not dup_nodes:
         return 0.0, 0, 0.0
     largest_tree = max(dup_nodes, key=lambda node: len(node.get_leaves()))
@@ -804,14 +862,16 @@ def root_main(
                 pbar.update(1)
                 continue
 
-            # 3. Depth annotation & Basal filtering
+            # 3. Canonical starting tree (independent of the input's root),
+            #    depth annotation & basal filtering
+            Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
             Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
 
             current_gene_species = set(get_species_list(Phylo_t2))
             dynamic_basal_set = get_dynamic_basal_set(current_gene_species, renamed_species_tree)
             outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
 
-            gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree)
+            gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
             gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
             mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
                 Phylo_t2, max_candidates=3
@@ -874,9 +934,8 @@ def root_main(
                 # print(deep, var, GD, species_overlap, gd_consistency, RF)
             current_df = pd.DataFrame(temp_stats)
             current_df["score"] = normalize_and_score(current_df, stage1_weights, include_rf=True)
-            best_selection = current_df.nlargest(1, "score")
-            best_row = best_selection.iloc[0]
-            best_position = int(best_selection.index[0])
+            best_position = _select_best_candidate(current_df["score"].tolist(), root_list)
+            best_row = current_df.iloc[best_position]
 
             # ==========================================
             # Output
