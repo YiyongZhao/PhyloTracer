@@ -23,6 +23,8 @@ from phylotracer import (
     num_sptree,
     read_and_return_dict,
     find_dup_node,
+    get_node_support,
+    infer_support_scale,
     num_tre_node,
     annotate_gene_tree,
     gene_id_transfer,
@@ -573,7 +575,8 @@ def get_path_str_with_count_num_lst(
     """
     records = []
     path_info_list = []
-    dup_nodes = find_dup_node(genetree, renamed_sptree)
+    dup_nodes = find_dup_node(genetree, renamed_sptree, support_scale_mode="auto")
+    support_scale = infer_support_scale(genetree)
 
     gd_id = gd_id_start
 
@@ -701,7 +704,7 @@ def get_path_str_with_count_num_lst(
                 {
                     "tre_id": tre_id,
                     "gd_id": gd_id,
-                    "support": dup_node.support,
+                    "support": get_node_support(dup_node, support_scale),
                     "gd_level_name": gd_level_name,
                     "species_display": voucher2taxa_dic.get(species_voucher, species_voucher),
                     "species_voucher": species_voucher,

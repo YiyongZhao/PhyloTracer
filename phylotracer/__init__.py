@@ -46,6 +46,10 @@ __all__ = [
     "realign_branch_length",
     "get_max_deepth",
     "judge_support",
+    "infer_support_scale",
+    "get_node_support",
+    "get_node_support_percent",
+    "normalize_support_threshold",
     "sps_dup_num",
     "get_gene_pairs",
     "find_tre_dup",
@@ -708,6 +712,67 @@ def judge_support(support: float, threshold: float) -> bool:
     return support >= threshold
 
 
+def infer_support_scale(tree) -> float:
+    """Return the support scale of one tree: 100.0 or 1.0.
+
+    The scale is decided once per tree, never per value: if any non-root internal
+    node carries a support value above 1 the tree is on a 0-100 scale (bootstrap,
+    UFBoot, SH-aLRT); otherwise it is on a 0-1 scale (posterior probabilities,
+    local supports) or carries no supports at all. Leaves and the root are
+    excluded because ete3 fills them with the default value 1.0.
+    """
+    for node in tree.traverse():
+        if node.is_leaf() or node.is_root():
+            continue
+        if node.support > 1:
+            return 100.0
+    return 1.0
+
+
+def get_node_support(node, scale: float) -> float:
+    """Return the support of the bipartition defined by ``node``, in the tree's own scale.
+
+    * Leaf: a terminal edge is always present; returns ``scale`` (100 %).
+    * Root: the root of a rooted tree sits on one edge of the unrooted tree,
+      so its support is that edge's support, which rerooting stores on the
+      root's children. Returns the smallest child support. ete3 stores 1.0 on a
+      root without a label, so ``root.support`` itself is never used.
+    * A child of the root whose sibling is a leaf: its bipartition is that
+      terminal edge; returns ``scale`` (100 %).
+    """
+    if node.is_leaf():
+        return scale
+    if node.is_root():
+        children = node.get_children()
+        if not children or any(child.is_leaf() for child in children):
+            return scale
+        return min(child.support for child in children)
+    parent = node.up
+    if parent is not None and parent.is_root() and any(
+        sibling.is_leaf() for sibling in parent.get_children() if sibling is not node
+    ):
+        return scale
+    return node.support
+
+
+def get_node_support_percent(node, scale: float) -> float:
+    """Return ``get_node_support`` converted to percent using the tree-level scale."""
+    value = get_node_support(node, scale)
+    return value * 100.0 if scale == 1.0 else value
+
+
+def normalize_support_threshold(threshold: float) -> float:
+    """Return a support cutoff in percent.
+
+    Cutoffs are documented on a 0-100 scale; a value strictly between 0 and 1
+    (e.g. 0.5) is read as a fraction and converted (0.5 -> 50). A cutoff of
+    exactly 1 means 1 %.
+    """
+    if 0 < threshold < 1:
+        return threshold * 100.0
+    return float(threshold)
+
+
 def sps_dup_num(sps_list: List[str], unique_sps: Set[str]) -> int:
     """Count the number of duplicated species in a list of species labels.
 
@@ -845,6 +910,7 @@ def find_dup_node(
     dup_species_num: int = 2,
     dup_species_percent: float = 0,
     max_topology_distance: int = 1,
+    support_scale_mode: str = "legacy",
 ) -> List:
     """Identify duplication nodes using reconciliation and overlap criteria.
 
@@ -859,6 +925,11 @@ def find_dup_node(
             relative to all species under the node.
         max_topology_distance (int): Maximum allowed distance between the
             overlap LCA and the mapped duplication node in the species tree.
+        support_scale_mode (str): ``"auto"`` decides the support scale once per
+            tree (``infer_support_scale``) and uses ``get_node_support_percent``
+            (root support = root-edge support; leaves = 100 %). ``"legacy"``
+            (default, kept for modules not yet migrated) uses ``judge_support``,
+            which converts every value <= 1 to percent.
 
     Returns:
         List: List of ete3 nodes that meet duplication criteria.
@@ -868,18 +939,32 @@ def find_dup_node(
         uses species labels compatible with ``species_tree``."""
     dup_nodes = []
 
+    if support_scale_mode not in ("legacy", "auto"):
+        raise ValueError(f"support_scale_mode must be 'legacy' or 'auto', got {support_scale_mode!r}")
+    if support_scale_mode == "auto":
+        scale = infer_support_scale(gene_tree)
+        gd_cutoff = normalize_support_threshold(gd_support)
+        clade_cutoff = normalize_support_threshold(clade_support)
+
+        def passes(n, cutoff):
+            return get_node_support_percent(n, scale) >= cutoff
+    else:
+        def passes(n, cutoff):
+            return judge_support(n.support, cutoff)
+        gd_cutoff, clade_cutoff = gd_support, clade_support
+
     for node in gene_tree.traverse("postorder"):
         if node.is_leaf() or not getattr(node, "is_gd", False):
             continue
         
-        if not judge_support(node.support, gd_support):
+        if not passes(node, gd_cutoff):
             continue
         
         children = node.get_children()
         if len(children) != 2:
             continue
 
-        if any(not judge_support(c.support, clade_support) for c in children):
+        if any(not passes(c, clade_cutoff) for c in children):
             continue
 
         if not hasattr(node, 'map') or node.map == "unknown":

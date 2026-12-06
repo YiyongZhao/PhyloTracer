@@ -311,6 +311,18 @@ Optional Parameters:
     - ``--gdtype_mode``             GD type assignment mode: ``relaxed`` (default) or ``strict``.
     - ``--output_dir``              Output directory (default: current working directory).
 
+Support values:
+    The support scale is decided once per gene tree: if any non-root internal
+    node has a value above 1 the tree is read on a 0-100 scale (bootstrap,
+    UFBoot), otherwise on a 0-1 scale (posterior probabilities); a tree without
+    support labels is treated as fully supported. ``--gd_support`` and
+    ``--subclade_support`` are percentages; a value strictly between 0 and 1
+    (e.g. 0.5) is read as a fraction (50). The support of a GD at the root is the
+    support of the rooted edge (stored on both root children after rerooting),
+    not ete3's default root value 1.0; leaves count as 100 %. The ``gd_support``
+    output column reports this value on the tree's own scale. GD_Loss_Tracker
+    and Tree_Visualizer ``--visual_gd`` use the same rule.
+
 Output:
     - ``gd_result_relaxed.txt`` (or ``gd_result_strict.txt``)  Tab-delimited GD event table.
     - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD type assignment table.

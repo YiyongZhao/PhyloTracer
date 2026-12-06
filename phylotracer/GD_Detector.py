@@ -24,6 +24,8 @@ from phylotracer import (
     num_sptree,
     annotate_gene_tree,
     find_dup_node,
+    get_node_support,
+    infer_support_scale,
     get_species_set,
     get_gene_pairs,
     gene_id_transfer,
@@ -128,7 +130,9 @@ def write_gene_duplication_results(
                 duplicated_species_count_threshold,
                 duplicated_species_percentage_threshold,
                 max_topology_distance,
+                support_scale_mode="auto",
             )
+            support_scale = infer_support_scale(gene_tree)
 
 
             for node in gene_tree.traverse("postorder"):
@@ -184,7 +188,7 @@ def write_gene_duplication_results(
                     species = voucher_to_taxa.get(sp, sp)
 
                     fout.write(
-                        f"{tree_id}\t{gd_num}\t{clade.support}\t"
+                        f"{tree_id}\t{gd_num}\t{get_node_support(clade, support_scale)}\t"
                         f"{new_name_to_gene.get(gene_a, 'NA')}\t"
                         f"{new_name_to_gene.get(gene_b, 'NA')}\t"
                         f"{level}\t{species}\t"

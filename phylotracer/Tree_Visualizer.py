@@ -84,6 +84,7 @@ def dup_nodeids_from_numbered_gfs(
         dup_species_num,
         dup_species_proportion,
         deepvar,
+        support_scale_mode="auto",
     )
     phylo_t1 = Tree(phylo_t.write())
     num_tre_node(phylo_t1)
