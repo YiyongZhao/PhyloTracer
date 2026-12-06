@@ -432,17 +432,25 @@ def pool_node_records(summary_dic, hyb_dic, node_species, leafs):
     untested cells with 0, so a tested hybrid's gamma was diluted by untested
     ones and empty cells were drawn as 0).
     """
+    order = {leaf: i for i, leaf in enumerate(leafs)}
     cells = defaultdict(list)
     for hyb in node_species:
         for key in hyb_dic.get(hyb, []):
             p1, _, p2 = key.split("-")
-            cells[(p1, p2)].extend(summary_dic[key])
+            if p1 not in order or p2 not in order:
+                continue
+            gammas = [float(r[4]) for r in summary_dic[key]]
+            # The heat map shows the lower triangle (row later than column in
+            # leaf order); gamma is stored as the share of the row parent.
+            if order[p1] > order[p2]:
+                cells[(p1, p2)].extend(gammas)
+            else:
+                cells[(p2, p1)].extend(1.0 - g for g in gammas)
     tup_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
     gamma_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
-    for (p1, p2), records in cells.items():
-        if p1 in tup_df.index and p2 in tup_df.columns:
-            tup_df.loc[p1, p2] = len(records)
-            gamma_df.loc[p1, p2] = round(calculate_gamma(records), 3)
+    for (row, col), gammas in cells.items():
+        tup_df.loc[row, col] = len(gammas)
+        gamma_df.loc[row, col] = round(float(np.mean(gammas)), 3)
     return tup_df, gamma_df
 
 
@@ -537,6 +545,10 @@ def create_hot_map_node(summary_dic, hyb_dic, node, t, filename):
     mask_upper = np.triu(np.ones_like(gamma_result_df, dtype=bool), k=1)
     tup_result_df[mask_upper] = np.nan
     gamma_result_df[mask_upper] = np.nan
+    if _all_nan(gamma_result_df):
+        logger.warning("Node %s: all tested parent pairs lie inside the clade; writing a placeholder panel.", node.name)
+        save_placeholder_heatmap(filename, f"No parent pairs outside node {node.name}")
+        return
 
     nan_mask = gamma_result_df.isna()
     tup_annot = tup_result_df.map(lambda x: "" if np.isnan(x) else str(int(x))).where(~nan_mask, other="")

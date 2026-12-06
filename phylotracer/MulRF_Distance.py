@@ -340,7 +340,7 @@ def mulrf_main(
         precomputed: Dict[str, Optional[Dict[str, Any]]] = {}
         for idx, (tre_id, tree_path) in enumerate(items, start=1):
             try:
-                gt = Tree(tree_path)
+                gt = read_tree(tree_path)
                 precomputed[tre_id] = _precompute_gene_tree_features(
                     gt,
                     gene2sp_map_1,
@@ -436,7 +436,7 @@ def mulrf_main(
         sp_tree = read_tree(species_tree_path)
         for tre_id, tree_path in tre_dic.items():
             try:
-                gt = Tree(tree_path)
+                gt = read_tree(tree_path)
                 res = compute_mulrf(gt, sp_tree, gene2sp_map_1, separator, position)
                 row = {
                     "tre_id": tre_id,

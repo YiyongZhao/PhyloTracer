@@ -18,6 +18,7 @@ import pandas as pd
 from ete3 import PhyloTree
 
 from phylotracer import (
+    read_phylo_tree,
     rename_input_tre,
     get_species_set,
     num_sptree,
@@ -894,7 +895,7 @@ def get_path_str_num_dic(
     global_gd_id = 1
 
     for tre_id, tre_path in tre_dic.items():
-        t = PhyloTree(tre_path)
+        t = read_phylo_tree(tre_path)
         
         if len(t.children) != 2:
             logger.warning("%s is not a binary tree, skipping.", tre_id)

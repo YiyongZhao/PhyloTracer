@@ -972,6 +972,8 @@ def split_main(
                     tre_ID,
                 )
             except TypeError as exc:
+                if "two childs" not in str(exc):
+                    raise
                 # ete3 species-overlap reconciliation requires binary internal nodes
                 logger.warning("%s skipped: %s (resolve internal polytomies first).", tre_ID, exc)
                 continue

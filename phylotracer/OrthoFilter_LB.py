@@ -25,6 +25,7 @@ except ImportError:
 from tqdm import tqdm
 
 from phylotracer import (
+    read_tree,
     gene_id_transfer,
     get_species_set,
     num_tre_node,
@@ -418,7 +419,7 @@ def prune_main_LB(
 
     for tree_id, tree_path in pbar:
         pbar.set_description(f"Processing {tree_id}")
-        tree = Tree(tree_path)
+        tree = read_tree(tree_path)
         tree.ladderize()
         tree.resolve_polytomy(recursive=True)
         tree.sort_descendants("support")

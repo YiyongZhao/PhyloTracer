@@ -314,11 +314,18 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
     its default 1.0, which the per-tree support scale reads as fully supported).
     """
     multi = named = 0
+    number = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
     for node in tree.traverse():
         if node.is_leaf() or not node.name:
             continue
-        if _MULTI_SUPPORT_LABEL.match(node.name):
-            node.support = float(node.name.split("/")[0])
+        label = node.name.strip()
+        fields = label.split("/")
+        values = [f for f in fields if number.match(f)]
+        if number.match(label):
+            node.support = float(label)            # plain numeric label
+            node.name = ""
+        elif len(fields) > 1 and values and all(number.match(f) or f == "" for f in fields):
+            node.support = float(values[0])        # e.g. 88.5/95 or /95: first available value
             node.name = ""
             multi += 1
         else:
@@ -749,9 +756,10 @@ def get_node_support(node, scale: float) -> float:
 
     * Leaf: a terminal edge is always present; returns ``scale`` (100 %).
     * Root: the root of a rooted tree sits on one edge of the unrooted tree,
-      so its support is that edge's support, which rerooting stores on the
-      root's children. Returns the smallest child support. ete3 stores 1.0 on a
-      root without a label, so ``root.support`` itself is never used.
+      so its support is that edge's support. Rerooting stores it on both root
+      children, but trees rooted by other tools often carry it on one child
+      only (the other holds ete3's default 1.0), so the larger child value is
+      used. ``root.support`` itself (ete3 default 1.0) is never used.
     * A child of the root whose sibling is a leaf: its bipartition is that
       terminal edge; returns ``scale`` (100 %).
     """
@@ -761,7 +769,7 @@ def get_node_support(node, scale: float) -> float:
         children = node.get_children()
         if not children or any(child.is_leaf() for child in children):
             return scale
-        return min(child.support for child in children)
+        return max(child.support for child in children)
     parent = node.up
     if parent is not None and parent.is_root() and any(
         sibling.is_leaf() for sibling in parent.get_children() if sibling is not node

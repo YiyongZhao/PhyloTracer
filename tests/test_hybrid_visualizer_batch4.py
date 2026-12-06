@@ -43,20 +43,34 @@ def test_sentinel_and_nan_records_are_skipped(tmp_path):
     assert len(out) == 1 and float(out[0][4]) == pytest.approx(0.6)
 
 
-def test_node_summary_pools_records_and_keeps_untested_cells_empty(tmp_path):
+def test_node_summary_pools_records_in_the_drawn_triangle(tmp_path):
     leafs = ["A", "B", "C", "D", "E"]
     rows = [("A", "C", "B", 5, 1e-5, 0.8)] * 2 + [("A", "D", "B", 5, 1e-5, 0.4)] * 4
     summary = calculate_three_tup(parse_hyde_out(_write(tmp_path, rows)))
     hyb = get_hybrid_dic(summary)
     counts, gamma = pool_node_records(summary, hyb, ["C", "D"], leafs)
-    assert counts.loc["A", "B"] == 6
-    assert gamma.loc["A", "B"] == pytest.approx((2 * 0.8 + 4 * 0.4) / 6, abs=1e-3)
-    assert np.isnan(counts.loc["A", "E"]) and np.isnan(gamma.loc["A", "E"])
+    # cell in the lower triangle (row later in leaf order); gamma = share of the row parent (B)
+    assert counts.loc["B", "A"] == 6 and np.isnan(counts.loc["A", "B"])
+    assert gamma.loc["B", "A"] == pytest.approx((2 * 0.2 + 4 * 0.6) / 6, abs=1e-3)
+    assert np.isnan(counts.loc["E", "A"]) and np.isnan(gamma.loc["E", "A"])
 
 
-def test_node_heatmap_runs_on_current_pandas(tmp_path):
-    t = Tree("(((C,D)n1,(A,B)),E);", format=1)
+@pytest.mark.parametrize("newick", ["(((C,D)n1,(A,B)),E);", "(E,((B,A),(D,C)n1));"])
+def test_node_heatmap_draws_pairs_outside_the_clade_whatever_the_leaf_order(tmp_path, newick, monkeypatch):
+    import phylotracer.Hybrid_Visualizer as HV
+    placeholders, drawn = [], []
+    monkeypatch.setattr(HV, "save_placeholder_heatmap", lambda f, m: placeholders.append(m))
+    real = HV.sns.heatmap
+
+    def spy(data, *a, **k):
+        mask = k.get("mask")
+        visible = data.where(~mask) if mask is not None else data
+        drawn.append(int(visible.notna().sum().sum()))
+        return real(data, *a, **k)
+
+    monkeypatch.setattr(HV.sns, "heatmap", spy)
+    t = Tree(newick, format=1)
     rows = [("A", "C", "E", 5, 1e-5, 0.8), ("A", "D", "E", 5, 1e-5, 0.4)]
     summary = calculate_three_tup(parse_hyde_out(_write(tmp_path, rows)))
     create_hot_map_node(summary, get_hybrid_dic(summary), t & "n1", t, str(tmp_path / "n1"))
-    assert (tmp_path / "n1_hotmap.png").exists()
+    assert placeholders == [] and drawn and min(drawn) >= 1

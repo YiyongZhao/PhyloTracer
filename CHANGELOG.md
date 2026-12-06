@@ -5,8 +5,8 @@
 ### Added
 - **GD_Loss_Tracker copy-resolved outputs**: `gd_loss.csv` gains `Lost copy`,
   `Retained copy path` and `GD loss pattern by copy` (inserted after
-  `Species final loss type`; all existing columns, their order, and the final
-  `GD loss path` column are unchanged). New `gd_loss_events.tsv` lists one row
+  `Species final loss type`; the final `GD loss path` column is unchanged; see
+  also `GD node`, inserted after `GD support`, under Changed). New `gd_loss_events.tsv` lists one row
   per loss event with the lost copy (A/B/AB), the retained copy, affected
   species, affected species absent from the family, and the retained copy's
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
@@ -34,6 +34,17 @@
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Readers**: after the format-1 fallback, plain numeric labels are read as
+  supports and `x/y` labels use the first available value (also `/95`).
+  GD_Loss_Tracker, OrthoFilter_LB, OrthoFilter_Mono and MulRF_Distance now read
+  gene trees with the same readers as the other modules (they aborted on
+  `88.5/95` or named internal nodes).
+- **Hybrid_Visualizer** node mode placed pooled cells by sorted parent names but
+  masked the upper triangle in species-tree order, so cells could be hidden and an
+  empty figure written; cells are now placed in the drawn triangle with gamma as
+  the share of the row parent, and a placeholder is written when no pair remains
+  after masking.
+- **Phylo_Rooter** selection tolerates NaN scores.
 - **HaploFinder**: only duplication nodes with the smallest leaf count in each
   tree were used, so larger independent duplications gave no paralogous pairs
   (example data: 388 -> 490 pairs, all previous pairs kept); nested duplications
@@ -115,8 +126,10 @@
   floating-point noise (22 of 602 eight-species single-copy trees), now follow
   the documented candidate order (outgroup, duplication node, MAD, MinVar) and
   then leaf names. Same tree rooted vs unrooted: roots differed in 92/602 real
-  single-copy trees, now 0. Agreement of the chosen root with the species tree
-  on those trees: 229/602 -> 298/602; known-root simulations are equal or
+  single-copy trees, now 0. When both root sides have the same number of tips,
+  the depth criterion now uses the larger of their depths (it used whichever
+  side was written second). Agreement of the chosen root with the species tree
+  on those trees: 229/602 -> 343/602; known-root simulations are equal or
   better in all scenarios. Results change for 12 of 68 OrthoBench trees.
 - **Strict GD typing** compared depths only and never checked which species each
   copy contains: a copy that had lost a whole child lineage was typed AABB, and
@@ -135,9 +148,16 @@
   `gd_support` / `GD support` columns. Cut-offs strictly between 0 and 1 are read
   as fractions; a cut-off of 1 now means 1 %. On the bundled 30-species example
   the detected GD set is unchanged; three root GDs now report 83, 98 and 100
-  instead of 1.0. `HaploFinder`, `Hybrid_Tracer`, `Phylo_Rooter` and
-  `calculate_gd_num` still use the legacy rule (`support_scale_mode="legacy"`)
-  and will be migrated separately.
+  instead of 1.0. Phylo_Rooter also uses this rule; `HaploFinder`,
+  `Hybrid_Tracer` and `calculate_gd_num` still use the legacy rule
+  (`support_scale_mode="legacy"`) and will be migrated separately.
+  The root's support is the larger of its two children's values, because rooting
+  tools often label only one side of the root edge. An internal node without a
+  label in a tree on the 0-100 scale holds ete3's default 1.0 and is now read as
+  1 % (previously 100 %); IQ-TREE leaves such labels off near-zero-length
+  branches. Trees without any support labels are still treated as fully
+  supported. `--gd_support` and `--subclade_support` accept fractions on the
+  command line (GD_Detector, GD_Loss_Tracker, Tree_Visualizer).
 - **GD_Loss_Tracker parsimony mode**: clade covers are now built per transition
   type *and* per lost GD copy (A, B, or both). Previously two species that lost
   different copies could be merged into one ancestral loss at a node that still
@@ -145,3 +165,17 @@
   bundled 30-species example 4 of 243 GD events change: four ancestral `2_1`
   assignments move to the nodes where each copy was actually lost (`P2_1` total
   295 -> 299); `P2_0`, `P1_0` and all accumulate counts are unchanged.
+
+### Notes
+- Bundled outputs under `example_data/*/` (e.g. `12_GD_Loss_Tracker/gd_loss_tracker/`)
+  were produced by the previous version and still show the old labels and columns;
+  regenerate them with `example_data/run_all_examples.sh`.
+- Hybrid_Visualizer cannot recompute Hybrid_Tracer's per-matrix Bonferroni
+  threshold from `hyde_out.txt`; drawing that file still shows non-significant
+  records (a warning is logged). Use `hyde_filtered_out.txt`.
+- HaploFinder: with no speciation (red) pairs the projection is never confident
+  (previously duplication pairs alone could make it confident).
+- Hybrid_Tracer: a matrix column with no sequence at all is no longer written
+  as an all-gap block.
+- Ortho_Retriever skips only families that fail because of a polytomy; other
+  errors are raised.

@@ -29,6 +29,7 @@ except ImportError:
 from tqdm import tqdm
 
 from phylotracer import (
+    read_tree,
     num_tre_node,
     read_and_return_dict,
     rename_input_tre,
@@ -912,7 +913,7 @@ def prune_main_Mono(
     pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")
     for tre_ID, tre_path in tre_dic.items():
         pbar.set_description(f"Processing {tre_ID}")
-        t0 = Tree(tre_path)
+        t0 = read_tree(tre_path)
         t0.ladderize()
         t0.resolve_polytomy(recursive=True)
         t0.sort_descendants("support")
