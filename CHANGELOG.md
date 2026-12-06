@@ -181,9 +181,12 @@ modules give different (corrected) results; see Changed and Fixed.
   295 -> 299); `P2_0`, `P1_0` and all accumulate counts are unchanged.
 
 ### Notes
-- Bundled outputs under `example_data/*/` (e.g. `12_GD_Loss_Tracker/gd_loss_tracker/`)
-  were produced by the previous version and still show the old labels and columns;
-  regenerate them with `example_data/run_all_examples.sh`.
+- Bundled outputs under `example_data/*/` were regenerated with this version
+  (they were already out of date in 1.0: the 1.0 code did not reproduce 65 of
+  them). `hyde_gene_matrices_unified.csv` (3 MB) is not bundled. Files written
+  only by older versions (HaploFinder `color_label.txt`, `gd_pairs_dotplot.*`,
+  `gene_conversion*.txt`; GD_Loss_Visualizer `gd_loss_pie_visualizer.png`) are
+  still present and are not produced by this version.
 - Hybrid_Visualizer cannot recompute Hybrid_Tracer's per-matrix Bonferroni
   threshold from `hyde_out.txt`; drawing that file still shows non-significant
   records (a warning is logged). Use `hyde_filtered_out.txt`.
