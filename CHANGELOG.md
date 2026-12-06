@@ -12,6 +12,13 @@
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Species-cluster distance** (`MulRF_Distance`, Phylo_Rooter's RF criterion):
+  clusters formed by copies of one species (e.g. `(A_1,A_2)`) are no longer counted
+  as conflict. Previously a multi-copy tree in full agreement with the species tree
+  had a non-zero distance, and removing redundant copies lowered the distance
+  regardless of topology. Single-copy results are unchanged. Help and docs now
+  describe the metric as a normalized species-cluster (Robinson-Foulds type)
+  distance; it is not the MulRF supertree distance of Chaudhary et al. (2013).
 - **GD types** (`GD_Detector`, `GD_Visualizer`, `Hybrid_Tracer`): `AXBB` and
   `AABX` are reported together as `Asymmetric`. The two classes differed only by
   which child of the mapped species-tree node was written first in the Newick
@@ -27,6 +34,27 @@
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **OrthoFilter_Mono** ranked non-target candidates by a product of min-max
+  normalised factors that was 0 for every candidate at the minimum of either
+  factor, so among those the removed tip depended on child order (example data:
+  4/100 trees changed when children were reversed, now 0/100). The factors are now
+  scaled to (0, 1] and ties are broken by leaf name; the delete log reports
+  `removal_rank`. A strictly lexicographic ranking (as worded in the manuscript)
+  was tested and rejected: filtered trees agreed less with the species tree
+  (worse in 32 vs better in 19 of 100 example trees); the scaled product keeps the
+  original quality (mean species-cluster distance 0.4041 vs 0.4044). The pass-1
+  rule keeping one tip of each non-target clade is now applied cumulatively.
+- **Hybrid_Tracer** wrote matrix rows in order of first appearance in a batch, so
+  HyDe tested the same parent pair as (P1,H,P2) in one batch and (P2,H,P1) in
+  another (gamma vs 1 - gamma). Rows are now in species-tree order. A missing gene
+  was padded with gaps as long as the longest sequence of the batch, shifting the
+  species' later genes; it is now padded to its own alignment length.
+- **Hybrid_Visualizer**: both orientations of a parent pair are pooled (gamma
+  flipped to the sorted-first parent) instead of one hiding the other; records
+  with HyDe's sentinel Z (99999.9) or a missing P value are skipped; node mode no
+  longer crashes on pandas 3 and pools raw records per cell instead of averaging
+  per-hybrid tables with untested cells as 0. Reading `hyde_out.txt` (unfiltered)
+  logs a warning; the README example now uses `hyde_filtered_out.txt`.
 - **Branch-length precision in written trees** (Phylo_Rooter, PhyloSupport_Scaler,
   PhyloTree_CollapseExpand, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever):
   output copied the input's notation, so one token such as `1e-06` switched the

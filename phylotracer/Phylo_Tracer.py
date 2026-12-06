@@ -176,7 +176,7 @@ Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # MulRF_Distance command
-MulRF_Distance_parser = subparsers.add_parser('MulRF_Distance', help='Compute copy-aware MulRF conflict in mode1 (gene-gene) or mode2 (gene-species)', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer MulRF_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap')
+MulRF_Distance_parser = subparsers.add_parser('MulRF_Distance', help='Compute a normalized species-cluster distance (rooted, Robinson-Foulds type) in mode1 (gene-gene) or mode2 (gene-species); clusters of copies of one species are not counted. Not the MulRF supertree distance of Chaudhary et al.', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer MulRF_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap')
 MulRF_Distance_parser.add_argument('--mode', choices=['1', '2'], required=True, help='Comparison mode: 1=Gene Tree vs Gene Tree, 2=Gene Tree vs Species Tree')
 MulRF_Distance_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 MulRF_Distance_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')

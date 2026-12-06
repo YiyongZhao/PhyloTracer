@@ -893,6 +893,15 @@ def run_hyde_from_matrix_integrated(
     if not seq_dic:
         return []
 
+    # HyDe tests ordered (P1, Hybrid, P2) triples in the order taxa appear in
+    # the map file. Write rows in species-tree order (target clade first, other
+    # taxa after, sorted) so the same pair of parents is always tested in the
+    # same orientation; otherwise gamma and 1 - gamma for one hybrid could be
+    # reported by different batches as if they were different triples.
+    clade_order = [sp for sp in clade.get_leaf_names() if sp in clean_matrix.index]
+    others = sorted(sp for sp in clean_matrix.index if sp not in set(clade_order))
+    clean_matrix = clean_matrix.loc[clade_order + others]
+
     target_sps = clade.get_leaf_names()
 
     import tempfile
@@ -1015,13 +1024,19 @@ def matrix_to_phy(
     species_seqs = defaultdict(str)
 
     for col in clean_matrix.columns:
+        present = [g for g in clean_matrix[col] if g != "-" and g in seq_dic]
+        if not present:
+            continue
+        # Genes of one column come from one family alignment; a missing gene is
+        # padded to that alignment's length (not the longest sequence of the
+        # whole batch, which shifted every later gene of that species).
+        col_len = max(len(seq_dic[g]) for g in present)
+        if any(len(seq_dic[g]) != col_len for g in present):
+            logger.warning("Column %s: sequences of unequal length (unaligned input?); padding to %d", col, col_len)
         for species, gene_id in clean_matrix[col].items():
             sp = voucher2taxa_dic.get(species, species)  # guard against missing voucher
-            if gene_id != "-" and gene_id in seq_dic:
-                seq = seq_dic[gene_id]
-            else:
-                seq = "-" * max(len(s) for s in seq_dic.values())
-            species_seqs[sp] += seq
+            seq = seq_dic[gene_id] if (gene_id != "-" and gene_id in seq_dic) else ""
+            species_seqs[sp] += seq + "-" * (col_len - len(seq))
 
     if trim:
         def trimal_matrix(concat_matrix: dict):

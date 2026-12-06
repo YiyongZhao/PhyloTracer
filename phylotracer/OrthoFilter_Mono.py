@@ -479,6 +479,24 @@ def score_alien_candidates(
         coverage_term = -np.log10(item["alien_coverage"] + 1e-4)
         item["combined_score"] = phylo_norm[idx] * deep_norm[idx] * coverage_term
 
+    # Removal order: the product of (taxon distance) x (nesting depth) x
+    # (small tip fraction), as intended by the combined score, but with each
+    # factor scaled to (0, 1] instead of [0, 1]. With min-max scaling every
+    # candidate at the minimum of either factor scored exactly 0, and among
+    # those the removed tip depended on child order. Remaining ties are broken
+    # by leaf name, independent of how the tree is written.
+    def _scaled_pos(values):
+        lo, hi = min(values), max(values)
+        return [(v - lo + 1.0) / (hi - lo + 1.0) for v in values]
+
+    phylo_pos = _scaled_pos(phylo_values)
+    deep_pos = _scaled_pos(deep_values)
+    for idx, item in enumerate(results):
+        item["removal_score"] = phylo_pos[idx] * deep_pos[idx] * (-np.log10(item["alien_coverage"] + 1e-4))
+    ranked = sorted(results, key=lambda it: (-it["removal_score"], min(it["leaf_names"])))
+    for rank, item in enumerate(ranked, start=1):
+        item["removal_rank"] = rank
+
     return results
 
 
@@ -516,7 +534,11 @@ def select_alien_tips_for_removal(
     )
 
     removal_set = set()
-    sorted_scores = sorted(scores, key=lambda x: x["combined_score"], reverse=True)
+    removed_per_clade = Counter()
+    if all("removal_rank" in item for item in scores):
+        sorted_scores = sorted(scores, key=lambda x: x["removal_rank"])
+    else:  # callers that only supply the legacy score
+        sorted_scores = sorted(scores, key=lambda x: x["combined_score"], reverse=True)
 
     def _current_purity() -> float:
         remaining_alien_local = max(alien_count - len(removal_set), 0)
@@ -534,15 +556,18 @@ def select_alien_tips_for_removal(
             continue
 
         removed_by_clade = Counter(leaf_to_clade.get(name, "") for name in new_leaves)
+        # keep at least one tip of each non-target clade, counting tips already
+        # removed by earlier candidates of the same clade
         if any(
             clade_label
-            and alien_clade_counts.get(clade_label, 0) <= removed_count
+            and alien_clade_counts.get(clade_label, 0) <= removed_per_clade[clade_label] + removed_count
             for clade_label, removed_count in removed_by_clade.items()
         ):
             continue
         if len(removal_set) + len(new_leaves) > max_remove:
             continue
         removal_set.update(new_leaves)
+        removed_per_clade.update(removed_by_clade)
 
     # Pass 2 (fallback): if purity target is still unmet, allow deleting the last alien tip
     # of a non-target clade.
@@ -714,7 +739,7 @@ def prune_one_clade_in_tree(
                     f"{dominant_root_leaf_count}\t{dominant_target_count}\t{dominant_total_count}\t"
                     f"{dominant_purity_val}\t{removed_gene}\ttip\t1\t"
                     f"{item['phylo_distance']}\t{item['alien_coverage']}\t{item['alien_deepvar']}\t"
-                    f"{item['combined_score']}\t1\t{removed_gene}\n"
+                    f"{item.get('removal_rank', 'NA')}\t1\t{removed_gene}\n"
                 )
 
         removal_set.update(selected)
@@ -901,7 +926,7 @@ def prune_main_Mono(
                 "dominant_target_count\tdominant_total_count\tdominant_purity\t"
                 "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
                 "phylo_distance\talien_coverage\t"
-                "alien_deepvar\tcombined_score\tremoved_flag\tremoved_tips_original\n"
+                "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
             )
 
             if visual:

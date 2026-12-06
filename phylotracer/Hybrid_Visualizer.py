@@ -55,6 +55,10 @@ def parse_hyde_out(filename):
     """
     lst = []
     header_map = None
+    if os.path.basename(filename) == "hyde_out.txt":
+        logger.warning(
+            "%s holds all HyDe tests without the significance filter; use "
+            "hyde_filtered_out.txt from Hybrid_Tracer to draw retained signals only.", filename)
     with open(filename, "r") as f:
         for i in f:
             i1 = i.strip().split("\t")
@@ -70,15 +74,30 @@ def parse_hyde_out(filename):
                 p2 = i1[header_map["P2"]]
                 pvalue = i1[header_map["Pvalue"]]
                 gamma = i1[header_map["Gamma"]]
+                zscore = i1[header_map["Zscore"]] if "Zscore" in header_map else "nan"
             else:
                 p1, hybrid, p2 = i1[0], i1[1], i1[2]
-                pvalue, gamma = i1[4], i1[5]
+                zscore, pvalue, gamma = i1[3], i1[4], i1[5]
 
-            if gamma == "nan":
+            try:
+                g = float(gamma)
+                pv = float(pvalue)
+            except ValueError:
                 continue
-            elif 0 < float(gamma) < 1:
-                tup = [p1, hybrid, p2, pvalue, gamma]
-                lst.append(tup)
+            if not (0 < g < 1) or np.isnan(pv):
+                continue
+            try:
+                if abs(float(zscore)) == 99999.9:  # HyDe sentinel: test not computable
+                    continue
+            except ValueError:
+                pass
+            # One orientation per parent pair: HyDe reports (P1,H,P2) with gamma
+            # and (P2,H,P1) with 1 - gamma for the same hypothesis. Store every
+            # record with the parents in sorted order so both orientations are
+            # pooled into one cell instead of one silently hiding the other.
+            if p2 < p1:
+                p1, p2, g = p2, p1, 1.0 - g
+            lst.append([p1, hybrid, p2, pvalue, repr(g)])
     return lst
 
 
@@ -404,6 +423,29 @@ def save_placeholder_heatmap(filename, message):
     plt.close(fig)
 
 
+def pool_node_records(summary_dic, hyb_dic, node_species, leafs):
+    """Count and mean gamma per (P1, P2) cell over all hybrids inside a clade.
+
+    Raw HyDe records of every hybrid in ``node_species`` are pooled per parent
+    pair: the count is the number of records and gamma their mean. Cells with
+    no record stay NaN (earlier versions averaged per-hybrid tables and filled
+    untested cells with 0, so a tested hybrid's gamma was diluted by untested
+    ones and empty cells were drawn as 0).
+    """
+    cells = defaultdict(list)
+    for hyb in node_species:
+        for key in hyb_dic.get(hyb, []):
+            p1, _, p2 = key.split("-")
+            cells[(p1, p2)].extend(summary_dic[key])
+    tup_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
+    gamma_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
+    for (p1, p2), records in cells.items():
+        if p1 in tup_df.index and p2 in tup_df.columns:
+            tup_df.loc[p1, p2] = len(records)
+            gamma_df.loc[p1, p2] = round(calculate_gamma(records), 3)
+    return tup_df, gamma_df
+
+
 def _average_dataframes(summary_frames):
     """Average aligned DataFrames, returning None when the input is empty."""
     if not summary_frames:
@@ -479,32 +521,12 @@ def create_hot_map_node(summary_dic, hyb_dic, node, t, filename):
 
     node_s = node.get_leaf_names()
     leafs = t.get_leaf_names()
-    df_lst = []
-    for i in node_s:
-        if i not in hyb_dic:
-            continue
-        a_hyb_to_three_tup_list = hyb_dic[i]
-        tup_df, gamma_df, filtered_gamma_df = from_summary_get_hyb_to_date(
-            summary_dic,
-            a_hyb_to_three_tup_list,
-            leafs,
-        )
-        df_lst.append((tup_df, gamma_df, filtered_gamma_df))
+    tup_result_df, gamma_result_df = pool_node_records(summary_dic, hyb_dic, node_s, leafs)
 
-    summary_tup_df = [d[0] for d in df_lst]
-    summary_gamma_df = [d[1] for d in df_lst]
-    summary_filter_df = [d[2] for d in df_lst]
-
-    tup_result_df = _average_dataframes(summary_tup_df)
-    gamma_result_df = _average_dataframes(summary_gamma_df)
-    filter_result_df = _average_dataframes(summary_filter_df)
-
-    if _all_nan(tup_result_df) or _all_nan(gamma_result_df) or _all_nan(filter_result_df):
+    if _all_nan(tup_result_df) or _all_nan(gamma_result_df):
         logger.warning("No valid HyDe summaries for node %s; writing a placeholder panel.", node.name)
         save_placeholder_heatmap(filename, f"No valid HyDe summaries for node {node.name}")
         return
-
-    tup_result_df = tup_result_df.fillna(0).astype(int)  # fillna before int cast to avoid ValueError
 
     for leaf in node_s:
         tup_result_df.loc[:, leaf] = np.nan
@@ -517,7 +539,7 @@ def create_hot_map_node(summary_dic, hyb_dic, node, t, filename):
     gamma_result_df[mask_upper] = np.nan
 
     nan_mask = gamma_result_df.isna()
-    tup_annot = tup_result_df.astype(str).where(~nan_mask, other="")
+    tup_annot = tup_result_df.map(lambda x: "" if np.isnan(x) else str(int(x))).where(~nan_mask, other="")
     gamma_annot = gamma_result_df.map(lambda x: f"{x:.3f}" if not np.isnan(x) else "")
 
     fig = plt.figure(figsize=(30, 30))

@@ -76,7 +76,9 @@ def _precompute_gene_tree_features(
 
         if not node.is_root():
             clade = frozenset(sp for sp in sp_union if sp is not None)
-            if 0 < len(clade) < n_species:
+            # clusters of one species (copies of a single species) carry no
+            # species-level topology and are not counted as conflict
+            if 1 < len(clade) < n_species:
                 species_clades.add(clade)
 
     return {
@@ -96,7 +98,7 @@ def _restrict_bipartitions_to_shared(
     n_shared = len(shared_species)
     for clade in species_clades:
         sub = clade & shared_species
-        if 0 < len(sub) < n_shared:
+        if 1 < len(sub) < n_shared:
             restricted.add(frozenset(sub))
     return restricted
 
@@ -136,7 +138,8 @@ def get_bipartitions_species_level(gene_tree: Tree, sp_map: Dict[str, str], shar
             for l in node.get_leaves()
             if sp_map.get(l.name) in shared_species
         )
-        if 0 < len(clade_species) < len(all_sp):
+        # a cluster of copies of one species is not species-level conflict
+        if 1 < len(clade_species) < len(all_sp):
             bipartitions.add(clade_species)
     return bipartitions
 
@@ -151,7 +154,7 @@ def get_bipartitions_species_tree(sp_tree: Tree, shared_species: set) -> set:
         clade_species = frozenset(
             l.name for l in node.get_leaves() if l.name in shared_species
         )
-        if 0 < len(clade_species) < len(all_sp):
+        if 1 < len(clade_species) < len(all_sp):
             bipartitions.add(clade_species)
     return bipartitions
 

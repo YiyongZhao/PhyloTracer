@@ -97,8 +97,8 @@ Description:
       duplication rather than a rooting artefact.
     - ``GDC`` (GD Consistency, *higher = better*): mean of (size_symmetry x Jaccard) across all
       GD nodes. Measures how consistently the GD nodes are biologically coherent.
-    - ``MulRF`` (Multi-copy RF distance, *lower = better*): normalised Robinson-Foulds distance
-      between the rooted gene tree and the species tree. Measures topological concordance.
+    - ``RF`` (*lower = better*): normalized species-cluster distance between the rooted gene
+      tree and the species tree (see MulRF_Distance). Measures topological concordance.
 
 Candidate generation and selection:
     The input tree is first unrooted (the two root branches are merged into one
@@ -149,7 +149,15 @@ Example:
 ------------------
 
 Description:
-    To compute species-level MulRF topological conflict distances between gene trees.
+    To compute a normalized species-cluster distance between gene trees (or a gene
+    tree and the species tree). Every internal node of a tree defines the set of
+    species below it; clusters found in only one of the two trees are counted and
+    divided by the number of clusters in both trees (rooted comparison, restricted
+    to shared species). Clusters made of copies of a single species, e.g.
+    ``(A_1,A_2)``, are not species-level topology and are not counted, so
+    in-paralogs do not count as conflict. The module keeps its historical name; it
+    is a Robinson-Foulds-type cluster distance, not the MulRF supertree distance of
+    Chaudhary et al. (2013).
     Supports two modes:
 
     - **Mode 1** – Gene Tree vs Gene Tree: pairwise comparisons within one gene family list (self-comparisons excluded).
@@ -512,7 +520,7 @@ Output:
 Example:
     .. code-block:: bash
 
-        PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.txt --input_sps_tree sptree.nwk
+        PhyloTracer Hybrid_Visualizer --hyde_out hyde_filtered_out.txt --input_sps_tree sptree.nwk
 
     Combined figure legend: red = focal hybrid/clade, blue = target internal node label in ``--node`` mode, yellow = γ values, white = tested HyDe combinations.
 
