@@ -42,6 +42,13 @@ LOSS_TYPE_2_0 = "2_0"  # Path 2->0; terminal absence from both GD children
 LOSS_TYPE_1_0 = "1_0"  # Path 1->0 only; not a terminal classification
 LOSS_TYPE_NA = "NA"
 
+# Which GD child lineage a transition removes: "A" = first child, "B" = second
+# child, "AB" = both at once (2_0). Used only to keep parsimony clade covers from
+# merging losses of different copies; never exported.
+LOST_COPY_A = "A"
+LOST_COPY_B = "B"
+LOST_COPY_AB = "AB"
+
 SORT_SENTINEL = 10**9  # Sentinel for non-S-node sorting
 
 # ======================================================
@@ -221,6 +228,73 @@ def identify_loss_detail(path_str: str):
     return losses
 
 
+def classify_copy_specific_transitions(
+    raw_path_str: str,
+    display_path_str: str,
+    node_leaf_sets: dict,
+    left_species: set,
+    right_species: set,
+):
+    """Label every copy-number decrease on one path with the GD copy it removes.
+
+    The numeric path state of a species-tree node equals the number of GD child
+    lineages (A = first child, B = second child) that still have at least one
+    descendant species under that node. This function recomputes the A/B
+    presence for each node and reports which copy disappears at each decrease.
+
+    Parameters
+    ----------
+    raw_path_str : str
+        Path with species-tree node names, e.g. ``S17(2)->S16(1)->ARA(1)``.
+    display_path_str : str
+        The same path with display labels (terminal renamed to taxa label).
+    node_leaf_sets : dict
+        Species-tree node name -> set of descendant species vouchers.
+    left_species, right_species : set
+        Species vouchers present in GD child A and child B.
+
+    Returns
+    -------
+    list or None
+        ``[(display_node, loss_type, lost_copy), ...]`` with ``lost_copy`` in
+        {"A", "B", "AB"}; ``None`` if the recomputed A/B presence does not
+        reproduce the numeric path (caller then falls back to type-only keys).
+    """
+    raw_steps = parse_loss_path(raw_path_str)
+    display_steps = parse_loss_path(display_path_str)
+    if not raw_steps or len(raw_steps) != len(display_steps):
+        return None
+
+    states = []
+    for node_name, count in raw_steps:
+        leaves = node_leaf_sets.get(node_name)
+        if leaves is None:
+            return None
+        has_a = bool(leaves & left_species)
+        has_b = bool(leaves & right_species)
+        if int(has_a) + int(has_b) != count:
+            return None
+        states.append((has_a, has_b))
+
+    keys = []
+    for idx in range(1, len(states)):
+        prev_a, prev_b = states[idx - 1]
+        curr_a, curr_b = states[idx]
+        lost_a = prev_a and not curr_a
+        lost_b = prev_b and not curr_b
+        if not (lost_a or lost_b):
+            continue
+        loss_type = classify_copy_transition(int(prev_a) + int(prev_b), int(curr_a) + int(curr_b))
+        if lost_a and lost_b:
+            lost_copy = LOST_COPY_AB
+        elif lost_a:
+            lost_copy = LOST_COPY_A
+        else:
+            lost_copy = LOST_COPY_B
+        keys.append((display_steps[idx][0], loss_type, lost_copy))
+    return keys
+
+
 def infer_parsimony_transition_keys(
     rows,
     mapped_clade,
@@ -233,6 +307,12 @@ def infer_parsimony_transition_keys(
     The rule is clade-cover based: if all descendant species of a species-tree node
     share a loss transition, record the loss once at that ancestor rather than once
     for every terminal species.
+
+    Species are grouped by transition type *and* by the GD copy that was lost
+    (``copy_transition_keys``). Two species that each lost a different copy are
+    never merged into one ancestral loss, because their common ancestor still
+    carried both copies. Rows without ``copy_transition_keys`` (or with ``None``)
+    fall back to type-only grouping.
     """
     transition_types = (LOSS_TYPE_2_0, LOSS_TYPE_2_1, LOSS_TYPE_1_0)
     assigned = {row["species_voucher"]: [] for row in rows}
@@ -251,12 +331,23 @@ def infer_parsimony_transition_keys(
         for child in children:
             cover_nodes(child, affected_species, out_nodes)
 
-    row_by_species = {row["species_voucher"]: row for row in rows}
-    for trans_type in transition_types:
+    def grouped_keys(row):
+        copy_keys = row.get("copy_transition_keys")
+        if copy_keys is None:
+            return [(node, t, None) for node, t in row["raw_transition_keys"]]
+        return list(copy_keys)
+
+    keys_by_species = {row["species_voucher"]: grouped_keys(row) for row in rows}
+    copy_order = {LOST_COPY_A: 0, LOST_COPY_B: 1, LOST_COPY_AB: 2, None: 3}
+    groups = sorted(
+        {(t, c) for keys in keys_by_species.values() for _, t, c in keys if t in transition_types},
+        key=lambda g: (transition_types.index(g[0]), copy_order.get(g[1], 4)),
+    )
+    for trans_type, lost_copy in groups:
         affected_species = {
-            row["species_voucher"]
-            for row in rows
-            if any(t == trans_type for _, t in row["raw_transition_keys"])
+            species_voucher
+            for species_voucher, keys in keys_by_species.items()
+            if any(t == trans_type and c == lost_copy for _, t, c in keys)
         }
         if not affected_species:
             continue
@@ -277,7 +368,8 @@ def infer_parsimony_transition_keys(
                     continue
             node_label = voucher2taxa_dic.get(node.name, node.name)
             for species_voucher in desc:
-                assigned[species_voucher].append((node_label, trans_type))
+                if (node_label, trans_type) not in assigned[species_voucher]:
+                    assigned[species_voucher].append((node_label, trans_type))
 
     for row in rows:
         node_order = row["path_node_order"]
@@ -429,6 +521,7 @@ def get_path_str_with_count_num_lst(
         gd_node_name = max_clade2sp.name
 
         voucher_to_pretty_path = {}
+        voucher_to_raw_path = {}
         if len(sp) > 1:
             count_dic, _ = get_maptree_internal_node_name_count_dic(
                 dup_node,
@@ -440,7 +533,6 @@ def get_path_str_with_count_num_lst(
             for path_str in path_str_lst:
                 path_info_list.append((path_str, gd_id, gd_node_name))
 
-            voucher_to_raw_path = {}
             for path_str in path_str_lst:
                 last_voucher = path_str.split("->")[-1].split("(")[0].strip()
                 voucher_to_raw_path[last_voucher] = path_str
@@ -461,6 +553,9 @@ def get_path_str_with_count_num_lst(
             continue
 
         left_child, right_child = children
+        left_species = get_species_set(left_child)
+        right_species = get_species_set(right_child)
+        node_leaf_sets = {n.name: set(n.get_leaf_names()) for n in max_clade2sp.traverse()}
         left_map = {}
         right_map = {}
 
@@ -502,6 +597,21 @@ def get_path_str_with_count_num_lst(
             orig_b = ",".join(orig_right_genes) if orig_right_genes else LOSS_TYPE_NA
             pretty_path = voucher_to_pretty_path.get(species_voucher, LOSS_TYPE_NA)
             _, _, _, _, transition_keys = summarize_small_loss_types_from_path(pretty_path)
+            raw_path = voucher_to_raw_path.get(species_voucher)
+            copy_transition_keys = []
+            if raw_path:
+                copy_transition_keys = classify_copy_specific_transitions(
+                    raw_path, pretty_path, node_leaf_sets, left_species, right_species
+                )
+                if copy_transition_keys is None or [
+                    (node, t) for node, t, _ in copy_transition_keys
+                ] != list(transition_keys):
+                    logger.warning(
+                        "Copy-aware transition labels do not reproduce the numeric path; "
+                        "falling back to type-only parsimony grouping: tre=%s, gd=%s, species=%s",
+                        tre_id, gd_id, species_voucher,
+                    )
+                    copy_transition_keys = None
 
             if confidence == "unobserved_in_family" and not include_unobserved_species:
                 major_loss_class = "missing_data"
@@ -539,6 +649,7 @@ def get_path_str_with_count_num_lst(
                     "loss_confidence": confidence,
                     "major_loss_class": major_loss_class,
                     "raw_transition_keys": list(transition_keys),
+                    "copy_transition_keys": copy_transition_keys,
                     "path_node_order": get_path_node_order(pretty_path),
                 }
             )
@@ -567,6 +678,7 @@ def get_path_str_with_count_num_lst(
             row["path_count_2_1"] = path_count_2_1
             row["path_count_1_0"] = path_count_1_0
             row.pop("raw_transition_keys", None)
+            row.pop("copy_transition_keys", None)
             row.pop("path_node_order", None)
             row.pop("effective_transition_keys", None)
             records.append(row)
