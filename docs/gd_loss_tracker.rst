@@ -135,6 +135,33 @@ Outputs and cumulative histories
     strings deduplicate internal-node/type pairs and are repeated on species rows;
     summing their occurrences across rows does not recover either mode's counts.
 
+    Copy-resolved columns (after ``Species final loss type``). ``A`` and ``B``
+    are the two GD child lineages listed in ``GD subclade A genes`` and
+    ``GD subclade B genes`` of the same row (A = first child of the GD node in the
+    rooted input tree). The labels are local to one GD: do not compare or sum
+    ``A`` across GD events; use the gene IDs instead.
+
+    * ``Lost copy``: terminal state of the species: ``none`` (both copies kept),
+      ``A``, ``B``, ``AB`` (both lost) or ``NA`` (species absent from the family
+      and ``--include_unobserved_species`` off).
+    * ``Retained copy path``: the numeric path with the copies present at each
+      node, e.g. ``S17(AB)->S6(B)->ARA(B)``; ``-`` means neither copy.
+      The number of letters equals the numeric state of ``GD loss path``.
+    * ``GD loss pattern by copy``: ``GD loss pattern`` with the lost copy, e.g.
+      ``S6:2_1[A]``; internal nodes only, like ``GD loss pattern``.
+
+``gd_loss_events.tsv``
+    One row per copy-resolved loss event (``Tree ID + GD ID + Loss node + Loss
+    type + Lost copy``), taken from the same mode-specific assignments as the
+    node summary and including terminal-species events. Columns: ``Count mode``,
+    ``Loss node``, ``Loss type``, ``Lost copy``, ``Retained copy`` (``-`` for
+    ``2_0``/``1_0``), ``N affected species``, ``Affected species``,
+    ``Affected species absent from family`` (losses that rest only on missing
+    data), and ``Retained copy genes`` (genes of the retained copy in the affected
+    species, for ``2_1``). In parsimony mode the number of rows per node and type
+    equals ``P2_0/P2_1/P1_0``; in accumulate mode the sum of
+    ``N affected species`` equals ``C2_0/C2_1/C1_0``.
+
 ``gd_loss_node_summary.tsv``
     Includes ``Node``, ``Mode``, ``GD event count`` (distinct Tree/GD origins at
     that node), ``Node loss count``, and either ``P2_0/P2_1/P1_0`` or
@@ -264,6 +291,16 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
 ``gd_loss.csv`` 保存每个事件/物种的 A/B 基因、终端分类和路径；事件级
 ``GD loss pattern`` 是内部节点/类型的去重字符串，会重复写在物种行上，
 不能跨行简单计数来代替节点表。
+另有三列记录丢失的是哪个拷贝（A/B 即同一行 ``GD subclade A/B genes``，
+A 为输入有根树中 GD 节点的第一个子支；A/B 只在同一个 GD 内有意义，
+跨 GD 比较请用基因 ID）：``Lost copy``（none/A/B/AB/NA）、
+``Retained copy path``（如 ``S17(AB)->S6(B)->ARA(B)``，``-`` 表示两拷贝均无）、
+``GD loss pattern by copy``（如 ``S6:2_1[A]``，仅内部节点）。
+``gd_loss_events.tsv`` 每行一个按拷贝区分的丢失事件（含终端物种），列出
+丢失节点、类型、丢失拷贝、保留拷贝、受影响物种、其中整个家族缺失的物种
+（仅由缺失数据支撑的丢失）及保留拷贝的基因；简约模式下每个节点、类型的
+行数等于 ``P2_0/P2_1/P1_0``，累加模式下 ``N affected species`` 之和等于
+``C2_0/C2_1/C1_0``。
 ``gd_loss_node_summary.tsv`` 保存起源 GD 数、丢失转换总数及
 ``P2_0/P2_1/P1_0`` 或 ``C2_0/C2_1/C1_0``，不含 ``2_2`` 保留数。
 ``numed_sptree.nwk`` 保存对应节点编号，不同输入树的编号不保证可互换。

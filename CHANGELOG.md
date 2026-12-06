@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+- **GD_Loss_Tracker copy-resolved outputs**: `gd_loss.csv` gains `Lost copy`,
+  `Retained copy path` and `GD loss pattern by copy` (inserted after
+  `Species final loss type`; all existing columns, their order, and the final
+  `GD loss path` column are unchanged). New `gd_loss_events.tsv` lists one row
+  per loss event with the lost copy (A/B/AB), the retained copy, affected
+  species, affected species absent from the family, and the retained copy's
+  genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
+
 ### Fixed
 - **GD_Loss_Tracker parsimony mode**: clade covers are now built per transition
   type *and* per lost GD copy (A, B, or both). Previously two species that lost

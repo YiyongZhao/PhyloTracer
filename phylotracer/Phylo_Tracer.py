@@ -34,6 +34,7 @@ from phylotracer.GD_Loss_Tracker import (
     get_path_str_num_dic,
     write_gd_loss_csv,
     write_gd_loss_node_summary_tsv,
+    write_gd_loss_events_tsv,
 )
 from phylotracer.GD_Loss_Visualizer import load_visualizer_species_tree, visualizer_sptree
 from phylotracer.GD_Visualizer import gd_visualizer_main
@@ -280,7 +281,8 @@ GD_Loss_Tracker_parser = subparsers.add_parser(
         '  Add --gd_node "SpeciesA,SpeciesB" --node_count_mode accumulate '
         'to select GDs born at that MRCA.\n\n'
         'Outputs: gd_loss.csv (event/species rows and numeric paths), '
-        'gd_loss_node_summary.tsv (mode-specific loss counts), numed_sptree.nwk.\n'
+        'gd_loss_node_summary.tsv (mode-specific loss counts), '
+        'gd_loss_events.tsv (one row per loss event with the lost GD copy A/B), numed_sptree.nwk.\n'
         'Parsimony counts clade-cover loss assignments once per GD/node/type; '
         'accumulate counts every descendant-species path transition.\n'
         'Neither mode directly exports cumulative inherited-state histories or 2_2 retention counts.\n'
@@ -755,6 +757,11 @@ def handle_gd_loss_tracker(cli_args):
         write_gd_loss_node_summary_tsv(
             filtered_records,
             'gd_loss_node_summary.tsv',
+            node_count_mode=cli_args.node_count_mode,
+        )
+        write_gd_loss_events_tsv(
+            filtered_records,
+            'gd_loss_events.tsv',
             node_count_mode=cli_args.node_count_mode,
         )
         if os.path.exists('gd_loss.xlsx'):

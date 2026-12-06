@@ -48,6 +48,8 @@ LOSS_TYPE_NA = "NA"
 LOST_COPY_A = "A"
 LOST_COPY_B = "B"
 LOST_COPY_AB = "AB"
+LOST_COPY_NONE = "none"   # terminal state 2_2: nothing lost
+COPY_SET_NONE = "-"       # retained-copy path: neither copy present
 
 SORT_SENTINEL = 10**9  # Sentinel for non-S-node sorting
 
@@ -228,6 +230,68 @@ def identify_loss_detail(path_str: str):
     return losses
 
 
+def compute_copy_presence_steps(
+    raw_path_str: str,
+    display_path_str: str,
+    node_leaf_sets: dict,
+    left_species: set,
+    right_species: set,
+):
+    """Return ``[(display_node, has_A, has_B), ...]`` along one loss path.
+
+    ``has_A`` is True when at least one descendant species of the node occurs in
+    GD child A (first child); likewise for B. Returns ``None`` if the A/B
+    presence does not reproduce the numeric copy states of ``raw_path_str``.
+    """
+    raw_steps = parse_loss_path(raw_path_str)
+    display_steps = parse_loss_path(display_path_str)
+    if not raw_steps or len(raw_steps) != len(display_steps):
+        return None
+    steps = []
+    for (node_name, count), (display_name, _) in zip(raw_steps, display_steps):
+        leaves = node_leaf_sets.get(node_name)
+        if leaves is None:
+            return None
+        has_a = bool(leaves & left_species)
+        has_b = bool(leaves & right_species)
+        if int(has_a) + int(has_b) != count:
+            return None
+        steps.append((display_name, has_a, has_b))
+    return steps
+
+
+def format_copy_set(has_a: bool, has_b: bool) -> str:
+    """Return ``AB``, ``A``, ``B`` or ``-`` for the copies present at one node."""
+    if has_a and has_b:
+        return LOST_COPY_AB
+    if has_a:
+        return LOST_COPY_A
+    if has_b:
+        return LOST_COPY_B
+    return COPY_SET_NONE
+
+
+def format_retained_copy_path(steps) -> str:
+    """Render presence steps as ``S17(AB)->S6(B)->ARA(B)``."""
+    if not steps:
+        return LOSS_TYPE_NA
+    return "->".join(f"{name}({format_copy_set(a, b)})" for name, a, b in steps)
+
+
+def classify_species_lost_copy(left_has: bool, right_has: bool, confidence: str,
+                               include_unobserved_species: bool = False) -> str:
+    """Terminal lost copy for one species: ``none``, ``A``, ``B``, ``AB`` or ``NA``."""
+    if confidence == "unobserved_in_family" and not include_unobserved_species:
+        return LOSS_TYPE_NA
+    if left_has and right_has:
+        return LOST_COPY_NONE
+    if left_has:
+        return LOST_COPY_B
+    if right_has:
+        return LOST_COPY_A
+    return LOST_COPY_AB
+
+
 def classify_copy_specific_transitions(
     raw_path_str: str,
     display_path_str: str,
@@ -260,21 +324,13 @@ def classify_copy_specific_transitions(
         {"A", "B", "AB"}; ``None`` if the recomputed A/B presence does not
         reproduce the numeric path (caller then falls back to type-only keys).
     """
-    raw_steps = parse_loss_path(raw_path_str)
-    display_steps = parse_loss_path(display_path_str)
-    if not raw_steps or len(raw_steps) != len(display_steps):
+    steps = compute_copy_presence_steps(
+        raw_path_str, display_path_str, node_leaf_sets, left_species, right_species
+    )
+    if steps is None:
         return None
-
-    states = []
-    for node_name, count in raw_steps:
-        leaves = node_leaf_sets.get(node_name)
-        if leaves is None:
-            return None
-        has_a = bool(leaves & left_species)
-        has_b = bool(leaves & right_species)
-        if int(has_a) + int(has_b) != count:
-            return None
-        states.append((has_a, has_b))
+    states = [(has_a, has_b) for _, has_a, has_b in steps]
+    display_steps = [(name, None) for name, _, _ in steps]
 
     keys = []
     for idx in range(1, len(states)):
@@ -343,6 +399,7 @@ def infer_parsimony_transition_keys(
         {(t, c) for keys in keys_by_species.values() for _, t, c in keys if t in transition_types},
         key=lambda g: (transition_types.index(g[0]), copy_order.get(g[1], 4)),
     )
+    assigned_copy = {row["species_voucher"]: [] for row in rows}
     for trans_type, lost_copy in groups:
         affected_species = {
             species_voucher
@@ -370,11 +427,18 @@ def infer_parsimony_transition_keys(
             for species_voucher in desc:
                 if (node_label, trans_type) not in assigned[species_voucher]:
                     assigned[species_voucher].append((node_label, trans_type))
+                    assigned_copy[species_voucher].append(
+                        (node_label, trans_type, lost_copy if lost_copy is not None else LOSS_TYPE_NA)
+                    )
 
     for row in rows:
         node_order = row["path_node_order"]
         row["effective_transition_keys"] = sorted(
             assigned.get(row["species_voucher"], []),
+            key=lambda item: (node_order.get(item[0], SORT_SENTINEL), item[0], item[1]),
+        )
+        row["effective_copy_keys"] = sorted(
+            assigned_copy.get(row["species_voucher"], []),
             key=lambda item: (node_order.get(item[0], SORT_SENTINEL), item[0], item[1]),
         )
 
@@ -599,7 +663,11 @@ def get_path_str_with_count_num_lst(
             _, _, _, _, transition_keys = summarize_small_loss_types_from_path(pretty_path)
             raw_path = voucher_to_raw_path.get(species_voucher)
             copy_transition_keys = []
+            presence_steps = None
             if raw_path:
+                presence_steps = compute_copy_presence_steps(
+                    raw_path, pretty_path, node_leaf_sets, left_species, right_species
+                )
                 copy_transition_keys = classify_copy_specific_transitions(
                     raw_path, pretty_path, node_leaf_sets, left_species, right_species
                 )
@@ -650,6 +718,10 @@ def get_path_str_with_count_num_lst(
                     "major_loss_class": major_loss_class,
                     "raw_transition_keys": list(transition_keys),
                     "copy_transition_keys": copy_transition_keys,
+                    "lost_copy": classify_species_lost_copy(
+                        left_has, right_has, confidence, include_unobserved_species
+                    ),
+                    "retained_copy_path": format_retained_copy_path(presence_steps),
                     "path_node_order": get_path_node_order(pretty_path),
                 }
             )
@@ -665,10 +737,16 @@ def get_path_str_with_count_num_lst(
         else:
             for row in pending_rows:
                 row["effective_transition_keys"] = row["raw_transition_keys"]
+                copy_keys = row.get("copy_transition_keys")
+                row["effective_copy_keys"] = (
+                    list(copy_keys) if copy_keys is not None
+                    else [(node, t, LOSS_TYPE_NA) for node, t in row["raw_transition_keys"]]
+                )
 
         for row in pending_rows:
             effective_keys = row.get("effective_transition_keys", [])
             row["effective_transition_keys_for_export"] = effective_keys
+            row["effective_copy_keys_for_export"] = row.pop("effective_copy_keys", [])
             path_count_types, path_count_2_0, path_count_2_1, path_count_1_0, path_count_node_events = build_transition_summary(
                 effective_keys
             )
@@ -896,6 +974,8 @@ def summarize_event_level_loss(records, node_count_mode="parsimony"):
                 "node_seen": set(),
                 "pairs": [],
                 "pair_seen": set(),
+                "copy_items": [],
+                "copy_seen": set(),
             },
         )
 
@@ -918,7 +998,21 @@ def summarize_event_level_loss(records, node_count_mode="parsimony"):
             entry["pair_seen"].add(pair)
             entry["pairs"].append(pair)
 
+        for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
+            if not re.fullmatch(r"S\d+", str(node_name)):
+                continue
+            item = (str(node_name), str(loss_type), str(lost_copy))
+            if item in entry["copy_seen"]:
+                continue
+            entry["copy_seen"].add(item)
+            entry["copy_items"].append(item)
+
     for entry in event_level.values():
+        entry["loss_pattern_copy_text"] = (
+            ";".join(f"{n}:{t}[{c}]" for n, t, c in entry["copy_items"])
+            if entry["copy_items"]
+            else LOSS_TYPE_NA
+        )
         entry["loss_node_text"] = ";".join(entry["nodes"]) if entry["nodes"] else LOSS_TYPE_NA
         entry["loss_pattern_text"] = (
             ";".join(f"{node_name}:{loss_type}" for node_name, loss_type in entry["pairs"])
@@ -989,7 +1083,8 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
         event_key = (tre_id, gd_id, gd_level_name)
         event_info = event_level_loss.get(
             event_key,
-            {"loss_node_text": LOSS_TYPE_NA, "loss_pattern_text": LOSS_TYPE_NA},
+            {"loss_node_text": LOSS_TYPE_NA, "loss_pattern_text": LOSS_TYPE_NA,
+             "loss_pattern_copy_text": LOSS_TYPE_NA},
         )
 
         output_row = {
@@ -1005,6 +1100,10 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             "GD subclade A gene count": rec.get("left_gene_n", 0),
             "GD subclade B gene count": rec.get("right_gene_n", 0),
             "Species final loss type": rec.get("loss_type", LOSS_TYPE_NA),
+            # Copy-resolved columns; A/B are the "GD subclade A/B genes" of this GD
+            "Lost copy": rec.get("lost_copy", LOSS_TYPE_NA),
+            "Retained copy path": rec.get("retained_copy_path", LOSS_TYPE_NA),
+            "GD loss pattern by copy": event_info.get("loss_pattern_copy_text", LOSS_TYPE_NA),
         }
         for col in all_path_columns:
             output_row[col] = step_map.get(col, LOSS_TYPE_NA)
@@ -1025,6 +1124,75 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
 
     output_df.to_csv(output_file, index=False)
     logger.info("CSV report successfully generated: %s", output_file)
+
+
+def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_count_mode="parsimony"):
+    """Write one row per copy-resolved loss event.
+
+    An event is ``Tree ID + GD ID + Loss node + Loss type + Lost copy`` taken
+    from the mode-specific effective assignments (the same assignments behind
+    ``gd_loss_node_summary.tsv``), including terminal-species events. ``A`` and
+    ``B`` are the two GD child lineages listed in ``gd_loss.csv`` as
+    ``GD subclade A genes`` / ``GD subclade B genes``; the labels are local to
+    one GD and must not be compared across GD events.
+    """
+    columns = [
+        "Tree ID", "GD ID", "GD burst node", "Count mode", "Loss node", "Loss type",
+        "Lost copy", "Retained copy", "N affected species", "Affected species",
+        "Affected species absent from family", "Retained copy genes",
+    ]
+    events = {}
+    for rec in records:
+        tre_id = str(rec.get("tre_id", LOSS_TYPE_NA))
+        gd_id = str(rec.get("gd_id", LOSS_TYPE_NA))
+        burst = str(rec.get("gd_level_name", LOSS_TYPE_NA))
+        species = str(rec.get("species_display", LOSS_TYPE_NA))
+        unobserved = rec.get("loss_confidence") == "unobserved_in_family"
+        for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
+            key = (tre_id, gd_id, burst, str(node_name), str(loss_type), str(lost_copy))
+            ev = events.setdefault(key, {"species": [], "absent": [], "genes": []})
+            if species not in ev["species"]:
+                ev["species"].append(species)
+                if unobserved:
+                    ev["absent"].append(species)
+                if loss_type == LOSS_TYPE_2_1 and lost_copy in (LOST_COPY_A, LOST_COPY_B):
+                    gene_field = rec.get("gene2" if lost_copy == LOST_COPY_A else "gene1", LOSS_TYPE_NA)
+                    if gene_field and gene_field != LOSS_TYPE_NA:
+                        ev["genes"].extend(g for g in str(gene_field).split(",") if g)
+
+    rows = []
+    for (tre_id, gd_id, burst, node_name, loss_type, lost_copy), ev in events.items():
+        if loss_type == LOSS_TYPE_2_1 and lost_copy == LOST_COPY_A:
+            retained = LOST_COPY_B
+        elif loss_type == LOSS_TYPE_2_1 and lost_copy == LOST_COPY_B:
+            retained = LOST_COPY_A
+        elif lost_copy == LOSS_TYPE_NA:
+            retained = LOSS_TYPE_NA
+        else:
+            retained = COPY_SET_NONE
+        rows.append({
+            "Tree ID": tre_id,
+            "GD ID": gd_id,
+            "GD burst node": burst,
+            "Count mode": node_count_mode,
+            "Loss node": node_name,
+            "Loss type": loss_type,
+            "Lost copy": lost_copy,
+            "Retained copy": retained,
+            "N affected species": len(ev["species"]),
+            "Affected species": ",".join(sorted(ev["species"])),
+            "Affected species absent from family": ",".join(sorted(ev["absent"])) or LOSS_TYPE_NA,
+            "Retained copy genes": ",".join(sorted(set(ev["genes"]))) or LOSS_TYPE_NA,
+        })
+
+    df = pd.DataFrame(rows, columns=columns)
+    if not df.empty:
+        df["_gd"] = pd.to_numeric(df["GD ID"], errors="coerce").fillna(SORT_SENTINEL)
+        df["_node"] = df["Loss node"].map(node_sort_key)
+        df = df.sort_values(["Tree ID", "_gd", "_node", "Loss node", "Loss type", "Lost copy"], kind="stable")
+        df = df.drop(columns=["_gd", "_node"])
+    df.to_csv(output_file, sep="\t", index=False)
+    logger.info("Copy-resolved loss event TSV generated: %s", output_file)
 
 
 def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.tsv", node_count_mode="parsimony"):
@@ -1134,5 +1302,6 @@ if __name__ == "__main__":
     )
     write_gd_loss_csv(filtered_records, "gd_loss.csv", "numed_sptree.nwk", node_count_mode="parsimony")
     write_gd_loss_node_summary_tsv(filtered_records, "gd_loss_node_summary.tsv", node_count_mode="parsimony")
+    write_gd_loss_events_tsv(filtered_records, "gd_loss_events.tsv", node_count_mode="parsimony")
 
     split_dicts = split_dict_by_first_last_char(sp_dic)

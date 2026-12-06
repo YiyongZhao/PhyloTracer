@@ -143,8 +143,8 @@ def test_parsimony_falls_back_to_type_only_without_copy_keys():
 # ----------------------------------------------------------------------
 
 
-def _run_loss_tracker(tmp_path, gene_tree, mode="parsimony"):
-    (tmp_path / "sp.nwk").write_text(SPECIES_TREE + "\n")
+def _run_loss_tracker(tmp_path, gene_tree, mode="parsimony", species_tree=SPECIES_TREE, with_events=False):
+    (tmp_path / "sp.nwk").write_text(species_tree + "\n")
     (tmp_path / "gt.nwk").write_text(gene_tree + "\n")
     (tmp_path / "GF.imap").write_text(f"OG1\t{tmp_path / 'gt.nwk'}\n")
     leaves = Tree(gene_tree).get_leaf_names()
@@ -163,6 +163,10 @@ def _run_loss_tracker(tmp_path, gene_tree, mode="parsimony"):
     assert proc.returncode == 0, proc.stderr
     assert "Copy-aware transition labels do not reproduce" not in proc.stderr
     summary = pd.read_csv(out / "gd_loss_node_summary.tsv", sep="\t")
+    csv = pd.read_csv(out / "gd_loss.csv", keep_default_na=False)
+    if with_events:
+        events = pd.read_csv(out / "gd_loss_events.tsv", sep="\t", keep_default_na=False)
+        return summary, csv, events
     return summary, pd.read_csv(out / "gd_loss.csv")
 
 
@@ -192,3 +196,96 @@ def test_cli_accumulate_mode_unchanged_by_copy_grouping(tmp_path):
     tree = "(((A_1:1,B_1:1)100:1,C_1:1)100:1,((A_2:1,B_2:1)100:1,D_2:1)100:1)100;"
     summary, _ = _run_loss_tracker(tmp_path, tree, mode="accumulate")
     assert _losses(summary, "C2_1") == {"C": 1, "D": 1}
+
+
+# ----------------------------------------------------------------------
+# Copy-resolved outputs: Lost copy / Retained copy path / events table
+# ----------------------------------------------------------------------
+
+EX1 = "(((A_1:1,B_1:1)100:1,(C_1:1,D_1:1)100:1)100:1,(C_2:1,D_2:1)100:1)100;"
+EX2 = "(((A_1:1,B_1:1)100:1,C_1:1)100:1,((A_2:1,B_2:1)100:1,D_2:1)100:1)100;"
+# richer case: B loses copy B at the tip; (E,G) loses copy B (2_1, internal);
+# G is absent from the whole family (1_0 at G, flagged as missing data)
+SP6 = "((((A,B),C),(D,(E,G))),F);"
+RICH = ("((((A_1:1,B_1:1)100:1,C_1:1)100:1,(D_1:1,E_1:1)100:1)100:1,"
+        "((A_2:1,C_2:1)100:1,D_2:1)100:1)100;")
+
+
+def _check_copy_consistency(csv, events, summary, mode):
+    """Cross-file invariants that must hold for any input."""
+    # 1. per species: Lost copy agrees with the A/B gene columns
+    for _, r in csv.iterrows():
+        has_a = r["GD subclade A genes"] not in ("NA", "")
+        has_b = r["GD subclade B genes"] not in ("NA", "")
+        expected = {(True, True): "none", (True, False): "B",
+                    (False, True): "A", (False, False): "AB"}[(has_a, has_b)]
+        assert r["Lost copy"] in (expected, "NA"), r.to_dict()
+    # 2. per event: every affected species lacks the lost copy; for 2_1 at least one
+    #    affected species still carries the retained copy (later 1_0 losses are allowed)
+    for _, e in events.iterrows():
+        sub = csv[(csv["Tree ID"].astype(str) == str(e["Tree ID"]))
+                  & (csv["GD ID"].astype(str) == str(e["GD ID"]))]
+        retained_seen = False
+        for sp in str(e["Affected species"]).split(","):
+            row = sub[sub["Species"] == sp].iloc[0]
+            a_genes, b_genes = row["GD subclade A genes"], row["GD subclade B genes"]
+            if e["Lost copy"] in ("A", "AB"):
+                assert a_genes in ("NA", ""), (e.to_dict(), sp)
+            if e["Lost copy"] in ("B", "AB"):
+                assert b_genes in ("NA", ""), (e.to_dict(), sp)
+            if e["Lost copy"] == "A" and b_genes not in ("NA", ""):
+                retained_seen = True
+            if e["Lost copy"] == "B" and a_genes not in ("NA", ""):
+                retained_seen = True
+        if e["Loss type"] == "2_1":
+            assert retained_seen, e.to_dict()
+            assert e["Retained copy genes"] not in ("NA", ""), e.to_dict()
+    # 3. events reproduce the node summary exactly
+    prefix = "P" if mode == "parsimony" else "C"
+    for t in ("2_0", "2_1", "1_0"):
+        ev = events[events["Loss type"] == t]
+        if mode == "parsimony":
+            got = ev.groupby("Loss node").size().to_dict()
+        else:
+            got = ev.groupby("Loss node")["N affected species"].sum().to_dict()
+        want = {n: v for n, v in zip(summary["Node"], summary[prefix + t]) if v > 0}
+        assert {k: int(v) for k, v in got.items()} == want, (t, got, want)
+
+
+@pytest.mark.parametrize("mode", ["parsimony", "accumulate"])
+@pytest.mark.parametrize("tree,sp", [(EX1, SPECIES_TREE), (EX2, SPECIES_TREE), (RICH, SP6)])
+def test_copy_outputs_are_internally_consistent(tmp_path, tree, sp, mode):
+    summary, csv, events = _run_loss_tracker(tmp_path, tree, mode, sp, with_events=True)
+    _check_copy_consistency(csv, events, summary, mode)
+
+
+def test_copy_outputs_same_copy_lost(tmp_path):
+    summary, csv, events = _run_loss_tracker(tmp_path, EX1, with_events=True)
+    assert events[["Loss node", "Loss type", "Lost copy", "Retained copy", "Affected species",
+                   "Retained copy genes"]].values.tolist() == [["S0", "2_1", "B", "A", "A,B", "A_1,B_1"]]
+    by_sp = csv.set_index("Species")
+    assert by_sp.loc["A", "Lost copy"] == "B"
+    assert by_sp.loc["C", "Lost copy"] == "none"
+    assert by_sp.loc["A", "Retained copy path"] == "S2(AB)->S0(A)->A(A)"
+    assert set(csv["GD loss pattern by copy"]) == {"S0:2_1[B]"}
+
+
+def test_copy_outputs_different_copies_lost(tmp_path):
+    summary, csv, events = _run_loss_tracker(tmp_path, EX2, with_events=True)
+    got = events[["Loss node", "Lost copy", "Retained copy", "Retained copy genes"]].values.tolist()
+    assert got == [["C", "B", "A", "C_1"], ["D", "A", "B", "D_2"]]
+    by_sp = csv.set_index("Species")
+    assert by_sp.loc["C", "Retained copy path"] == "S2(AB)->S1(AB)->C(A)"
+    assert by_sp.loc["D", "Retained copy path"] == "S2(AB)->S1(AB)->D(B)"
+
+
+def test_species_absent_from_family_is_flagged_in_events(tmp_path):
+    summary, csv, events = _run_loss_tracker(tmp_path, RICH, species_tree=SP6, with_events=True)
+    assert (csv.set_index("Species").loc["G", "Lost copy"]) == "NA"
+    flagged = events[events["Affected species absent from family"].str.contains("G")]
+    assert not flagged.empty
+    internal = events[(events["Loss type"] == "2_1") & (events["Affected species"] == "E,G")]
+    assert internal[["Lost copy", "Retained copy", "Retained copy genes"]].values.tolist() == [["B", "A", "E_1"]]
+    by_sp = csv.set_index("Species")
+    assert by_sp.loc["B", "Lost copy"] == "B"
+    assert by_sp.loc["E", "Retained copy path"].endswith("->E(A)")
