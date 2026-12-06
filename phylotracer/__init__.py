@@ -49,6 +49,7 @@ __all__ = [
     "infer_support_scale",
     "get_node_support",
     "get_node_support_percent",
+    "support_passes",
     "normalize_support_threshold",
     "sps_dup_num",
     "get_gene_pairs",
@@ -778,6 +779,16 @@ def get_node_support(node, scale: float) -> float:
     return node.support
 
 
+def support_passes(node, cutoff: float, scale: float) -> bool:
+    """True if the bipartition support of ``node`` reaches ``cutoff``.
+
+    ``cutoff`` is on the documented 0-100 scale (a value strictly between 0 and
+    1 is read as a fraction); ``scale`` comes from ``infer_support_scale`` of
+    the tree that contains ``node``.
+    """
+    return get_node_support_percent(node, scale) >= normalize_support_threshold(cutoff)
+
+
 def get_node_support_percent(node, scale: float) -> float:
     """Return ``get_node_support`` converted to percent using the tree-level scale."""
     value = get_node_support(node, scale)
@@ -933,7 +944,7 @@ def find_dup_node(
     dup_species_num: int = 2,
     dup_species_percent: float = 0,
     max_topology_distance: int = 1,
-    support_scale_mode: str = "legacy",
+    support_scale_mode: str = "auto",
 ) -> List:
     """Identify duplication nodes using reconciliation and overlap criteria.
 
@@ -950,9 +961,11 @@ def find_dup_node(
             overlap LCA and the mapped duplication node in the species tree.
         support_scale_mode (str): ``"auto"`` decides the support scale once per
             tree (``infer_support_scale``) and uses ``get_node_support_percent``
-            (root support = root-edge support; leaves = 100 %). ``"legacy"``
-            (default, kept for modules not yet migrated) uses ``judge_support``,
-            which converts every value <= 1 to percent.
+            (root support = root-edge support; leaves = 100 %); this is the
+            default and is used by every module. ``"legacy"`` reproduces
+            PhyloTracer <= 1.0 (``judge_support``, which converts every value
+            <= 1 to percent, and ete3's default 1.0 at the root) and is kept
+            only for comparisons with old results.
 
     Returns:
         List: List of ete3 nodes that meet duplication criteria.

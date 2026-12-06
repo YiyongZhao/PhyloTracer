@@ -223,7 +223,8 @@ def write_gene_duplication_results(
                 "NUM": clade_count,
                 "GD_ratio": ratio_str,
                 "AABB": type_counter.get("AABB", 0),
-                "Asymmetric": type_counter.get("Asymmetric", 0),
+                "AXBB": type_counter.get("AXBB", 0),
+                "AABX": type_counter.get("AABX", 0),
                 "Complex": type_counter.get("Complex", 0),
             }
         )
@@ -257,21 +258,25 @@ def normalize_model(raw_model: str) -> str:
     Returns
     -------
     str
-        ``AABB`` (both child lineages carry both copies), ``Asymmetric`` (one
-        child lineage carries only one copy) or ``Complex`` (anything else).
+        ``AABB`` (both child lineages carry both copies), ``AXBB`` (lineage A
+        carries only one copy), ``AABX`` (lineage B carries only one copy) or
+        ``Complex`` (anything else).
 
     Notes
     -----
-    The two child lineages of a species-tree node are sisters, so which one is
-    called "A" has no biological meaning. Earlier versions reported AXBB and
-    AABX separately; that split depended only on the Newick order of the species
-    tree, so both are now reported as ``Asymmetric``. Legacy labels (AXBB, AABX,
-    ABB, AAB, ABAB) found in older result files are mapped accordingly.
+    As in Tree2GD, A and B are the two child lineages of the mapped species-tree
+    node in the order they appear in the species tree, so the AXBB/AABX split
+    follows the Newick order and reverses when the species tree is written the
+    other way round. The ``single_copy_lineage`` output column names the lineage
+    that kept one copy and does not depend on that order. Legacy labels ABAB,
+    ABB and AAB are mapped to AABB, AXBB and AABX.
     """
     if raw_model in ("AABB", "ABAB"):
         return "AABB"
-    if raw_model in ("AXBB", "XABB", "AABX", "AAXB", "ABB", "AAB", "Asymmetric"):
-        return "Asymmetric"
+    if raw_model in ("AXBB", "XABB", "ABB"):
+        return "AXBB"
+    if raw_model in ("AABX", "AAXB", "AAB"):
+        return "AABX"
     return "Complex"
 
 
@@ -354,14 +359,14 @@ def classify_gd_relaxed(clade: object, species_tree: object):
     """Return ``(gd_type, single_copy_lineage_name or None)`` in relaxed mode."""
     raw, la, lb = _raw_model(clade, species_tree)
     gd_type = normalize_model(raw)
-    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type == "Asymmetric" else None)
+    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type in ("AXBB", "AABX") else None)
 
 
 def classify_gd_strict(clade: object, species_tree: object, deepvar: int):
     """Return ``(gd_type, single_copy_lineage_name or None)`` in strict mode."""
     raw, la, lb = _raw_model(clade, species_tree, deepvar=deepvar)
     gd_type = normalize_model(raw)
-    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type == "Asymmetric" else None)
+    return gd_type, (_single_copy_lineage(raw, la, lb) if gd_type in ("AXBB", "AABX") else None)
 
 
 # ======================================================

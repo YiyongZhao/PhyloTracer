@@ -33,19 +33,17 @@ class TestNormalizeModel:
     def test_aabb(self):
         assert normalize_model("AABB") == "AABB"
 
-    # AXBB and AABX differed only by species-tree Newick order; both are now
-    # reported as one class (see tests/test_gd_typing_batch1.py).
     def test_axbb(self):
-        assert normalize_model("AXBB") == "Asymmetric"
+        assert normalize_model("AXBB") == "AXBB"
 
     def test_xabb(self):
-        assert normalize_model("XABB") == "Asymmetric"
+        assert normalize_model("XABB") == "AXBB"
 
     def test_aabx(self):
-        assert normalize_model("AABX") == "Asymmetric"
+        assert normalize_model("AABX") == "AABX"
 
     def test_aaxb(self):
-        assert normalize_model("AAXB") == "Asymmetric"
+        assert normalize_model("AAXB") == "AABX"
 
     def test_complex_xxxx(self):
         assert normalize_model("XXXX") == "Complex"

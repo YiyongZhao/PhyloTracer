@@ -5,8 +5,9 @@ Background (review 2026-12-05):
 - relaxed AXBB vs AABX depended on which species-tree child was written first;
 - strict mode compared depths only, so a copy that lost a whole child lineage
   was typed AABB, and the result flipped when gene-tree children were swapped.
-The asymmetric classes are now reported as one class, ``Asymmetric``, together
-with the species-tree lineage that kept only one copy.
+As in Tree2GD, AXBB/AABX keep the species-tree order convention (A = first
+child); the ``single_copy_lineage`` column names the lineage that kept one copy
+and is independent of that order.
 """
 
 import os
@@ -49,11 +50,11 @@ def _lineage_species(sp, name):
 
 @pytest.mark.parametrize("raw,expected", [
     ("AABB", "AABB"),
-    ("AXBB", "Asymmetric"), ("XABB", "Asymmetric"),
-    ("AABX", "Asymmetric"), ("AAXB", "Asymmetric"),
+    ("AXBB", "AXBB"), ("XABB", "AXBB"),
+    ("AABX", "AABX"), ("AAXB", "AABX"),
     ("AXBX", "Complex"), ("XXBB", "Complex"), ("XXXX", "Complex"),
     # legacy labels from older result files
-    ("ABAB", "AABB"), ("ABB", "Asymmetric"), ("AAB", "Asymmetric"),
+    ("ABAB", "AABB"), ("ABB", "AXBB"), ("AAB", "AABX"),
 ])
 def test_normalize_model(raw, expected):
     assert normalize_model(raw) == expected
@@ -72,17 +73,17 @@ def test_relaxed_asymmetric_names_the_single_copy_lineage():
     # copy 2 lacks the b lineage -> b lineage kept one copy
     gt, sp = _gd("((a1_1,b1_1),(a1_2,a2_2));", SP)
     gd_type, lineage = classify_gd_relaxed(gt, sp)
-    assert gd_type == "Asymmetric"
+    assert gd_type == "AABX"            # b is the second child of the species tree
     assert _lineage_species(sp, lineage) == {"b1", "b2"}
 
 
-def test_relaxed_does_not_depend_on_species_tree_child_order():
+def test_species_tree_order_swaps_axbb_aabx_but_not_the_lineage():
     gene = "((a1_1,b1_1),(a1_2,a2_2));"
     gt1, sp1 = _gd(gene, SP)
     gt2, sp2 = _gd(gene, SP_REV)
     t1, l1 = classify_gd_relaxed(gt1, sp1)
     t2, l2 = classify_gd_relaxed(gt2, sp2)
-    assert t1 == t2 == "Asymmetric"
+    assert (t1, t2) == ("AABX", "AXBB")   # Tree2GD convention: A = first-written child
     assert _lineage_species(sp1, l1) == _lineage_species(sp2, l2) == {"b1", "b2"}
 
 
@@ -107,7 +108,7 @@ def test_strict_detects_lost_lineage():
     gene = "(((a1_1,a2_1),(b1_1,b2_1)),(a1_2,a2_2));"
     gt, sp = _gd(gene, SP)
     gd_type, lineage = classify_gd_strict(gt, sp, 1)
-    assert gd_type == "Asymmetric"
+    assert gd_type == "AABX"
     assert _lineage_species(sp, lineage) == {"b1", "b2"}
 
 
@@ -128,7 +129,7 @@ def test_strict_depth_rule_marks_shallow_coverage():
     gt, sp = _gd(gene, sp_newick)
     assert classify_gd_relaxed(gt, sp)[0] == "AABB"
     gd_type, lineage = classify_gd_strict(gt, sp, 1)
-    assert gd_type == "Asymmetric"
+    assert gd_type == "AABX"
     assert _lineage_species(sp, lineage) == {"b1", "b2", "b3"}
     # with a looser depth tolerance the shallow coverage is accepted
     assert classify_gd_strict(gt, sp, 2)[0] == "AABB"
@@ -160,7 +161,7 @@ def _cli(tmp_path, *args):
 SP_E2E = "(((a1,a2),(b1,b2)),c);"
 SP_E2E_REV = "(c,((b2,b1),(a2,a1)));"
 TREES = [
-    # GD with copy 2 lacking the b lineage -> Asymmetric, single-copy lineage = b
+    # GD with copy 2 lacking the b lineage -> AABX, single-copy lineage = b
     "((((a1_1:1,a2_1:1)90:1,(b1_1:1,b2_1:1)90:1)90:1,(a1_2:1,a2_2:1)90:1)90:1,c_1:1)90;",
     # symmetric GD whose first child clade has support 40 (dropped at --subclade_support 50)
     "((((a1_1:1,a2_1:1)90:1,(b1_1:1,b2_1:1)90:1)40:1,((a1_2:1,a2_2:1)90:1,(b1_2:1,b2_2:1)90:1)90:1)90:1,c_1:1)90;",
@@ -176,10 +177,10 @@ def _detector(tmp_path, sp_newick, out, mode="relaxed"):
     return pd.read_csv(tmp_path / out / f"gd_result_{mode}.txt", sep="\t")
 
 
-def test_gd_result_has_node_and_lineage_columns_and_is_order_invariant(tmp_path):
+def test_gd_result_has_node_and_lineage_columns_and_order_only_swaps_labels(tmp_path):
     a = _detector(tmp_path, SP_E2E, "o1")
     b = _detector(tmp_path, SP_E2E_REV, "o2")
-    assert len(a) and set(a["gd_type"]) == {"Asymmetric"}
+    assert len(a) and set(a["gd_type"]) == {"AABX"} and set(b["gd_type"]) == {"AXBB"}
     # S-node labels depend on how the species tree is written (as for the `level`
     # column), so compare the single-copy lineage by its species set
     def lineage_species(run, label):
@@ -191,15 +192,15 @@ def test_gd_result_has_node_and_lineage_columns_and_is_order_invariant(tmp_path)
     assert {"gd_node", "single_copy_lineage"} <= set(a.columns)
     assert list(a.columns[:11]) == ["#tree_ID", "gd_id", "gd_support", "gene1", "gene2", "level",
                                     "species", "GD_dup_sps", "dup_ratio", "gd_type", "comment"]
-    assert set(a["gd_type"]) <= {"AABB", "Asymmetric", "Complex"}
-    # species-tree child order must not change types; the lineage is named by its species
+    assert set(a["gd_type"]) <= {"AABB", "AXBB", "AABX", "Complex"}
+    # reversing the species tree swaps AXBB <-> AABX and nothing else
+    swap = {"AXBB": "AABX", "AABX": "AXBB"}
     key = ["#tree_ID", "gd_node"]
     ta = a.drop_duplicates(key).set_index(key)["gd_type"].to_dict()
     tb = b.drop_duplicates(key).set_index(key)["gd_type"].to_dict()
-    assert ta == tb
+    assert {k: swap.get(v, v) for k, v in ta.items()} == tb
     summ = pd.read_csv(tmp_path / "o1" / "gd_type_relaxed.tsv", sep="\t")
-    assert {"AABB", "Asymmetric", "Complex"} <= set(summ.columns)
-    assert not {"AXBB", "AABX"} & set(summ.columns)
+    assert ["AABB", "AXBB", "AABX", "Complex"] == [c for c in summ.columns if c in {"AABB", "AXBB", "AABX", "Complex", "Asymmetric"}]
 
 
 def test_loss_tracker_accepts_detector_thresholds_and_shares_event_key(tmp_path):
@@ -212,23 +213,29 @@ def test_loss_tracker_accepts_detector_thresholds_and_shares_event_key(tmp_path)
     det_keys = set(zip(det["#tree_ID"], det["gd_node"]))
     loss_keys = set(zip(loss["Tree ID"], loss["GD node"]))
     assert det_keys == loss_keys
-    # with the tracker's previous built-in child-clade support (0) the low-support GD returns
+    # both modules share the same defaults: default runs also give the same events,
+    # and the low-support GD (dropped above at --subclade_support 50) returns
     _cli(tmp_path, "GD_Loss_Tracker", "--input_GF_list", "gf.imap", "--input_imap", "g2s.imap",
          "--input_sps_tree", "sp.nwk", "--output_dir", "loss_default")
+    _cli(tmp_path, "GD_Detector", "--input_GF_list", "gf.imap", "--input_imap", "g2s.imap",
+         "--input_sps_tree", "sp.nwk", "--output_dir", "det_default")
     loss0 = pd.read_csv(tmp_path / "loss_default" / "gd_loss.csv")
-    assert set(zip(loss0["Tree ID"], loss0["GD node"])) > loss_keys
+    det0 = pd.read_csv(tmp_path / "det_default" / "gd_result_relaxed.txt", sep="\t")
+    keys0 = set(zip(loss0["Tree ID"], loss0["GD node"]))
+    assert keys0 == set(zip(det0["#tree_ID"], det0["gd_node"])) and keys0 > loss_keys
 
 
-def test_gd_visualizer_counts_merged_and_legacy_labels():
+def test_gd_visualizer_type_order():
     from phylotracer.GD_Visualizer import get_present_gd_types
-    count_dic = {"S1": {"AABB": 3, "Asymmetric": 1}, "S2": {"Complex": 2}}
-    assert get_present_gd_types(count_dic) == ["AABB", "Asymmetric", "Complex"]
+    count_dic = {"S1": {"AABB": 3, "AABX": 1}, "S2": {"Complex": 2, "AXBB": 1}}
+    assert get_present_gd_types(count_dic) == ["AABB", "AXBB", "AABX", "Complex"]
 
 
-def test_hybrid_tracer_node_selection_uses_merged_class():
+def test_hybrid_tracer_node_selection_counts_axbb_plus_aabx():
     from collections import Counter
     from phylotracer.Hybrid_Tracer import get_process_gd_clade
-    types = {"S1": Counter({"AABB": 9, "Asymmetric": 1}), "S2": Counter({"AABB": 9}),
-             "S3": Counter({"AABB": 5, "Asymmetric": 4})}
+    # S1: 10 events, 1 AABX (10%) -> selected; S2: 9 events; S3: 9 events
+    types = {"S1": Counter({"AABB": 9, "AABX": 1}), "S2": Counter({"AABB": 9}),
+             "S3": Counter({"AABB": 5, "AXBB": 2, "AABX": 2})}
     counts = {"S1": ["g1"], "S2": ["g2"], "S3": ["g3"]}
     assert [k for k, _ in get_process_gd_clade(types, counts)] == ["S1"]

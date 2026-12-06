@@ -22,7 +22,7 @@
                                                                          
 ###############################################################################################
 ```
-![Version](https://img.shields.io/badge/Version-1.0.0-blue)
+![Version](https://img.shields.io/badge/Version-1.1.0-blue)
 [![CI](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml/badge.svg)](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml)
 [![Documentation Status](https://readthedocs.org/projects/phylotracer/badge/?version=latest)](https://phylotracer.readthedocs.io)
 [![PyPI](https://img.shields.io/pypi/v/PhyloTracer.svg)](https://pypi.python.org/pypi/PhyloTracer)
@@ -37,7 +37,7 @@ An integrated phylogenomics toolkit designed for comprehensive post–gene-tree 
 ---
 ## What does PhyloTracer do?
 
-`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It employs a six-metric composite scoring framework for gene tree rooting, identifies gene duplication events and classifies them into retention classes (AABB/Asymmetric/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, screens hybridization-related signals via HyDe on GD-derived gene sets, and detects ancient recombination events on chromosomal synteny dotplots with subgenome-aware ortholog partitioning.
+`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It employs a six-metric composite scoring framework for gene tree rooting, identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, screens hybridization-related signals via HyDe on GD-derived gene sets, and detects ancient recombination events on chromosomal synteny dotplots with subgenome-aware ortholog partitioning.
 All 17 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
 
 ---
@@ -70,7 +70,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 7. **OrthoFilter_Mono:** Iteratively removes tips that break expected monophyly (e.g., a Brassicaceae gene nested inside Fabaceae). Candidates are ranked by how distant, how deeply inserted, and how isolated they are relative to the dominant lineage, and pruning stops once the target purity or removal cap is reached.
 8. **TreeTopology_Summarizer:** Summarizes frequencies of absolute and relative topologies across gene trees or predefined clades. Visualization outputs are vector PDFs: each topology panel is rendered at A4 width and merged in a single-column, top-to-bottom layout (no PNG rasterization).
 9. **Tree_Visualizer:** Renders multi-layer gene trees with tip annotations, optional expression heatmaps, and GD-node overlays; also maps duplication counts onto species trees. All outputs are publication-ready vector PDFs with deterministic, label-stable coloring.
-10. **GD_Detector:** Identifies gene duplication events by reconciling gene trees with the species tree. Each duplication is further classified into a retention model—AABB (both child lineages retain genes from both sides of the species tree), Asymmetric (one child lineage of the mapped species-tree node keeps only one copy; the lineage is named in the output), or Complex—providing insight into post-duplication evolutionary fate. Supports relaxed and strict detection modes.
+10. **GD_Detector:** Identifies gene duplication events by reconciling gene trees with the species tree. Each duplication is further classified into a retention model—AABB (both child lineages retain genes from both sides of the species tree), AXBB or AABX (child lineage A or B of the mapped species-tree node keeps only one copy; the lineage is also named in the output), or Complex—providing insight into post-duplication evolutionary fate. Supports relaxed and strict detection modes.
 11. **GD_Visualizer:** Displays detected duplication nodes in a species tree context.
 12. **GD_Loss_Tracker:** Traces the two GD child lineages, exports numeric paths and mode-specific loss-transition counts, and supports GD-origin filtering with `--gd_node`. States 0/1/2 describe represented child lineages rather than individual gene counts. See the [English and Chinese guide](docs/gd_loss_tracker.rst).
 13. **GD_Loss_Visualizer:** Renders pie charts of copy-state distributions (2-2/2-1/2-0) at each species tree node for visual identification of lineage-specific gene loss patterns.
@@ -91,7 +91,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
 
 - **GD detection with type classification** (via `GD_Detector`):  
-  Identifies gene duplication events via species-overlap reconciliation and classifies each into retention classes (AABB, Asymmetric, Complex) in both relaxed and strict modes.
+  Identifies gene duplication events via species-overlap reconciliation and classifies each into retention classes (AABB, AXBB, AABX, Complex) in both relaxed and strict modes.
 
 - **Per-species copy-state tracking** (via `GD_Loss_Tracker`):  
   Traces post-duplication lineage states and 2→1 / 1→0 / 2→0 transitions, with target-species filtering and GD-origin selection through `--gd_node`.
@@ -606,10 +606,11 @@ Optional parameters:
                             strict: as relaxed, and the covered species must reach the lineage: their LCA may lie at most
                             --deepvar nodes below the lineage node, otherwise that slot counts as not covered.
                             Without gene loss both modes give identical types.
-                            Types: AABB (both lineages carry both copies), Asymmetric (one lineage carries one copy; the
-                            lineage is written in column single_copy_lineage), Complex (other patterns).
-                            A and B are sister lineages with no biological order, so AXBB and AABX of earlier versions
-                            are reported together as Asymmetric. Output columns gd_node (gene-tree node, N#) and
+                            Types: AABB (both lineages carry both copies), AXBB (lineage A carries one copy),
+                            AABX (lineage B carries one copy), Complex (other patterns). As in Tree2GD, A is the child
+                            written first in the species-tree Newick, so AXBB and AABX swap if the species tree is
+                            written the other way round; column single_copy_lineage names the lineage that kept one
+                            copy and does not depend on that order. Output columns gd_node (gene-tree node, N#) and
                             single_copy_lineage are appended; Tree ID + gd_node identifies a GD across modules.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
@@ -702,7 +703,7 @@ Required parameters:
     --input_Seq_GF_list     Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
-Node selection uses fixed thresholds: at least 10 classified GD events and an Asymmetric fraction of at least 0.1 (not configurable).
+Node selection uses fixed thresholds: at least 10 classified GD events and an AXBB + AABX fraction of at least 0.1 (not configurable).
 Optional parameters:
     --mrca_node             Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.
     --split_groups          Number of partitions for HYDE batch processing, default = 1
@@ -810,7 +811,7 @@ If you're interested in contributing code or reporting bugs, we welcome your ide
 
 ## Version History
 
-Check the [Changelog](https://github.com/YiyongZhao/PhyloTracer/commits/PhyloTracer_v1.0.0) for details on different versions and updates.
+See [CHANGELOG.md](CHANGELOG.md) for changes between versions.
 
 ## License
 

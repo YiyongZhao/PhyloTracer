@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
+
+Output formats change in this release: `gd_result_*.txt` gains the columns
+`gd_node` and `single_copy_lineage` (appended after `comment`), `gd_loss.csv`
+gains `GD node`, `Lost copy`, `Retained copy path` and `GD loss pattern by copy`,
+and GD_Loss_Tracker writes the new file `gd_loss_events.tsv`. Existing columns
+keep their names and order except where inserted as noted below. Several
+modules give different (corrected) results; see Changed and Fixed.
 
 ### Added
 - **GD_Loss_Tracker copy-resolved outputs**: `gd_loss.csv` gains `Lost copy`,
@@ -19,17 +26,17 @@
   regardless of topology. Single-copy results are unchanged. Help and docs now
   describe the metric as a normalized species-cluster (Robinson-Foulds type)
   distance; it is not the MulRF supertree distance of Chaudhary et al. (2013).
-- **GD types** (`GD_Detector`, `GD_Visualizer`, `Hybrid_Tracer`): `AXBB` and
-  `AABX` are reported together as `Asymmetric`. The two classes differed only by
-  which child of the mapped species-tree node was written first in the Newick
-  file (reversing the species tree swapped their counts exactly). The child
-  lineage that kept a single copy is now written in the new column
-  `single_copy_lineage`, and the gene-tree node of each GD in `gd_node`; both are
-  appended after `comment`. `gd_type_*.tsv` has the columns AABB, Asymmetric,
-  Complex. Older result files with AXBB/AABX/ABB/AAB/ABAB labels are still read.
+- **GD types** (`GD_Detector`): the classes stay AABB / AXBB / AABX / Complex,
+  as in Tree2GD. A and B are the two children of the mapped species-tree node in
+  the order they are written in the species-tree Newick, so AXBB and AABX swap
+  when the species tree is written the other way round (this was always the
+  case and matches Tree2GD). The new column `single_copy_lineage` names the
+  species-tree lineage that kept only one copy and does not depend on that
+  order; `gd_node` gives the gene-tree node of each GD. Legacy labels
+  ABAB/ABB/AAB are still read.
 - **GD_Loss_Tracker** accepts the GD detection thresholds of GD_Detector
   (`--gd_support`, `--subclade_support`, `--dup_species_proportion`,
-  `--dup_species_num`, `--deepvar`; defaults unchanged) and writes `GD node`
+  `--dup_species_num`, `--deepvar`; the defaults equal GD_Detector's) and writes `GD node`
   to `gd_loss.csv` and `gd_loss_events.tsv`. With the same thresholds both
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
@@ -148,9 +155,10 @@
   `gd_support` / `GD support` columns. Cut-offs strictly between 0 and 1 are read
   as fractions; a cut-off of 1 now means 1 %. On the bundled 30-species example
   the detected GD set is unchanged; three root GDs now report 83, 98 and 100
-  instead of 1.0. Phylo_Rooter also uses this rule; `HaploFinder`,
-  `Hybrid_Tracer` and `calculate_gd_num` still use the legacy rule
-  (`support_scale_mode="legacy"`) and will be migrated separately.
+  instead of 1.0. Phylo_Rooter, `HaploFinder` (duplication and speciation
+  pair nodes), `Hybrid_Tracer` and `calculate_gd_num` use the same rule;
+  `find_dup_node` defaults to it (`support_scale_mode="auto"`; `"legacy"`
+  reproduces version 1.0 for comparisons).
   The root's support is the larger of its two children's values, because rooting
   tools often label only one side of the root edge. An internal node without a
   label in a tree on the 0-100 scale holds ete3's default 1.0 and is now read as

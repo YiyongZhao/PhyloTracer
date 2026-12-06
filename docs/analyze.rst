@@ -334,11 +334,13 @@ GD types:
     at least one species of that lineage. Strict mode additionally requires the
     covered species to reach the lineage: their species-tree LCA may lie at most
     ``--deepvar`` nodes below the lineage node. Without gene loss both modes agree.
-    Types are ``AABB`` (both lineages carry both copies), ``Asymmetric`` (one
-    lineage carries only one copy; it is named in ``single_copy_lineage``) and
-    ``Complex``. A and B are sister lineages without biological order, so the
-    AXBB/AABX split of earlier versions (which depended only on the Newick order
-    of the species tree) is no longer reported. ``gd_node`` gives the gene-tree
+    Types are ``AABB`` (both lineages carry both copies), ``AXBB`` (lineage A
+    carries only one copy), ``AABX`` (lineage B carries only one copy) and
+    ``Complex``. As in Tree2GD, A is the child written first in the species-tree
+    Newick, so AXBB and AABX swap when the species tree is written the other way
+    round; ``single_copy_lineage`` names the lineage that kept one copy and does
+    not depend on that order. Compare AXBB and AABX totals across nodes only with
+    this in mind. ``gd_node`` gives the gene-tree
     node (N#); ``Tree ID`` + ``gd_node`` identifies a GD in GD_Detector and
     GD_Loss_Tracker outputs alike.
 

@@ -43,11 +43,12 @@ from phylotracer import (
     find_dup_node,
     gene_id_transfer,
     get_species_set,
-    judge_support,
+    infer_support_scale,
     read_and_return_dict,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
+    support_passes,
 )
 from phylotracer.Ortho_Retriever import (
     extract_tree,
@@ -1129,6 +1130,7 @@ def collect_speciation_pairs(
     pair_support : int
         Minimum support value for pair nodes
     """
+    scale = infer_support_scale(Phylo_t)
     events = Phylo_t.get_descendant_evol_events()
     for event in events:
         if event.etype != "S":
@@ -1140,7 +1142,7 @@ def collect_speciation_pairs(
             continue
         for gene1, gene2 in get_ortholog_pairs_by_species(spec_node, sp1, sp2):
             pair_node = Phylo_t.get_common_ancestor([gene1, gene2])
-            if judge_support(pair_node.support, pair_support):
+            if support_passes(pair_node, pair_support, scale):
                 gene_a = new_named_gene2gene_dic[gene1]
                 gene_b = new_named_gene2gene_dic[gene2]
                 token = f"{gene2}-r"
@@ -1172,21 +1174,22 @@ def collect_duplication_nodes_legacy(
         List of duplication nodes meeting criteria
     """
     dup_node_list = []
+    scale = infer_support_scale(Phylo_t)
     events = Phylo_t.get_descendant_evol_events()
     for event in events:
         if event.etype != "D":
             continue
         event_nodes = set(event.in_seqs) | set(event.out_seqs)
         dup_node = Phylo_t.get_common_ancestor(list(event_nodes))
-        if not judge_support(dup_node.support, support_value):
+        if not support_passes(dup_node, support_value, scale):
             continue
         children = dup_node.get_children()
         if len(children) != 2:
             continue
         child1, child2 = children
         if not (
-            judge_support(child1.support, support_value)
-            and judge_support(child2.support, support_value)
+            support_passes(child1, support_value, scale)
+            and support_passes(child2, support_value, scale)
         ):
             continue
         sp_set = get_species_set(dup_node)
