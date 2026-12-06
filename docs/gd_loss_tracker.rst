@@ -68,6 +68,11 @@ Two counting modes
     for which every descendant species is affected. Apply the internal-node
     support gates below and assign the type to each accepted clade root.
     The node summary counts each ``Tree ID + GD ID + Node + Type`` once.
+    Species are grouped by transition type *and* by the GD copy that was lost
+    (child A, child B, or both for ``2_0``), so two species that each lost a
+    different copy are never merged: their common ancestor still carried both
+    copies. With this grouping each accepted clade root is the node where that
+    copy disappears from all its descendants.
     This is the implementation's clade-cover rule, not a general optimum over
     all possible evolutionary histories. Its assignments need not coincide with
     the first raw path decrease; ``GD loss pattern`` reflects those assignments.
@@ -224,6 +229,8 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
     用所有后代物种均属于该集合的最大完整类群覆盖它。
     通过内部节点支持门槛后，将转换分配到类群根；节点表按
     ``Tree ID + GD ID + Node + Type`` 去重，每个组合计一次。
+    分组同时按转换类型和"丢失的是哪个 GD 拷贝"（子支 A、子支 B，``2_0`` 为两者）；
+    两个物种若各自丢失不同拷贝，不会被合并，因为它们的共同祖先仍保留两个拷贝。
     这是当前实现的类群覆盖规则，不代表穷举所有演化历史后的全局最优。
     分配节点不一定等于原始路径第一次下降的位置。
 
