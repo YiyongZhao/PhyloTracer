@@ -50,6 +50,8 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 - [Advanced installation notes](#advanced-installation-notes)
 - [Example input files](#example-input-files)
 - [PhyloTracer Results Files](#phylotracer-results-files)
+- [Input checks, skipped trees, exit codes and run records](#input-checks-skipped-trees-exit-codes-and-run-records)
+- [Limits and conventions to know before interpreting results](#limits-and-conventions-to-know-before-interpreting-results)
 - [Command line options](#command-line-options)
 - [Bug Reports](#bug-reports)
 - [Contributing](#contributing)
@@ -266,8 +268,57 @@ Most modules generate task-specific outputs in either the current working direct
 - Hybridization outputs: `hyde_out.txt`, `hyde_filtered_out.txt`
 - Ortholog retrieval outputs: `ortho_retriever_summary.txt`, `ortholog_trees.tsv`
 - Topology summaries: `absolute_*.txt`, `relative_*.txt`, merged PDF summaries
-- HaploFinder: `haplofinder_output.tsv` (17-column unified table), `gd_pairs_dotplot.pdf`, `gd_pairs_dotplot.png`
+- HaploFinder: `haplofinder_output.tsv` (17-column unified table), `haplofinder_pairs_dotplot.pdf`, `haplofinder_pairs_dotplot.png`
 - HaploFinder (with `--input_fasta`): additionally `split_assignment.tsv`, `split_subgenome_A.fasta`, `split_subgenome_B.fasta`, `split_summary.txt` (written directly to `--output_dir`)
+
+---
+## Input checks, skipped trees, exit codes and run records
+
+**Version.** `PhyloTracer --version` prints one line, for example `PhyloTracer 1.1.0`.
+
+**Checks before a run starts.** Every command first checks its inputs. A problem in a file that all gene trees share stops the run before anything is written, with one message that names the option, the file and the line:
+
+- an input file is missing or empty;
+- a line of the gene-tree list or of the gene-to-species map does not have two columns;
+- a family ID is listed twice in the gene-tree list (both lines are named);
+- a gene is mapped to two different species;
+- the species tree cannot be read, names a species twice, or shares no species with the map;
+- the species tree is not strictly bifurcating (a polytomy, a root with three children, a node with one child) and the command reconciles gene trees with it: `Phylo_Rooter`, `OrthoFilter_Mono`, `GD_Detector`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `HaploFinder`, and `Tree_Visualizer --visual_gd`. Resolve or root the species tree first. `SpeciesCluster_Distance` and the other visualizers accept polytomies;
+- an option value cannot be used (for example `--weights` that do not sum to 1, `--mode 2` without `--input_sps_tree`, a `--gd_node` species that is not in the species tree).
+
+**Skipped trees.** A problem of a single gene tree does not stop the run. The tree is skipped, the other trees are processed, and the tree is listed in `skipped_trees.tsv` in the output directory (columns `tree_id`, `tree_path`, `stage`, `reason`). The file is written by every run that takes a gene-tree list and holds only the header when nothing was skipped. A tree is skipped when its file is missing, empty or not Newick, when a gene appears twice, when a gene is not in the gene-to-species map, when one of its species is not in the species tree (commands that reconcile with the species tree), when the command cannot use it (for example an unrooted tree in `GD_Detector`), or when an error occurs while it is processed. Two exceptions keep earlier behaviour: `Ortho_Retriever` warns about genes that are not in the map and writes the ortholog groups that do not contain them; `HaploFinder` warns about species that are not in the species tree and keeps the trees. Lines starting with `#` in the gene-tree list are ignored.
+
+**Exit codes.**
+
+| Code | Meaning |
+|---|---|
+| 0 | The run finished. Trees may have been skipped: check the last log lines and `skipped_trees.tsv`. |
+| 1 | The run failed, or none of the listed gene trees could be processed. |
+| 2 | An input or an option was refused. Nothing was written. |
+
+**Run record.** Every run that passes the input checks writes `run_info.json` into its output directory (`<output file>.run_info.json` for `SpeciesCluster_Distance`, which writes one output file): PhyloTracer version, git commit of the source tree if it is a git checkout, the full command line, working and output directory, start and end time, status and exit code, number of listed and skipped trees, Python version, platform, versions of the installed dependencies, and the SHA-256 of every input file, including every file named in a gene-tree or alignment list. Keep this file with the results. A second run into the same output directory replaces it.
+
+**Several processes.** `Phylo_Rooter` and `GD_Detector` accept `--threads N`. Each gene tree is processed independently and the results are collected in the order of the gene-tree list, so all output files are byte-identical for any `N`. The other commands run in one process.
+
+**Row order.** Text outputs do not depend on `PYTHONHASHSEED`: the same input gives the same bytes.
+
+---
+## Limits and conventions to know before interpreting results
+
+**What GD detection cannot see.** `GD_Detector` (and the commands that use the same rule: `Phylo_Rooter`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `Tree_Visualizer --visual_gd`) calls a gene-tree node a duplication when its two child clades share species. This is a species-overlap rule, not a full duplication-loss reconciliation. It has blind spots that produce false negatives:
+
+- *Complementary loss.* If, after a duplication, every species kept only one of the two copies (some kept copy 1, the others copy 2), the two child clades share no species and the duplication is never detected. Such a node looks like a speciation node. Old duplications followed by extensive reciprocal loss are therefore under-counted.
+- *Few species with both copies.* A node is kept only if at least `--dup_species_num` species (default 2) occur in both child clades. With the default, a duplication for which a single species kept both copies, including every species-specific duplication, is not reported. `--dup_species_proportion` (default 0) adds a minimum fraction.
+- *Ladder-like loss (`--deepvar`).* The species that kept both copies are mapped to their last common ancestor in the species tree. The node is kept only if this ancestor lies at most `--deepvar` levels (default 1) below the species-tree node to which the whole gene-tree clade maps. If one copy was lost in successive early-branching lineages, so that both copies survive only in a clade nested two or more levels deeper, the duplication is dropped with the default. Raising `--deepvar` keeps such nodes and also admits more nodes that are caused by tree error.
+- *Support filters.* Nodes below `--gd_support` (and child clades below `--subclade_support`) are not reported.
+
+Counts of duplications per species-tree node are therefore lower bounds under these rules, and they depend on the three thresholds. Report the thresholds with the counts.
+
+**AXBB and AABX depend on how the species tree is written.** For a duplication mapped to a species-tree node, A is the child lineage written first in the species-tree Newick and B the second (the Tree2GD convention). `AXBB` means that lineage A kept one copy, `AABX` that lineage B kept one copy. Writing the same species tree with the two children of a node swapped exchanges the two labels at that node. The two types are therefore not two biological categories that can be compared across nodes or across studies; their sum (one lineage kept one copy) is independent of the writing order. The column `single_copy_lineage` of `gd_result_<mode>.txt` names the lineage that kept one copy: a species name, or the node label (`S<number>`) of that lineage in `numed_sptree.nwk` of the same run. The lineage it denotes does not depend on the writing order; its `S<number>` label does, because the nodes are numbered in the order in which the species tree is written. Use this column when the direction matters, and translate the label into its species set with `numed_sptree.nwk` before comparing runs that used differently written species trees.
+
+**Relative topology groups depend on the order of the trees.** `TreeTopology_Summarizer` forms the groups of `relative_topology.txt` by comparing each tree with the first tree of a group on their shared species. Trees with different species sets can match the same first tree without matching each other, so the groups depend on the order of the gene-tree list. `absolute_topology.txt` does not have this property.
+
+**The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
 
 ---
 ## Command line options
@@ -320,6 +371,7 @@ Required parameters:
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
     --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
+    --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
@@ -589,7 +641,7 @@ Optional parameters:
     --subclade_support      Minimum support required in GD child subclades used by --visual_gd (range: 0-100), default = 0
     --dup_species_proportion  Minimum overlap ratio of duplicated species between GD child clades used by --visual_gd (range: 0-1), default = 0.2
     --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2
-    --deepvar               Maximum tolerated depth-variance score used by --visual_gd, default = 1
+    --deepvar               Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Tree_Visualizer --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
@@ -606,7 +658,7 @@ Required parameters:
     --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node (range: 0-1), default = 0
     --dup_species_num       Minimum number of overlapping duplicated species under a GD node, default = 2
     --input_sps_tree        Species tree file in Newick format
-    --deepvar               Maximum tolerated depth-variance score. Depth variance measures how symmetrically the species under a GD node are distributed in the species tree. A value of 0 requires perfect depth symmetry; higher values allow more asymmetric GD events to pass. Default = 1 . For polyploid taxa or rapidly radiating lineages, consider increasing to 2-3 to avoid discarding genuine GD events.
+    --deepvar               Maximum depth difference, in species-tree levels, between the species-tree node to which the GD clade maps and the last common ancestor of the species found in both child clades. 0 requires the two to be the same node; higher values keep GD nodes whose doubly retained species form a more deeply nested clade. Default = 1. This is a difference of node depths, not a variance (see 'Limits and conventions').
 
 Optional parameters:
     --gdtype_mode           GD type assignment mode, default = relaxed.
@@ -619,8 +671,10 @@ Optional parameters:
                             AABX (lineage B carries one copy), Complex (other patterns). As in Tree2GD, A is the child
                             written first in the species-tree Newick, so AXBB and AABX swap if the species tree is
                             written the other way round; column single_copy_lineage names the lineage that kept one
-                            copy and does not depend on that order. Output columns gd_node (gene-tree node, N#) and
+                            copy (a species, or its node label S# in numed_sptree.nwk of the same run). The lineage
+                            does not depend on that order; its S# label does. Output columns gd_node (gene-tree node, N#) and
                             single_copy_lineage are appended; Tree ID + gd_node identifies a GD across modules.
+    --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1
@@ -797,8 +851,8 @@ Output files:
     haplofinder_output.tsv    17-column unified table including raw pair color,
                                projection color/type, inferred exchange direction,
                                subgenome labels, and conversion-zone annotations
-    gd_pairs_dotplot.pdf      Vector dotplot of GD pairs
-    gd_pairs_dotplot.png      Raster dotplot of GD pairs
+    haplofinder_pairs_dotplot.pdf   Vector dotplot of GD pairs
+    haplofinder_pairs_dotplot.png   Raster dotplot of GD pairs
 
     When --input_fasta is provided, additionally:
       split_assignment.tsv        Per-gene subgenome assignments

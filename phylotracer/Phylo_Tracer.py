@@ -279,7 +279,7 @@ Tree_Visualizer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_
 Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='Minimum support required in GD child subclades used by --visual_gd (accepted range: 0-100), default = 0')
 Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum overlap ratio of duplicated species between GD child clades used by --visual_gd (range: 0-1), default = 0')
 Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2')
-Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum tolerated depth-variance score used by --visual_gd, default = 1')
+Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1')
 Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Detector command
@@ -291,7 +291,7 @@ GD_Detector_parser.add_argument('--subclade_support', metavar='NUM', type=bounde
 GD_Detector_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum overlap ratio of duplicated species between the two GD child clades (range: 0-1), default = 0')
 GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node, default = 2')
 GD_Detector_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum tolerated depth-variance score for GD screening, default = 1')
+GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference (species-tree levels) between the node to which the GD clade maps\nand the LCA of the species found in both child clades, default = 1')
 GD_Detector_parser.add_argument('--gdtype_mode', choices=['relaxed', 'strict'], default='relaxed', help='GD type mode: relaxed (species overlap only) or strict (overlap + depth constraint), default = relaxed')
 GD_Detector_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Detector_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')

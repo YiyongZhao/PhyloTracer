@@ -119,6 +119,7 @@ Optional Parameters:
                                 Six space-separated float weights applied when
                                 in the fixed order OD BLV GD SO GDC RF; must sum to 1.0.
                                 Default: ``0.30 0.10 0.30 0.10 0.10 0.10``.
+    - ``--threads``             Number of worker processes (default: 1). The output is byte-identical for any value.
     - ``--output_dir``          Output directory (default: current working directory).
 
 Output:
@@ -284,7 +285,7 @@ Optional Parameters:
     - ``--subclade_support``  Minimum support required in GD child subclades used by ``--visual_gd`` (range: 0-100, default is 0).
     - ``--dup_species_proportion``  Minimum overlap ratio of duplicated species between GD child clades used by ``--visual_gd`` (range: 0-1, default is 0.2).
     - ``--dup_species_num``  Minimum number of overlapping duplicated species under a GD node used by ``--visual_gd`` (default is 2).
-    - ``--deepvar``         Maximum tolerated depth-variance score used by ``--visual_gd`` (default is 1).
+    - ``--deepvar``         Maximum depth difference used by ``--visual_gd``, same meaning as in GD_Detector (default is 1).
     - ``--output_dir``      Output directory (default: current working directory).
 
 Output:
@@ -312,10 +313,11 @@ Required Parameters:
     - ``--dup_species_proportion``  Minimum number of shared species divided by the number of species under the mapped species-tree node (default is 0).
     - ``--dup_species_num``         Minimum number of overlapping duplicated species under a GD node (default is 2).
     - ``--input_sps_tree``          Species tree file in Newick format.
-    - ``--deepvar``                 Maximum variance of depth (default is 1).
+    - ``--deepvar``                 Maximum depth difference between the mapped species-tree node and the LCA of the species in both child clades (default is 1; see Detection limits).
 
 Optional Parameters:
     - ``--gdtype_mode``             GD type assignment mode: ``relaxed`` (default) or ``strict`` (see GD types below).
+    - ``--threads``                 Number of worker processes (default: 1). The output is byte-identical for any value.
     - ``--output_dir``              Output directory (default: current working directory).
 
 Support values:
@@ -330,6 +332,19 @@ Support values:
     output column reports this value on the tree's own scale. GD_Loss_Tracker
     and Tree_Visualizer ``--visual_gd`` use the same rule.
 
+Detection limits:
+    A gene-tree node is called a duplication when its two child clades share
+    species (species-overlap rule). This is not a full duplication-loss
+    reconciliation and it misses duplications in three situations. (1)
+    Complementary loss: if every species kept only one of the two copies, the
+    child clades share no species and the duplication is never detected. (2) Few
+    species with both copies: fewer than ``--dup_species_num`` species (default 2)
+    in both child clades, which includes every species-specific duplication with
+    the default. (3) Ladder-like loss: the last common ancestor of the species
+    that kept both copies lies more than ``--deepvar`` levels (default 1) below
+    the species-tree node to which the clade maps. Duplication counts are lower
+    bounds under these rules and depend on the thresholds; report them together.
+
 GD types:
     For each GD, A and B are the two child lineages of the mapped species-tree
     node. In relaxed mode a lineage is covered by a GD copy when the copy contains
@@ -340,9 +355,11 @@ GD types:
     carries only one copy), ``AABX`` (lineage B carries only one copy) and
     ``Complex``. As in Tree2GD, A is the child written first in the species-tree
     Newick, so AXBB and AABX swap when the species tree is written the other way
-    round; ``single_copy_lineage`` names the lineage that kept one copy and does
-    not depend on that order. Compare AXBB and AABX totals across nodes only with
-    this in mind. ``gd_node`` gives the gene-tree
+    round; ``single_copy_lineage`` names the lineage that kept one copy (a
+    species, or its node label ``S#`` in ``numed_sptree.nwk`` of the same run). The
+    lineage does not depend on that order; its ``S#`` label does, because nodes are
+    numbered as the species tree is written. Compare AXBB and AABX totals across
+    nodes only with this in mind. ``gd_node`` gives the gene-tree
     node (N#); ``Tree ID`` + ``gd_node`` identifies a GD in GD_Detector and
     GD_Loss_Tracker outputs alike.
 
@@ -574,8 +591,8 @@ Output:
     - ``haplofinder_output.tsv``  17-column unified table including raw pair color,
                                    projection color/type, inferred exchange direction,
                                    subgenome labels, and conversion-zone annotations.
-    - ``gd_pairs_dotplot.pdf``    Vector dotplot of GD pairs.
-    - ``gd_pairs_dotplot.png``    Raster dotplot of GD pairs.
+    - ``haplofinder_pairs_dotplot.pdf``    Vector dotplot of GD pairs.
+    - ``haplofinder_pairs_dotplot.png``    Raster dotplot of GD pairs.
 
     When ``--input_fasta`` is provided, additionally:
         - ``split_assignment.tsv``        Per-gene subgenome assignments.

@@ -24,6 +24,7 @@ Documentation
 
    installation.rst
    input_files.rst
+   run_behaviour.rst
    analyze.rst
    gd_loss_tracker.rst
 

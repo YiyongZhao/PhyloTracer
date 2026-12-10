@@ -364,7 +364,8 @@ def normalize_model(raw_model: str) -> str:
     node in the order they appear in the species tree, so the AXBB/AABX split
     follows the Newick order and reverses when the species tree is written the
     other way round. The ``single_copy_lineage`` output column names the lineage
-    that kept one copy and does not depend on that order. Legacy labels ABAB,
+    that kept one copy by its species name or its ``S#`` node label; the lineage
+    does not depend on that order, its ``S#`` label does. Legacy labels ABAB,
     ABB and AAB are mapped to AABB, AXBB and AABX.
     """
     if raw_model in ("AABB", "ABAB"):

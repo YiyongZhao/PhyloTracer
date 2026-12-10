@@ -1,9 +1,17 @@
+# Packages needed to build the documentation (sphinx.ext.autodoc imports phylotracer).
+# The run-time packages repeat [project] dependencies of pyproject.toml;
+# tests/test_release_docs.py fails when the two lists differ.
+sphinx
+sphinx_rtd_theme
 ete3
-HyDe
-pandas
 numpy
-tqdm
-time
-pypdf4
+pandas
 matplotlib
+seaborn
+tqdm
+biopython
+pypdf>=3.0.0
+pillow
+phyde>=1.0.2
+scipy
 pyqt5
