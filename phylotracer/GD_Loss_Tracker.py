@@ -1080,8 +1080,7 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             species_columns = [leaf.name for leaf in numbered_tree.iter_leaves()]
             internal_node_columns = sorted(
                 set(internal_node_columns),
-                key=node_sort_key,
-                reverse=True,
+                key=lambda name: (-node_sort_key(name), str(name)),
             )
         except Exception as exc:
             logger.warning("Failed to parse %s for path-expanded columns: %s", numed_sptree_path, exc)
@@ -1096,7 +1095,7 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
                     all_nodes.append(name)
                 else:
                     all_species.append(name)
-        internal_node_columns = sorted(set(all_nodes), key=node_sort_key, reverse=True)
+        internal_node_columns = sorted(set(all_nodes), key=lambda name: (-node_sort_key(name), str(name)))
         species_columns = sorted(set(all_species))
 
     all_path_columns = internal_node_columns + species_columns
@@ -1281,10 +1280,12 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
                 seen_parsimony_events.add(logical_event)
             node_loss_counts[node_name][transition_type] += 1
 
+    # Species (terminal) rows first in name order, then internal nodes from the
+    # highest S number down. The name is part of the key: species rows share
+    # one sort value, and without it their order followed PYTHONHASHSEED.
     all_nodes = sorted(
         set(gd_birth_sets.keys()) | set(node_loss_counts.keys()),
-        key=node_sort_key,
-        reverse=True,
+        key=lambda name: (-node_sort_key(name), str(name)),
     )
 
     rows = []

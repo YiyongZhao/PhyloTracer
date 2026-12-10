@@ -863,7 +863,9 @@ def get_gene_pairs(gd_node) -> List[Tuple[str, str, str]]:
 
     left_map = collect_genes_by_species(children[0])
     right_map = collect_genes_by_species(children[1])
-    all_species = set(left_map.keys()) | set(right_map.keys())
+    # Sorted: iterating the set made the row order of gd_result_*.txt depend on
+    # PYTHONHASHSEED. Species codes sort like the species names they stand for.
+    all_species = sorted(set(left_map.keys()) | set(right_map.keys()))
 
     pairs: List[Tuple[str, str, str]] = []
     for species in all_species:
