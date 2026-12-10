@@ -5,6 +5,8 @@ This module parses duplication results, aggregates events by species-tree
 nodes, and renders annotated species trees with duplication summaries.
 """
 
+from __future__ import annotations
+
 import logging
 
 from phylotracer.GD_Detector import normalize_model

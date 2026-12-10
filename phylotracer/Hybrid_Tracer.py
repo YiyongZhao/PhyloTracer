@@ -6,6 +6,8 @@ runs HyDe analyses, and writes filtered HyDe summary results for downstream
 interpretation.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 

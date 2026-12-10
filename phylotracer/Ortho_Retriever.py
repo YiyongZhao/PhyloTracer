@@ -5,6 +5,8 @@ This module identifies offcut paralogous clades, separates ortholog groups,
 extracts single-copy subtrees, and writes summary tables for downstream use.
 """
 
+from __future__ import annotations
+
 import logging
 import re
 import math
