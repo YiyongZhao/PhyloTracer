@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PhyloTracer"
-version = "1.1.0"
+dynamic = ["version"]  # single source: phylotracer/_version.py
 description = "A toolkit for gene tree rooting, gene duplication identification, ortholog retrieval, phylogenetic noise elimination, species hybridization detection, and visualization."
 readme = "README.md"
 license = {text = "MIT"}
@@ -53,6 +53,9 @@ Documentation = "https://phylotracer.readthedocs.io"
 
 [project.scripts]
 PhyloTracer = "phylotracer.Phylo_Tracer:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "phylotracer._version.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["phylotracer*"]

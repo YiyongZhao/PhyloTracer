@@ -25,7 +25,10 @@ except ImportError:
     TreeStyle = None
 from tqdm import tqdm
 
+from phylotracer._version import __version__
+
 __all__ = [
+    "__version__",
     "read_and_return_dict",
     "generate_sps_voucher",
     "gene_id_transfer",

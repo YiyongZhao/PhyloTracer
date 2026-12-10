@@ -28,6 +28,8 @@ from phylotracer import (
     read_tree,
     rename_input_tre,
 )
+from phylotracer._version import __version__
+from phylotracer.run_info import RUN_INFO_FILE, RunInfo
 from phylotracer.input_checks import (
     EXIT_INPUT_ERROR,
     EXIT_RUN_ERROR,
@@ -89,12 +91,12 @@ BANNER = textwrap.dedent("""
 #    Pypi: https://pypi.org/project/PhyloTracer                                               #
 #    Github: https://github.com/YiyongZhao/PhyloTracer                                        #
 #    Licence: MIT license                                                                     #
-#    Release Date: 2023-7                                                                     #
-#    Please cite: Li et al. 2024, XXXX.                                                       #
-#    Contacts: Taoli(Taoli@gmail.com); Yiyong Zhao(yiyong.zhao@yale.edu)                     #
+#    {version_line}#
+#    Citation: see CITATION.cff in the repository                                             #
+#    Contacts: Tao Li (l948777439@gmail.com); Yiyong Zhao (yiyong.zhao@yale.edu)              #
 #                                                                                             #
 ###############################################################################################
-""")
+""").replace("{version_line}", f"Version: {__version__}".ljust(89))
 
 # Custom help formatter for better formatting of subcommands and section titles
 
@@ -156,6 +158,8 @@ parser = argparse.ArgumentParser(
     formatter_class=CustomHelpFormatter,
     add_help=False,
 )
+
+parser.add_argument('--version', action='version', version=f'PhyloTracer {__version__}')
 
 # Add subparsers for commands
 subparsers = parser.add_subparsers(dest='command', help='Available subcommands')
@@ -973,6 +977,7 @@ def print_cli_usage():
     print()
     print("Optional arguments:")
     print('  -h, --help            show this help message and exit')
+    print('  --version             show the PhyloTracer version and exit')
     print()
     print('Available programs:')
     print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, MulRF_Distance, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Visualizer}')
@@ -1128,6 +1133,10 @@ def main():
     if sys.version_info.major == 2:
         print('You are using Python 2. Please upgrade to Python 3. PhyloTracer quit now...')
         sys.exit(1)  # exit with error code on Python 2
+    if len(sys.argv) == 2 and sys.argv[1] in ("--version", "-V"):
+        # only the version line, so that scripts can read it
+        print(f"PhyloTracer {__version__}")
+        return
     print(BANNER)
     logging.basicConfig(
         level=logging.INFO,
@@ -1179,8 +1188,10 @@ def run_command(args, handler) -> int:
     output_dir_user_provided = bool(getattr(args, "output_dir", None))
     os.environ["PHYLTR_OUTPUT_DIR_EXPLICIT"] = "1" if output_dir_user_provided else "0"
     reset_skipped_trees()
+    run_info = RunInfo(args.command, sys.argv, os.getcwd())
     temp_files_to_cleanup = []
     exit_code = 0
+    error_text = None
     report = None
     started = False
     created_output_dir = False
@@ -1193,6 +1204,7 @@ def run_command(args, handler) -> int:
             os.makedirs(args.output_dir, exist_ok=True)
             os.chdir(args.output_dir)
         started = True
+        run_info.start(_side_file_path(args, RUN_INFO_FILE), args)
         if report.n_trees_listed and report.n_trees_skipped >= report.n_trees_listed:
             # nothing left to analyse: do not start the command on an empty list
             exit_code = EXIT_RUN_ERROR
@@ -1202,6 +1214,13 @@ def run_command(args, handler) -> int:
         kind = "Input error" if isinstance(exc, InputError) else "Error"
         command_logger.error("%s: %s", kind, exc)
         exit_code = exc.exit_code
+        error_text = f"{kind}: {exc}"
+    except BaseException as exc:
+        # an unexpected failure keeps its traceback; run_info.json still records it
+        exit_code = exc.code if isinstance(exc, SystemExit) and isinstance(exc.code, int) else EXIT_RUN_ERROR
+        error_text = f"{type(exc).__name__}: {exc}"
+        _finish_run_info(run_info, exit_code, error_text, report)
+        raise
     finally:
         for tmp_file in temp_files_to_cleanup:
             try:
@@ -1211,6 +1230,9 @@ def run_command(args, handler) -> int:
                 logger.warning("Failed to clean temporary mapping file %s: %s", tmp_file, exc)
         if exit_code == EXIT_INPUT_ERROR:
             # refused input: leave nothing behind, not even an empty directory
+            if run_info.path and os.path.exists(run_info.path):
+                os.remove(run_info.path)
+            run_info.path = None
             if created_output_dir:
                 try:
                     os.chdir(os.path.dirname(args.output_dir))
@@ -1241,7 +1263,21 @@ def run_command(args, handler) -> int:
             report.n_trees_listed, report.gf_list,
         )
         exit_code = EXIT_RUN_ERROR
+        error_text = error_text or "no listed gene tree could be processed"
+    _finish_run_info(run_info, exit_code, error_text, report)
     return exit_code
+
+
+def _finish_run_info(run_info, exit_code, error_text, report) -> None:
+    try:
+        run_info.finish(
+            exit_code,
+            error=error_text,
+            n_trees_listed=report.n_trees_listed if report is not None and report.gf_list else None,
+            n_trees_skipped=len({row[0] for row in skipped_trees()}) if report is not None and report.gf_list else None,
+        )
+    except OSError as exc:
+        logger.warning("Could not write %s: %s", RUN_INFO_FILE, exc)
 
 
 if __name__ == "__main__":
