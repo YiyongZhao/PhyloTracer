@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 set -u
 
-# Run all 17 PhyloTracer example modules with low CPU pressure and per-module outputs.
+# Run all 17 PhyloTracer example modules (22 steps) with low CPU pressure and per-module outputs.
 # Usage:
-#   cd /Users/apple/Documents/GitHub/PhyloTracer/example_data
-#   bash run_all_examples.sh
+#   bash example_data/run_all_examples.sh
+# Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
+# named in PHYLOTRACER_EXAMPLE_OUT (it must not exist yet). The last line
+# printed is "OUTPUT_DIR: <directory>". Compare the text outputs with the
+# bundled reference outputs with:
+#   python example_data/compare_example_outputs.py <directory>
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 TS="$(date +%Y%m%d_%H%M%S)"
-BASE_OUT="${SCRIPT_DIR}/_example_runs/${TS}"
+BASE_OUT="${PHYLOTRACER_EXAMPLE_OUT:-${SCRIPT_DIR}/_example_runs/${TS}}"
+if [[ -e "${BASE_OUT}" ]]; then
+  echo "ERROR: output directory exists already: ${BASE_OUT}" >&2
+  exit 2
+fi
 mkdir -p "${BASE_OUT}"
+BASE_OUT="$(cd "${BASE_OUT}" && pwd)"
 
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1

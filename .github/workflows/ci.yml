@@ -1,86 +1,134 @@
 name: CI
 
+# No step in this file hides a failure: there is no "--exit-zero", no "|| true"
+# and no "continue-on-error". A red job means that something is broken.
+#
+# The Python versions of the test matrix are the versions declared in
+# pyproject.toml (classifiers and requires-python). tests/test_release_ci.py
+# fails when the two lists differ.
+
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  MPLBACKEND: Agg
+
+defaults:
+  run:
+    shell: bash -el {0}
+
 jobs:
   lint:
-    name: Lint
+    name: Lint (errors only)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Install ruff
-        run: pip install ruff
-
-      - name: Run ruff linter
-        run: ruff check . --exit-zero
-
-      - name: Run ruff formatter check
-        run: ruff format --check . || true
+        run: python -m pip install ruff
+      # Only real errors are checked and enforced: syntax errors, undefined
+      # names, invalid comparisons. The wider style rules listed in
+      # pyproject.toml ([tool.ruff.lint]) and "ruff format" are NOT enforced:
+      # the code base does not pass them yet, and reporting them without
+      # failing would hide the result of this job.
+      - name: ruff (syntax errors and undefined names)
+        run: ruff check . --select E9,F63,F7,F82 --output-format full
 
   test:
-    name: Test (Python ${{ matrix.python-version }})
+    name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: lint
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
-
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - name: Create the conda environment (environment.yml)
+        uses: mamba-org/setup-micromamba@v2
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Cache pip packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-${{ matrix.python-version }}-
-
-      - name: Install dependencies
+          environment-file: environment.yml
+          environment-name: phylotracer
+          create-args: python=${{ matrix.python-version }}
+          cache-environment: true
+      - name: Install PhyloTracer and the test tools
+        run: python -m pip install ".[dev]"
+      - name: Show versions
         run: |
-          python -m pip install --upgrade pip
-          pip install ".[dev]" || {
-            echo "Full install failed, installing with relaxed deps..."
-            pip install --no-deps -e .
-            pip install ete3 numpy pandas matplotlib seaborn tqdm biopython scipy pillow || true
-            pip install pypdf || true
-            pip install phyde || true
-          }
-          pip install pytest pytest-cov
-
-      - name: Run tests with coverage
-        run: |
-          pytest tests/ \
-            --cov=phylotracer \
-            --cov-report=xml:coverage.xml \
-            --cov-report=term-missing \
-            -v
-
-      - name: Upload coverage report
+          python --version
+          PhyloTracer --version
+          python -m pip list
+      - name: Run the test suite
+        run: python -m pytest tests -q --cov=phylotracer --cov-report=term --cov-report=xml:coverage.xml
+      - name: Upload the coverage report
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage.xml
           retention-days: 30
+
+  examples:
+    name: Examples against the bundled reference outputs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the conda environment (environment.yml)
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: environment.yml
+          environment-name: phylotracer
+          create-args: python=3.12
+          cache-environment: true
+      - name: Install PhyloTracer
+        run: python -m pip install .
+      - name: Run all example steps
+        run: PHYLOTRACER_EXAMPLE_OUT="$RUNNER_TEMP/example_run" bash example_data/run_all_examples.sh
+      - name: Compare the text outputs with the reference outputs
+        run: python example_data/compare_example_outputs.py "$RUNNER_TEMP/example_run"
+      - name: Upload the logs of the example run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: example-run-logs
+          path: |
+            ${{ runner.temp }}/example_run/run.log
+            ${{ runner.temp }}/example_run/*/stdout.log
+            ${{ runner.temp }}/example_run/*/stderr.log
+          retention-days: 14
+
+  package:
+    name: Build the wheel and run it in a clean environment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel and the source distribution
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Install the wheel into a clean virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/python" -m pip install dist/*.whl
+      - name: PhyloTracer --version reports the version of the source tree
+        run: |
+          expected="PhyloTracer $(sed -n 's/^__version__ = "\(.*\)"$/\1/p' phylotracer/_version.py)"
+          cd "$RUNNER_TEMP"
+          actual="$("$RUNNER_TEMP/clean/bin/PhyloTracer" --version)"
+          echo "expected: $expected"
+          echo "actual:   $actual"
+          test "$actual" = "$expected"

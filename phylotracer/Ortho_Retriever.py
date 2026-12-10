@@ -19,7 +19,9 @@ from pathlib import Path
 from phylotracer.input_checks import record_skipped_tree
 from phylotracer import (
     find_tre_dup,
+    gene_id_transfer,
     is_rooted,
+    read_and_return_dict,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
