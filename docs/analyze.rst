@@ -509,6 +509,16 @@ Example:
 
     Outputs: ``hyde_out.txt``, ``hyde_filtered_out.txt``, and ``hyde_summary.txt``.
 
+Interpretation:
+    In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates each, 1,000 families,
+    base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer made a call (a row of
+    ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid of the two candidate
+    parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin
+    (autopolyploidy, a diploid with one or two ancestral WGDs, introgression into a diploid) and in
+    17/20 = 0.85 (0.621-0.968) replicates with a true allopolyploid origin. Its output is a summary and
+    visualisation of HyDe output on GD-derived gene sets, not evidence of hybrid origin on its own.
+    Hybrid_Tracer has changed since that commit only in one import for Python 3.9.
+
 
 16. Hybrid_Visualizer
 ----------------------

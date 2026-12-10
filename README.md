@@ -99,7 +99,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
   Traces post-duplication lineage states and 2→1 / 1→0 / 2→0 transitions, with target-species filtering and GD-origin selection through `--gd_node`.
 
 - **GD-informed hybridization screening** (via `Hybrid_Tracer`):  
-  Extracts duplication-derived gene sets, constructs node-partitioned concatenated alignments, and runs HyDe to summarize admixture-compatible triplets for downstream interpretation of hybridization or introgression.
+  Extracts duplication-derived gene sets, constructs node-partitioned concatenated alignments, and runs HyDe to summarize admixture-compatible triplets for downstream interpretation of hybridization or introgression. The output is a summary of HyDe output, not evidence of hybrid origin on its own: in a pre-registered simulation test it made calls in 22/50 replicates without allopolyploid origin and 17/20 with a true allopolyploid origin (see [Hybrid_Tracer](#hybrid_tracer)).
 
 - **Haplotype analysis & subgenome assignment** (via `HaploFinder`):  
   Extracts GD-derived gene pairs, preserves raw pair colors, projects them onto chromosomal synteny dotplots, and scans for local conversion-like zones. Inline subgenome assignment uses S-node sister-clade logic; optional FASTA partitioning outputs per-subgenome proteomes.
@@ -765,6 +765,7 @@ Outputs include `ortho_retriever_summary.txt` and `ortholog_trees.tsv`. With `--
 ```
 Description:
     To screen GD-derived gene sets with HyDe on species-tree mapped GD nodes and summarize admixture-compatible triplets
+    Not evidence of hybrid origin on its own: in a pre-registered simulation test (1,000 families, base condition) it made calls in 22/50 replicates without allopolyploid origin and 17/20 with a true allopolyploid origin (see below).
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_Seq_GF_list     Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs
@@ -781,6 +782,8 @@ Usage:
 Hybrid_Tracer keeps one outgroup species per HyDe matrix. For a GD node, candidate outgroup species are searched on the sister branch in topological-distance order; GD events are then grouped by the first candidate species that has a valid outgroup gene, and each outgroup-specific group is analyzed separately.
 
 Outputs include `hyde_out.txt`, `hyde_filtered_out.txt`, and a run summary file `hyde_summary.txt`. The HyDe tables include an `Outgroup` column indicating which outgroup species was used for each tested batch.
+
+**Simulation test of Hybrid_Tracer (2026-12-10).** In a pre-registered simulation test (7 scenarios, 10 replicates each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer made a call (a row of `hyde_filtered_out.txt` naming one of the two tested species as a hybrid of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs, introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived gene sets, not evidence of hybrid origin on its own. Hybrid_Tracer has changed since that commit only in one import for Python 3.9.
 ```
 ### Hybrid_Visualizer
 ```

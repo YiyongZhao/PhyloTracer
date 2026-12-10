@@ -132,3 +132,18 @@ def test_axbb_and_aabx_swap_with_the_species_tree_order_but_the_single_copy_line
     species_first = set((tree_first & labels_first.pop()).get_leaf_names())
     species_second = set((tree_second & labels_second.pop()).get_leaf_names())
     assert species_first == species_second == {"C", "D"}
+
+
+def test_hybrid_tracer_documents_the_simulation_result(tmp_path):
+    """README, docs and --help state the pre-registered simulation result (5_revision/01_hyde_module_sim_test)."""
+    help_text = " ".join(cli(tmp_path, "Hybrid_Tracer", "--help").stdout.split())
+    readme = " ".join(open(os.path.join(REPO, "README.md")).read().split())
+    analyze = " ".join(open(os.path.join(REPO, "docs", "analyze.rst")).read().split())
+    for text in (help_text, readme, analyze):
+        assert "pre-registered" in text
+        assert "22/50" in text and "17/20" in text
+        assert "1,000 families, base condition" in text
+        assert "not evidence of hybrid origin on its own" in text
+    for text in (readme, analyze):
+        assert "22/50 = 0.44 (95 % interval 0.300-0.587)" in text
+        assert "17/20 = 0.85 (0.621-0.968)" in text
