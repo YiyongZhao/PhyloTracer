@@ -62,7 +62,7 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
 
 1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, MAD, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
-2. **MulRF_Distance:** Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
+2. **SpeciesCluster_Distance** (called `MulRF_Distance` in earlier versions; the old name still works as a deprecated alias): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
 3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally re-expand these collapsed topologies back to binary form for sensitivity analyses.
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
 5. **BranchLength_NumericConverter:** Standardizes branch-length representation to user-defined decimal precision while preserving the original notation style (decimal or scientific).
@@ -85,7 +85,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 ## Features
 
 - **Multi-criterion rooting** (via `Phylo_Rooter`):  
-  Evaluates candidate roots from four strategies (outgroup, GD-node, MAD, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, MulRF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
+  Evaluates candidate roots from four strategies (outgroup, GD-node, MAD, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, RF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
 
 - **Topology statistics** (via `TreeTopology_Summarizer`):  
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
@@ -258,7 +258,7 @@ Glyma.07G273800.2,0.0,0.8
 Most modules generate task-specific outputs in either the current working directory or module-specific subdirectories. Common outputs include:
 
 - Rooted tree outputs: `rooted_trees/`
-- MulRF distance outputs: `mulrf_distance.tsv`
+- Species-cluster distance outputs: `species_cluster_distance.tsv`
 - Long-branch filter outputs: `orthofilter_lb/pruned_tree/`, `orthofilter_lb/delete_gene/`
 - Monophyly filter outputs: `orthofilter_mono/pruned_tree/`, `orthofilter_mono/delete_gene/`
 - GD detection tables: `gd_result_*.txt`, `gd_type_*.tsv`
@@ -296,7 +296,7 @@ All six metrics are normalized to [0, 1] (higher = better) via direction-aware m
 | `GD` | Gene Duplication count | lower = better | Parsimony: fewer inferred GD events |
 | `SO` | Species Overlap (largest GD node) | higher = better | High overlap indicates true duplications, not artefacts |
 | `GDC` | GD Consistency | higher = better | Mean (size_symmetry × Jaccard) across GD nodes |
-| `MulRF` | Multi-copy RF distance | lower = better | Topological concordance with species tree |
+| `RF` | Normalized species-cluster distance to the species tree (see `SpeciesCluster_Distance`; called "MulRF" in earlier versions, but it is not the MulRF distance) | lower = better | Topological concordance with species tree |
 
 **3. Composite scoring**
 
@@ -313,22 +313,31 @@ where $\widetilde{m} \in [0,1]$ is the direction-corrected normalized value of m
 ### Phylo_Rooter
 ```
 Description:
-    Roots gene trees using a six-metric composite scoring framework (OD, BLV, GD, SO, GDC, MulRF) guided by the species tree.
+    Roots gene trees using a six-metric composite scoring framework (OD, BLV, GD, SO, GDC, RF) guided by the species tree.
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
-    --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  MulRF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
+    --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
-### MulRF_Distance
+### SpeciesCluster_Distance
 ```
 Description:
-    Computes species-level MulRF topological conflict distances between gene trees, or between gene trees and a species tree. Note: this is a topology-distance metric, not a sequence or genetic distance.
-    See "MulRF" and "bipartition" in the Glossary for definitions.
+    Computes a species-cluster distance between gene trees, or between gene trees and a species tree.
+    What is computed: both trees are read as rooted. Every internal node except the root gives the set of
+    species below it (all copies of a species count once; only species present in both trees are kept).
+    Sets with more than one and fewer than all shared species are the "species clusters" of a tree.
+    The distance is the number of clusters found in only one of the two trees; the normalized distance
+    divides it by the number of clusters in both trees (0 = same clusters, 1 = none in common).
+    It is a rooted Robinson-Foulds type distance on species sets. It is NOT the MulRF distance.
+    Note: this is a topology-distance metric, not a sequence or genetic distance.
+    Earlier versions called this command MulRF_Distance. `PhyloTracer MulRF_Distance` still runs as a
+    deprecated alias: it logs a warning and writes the old column names (mulrf_distance,
+    maximum_possible_mulrf_distance, normalized_mulrf_distance) with the same numbers.
     Supported modes:
       Mode 1 — Gene Tree vs Gene Tree: pairwise within one GF list (self-comparisons excluded)
       Mode 2 — Gene Tree vs Species Tree
@@ -336,17 +345,17 @@ Description:
       1) Quantify gene-tree/species-tree conflict intensity
          (higher distance = stronger discordance or more complex evolutionary history)
       2) Compare evolutionary pattern similarity among gene families for clustering/filtering
-      3) Used internally by Phylo_Rooter to prefer roots with lower MulRF conflict
+      3) Used internally by Phylo_Rooter (metric RF) to prefer roots with lower conflict
 Required parameters:
     --mode                  Comparison mode: 1=Gene Tree vs Gene Tree, 2=Gene Tree vs Species Tree
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:
     --input_sps_tree        Species tree file in Newick format (required when --mode 2)
-    --output                Output TSV filename, default = mulrf_distance.tsv
+    --output                Output TSV filename, default = species_cluster_distance.tsv
 Usage:
-    PhyloTracer MulRF_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
-Output columns (mulrf_distance.tsv):
+    PhyloTracer SpeciesCluster_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
+Output columns (species_cluster_distance.tsv):
     tre_id_1                           Tree ID from GF1
     tre_id_2                           Tree ID from GF2
     gene_tree_1_leaf_count             Leaf count of tree 1
@@ -354,9 +363,9 @@ Output columns (mulrf_distance.tsv):
     gene_tree_1_species_count          Species count represented in tree 1
     gene_tree_2_species_count          Species count represented in tree 2
     shared_species_count               Number of shared species between the two trees
-    mulrf_distance                     Raw MulRF topological conflict distance
-    maximum_possible_mulrf_distance    Theoretical maximum MulRF distance for this pair
-    normalized_mulrf_distance          mulrf_distance / maximum_possible_mulrf_distance
+    species_cluster_distance                    Number of species clusters found in only one of the two trees
+    maximum_possible_species_cluster_distance   Number of species clusters in both trees together
+    normalized_species_cluster_distance         species_cluster_distance / maximum_possible_species_cluster_distance
     shared_species_bipartition_count   Shared species-level bipartitions
     gene_tree_1_only_bipartition_count Bipartitions unique to tree 1
     gene_tree_2_only_bipartition_count Bipartitions unique to tree 2

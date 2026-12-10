@@ -35,7 +35,7 @@ PREFLIGHT_STAGE = "input_check"
 # Commands whose analysis reconciles gene trees with the species tree (LCA
 # mapping, duplication detection, A/B child lineages). They need a rooted,
 # strictly bifurcating species tree that contains every species of a gene tree.
-# MulRF_Distance mode 2 only compares species clusters on the shared species
+# SpeciesCluster_Distance mode 2 only compares species clusters on the shared species
 # and accepts polytomies; the visualizers only draw the tree.
 COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE = (
     "Phylo_Rooter",

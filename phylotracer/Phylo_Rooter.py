@@ -36,7 +36,7 @@ from phylotracer.input_checks import (
     record_skipped_tree,
     remove_partial_outputs,
 )
-from phylotracer.MulRF_Distance import compute_mulrf
+from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
 # --------------------------
@@ -631,7 +631,7 @@ def calculate_tree_statistics(
 
     species_overlap, GD, gd_consistency = calculate_species_overlap_gd_num(tree, species_tree)
 
-    rf_val = calculate_mulrf_rf_distance(tree, species_tree)
+    rf_val = calculate_species_cluster_rf(tree, species_tree)
     return deep, var, GD, species_overlap, gd_consistency, rf_val
 
 
@@ -693,18 +693,27 @@ def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) ->
 # --------------------------
 
 
-def calculate_mulrf_rf_distance(gene_tree: PhyloTree, species_tree: PhyloTree, unrooted: bool = True) -> float:
-    """Compute MulRF RF rate by reusing ``phylotracer.MulRF_Distance.compute_mulrf``."""
+def calculate_species_cluster_rf(gene_tree: PhyloTree, species_tree: PhyloTree, unrooted: bool = True) -> float:
+    """Normalized species-cluster distance to the species tree (the ``RF`` metric).
+
+    Reuses ``phylotracer.SpeciesCluster_Distance.compute_species_cluster_distance``.
+    Earlier versions called this value "MulRF"; it is a rooted species-cluster
+    distance, not the MulRF distance.
+    """
     try:
         _ = unrooted  # kept for signature compatibility
-        res = compute_mulrf(gene_tree, species_tree)
-        rf_rate = res.get("normalized_mulrf")
+        res = compute_species_cluster_distance(gene_tree, species_tree)
+        rf_rate = res.get("normalized_distance")
         if rf_rate is None:
             return 1.0
         return float(rf_rate)
     except Exception as exc:
-        logger.debug("MulRF failed: %s", exc)
+        logger.debug("Species-cluster distance failed: %s", exc)
         return 1.0
+
+
+# deprecated name, kept for existing scripts
+calculate_mulrf_rf_distance = calculate_species_cluster_rf
 
 
 # --------------------------
@@ -740,7 +749,7 @@ def normalize_and_score(
 ) -> pd.Series:
     """Direction-aware min-max normalization and weighted composite scoring.
 
-    All six metrics (OD, BLV, GD, SO, GD_consistency, MulRF) are mapped to
+    All six metrics (OD, BLV, GD, SO, GD_consistency, RF) are mapped to
     [0, 1] with **higher = better** before weighting, ensuring that assigned
     weights have their intended relative influence regardless of raw scale.
 

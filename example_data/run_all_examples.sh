@@ -71,19 +71,19 @@ run_cmd m01 1 Phylo_Rooter \
   --input_imap "${SCRIPT_DIR}/01_Phylo_Rooter/gene2sps.imap" \
   --input_sps_tree "${SCRIPT_DIR}/01_Phylo_Rooter/sptree.nwk"
 
-# MulRF_Distance uses --output (not --output_dir), so run without extra output_dir injection.
-run_cmd m02_mode1 0 MulRF_Distance \
+# SpeciesCluster_Distance uses --output (not --output_dir), so run without extra output_dir injection.
+run_cmd m02_mode1 0 SpeciesCluster_Distance \
   --mode 1 \
   --input_GF_list "${SCRIPT_DIR}/02_MulRF_Distance/GF_ID2path.imap" \
   --input_imap "${SCRIPT_DIR}/02_MulRF_Distance/gene2sps.imap" \
-  --output "${BASE_OUT}/m02_mode1/mulrf_mode1.tsv"
+  --output "${BASE_OUT}/m02_mode1/species_cluster_distance_mode1.tsv"
 
-run_cmd m02_mode2 0 MulRF_Distance \
+run_cmd m02_mode2 0 SpeciesCluster_Distance \
   --mode 2 \
   --input_GF_list "${SCRIPT_DIR}/02_MulRF_Distance/GF_ID2path.imap" \
   --input_imap "${SCRIPT_DIR}/02_MulRF_Distance/gene2sps.imap" \
   --input_sps_tree "${SCRIPT_DIR}/02_MulRF_Distance/sptree.nwk" \
-  --output "${BASE_OUT}/m02_mode2/mulrf_mode2.tsv"
+  --output "${BASE_OUT}/m02_mode2/species_cluster_distance_mode2.tsv"
 
 run_cmd m03 1 PhyloTree_CollapseExpand \
   --input_GF_list "${SCRIPT_DIR}/03_PhyloTree_CollapseExpand/GF_ID2path.imap" \

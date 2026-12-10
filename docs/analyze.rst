@@ -98,7 +98,7 @@ Description:
     - ``GDC`` (GD Consistency, *higher = better*): mean of (size_symmetry x Jaccard) across all
       GD nodes. Measures how consistently the GD nodes are biologically coherent.
     - ``RF`` (*lower = better*): normalized species-cluster distance between the rooted gene
-      tree and the species tree (see MulRF_Distance). Measures topological concordance.
+      tree and the species tree (see SpeciesCluster_Distance). Measures topological concordance.
 
 Candidate generation and selection:
     The input tree is first unrooted (the two root branches are merged into one
@@ -125,7 +125,7 @@ Output:
     - ``rooted_trees/``         Directory of rooted gene trees in Newick format.
     - ``stat_matrix.csv``       Per-tree scoring table with columns:
                                 Tree, score, deep (OD), var (BLV), GD, species_overlap (SO),
-                                gd_consistency (GDC), RF (MulRF).
+                                gd_consistency (GDC), RF (species-cluster distance).
 
 Example:
     .. code-block:: bash
@@ -133,8 +133,8 @@ Example:
         PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 
 
-5. MulRF_Distance
-------------------
+5. SpeciesCluster_Distance
+--------------------------
 
 Description:
     To compute a normalized species-cluster distance between gene trees (or a gene
@@ -143,9 +143,11 @@ Description:
     divided by the number of clusters in both trees (rooted comparison, restricted
     to shared species). Clusters made of copies of a single species, e.g.
     ``(A_1,A_2)``, are not species-level topology and are not counted, so
-    in-paralogs do not count as conflict. The module keeps its historical name; it
-    is a Robinson-Foulds-type cluster distance, not the MulRF supertree distance of
-    Chaudhary et al. (2013).
+    in-paralogs do not count as conflict. It is a rooted Robinson-Foulds-type cluster
+    distance on species sets, not the MulRF distance. Earlier versions called the
+    command ``MulRF_Distance``; that name still runs as a deprecated alias (it logs a
+    warning and writes the old column names ``mulrf_distance``,
+    ``maximum_possible_mulrf_distance``, ``normalized_mulrf_distance``; same numbers).
     Supports two modes:
 
     - **Mode 1** – Gene Tree vs Gene Tree: pairwise comparisons within one gene family list (self-comparisons excluded).
@@ -160,25 +162,25 @@ Required Parameters:
 
 Optional Parameters:
     - ``--input_sps_tree``  Species tree file in Newick format (required when ``--mode 2``).
-    - ``--output``          Output TSV filename (default: ``mulrf_distance.tsv``).
+    - ``--output``          Output TSV filename (default: ``species_cluster_distance.tsv``).
 
 Output:
-    A tab-separated file (``mulrf_distance.tsv``) with columns:
+    A tab-separated file (``species_cluster_distance.tsv``) with columns:
 
     - ``tre_id_1``, ``tre_id_2`` – tree identifiers for the compared pair.
     - ``gene_tree_1_leaf_count``, ``gene_tree_2_leaf_count`` – leaf counts.
     - ``gene_tree_1_species_count``, ``gene_tree_2_species_count`` – species counts.
     - ``shared_species_count`` – number of shared species between the two trees.
-    - ``mulrf_distance`` – raw MulRF topological conflict distance.
-    - ``maximum_possible_mulrf_distance`` – theoretical maximum for this pair.
-    - ``normalized_mulrf_distance`` – ``mulrf_distance / maximum_possible_mulrf_distance``.
+    - ``species_cluster_distance`` – number of species clusters found in only one of the two trees.
+    - ``maximum_possible_species_cluster_distance`` – number of species clusters in both trees together.
+    - ``normalized_species_cluster_distance`` – ``species_cluster_distance / maximum_possible_species_cluster_distance``.
     - ``shared_species_bipartition_count`` – shared species-level bipartitions.
     - ``gene_tree_1_only_bipartition_count``, ``gene_tree_2_only_bipartition_count`` – bipartitions unique to each tree.
 
 Example:
     .. code-block:: bash
 
-        PhyloTracer MulRF_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
+        PhyloTracer SpeciesCluster_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
 
 
 6. OrthoFilter_LB

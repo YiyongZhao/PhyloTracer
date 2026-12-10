@@ -31,23 +31,23 @@ python -m phylotracer.Phylo_Tracer Phylo_Rooter \
   --input_sps_tree example_data/01_Phylo_Rooter/sptree.nwk
 ```
 
-### 02. `MulRF_Distance`
+### 02. `SpeciesCluster_Distance` (earlier name: `MulRF_Distance`; the folder keeps the old name)
 
 ```bash
-python -m phylotracer.Phylo_Tracer MulRF_Distance \
+python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
   --mode 1 \
   --input_GF_list example_data/02_MulRF_Distance/GF_ID2path.imap \
   --input_imap example_data/02_MulRF_Distance/gene2sps.imap \
-  --output example_data/02_MulRF_Distance/mulrf_mode1.tsv
+  --output example_data/02_MulRF_Distance/species_cluster_distance_mode1.tsv
 ```
 
 ```bash
-python -m phylotracer.Phylo_Tracer MulRF_Distance \
+python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
   --mode 2 \
   --input_GF_list example_data/02_MulRF_Distance/GF_ID2path.imap \
   --input_imap example_data/02_MulRF_Distance/gene2sps.imap \
   --input_sps_tree example_data/02_MulRF_Distance/sptree.nwk \
-  --output example_data/02_MulRF_Distance/mulrf_mode2.tsv
+  --output example_data/02_MulRF_Distance/species_cluster_distance_mode2.tsv
 ```
 
 ### 03-17. Remaining Modules
