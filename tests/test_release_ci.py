@@ -141,3 +141,11 @@ def test_ortho_retriever_standalone_entry_has_its_functions():
     from phylotracer import Ortho_Retriever
 
     assert callable(Ortho_Retriever.gene_id_transfer) and callable(Ortho_Retriever.read_and_return_dict)
+
+
+def test_six_is_declared_because_ete3_imports_it_without_declaring_it():
+    # found by the package job: wheel installed into a clean virtual environment,
+    # "PhyloTracer --version" -> ModuleNotFoundError: No module named 'six' (raised inside ete3)
+    with open(os.path.join(REPO, "pyproject.toml"), encoding="utf-8") as handle:
+        block = re.search(r"^dependencies = \[(.*?)^\]", handle.read(), re.S | re.M).group(1)
+    assert '"six"' in block
