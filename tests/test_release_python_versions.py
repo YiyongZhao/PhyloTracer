@@ -58,3 +58,32 @@ def test_union_operator_in_annotations_needs_the_future_import(path):
 
 def test_there_are_modules_to_check():
     assert len(MODULES) >= 15
+
+
+# ----------------------------------------------------------------------
+# the declared range: one statement in every file
+# ----------------------------------------------------------------------
+
+DECLARED = ["3.9", "3.10", "3.11", "3.12"]   # versions on which the full suite and the examples were run
+
+
+def _text(*parts):
+    with open(os.path.join(REPO, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def test_pyproject_declares_exactly_the_tested_versions():
+    import re
+
+    text = _text("pyproject.toml")
+    assert 'requires-python = ">=3.9,<3.13"' in text
+    assert re.findall(r'"Programming Language :: Python :: (3\.\d+)"', text) == DECLARED
+    assert 'target-version = "py39"' in text
+
+
+def test_other_files_state_the_same_range():
+    assert "python>=3.9,<3.13" in _text("environment.yml")
+    readme = _text("README.md")
+    assert "Python-3.9--3.12-" in readme and "3.8–3.12" not in readme and "3.8--3.12" not in readme
+    assert "Python 3.9–3.12" in _text("docs", "installation.rst")
+    assert "3.8–3.12" not in _text("docs", "installation.rst")

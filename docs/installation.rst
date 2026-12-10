@@ -5,12 +5,12 @@
 Installation
 ============
 
-PhyloTracer requires **Python 3.8–3.12**, ete3, HyDe, pandas, numpy, tqdm, pypdf, matplotlib, and pyqt5.
+PhyloTracer requires **Python 3.9–3.12**, ete3, HyDe, pandas, numpy, tqdm, pypdf, matplotlib, and pyqt5.
 
 .. warning::
 
    **Python 3.13 is NOT supported.** PhyloTracer depends on ``ete3``, which uses
-   the ``cgi`` module that was removed in Python 3.13. Please use Python 3.8–3.12.
+   the ``cgi`` module that was removed in Python 3.13. Please use Python 3.9–3.12.
 
 Quick Install (Recommended)
 ---------------------------

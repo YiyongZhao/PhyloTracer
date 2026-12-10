@@ -26,7 +26,7 @@
 [![CI](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml/badge.svg)](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml)
 [![Documentation Status](https://readthedocs.org/projects/phylotracer/badge/?version=latest)](https://phylotracer.readthedocs.io)
 [![PyPI](https://img.shields.io/pypi/v/PhyloTracer.svg)](https://pypi.python.org/pypi/PhyloTracer)
-![Python](https://img.shields.io/badge/Python-3.8--3.12-blue)
+![Python](https://img.shields.io/badge/Python-3.9--3.12-blue)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
 ---
@@ -169,7 +169,7 @@ export QT_QPA_PLATFORM=offscreen
 ---
 ## Installation
 
-> **Important: Python 3.13 is NOT supported.** PhyloTracer depends on `ete3`, which uses the `cgi` module that was removed in Python 3.13. Please use **Python 3.8–3.12**. We recommend creating a dedicated conda environment:
+> **Important: Python 3.13 is NOT supported.** PhyloTracer depends on `ete3`, which uses the `cgi` module that was removed in Python 3.13. Please use **Python 3.9–3.12** (Python 3.8 is not supported either: the dependency `phyde>=1.0.2` needs Python 3.9 or later). We recommend creating a dedicated conda environment:
 > ```bash
 > conda create -n phylotracer python=3.12 -y
 > conda activate phylotracer
@@ -180,7 +180,7 @@ export QT_QPA_PLATFORM=offscreen
 
 ### Required dependencies:
 
-* Python 3.8–3.12 (Python 3.13+ is not supported due to ete3 dependency)
+* Python 3.9–3.12 (Python 3.13+ is not supported due to the ete3 dependency; Python 3.8 is not supported because phyde>=1.0.2 requires 3.9)
 * Core modules used by PhyloTracer:
   * ete3
   * numpy
