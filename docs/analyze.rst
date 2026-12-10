@@ -244,6 +244,7 @@ Example:
 
 Description:
     To enumerate and visualize the frequency of both absolute and relative topologies for single-copy gene trees or interested predefined clades.
+    Absolute topologies are identical rooted topologies. Relative groups are formed greedily: trees are taken in a fixed order (more species first, then the topology string, then the tree ID); the first unassigned tree is the seed, and every unassigned tree with the same rooted topology as the seed on the species they share (Robinson-Foulds distance 0) joins its group. The groups do not depend on the order of the gene-tree list. On trees with the same species set they equal the absolute topologies; with partial trees, a tree compatible with several seeds joins the first one, so group sizes are a deterministic assignment, not topology frequencies. A single-copy tree whose root has more than two children is skipped and listed in ``skipped_trees.tsv``.
 
 Required Parameters:
     - ``--input_GF_list``   Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree per line.
@@ -254,8 +255,8 @@ Optional Parameters:
     - ``--output_dir``      Output directory (default: current working directory).
 
 Output:
-    - ``absolute_topology_summary.txt``   Tab-delimited table listing each unique absolute topology and its frequency count.
-    - ``relative_topology_summary.txt``   Tab-delimited table listing each unique relative topology and its frequency count.
+    - ``absolute_topology.txt``   Tab-delimited table listing each unique absolute topology, its number of trees and the tree IDs.
+    - ``relative_topology.txt``   Tab-delimited table listing each relative group: the seed topology, the number of trees and the tree IDs.
     - Merged vector PDF files visualizing the top-ranked topologies.
 
 Example:

@@ -45,6 +45,7 @@ from phylotracer import (
     read_tree,
     rename_input_tre,
 )
+from phylotracer.input_checks import record_skipped_tree
 
 # ======================================================
 # Section 1: Tree Simplification and Grouping Utilities
@@ -157,6 +158,13 @@ def process_tree_with_ids(trees_with_ids: list[tuple], result_dict: dict) -> Non
     """
     Iteratively group trees by topology until all are assigned.
 
+    This is the straightforward implementation with ete3 ``robinson_foulds``:
+    the first remaining tree of the list is the seed of the next group. The
+    groups therefore depend on the order of ``trees_with_ids``. The command
+    uses :func:`group_relative_topologies`, which gives the same groups as
+    ``process_tree_with_ids(canonical_tree_order(trees), result_dict)`` much
+    faster; this function is kept as the reference implementation.
+
     Parameters
     ----------
     trees_with_ids : list[tuple]
@@ -178,6 +186,102 @@ def process_tree_with_ids(trees_with_ids: list[tuple], result_dict: dict) -> Non
             remaining_trees,
             result_dict,
         )
+
+
+def canonical_tree_order(trees_with_ids: list[tuple]) -> list[tuple]:
+    """Order trees so that relative grouping does not depend on the input order.
+
+    Relative grouping is greedy: the first remaining tree is the seed of a group
+    and every remaining tree with RF = 0 against it on their shared species joins
+    that group. "RF = 0 on shared species" is not transitive when trees cover
+    different species (a small tree can agree with two larger trees that
+    disagree with each other), so the groups depended on which tree came first
+    in the input list. Seeds are therefore taken in a fixed order: more species
+    first, then the topology string, then the tree ID.
+    """
+    return sorted(
+        trees_with_ids,
+        key=lambda item: (-len(item[1]), item[1].write(format=9), str(item[0])),
+    )
+
+
+def rooted_species_clusters(tree: object, species_bit: dict) -> tuple:
+    """Rooted clusters of a tree whose leaves are species names, as bitmasks.
+
+    Every node (leaves and root included) contributes the set of species below
+    it, encoded as an integer with one bit per species (``species_bit``).
+    Returns ``(clusters, all_species)``: a frozenset of the masks and the mask
+    of all leaves. Leaf names must be unique.
+    """
+    node_mask = {}
+    for node in tree.traverse("postorder"):
+        if node.is_leaf():
+            mask = species_bit[node.name]
+        else:
+            mask = 0
+            for child in node.children:
+                mask |= node_mask[child]
+        node_mask[node] = mask
+    return frozenset(node_mask.values()), node_mask[tree]
+
+
+def same_topology_on_shared_species(clusters_a, species_a, clusters_b, species_b) -> bool:
+    """True if two trees have the same rooted topology on the species they share.
+
+    This is ete3 ``robinson_foulds(...)[0] == 0`` with its default (rooted)
+    settings for trees with unique leaf names and a root with at most two
+    children: both compare the sets of rooted clusters restricted to the shared
+    leaves, ignoring empty clusters.
+    """
+    shared = species_a & species_b
+    return {c & shared for c in clusters_a} - {0} == {c & shared for c in clusters_b} - {0}
+
+
+def group_relative_topologies(trees_with_ids: list[tuple]) -> dict:
+    """Relative topology groups, independent of the order of ``trees_with_ids``.
+
+    Rule (the same as ``process_tree_with_ids(canonical_tree_order(trees), d)``):
+    trees are taken in canonical order (more species first, then topology
+    string, then tree ID). The first unassigned tree is the seed of a group;
+    every unassigned tree with the same rooted topology as the seed on their
+    shared species (RF = 0) joins the group.
+
+    Two shortcuts make this fast and do not change the result: trees with the
+    same topology string are handled as one class (they have RF = 0 with each
+    other and the same RF to every other tree), and the RF = 0 test compares
+    species bitmasks (:func:`same_topology_on_shared_species`) instead of
+    calling ete3.
+
+    Trees must have unique leaf names (species) and a root with at most two
+    children. Returns a dictionary in group order: key = topology string of the
+    seed (the group member with the most species), value = list of
+    ``(tree_id, tree)`` in canonical order.
+    """
+    classes: dict = {}
+    for tree_id, tree in trees_with_ids:
+        classes.setdefault(tree.write(format=9), []).append((tree_id, tree))
+    order = sorted(classes, key=lambda key: (-len(classes[key][0][1]), key))
+    for key in order:
+        classes[key].sort(key=lambda item: str(item[0]))
+
+    species = sorted({leaf.name for _, tree in trees_with_ids for leaf in tree.iter_leaves()})
+    species_bit = {name: 1 << index for index, name in enumerate(species)}
+    clusters = {key: rooted_species_clusters(classes[key][0][1], species_bit) for key in order}
+
+    groups: dict = {}
+    remaining = order
+    while remaining:
+        seed = remaining[0]
+        seed_clusters, seed_species = clusters[seed]
+        members, rest = [], []
+        for key in remaining:
+            if key == seed or same_topology_on_shared_species(seed_clusters, seed_species, *clusters[key]):
+                members.append(key)
+            else:
+                rest.append(key)
+        groups[seed] = [item for key in members for item in classes[key]]
+        remaining = rest
+    return groups
 
 
 # ======================================================
@@ -522,7 +626,9 @@ def statistical_main(
 
     Assumptions
     -----------
-    Input trees are single-copy after species-only simplification.
+    Input trees are single-copy after species-only simplification. Topologies
+    are compared as rooted trees: a single-copy tree whose root has more than
+    two children is skipped and recorded in ``skipped_trees.tsv``.
     """
     trees_with_ids = []
     for k, v in tre_dic.items():
@@ -539,12 +645,21 @@ def statistical_main(
                 k, len(t2), len(get_species_set(t2))
             )
             continue
+        if len(t2.children) > 2:
+            # Rooted RF (and the relative grouping built on it) is undefined
+            # for such a tree; ete3 raises, which ended the run before.
+            record_skipped_tree(
+                k, v, "TreeTopology_Summarizer",
+                f"the root has {len(t2.children)} children; TreeTopology_Summarizer compares rooted "
+                "topologies (root the gene trees first, e.g. with Phylo_Rooter)",
+            )
+            continue
         trees_with_ids.append((k, t2))
 
     write_absolute_summary(outfile, trees_with_ids, voucher2taxa_dic, top_n)
 
-    dic_with_ids = {}
-    process_tree_with_ids(trees_with_ids, dic_with_ids)
+    # Relative groups do not depend on the order of the gene-tree list (A8).
+    dic_with_ids = group_relative_topologies(trees_with_ids)
     write_relative_summary_with_ids(outfile, dic_with_ids, voucher2taxa_dic, top_n)
 
 
