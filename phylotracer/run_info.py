@@ -196,6 +196,7 @@ class RunInfo:
             "error": None,
             "n_trees_listed": None,
             "n_trees_skipped": None,
+            "n_trees_skipped_by_category": None,
             "python_version": platform.python_version(),
             "python_implementation": platform.python_implementation(),
             "python_executable": sys.executable,
@@ -212,7 +213,8 @@ class RunInfo:
         self.data["inputs"] = collect_inputs(args)
         self._write()
 
-    def finish(self, exit_code: int, error=None, n_trees_listed=None, n_trees_skipped=None) -> None:
+    def finish(self, exit_code: int, error=None, n_trees_listed=None, n_trees_skipped=None,
+               n_trees_skipped_by_category=None) -> None:
         """Record how the run ended and write the file again."""
         if self.path is None:
             return
@@ -223,6 +225,7 @@ class RunInfo:
         self.data["error"] = error
         self.data["n_trees_listed"] = n_trees_listed
         self.data["n_trees_skipped"] = n_trees_skipped
+        self.data["n_trees_skipped_by_category"] = n_trees_skipped_by_category
         self._write()
 
     def _write(self) -> None:

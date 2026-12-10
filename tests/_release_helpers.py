@@ -75,5 +75,5 @@ def skipped_rows(path):
     """Rows of a ``skipped_trees.tsv`` as dictionaries."""
     lines = open(str(path)).read().splitlines()
     header = lines[0].split("\t")
-    assert header == ["tree_id", "tree_path", "stage", "reason"], header
+    assert header == ["tree_id", "tree_path", "stage", "category", "reason"], header
     return [dict(zip(header, line.split("\t"))) for line in lines[1:]]

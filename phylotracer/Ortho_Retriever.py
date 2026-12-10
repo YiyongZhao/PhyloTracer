@@ -983,6 +983,7 @@ def split_main(
                 record_skipped_tree(
                     tre_ID, tre_path, "Ortho_Retriever",
                     f"{exc} (resolve internal polytomies first)",
+                    category="polytomy_in_gene_tree",
                 )
                 continue
             if synteny_blocks_path:

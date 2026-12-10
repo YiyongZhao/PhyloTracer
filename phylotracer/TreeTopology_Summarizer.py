@@ -652,6 +652,7 @@ def statistical_main(
                 k, v, "TreeTopology_Summarizer",
                 f"the root has {len(t2.children)} children; TreeTopology_Summarizer compares rooted "
                 "topologies (root the gene trees first, e.g. with Phylo_Rooter)",
+                category="unrooted_gene_tree",
             )
             continue
         trees_with_ids.append((k, t2))

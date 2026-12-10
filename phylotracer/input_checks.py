@@ -8,9 +8,14 @@ Two rules decide what happens when an input is wrong:
   option, the file and, where it applies, the line; the exit code is 2.
 * A problem confined to one gene tree (file missing, empty or not Newick, a
   species that is not in the species tree, a failure while the tree is
-  processed) skips that tree. The tree and the reason are written to
-  ``skipped_trees.tsv`` and the run continues. If no listed tree could be
+  processed) skips that tree. The tree, a category and the reason are written
+  to ``skipped_trees.tsv`` and the run continues. If no listed tree could be
   processed the exit code is 1.
+* A tree that fails with an unexpected error (category ``unexpected_error``:
+  an exception that is not one of the expected input problems, most likely a
+  bug) is skipped the same way, but the exit code is then 1 unless
+  ``--skip_trees_with_errors`` is given. Every run with a gene-tree list ends
+  with one summary line: the number of skipped trees per category.
 * Genes that are not in the gene to species map stop the run before any output
   (exit code 2), with the affected trees and genes named; a species is never
   guessed from a gene name. With ``--skip_trees_with_unmapped_genes`` the trees
@@ -35,8 +40,24 @@ EXIT_RUN_ERROR = 1
 EXIT_INPUT_ERROR = 2
 
 SKIPPED_TREES_FILE = "skipped_trees.tsv"
-SKIPPED_TREES_COLUMNS = ("tree_id", "tree_path", "stage", "reason")
+SKIPPED_TREES_COLUMNS = ("tree_id", "tree_path", "stage", "category", "reason")
 PREFLIGHT_STAGE = "input_check"
+
+# Category of a skipped tree (column "category" of skipped_trees.tsv). Every
+# category except UNEXPECTED_ERROR is an expected problem of the input tree.
+UNEXPECTED_ERROR = "unexpected_error"
+EXPECTED_SKIP_CATEGORIES = (
+    "tree_file_missing",            # listed file does not exist
+    "tree_file_empty",
+    "not_newick",                   # cannot be parsed
+    "unnamed_leaf",
+    "duplicate_gene",               # a gene is a leaf twice
+    "unmapped_gene",                # only with --skip_trees_with_unmapped_genes
+    "species_not_in_species_tree",  # reconciling commands
+    "unrooted_gene_tree",           # root with more than two children where a rooted tree is needed
+    "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
+)
+SKIP_ERRORS_OPTION = "--skip_trees_with_errors"
 
 # Commands whose analysis reconciles gene trees with the species tree (LCA
 # mapping, duplication detection, A/B child lineages). They need a rooted,
@@ -110,7 +131,7 @@ class RunError(PhyloTracerError):
 # Skipped-tree log
 # ----------------------------------------------------------------------
 
-_SKIPPED: list[tuple[str, str, str, str]] = []
+_SKIPPED: list[tuple[str, str, str, str, str]] = []
 
 
 def reset_skipped_trees() -> None:
@@ -118,17 +139,37 @@ def reset_skipped_trees() -> None:
     del _SKIPPED[:]
 
 
-def record_skipped_tree(tree_id, tree_path, stage: str, reason, quiet: bool = False) -> None:
-    """Remember that ``tree_id`` was skipped and why (one line of text)."""
+def record_skipped_tree(tree_id, tree_path, stage: str, reason, quiet: bool = False,
+                        category: str = UNEXPECTED_ERROR) -> None:
+    """Remember that ``tree_id`` was skipped, in which ``category`` and why (one line of text).
+
+    The default category is ``unexpected_error``: callers that skip a tree for
+    an expected input problem name one of ``EXPECTED_SKIP_CATEGORIES``.
+    """
     text = " ".join(str(reason).split()) or "unspecified"
-    _SKIPPED.append((str(tree_id), str(tree_path or ""), str(stage), text))
+    _SKIPPED.append((str(tree_id), str(tree_path or ""), str(stage), str(category), text))
     if not quiet:
-        logger.warning("[Skip] %s (%s): %s", tree_id, stage, text)
+        logger.warning("[Skip] %s (%s, %s): %s", tree_id, stage, category, text)
 
 
-def skipped_trees() -> list[tuple[str, str, str, str]]:
+def skipped_trees() -> list[tuple[str, str, str, str, str]]:
     """Skipped trees recorded so far, in the order they were recorded."""
     return list(_SKIPPED)
+
+
+def skipped_counts_by_category() -> dict[str, int]:
+    """Number of distinct skipped trees per category (expected categories first, in fixed order)."""
+    trees: dict[str, set] = {}
+    for tree_id, _, _, category, _ in _SKIPPED:
+        trees.setdefault(category, set()).add(tree_id)
+    order = list(EXPECTED_SKIP_CATEGORIES) + [UNEXPECTED_ERROR]
+    names = sorted(trees, key=lambda name: (order.index(name) if name in order else len(order), name))
+    return {name: len(trees[name]) for name in names}
+
+
+def unexpected_errors() -> list[tuple[str, str, str, str, str]]:
+    """Skipped-tree rows whose category is ``unexpected_error``."""
+    return [row for row in _SKIPPED if row[3] == UNEXPECTED_ERROR]
 
 
 def extend_skipped_trees(rows) -> None:
@@ -572,6 +613,7 @@ def preflight(args) -> PreflightReport:
             record_skipped_tree(
                 tree_id, tree_path, PREFLIGHT_STAGE,
                 f"{problem.reason} [{gf_list_user}, line {line_no}]",
+                category=problem.category,
             )
         if unmapped and not skip_unmapped:
             raise unmapped_genes_error(unmapped, len(entries), imap_path, gf_list_user)

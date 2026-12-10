@@ -40,9 +40,13 @@ Skipped trees
 
 A problem of a single gene tree does not stop the run. The tree is skipped, the
 other trees are processed, and the tree is listed in ``skipped_trees.tsv`` in the
-output directory (columns ``tree_id``, ``tree_path``, ``stage``, ``reason``). The
-file is written by every run that takes a gene-tree list and holds only the
-header when nothing was skipped. A tree is skipped when its file is missing,
+output directory (columns ``tree_id``, ``tree_path``, ``stage``, ``category``,
+``reason``). The file is written by every run that takes a gene-tree list and
+holds only the header when nothing was skipped. The run ends with one summary
+line, for example ``Skipped trees: 2 of 40 listed gene trees were skipped
+(tree_file_missing: 1, unrooted_gene_tree: 1); reasons are in ...`` (or
+``Skipped trees: 0 of 40 listed gene trees.``), and ``run_info.json`` holds the
+same counts (``n_trees_skipped_by_category``). A tree is skipped when its file is missing,
 empty or not Newick, when a gene appears twice, when one of its species is not
 in the species tree (commands that reconcile with the species tree), when the
 command cannot use it (for example an unrooted tree in ``GD_Detector``), when an
@@ -51,11 +55,31 @@ error occurs while it is processed, and, only with
 map. ``HaploFinder`` keeps its earlier behaviour for species that are not in the
 species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tree list are ignored.
 
+The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
+``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
+``species_not_in_species_tree``, ``unrooted_gene_tree`` and
+``polytomy_in_gene_tree`` are expected problems of the input. The category
+``unexpected_error`` is a tree whose processing raised an error that PhyloTracer
+does not expect, most likely a bug or an input case it does not handle. Such a
+tree is skipped and the other trees are processed and written as before, but
+the exit code is then 1 and the last error message names the trees. Give
+``--skip_trees_with_errors`` to accept these skips (exit code 0). The option
+exists for the commands that isolate the work of each tree
+(``PhyloTree_CollapseExpand``, ``PhyloSupport_Scaler``,
+``BranchLength_NumericConverter``, ``Phylo_Rooter``, ``SpeciesCluster_Distance``,
+``MulRF_Distance``, ``OrthoFilter_LB``, ``OrthoFilter_Mono``, ``GD_Detector``,
+``GD_Loss_Tracker``); in the other commands an error stops the run. A non-zero
+exit code is the default because a pipeline should not treat a programming
+error as a normal skip, and it costs nothing: the outputs of the other trees are
+the same with or without the option.
+
 Exit codes
 ----------
 
 - ``0``: the run finished. Trees may have been skipped: check ``skipped_trees.tsv``.
-- ``1``: the run failed, or none of the listed gene trees could be processed.
+- ``1``: the run failed, none of the listed gene trees could be processed, or a
+  tree failed with an unexpected error (category ``unexpected_error``; the other
+  outputs are written) and ``--skip_trees_with_errors`` was not given.
 - ``2``: an input or an option was refused. Nothing was written.
 
 Run record
@@ -65,7 +89,7 @@ Every run that passes the input checks writes ``run_info.json`` into its output
 directory (``<output file>.run_info.json`` for ``SpeciesCluster_Distance``):
 PhyloTracer version, git commit of the source tree if it is a git checkout, the
 full command line, working and output directory, start and end time, status and
-exit code, number of listed and skipped trees, Python version, platform,
+exit code, number of listed and skipped trees (also per category), Python version, platform,
 versions of the installed dependencies, and the SHA-256 of every input file,
 including every file named in a gene-tree or alignment list. A second run into
 the same output directory replaces the file.

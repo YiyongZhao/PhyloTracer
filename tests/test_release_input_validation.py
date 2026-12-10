@@ -219,14 +219,17 @@ def _text_outputs(directory):
     }
 
 
+@pytest.mark.parametrize("accept", [False, True], ids=["default", "skip_trees_with_errors"])
 @pytest.mark.parametrize("command,module_name,function_name", [
     ("GD_Detector", "GD_Detector", "find_dup_node"),
     ("Phylo_Rooter", "Phylo_Rooter", "find_dup_node"),
     ("GD_Loss_Tracker", "GD_Loss_Tracker", "annotate_gene_tree"),
 ])
 def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
-    tmp_path, monkeypatch, command, module_name, function_name
+    tmp_path, monkeypatch, command, module_name, function_name, accept
 ):
+    """An unexpected error: the tree is skipped, the others are written; exit code 1
+    unless --skip_trees_with_errors is given (then 0)."""
     import importlib
 
     module = importlib.import_module(f"phylotracer.{module_name}")
@@ -241,11 +244,13 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
 
     assert run_main(monkeypatch, reference, command, *COMMANDS[command], "--output_dir", "out") == 0
     monkeypatch.setattr(module, function_name, _fail_on_five_leaves(getattr(module, function_name)))
-    assert run_main(monkeypatch, with_failure, command, *COMMANDS[command], "--output_dir", "out") == 0
+    extra = ["--skip_trees_with_errors"] if accept else []
+    assert run_main(monkeypatch, with_failure, command, *COMMANDS[command], "--output_dir", "out", *extra) == (
+        0 if accept else 1)
 
     rows = skipped_rows(with_failure / "out" / "skipped_trees.tsv")
-    assert [(r["tree_id"], r["stage"], r["reason"]) for r in rows] == [
-        ("GF2", command, "RuntimeError: planted failure")
+    assert [(r["tree_id"], r["stage"], r["category"], r["reason"]) for r in rows] == [
+        ("GF2", command, "unexpected_error", "RuntimeError: planted failure")
     ]
     # the other two trees give exactly the output of a run without the failing tree
     assert _text_outputs(with_failure / "out") == _text_outputs(reference / "out")

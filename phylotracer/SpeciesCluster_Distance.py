@@ -32,6 +32,7 @@ from ete3 import Tree
 from phylotracer import read_tree
 
 from phylotracer import read_and_return_dict
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 
 logger = logging.getLogger(__name__)
 
@@ -392,7 +393,9 @@ def species_cluster_distance_main(
                     position,
                 )
             except Exception as e:
-                logger.warning("Failed to parse tree %s (%s): %s", tre_id, tree_path, e)
+                # unexpected (input problems are found before the run): the tree's
+                # rows hold NA, and the tree is listed in the skipped-tree table
+                record_skipped_tree(tre_id, tree_path, "SpeciesCluster_Distance", describe_exception(e))
                 precomputed[tre_id] = None
 
             if idx % 1000 == 0:
@@ -493,7 +496,8 @@ def species_cluster_distance_main(
                     "gene_tree_only_bipartition_count": res.get("only_in_gene"),
                 }
             except Exception as e:
-                logger.warning("Species-cluster distance computation failed for tree pair: %s", e)
+                # unexpected (input problems are found before the run): NA row, tree listed
+                record_skipped_tree(tre_id, tree_path, "SpeciesCluster_Distance", describe_exception(e))
                 row = {
                     "tre_id": tre_id,
                     "gene_tree_leaf_count": None,

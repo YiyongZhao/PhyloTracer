@@ -141,7 +141,12 @@ def write_gene_duplication_results(
         for tree_id, tree_path, result, failure in results:
             pbar.set_description(f"Processed {tree_id}")
             if failure is not None or result["skip_reason"]:
-                record_skipped_tree(tree_id, tree_path, "GD_Detector", failure or result["skip_reason"])
+                if failure is not None:
+                    # an exception: not an expected input problem
+                    record_skipped_tree(tree_id, tree_path, "GD_Detector", failure)
+                else:
+                    record_skipped_tree(tree_id, tree_path, "GD_Detector", result["skip_reason"],
+                                        category="unrooted_gene_tree")
                 pbar.update()
                 continue
 

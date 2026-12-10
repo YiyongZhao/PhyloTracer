@@ -33,14 +33,18 @@ from phylotracer.run_info import RUN_INFO_FILE, RunInfo
 from phylotracer.input_checks import (
     EXIT_INPUT_ERROR,
     EXIT_RUN_ERROR,
+    SKIP_ERRORS_OPTION,
     SKIPPED_TREES_FILE,
+    UNEXPECTED_ERROR,
     InputError,
     PhyloTracerError,
     RunError,
     check_input_files,
     preflight,
     reset_skipped_trees,
+    skipped_counts_by_category,
     skipped_trees,
+    unexpected_errors,
     write_skipped_trees,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
@@ -425,6 +429,23 @@ for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
         help='Skip gene trees that contain genes missing from --input_imap and list them in skipped_trees.tsv.\n'
              'Default: such genes stop the run before any output (exit code 2); the message names the trees\n'
              'and genes. A species is never guessed from a gene name.',
+    )
+
+# A gene tree that fails with an unexpected error (an exception that is not an
+# expected input problem) is skipped and listed; the exit code is then 1 unless
+# this option is given. Only commands that isolate the work of each tree.
+COMMANDS_ISOLATING_TREE_ERRORS = (
+    'PhyloTree_CollapseExpand', 'PhyloSupport_Scaler', 'BranchLength_NumericConverter', 'Phylo_Rooter',
+    'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
+    'GD_Loss_Tracker',
+)
+for _command_name in COMMANDS_ISOLATING_TREE_ERRORS:
+    subparsers.choices[_command_name].add_argument(
+        SKIP_ERRORS_OPTION,
+        action='store_true',
+        help='Accept gene trees that fail with an unexpected error: they are skipped and listed in skipped_trees.tsv\n'
+             '(category unexpected_error) and the exit code is 0. Default: the other trees are processed and\n'
+             'written, but the exit code is 1, because such an error is most likely a bug or an unhandled input case.',
     )
 
 parser.add_argument('-h', '--help', action='store_true', help=argparse.SUPPRESS)
@@ -1242,8 +1263,10 @@ def _side_file_path(args, name: str) -> str:
 def run_command(args, handler) -> int:
     """Validate the inputs, run one command and return the process exit code.
 
-    0: finished. 1: the command failed, or none of the listed gene trees could
-    be processed. 2: an input was refused before the analysis started.
+    0: finished. 1: the command failed, none of the listed gene trees could be
+    processed, or a tree failed with an unexpected error (category
+    ``unexpected_error``) and ``--skip_trees_with_errors`` was not given.
+    2: an input was refused before the analysis started.
     """
     command_logger = logging.getLogger(f"phylotracer.{args.command}")
     output_dir_user_provided = bool(getattr(args, "output_dir", None))
@@ -1305,11 +1328,15 @@ def run_command(args, handler) -> int:
                 skipped_file = _side_file_path(args, SKIPPED_TREES_FILE)
                 write_skipped_trees(skipped_file)
                 n_skipped = len({row[0] for row in skipped_trees()})
+                # one summary line for every run with a gene-tree list
                 if n_skipped:
+                    per_category = ", ".join(f"{name}: {n}" for name, n in skipped_counts_by_category().items())
                     command_logger.warning(
-                        "%d of %d listed gene trees were skipped; reasons are in %s",
-                        n_skipped, report.n_trees_listed, skipped_file,
+                        "Skipped trees: %d of %d listed gene trees were skipped (%s); reasons are in %s",
+                        n_skipped, report.n_trees_listed, per_category, skipped_file,
                     )
+                else:
+                    command_logger.info("Skipped trees: 0 of %d listed gene trees.", report.n_trees_listed)
                 if report.n_trees_unmapped:
                     command_logger.warning(
                         "%d gene trees were SKIPPED because they contain %d gene(s) that are not in "
@@ -1332,6 +1359,21 @@ def run_command(args, handler) -> int:
         )
         exit_code = EXIT_RUN_ERROR
         error_text = error_text or "no listed gene tree could be processed"
+    errors = unexpected_errors()
+    if errors and exit_code == 0 and not getattr(args, "skip_trees_with_errors", False):
+        # A programming error inside one tree must not pass as a normal skip.
+        n_failed = len({row[0] for row in errors})
+        examples = "; ".join(f"{row[0]} ({row[2]}): {row[4]}" for row in errors[:3])
+        command_logger.error(
+            "%d gene tree(s) failed with an unexpected error and were skipped (category %s in %s): %s%s. "
+            "The other trees were processed and their outputs written. Such an error is most likely a bug in "
+            "PhyloTracer or an input case it does not handle. Exit code 1; run again with %s to accept "
+            "these skips (exit code 0).",
+            n_failed, UNEXPECTED_ERROR, _side_file_path(args, SKIPPED_TREES_FILE), examples,
+            "; ..." if len(errors) > 3 else "", SKIP_ERRORS_OPTION,
+        )
+        exit_code = EXIT_RUN_ERROR
+        error_text = f"{n_failed} gene tree(s) failed with an unexpected error"
     _finish_run_info(run_info, exit_code, error_text, report)
     return exit_code
 
@@ -1343,6 +1385,7 @@ def _finish_run_info(run_info, exit_code, error_text, report) -> None:
             error=error_text,
             n_trees_listed=report.n_trees_listed if report is not None and report.gf_list else None,
             n_trees_skipped=len({row[0] for row in skipped_trees()}) if report is not None and report.gf_list else None,
+            n_trees_skipped_by_category=skipped_counts_by_category() if report is not None and report.gf_list else None,
         )
     except OSError as exc:
         logger.warning("Could not write %s: %s", RUN_INFO_FILE, exc)

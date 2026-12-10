@@ -88,11 +88,13 @@ def test_a_tree_that_fails_in_a_worker_is_skipped_like_in_a_single_process(tmp_p
         work = tmp_path / f"t{threads}"
         work.mkdir()
         write_inputs(work, families)
+        # an unexpected error: exit code 1 by default, 0 with --skip_trees_with_errors (test_release_skip_summary.py)
         assert run_main(monkeypatch, work, command, "--input_GF_list", "gf.txt", "--input_imap", "imap",
-                        "--input_sps_tree", "sp.nwk", "--output_dir", "out", "--threads", threads) == 0
+                        "--input_sps_tree", "sp.nwk", "--output_dir", "out", "--threads", threads,
+                        "--skip_trees_with_errors") == 0
     rows = {t: skipped_rows(tmp_path / f"t{t}" / "out" / "skipped_trees.tsv") for t in (1, 3)}
-    assert [(r["tree_id"], r["reason"]) for r in rows[1]] == [
-        (f"SC{i}", "RuntimeError: planted failure") for i in range(1, 5)
+    assert [(r["tree_id"], r["category"], r["reason"]) for r in rows[1]] == [
+        (f"SC{i}", "unexpected_error", "RuntimeError: planted failure") for i in range(1, 5)
     ]
     assert [(r["tree_id"], r["stage"], r["reason"]) for r in rows[3]] == \
         [(r["tree_id"], r["stage"], r["reason"]) for r in rows[1]]

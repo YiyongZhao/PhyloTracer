@@ -906,6 +906,7 @@ def get_path_str_num_dic(
                     tre_id, tre_path, "GD_Loss_Tracker",
                     f"the root has {len(t.children)} children; GD_Loss_Tracker needs a rooted "
                     "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter",
+                    category="unrooted_gene_tree",
                 )
                 continue
             t1 = rename_input_tre(t, gene2new_named_gene_dic)
