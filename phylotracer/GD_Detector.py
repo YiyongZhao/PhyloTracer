@@ -229,7 +229,18 @@ def write_gene_duplication_results(
             }
         )
 
-    df = pd.DataFrame(rows)
+    # Explicit columns: with no mapped clade at all (every tree skipped, or an
+    # empty list) the table is written with its header only instead of failing.
+    df = pd.DataFrame(
+        rows,
+        columns=["Newick_label", "GD", "NUM", "GD_ratio", "AABB", "AXBB", "AABX", "Complex"],
+    )
+    if df.empty:
+        logger.warning(
+            "No gene tree contributed to the GD summary (%d listed); "
+            "gd_type_%s.tsv holds the header only.", len(tree_paths), gdtype_mode,
+        )
+
     def _safe_sort_key(name):
         m = re.match(r'^([A-Za-z]*)(\d+)(.*)$', name or '')
         if m:
