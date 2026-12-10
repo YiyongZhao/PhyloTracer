@@ -51,6 +51,12 @@ COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE = (
 # map: it warns and writes only the ortholog groups that do not contain them.
 COMMANDS_TOLERATING_UNMAPPED_GENES = ("Ortho_Retriever",)
 
+# HaploFinder is run with maps whose focal species are not leaves of the species
+# tree (bundled example 17: arh/ari/ard in the map, ARH/ARI/ARD in the tree);
+# ``annotate_gene_tree`` maps nodes with such species to "unknown". That
+# behaviour is kept: the species are named in a warning, no tree is skipped.
+COMMANDS_TOLERATING_SPECIES_OUTSIDE_TREE = ("HaploFinder",)
+
 # option name -> argparse attribute, for every input given as one file
 SINGLE_FILE_OPTIONS = (
     ("--input_GF_list", "input_GF_list"),
@@ -429,12 +435,16 @@ def preflight(args) -> PreflightReport:
                     f"(e.g. {absent[0]}) is a leaf of {species_tree_path} "
                     f"(e.g. {sorted(species_tree_species)[0]}); species names must match exactly"
                 )
+            tolerated = command in COMMANDS_TOLERATING_SPECIES_OUTSIDE_TREE
             if absent:
                 logger.warning(
-                    "%d species in --input_imap %s are not in the species tree %s (e.g. %s); "
-                    "gene trees that contain them are skipped.",
+                    "%d species in --input_imap %s are not in the species tree %s (e.g. %s); %s",
                     len(absent), imap_path, species_tree_path, ", ".join(absent[:5]),
+                    f"{command} places them at an unknown position of the species tree."
+                    if tolerated else "gene trees that contain them are skipped.",
                 )
+            if tolerated:
+                species_tree_species = None
 
     # alignment list (Hybrid_Tracer): only the list itself is checked here; a
     # family without an alignment is handled by the module (its GDs are skipped)

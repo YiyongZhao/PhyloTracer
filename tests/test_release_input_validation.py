@@ -151,6 +151,29 @@ def test_tree_with_a_species_missing_from_the_species_tree_is_skipped(tmp_path):
     assert "1 species in --input_imap" in p.stderr
 
 
+def test_haplofinder_keeps_trees_with_species_outside_the_species_tree(tmp_path, caplog):
+    """Bundled example 17 has arh/ari/ard in the map and ARH/ARI/ARD in the tree."""
+    import argparse
+
+    from phylotracer import input_checks
+
+    write_inputs(tmp_path, {"GF1": TREE_UNKNOWN_GENE, "GF2": TREE_GD})  # Z_9 -> species Z, not in the tree
+    skipped = {}
+    for command in ("HaploFinder", "GD_Detector"):
+        input_checks.reset_skipped_trees()
+        args = argparse.Namespace(
+            command=command, input_GF_list=str(tmp_path / "gf.txt"),
+            input_imap=str(tmp_path / "imap"), input_sps_tree=str(tmp_path / "sp.nwk"),
+        )
+        with caplog.at_level("WARNING"):
+            report = input_checks.preflight(args)
+        skipped[command] = (report.n_trees_skipped, [row[0] for row in input_checks.skipped_trees()])
+    input_checks.reset_skipped_trees()
+    assert skipped["HaploFinder"] == (0, [])
+    assert skipped["GD_Detector"] == (1, ["GF1"])
+    assert "HaploFinder places them at an unknown position" in caplog.text
+
+
 def test_no_species_of_the_map_in_the_species_tree_is_refused(tmp_path):
     write_inputs(tmp_path, {"GF1": TREE_GD}, species_tree="(((P,Q),(R,S)),T);")
     p = run(tmp_path, "GD_Detector")
