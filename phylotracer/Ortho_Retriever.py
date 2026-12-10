@@ -14,6 +14,7 @@ import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
+from phylotracer.input_checks import record_skipped_tree
 from phylotracer import (
     find_tre_dup,
     is_rooted,
@@ -975,7 +976,10 @@ def split_main(
                 if "two childs" not in str(exc):
                     raise
                 # ete3 species-overlap reconciliation requires binary internal nodes
-                logger.warning("%s skipped: %s (resolve internal polytomies first).", tre_ID, exc)
+                record_skipped_tree(
+                    tre_ID, tre_path, "Ortho_Retriever",
+                    f"{exc} (resolve internal polytomies first)",
+                )
                 continue
             if synteny_blocks_path:
                 trees, tree_report_rows = filter_trees_by_synteny(

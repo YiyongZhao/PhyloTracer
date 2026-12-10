@@ -1,20 +1,42 @@
-"""Shared input validation for the PhyloTracer command line.
+"""Shared input validation and failure handling for the PhyloTracer command line.
 
-Every check raises :class:`InputError` with a message that names the file (and,
-where it applies, the line) so that a wrong input stops the run before any
-analysis starts. ``Phylo_Tracer.main`` turns an ``InputError`` into a logged
-error and exit code 2.
+Two rules decide what happens when an input is wrong:
+
+* A problem in a file that every gene tree shares (the tree list, the gene to
+  species map, the species tree, an annotation file) stops the run before any
+  output is written. :class:`InputError` carries a message that names the
+  option, the file and, where it applies, the line; the exit code is 2.
+* A problem confined to one gene tree (file missing, empty or not Newick, a
+  gene that is not in the map, a species that is not in the species tree, a
+  failure while the tree is processed) skips that tree. The tree and the reason
+  are written to ``skipped_trees.tsv`` and the run continues. If no listed
+  tree could be processed the exit code is 1.
+
+``Phylo_Tracer.main`` calls :func:`check_input_files` and :func:`preflight`
+before a command starts and :func:`write_skipped_trees` when it ends.
 """
 from __future__ import annotations
 
+import logging
 import os
+from dataclasses import dataclass, field
 
-from phylotracer import read_phylo_tree
+from ete3 import Tree
+
+logger = logging.getLogger(__name__)
+
+EXIT_RUN_ERROR = 1
+EXIT_INPUT_ERROR = 2
+
+SKIPPED_TREES_FILE = "skipped_trees.tsv"
+SKIPPED_TREES_COLUMNS = ("tree_id", "tree_path", "stage", "reason")
+PREFLIGHT_STAGE = "input_check"
 
 # Commands whose analysis reconciles gene trees with the species tree (LCA
 # mapping, duplication detection, A/B child lineages). They need a rooted,
-# strictly bifurcating species tree. MulRF_Distance mode 2 only compares species
-# clusters and accepts polytomies; the visualizers only draw the tree.
+# strictly bifurcating species tree that contains every species of a gene tree.
+# MulRF_Distance mode 2 only compares species clusters on the shared species
+# and accepts polytomies; the visualizers only draw the tree.
 COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE = (
     "Phylo_Rooter",
     "OrthoFilter_Mono",
@@ -25,17 +47,110 @@ COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE = (
     "Tree_Visualizer",
 )
 
-EXIT_INPUT_ERROR = 2
+# Ortho_Retriever keeps its documented behaviour for genes that are not in the
+# map: it warns and writes only the ortholog groups that do not contain them.
+COMMANDS_TOLERATING_UNMAPPED_GENES = ("Ortho_Retriever",)
+
+# option name -> argparse attribute, for every input given as one file
+SINGLE_FILE_OPTIONS = (
+    ("--input_GF_list", "input_GF_list"),
+    ("--input_Seq_GF_list", "input_Seq_GF_list"),
+    ("--input_imap", "input_imap"),
+    ("--input_sps_tree", "input_sps_tree"),
+    ("--input_gene_length", "input_gene_length"),
+    ("--input_taxa", "input_taxa"),
+    ("--gd_result", "gd_result"),
+    ("--gd_loss_result", "gd_loss_result"),
+    ("--hyde_out", "hyde_out"),
+    ("--heatmap_matrix", "heatmap_matrix"),
+    ("--input_fasta", "input_fasta"),
+    ("--species_a_gff", "species_a_gff"),
+    ("--species_b_gff", "species_b_gff"),
+    ("--species_a_lens", "species_a_lens"),
+    ("--species_b_lens", "species_b_lens"),
+    ("--visual_chr_a", "visual_chr_a"),
+    ("--visual_chr_b", "visual_chr_b"),
+)
 
 
-class InputError(Exception):
-    """A problem with user input; the message names the file and the cause."""
+class PhyloTracerError(Exception):
+    """Base class of the errors that end a run with a message instead of a traceback."""
+
+    exit_code = EXIT_RUN_ERROR
 
 
-def _short_leaf_list(node, limit: int = 6) -> str:
-    names = sorted(node.get_leaf_names())
-    shown = ", ".join(names[:limit])
-    return shown if len(names) <= limit else f"{shown}, ... ({len(names)} species)"
+class InputError(PhyloTracerError):
+    """A problem with user input; the message names the option, the file and the cause."""
+
+    exit_code = EXIT_INPUT_ERROR
+
+
+class RunError(PhyloTracerError):
+    """The command could not produce its result although the inputs were accepted."""
+
+    exit_code = EXIT_RUN_ERROR
+
+
+# ----------------------------------------------------------------------
+# Skipped-tree log
+# ----------------------------------------------------------------------
+
+_SKIPPED: list[tuple[str, str, str, str]] = []
+
+
+def reset_skipped_trees() -> None:
+    """Forget the skipped trees of an earlier run in the same process."""
+    del _SKIPPED[:]
+
+
+def record_skipped_tree(tree_id, tree_path, stage: str, reason, quiet: bool = False) -> None:
+    """Remember that ``tree_id`` was skipped and why (one line of text)."""
+    text = " ".join(str(reason).split()) or "unspecified"
+    _SKIPPED.append((str(tree_id), str(tree_path or ""), str(stage), text))
+    if not quiet:
+        logger.warning("[Skip] %s (%s): %s", tree_id, stage, text)
+
+
+def skipped_trees() -> list[tuple[str, str, str, str]]:
+    """Skipped trees recorded so far, in the order they were recorded."""
+    return list(_SKIPPED)
+
+
+def extend_skipped_trees(rows) -> None:
+    """Add rows collected elsewhere (for example in worker processes)."""
+    for row in rows:
+        _SKIPPED.append(tuple(str(x) for x in row))
+
+
+def write_skipped_trees(path: str) -> int:
+    """Write the skipped-tree table (header only when nothing was skipped)."""
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\t".join(SKIPPED_TREES_COLUMNS) + "\n")
+        for row in _SKIPPED:
+            handle.write("\t".join(row) + "\n")
+    return len(_SKIPPED)
+
+
+def remove_partial_outputs(*paths) -> None:
+    """Remove the files a failed tree may have left behind (missing files are fine)."""
+    for path in paths:
+        try:
+            if path and os.path.isfile(path):
+                os.remove(path)
+        except OSError as exc:
+            logger.warning("Could not remove partial output %s: %s", path, exc)
+
+
+def describe_exception(exc: BaseException) -> str:
+    """Exception type and the first line of its message."""
+    text = str(exc).strip()
+    first_line = text.splitlines()[0] if text else ""
+    return f"{type(exc).__name__}: {first_line}" if first_line else type(exc).__name__
+
+
+# ----------------------------------------------------------------------
+# File-level checks
+# ----------------------------------------------------------------------
 
 
 def check_readable_file(path: str, option: str) -> None:
@@ -48,14 +163,114 @@ def check_readable_file(path: str, option: str) -> None:
         raise InputError(f"{option}: file is empty: {path}")
 
 
+def check_input_files(args) -> None:
+    """Every input file named on the command line must exist and hold data."""
+    for option, attr in SINGLE_FILE_OPTIONS:
+        value = getattr(args, attr, None)
+        if isinstance(value, str) and value:
+            check_readable_file(value, option)
+    for value in getattr(args, "gene_categories", None) or []:
+        check_readable_file(value, "--gene_categories")
+    synteny = getattr(args, "input_synteny_blocks", None)
+    if isinstance(synteny, str) and synteny and not os.path.exists(synteny):
+        raise InputError(f"--input_synteny_blocks: file or directory not found: {synteny}")
+
+
+def read_two_columns(path: str, option: str, what: str, path_column: bool = False,
+                     skip_comments: bool = False) -> list[tuple[int, str, str]]:
+    """Read a two-column table as ``(line_number, key, value)`` triples.
+
+    Blank lines are ignored, and with ``skip_comments`` lines starting with
+    ``#`` as well. Columns are separated by a tab; a line without a tab is split
+    on white space (for a path column only at the first white space, so paths
+    may contain blanks).
+    """
+    check_readable_file(path, option)
+    entries = []
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line_no, raw in enumerate(handle, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip() or (skip_comments and line.lstrip().startswith("#")):
+                continue
+            if "\t" in line:
+                fields = line.split("\t")
+            elif path_column:
+                fields = line.split(None, 1)
+            else:
+                fields = line.split()
+            fields = [f.strip() for f in fields]
+            if len(fields) < 2 or not fields[0] or not fields[1]:
+                raise InputError(
+                    f"{option}: {path}, line {line_no}: expected two tab-separated columns "
+                    f"({what}), found {line[:80]!r}"
+                )
+            entries.append((line_no, fields[0], fields[1]))
+    if not entries:
+        raise InputError(f"{option}: {path} has no entries ({what})")
+    return entries
+
+
+def check_unique_ids(entries, path: str, option: str, what: str) -> None:
+    """Each key may be listed once; the error names both lines."""
+    first_line = {}
+    for line_no, key, _ in entries:
+        if key in first_line:
+            raise InputError(
+                f"{option}: {path}: {what} '{key}' is listed on line {first_line[key]} and again "
+                f"on line {line_no}; each {what} must appear once"
+            )
+        first_line[key] = line_no
+
+
+def read_gene_to_species(path: str, option: str = "--input_imap") -> dict[str, str]:
+    """Gene to species map; a gene mapped to two species is an error."""
+    entries = read_two_columns(path, option, "gene_id<TAB>species_name")
+    mapping, first_line, repeated = {}, {}, 0
+    for line_no, gene, species in entries:
+        if gene in mapping:
+            if mapping[gene] != species:
+                raise InputError(
+                    f"{option}: {path}: gene '{gene}' is mapped to species '{mapping[gene]}' on line "
+                    f"{first_line[gene]} and to '{species}' on line {line_no}"
+                )
+            repeated += 1
+            continue
+        mapping[gene] = species
+        first_line[gene] = line_no
+    if repeated:
+        logger.warning("%s: %s repeats %d gene line(s) with the same species; repeats are ignored.",
+                       option, path, repeated)
+    return mapping
+
+
+# ----------------------------------------------------------------------
+# Species tree
+# ----------------------------------------------------------------------
+
+
+def _short_leaf_list(node, limit: int = 6) -> str:
+    names = sorted(node.get_leaf_names())
+    shown = ", ".join(names[:limit])
+    return shown if len(names) <= limit else f"{shown}, ... ({len(names)} species)"
+
+
+def _parse_newick(path_or_string: str):
+    """Parse with the same format fallback as ``phylotracer.read_tree``, without logging."""
+    try:
+        return Tree(path_or_string, format=0)
+    except Exception:
+        return Tree(path_or_string, format=1)
+
+
 def load_species_tree(path: str, option: str = "--input_sps_tree"):
     """Read a species tree, turning any parser failure into ``InputError``."""
     check_readable_file(path, option)
     try:
-        return read_phylo_tree(path)
+        return _parse_newick(path)
     except Exception as exc:  # ete3 raises several exception types
-        first_line = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-        raise InputError(f"{option}: cannot parse {path} as a Newick tree ({first_line})") from exc
+        raise InputError(
+            f"{option}: cannot parse {path} as a Newick tree ({describe_exception(exc)})"
+        ) from exc
 
 
 def check_species_tree(tree, path: str, command: str, require_bifurcating: bool = True) -> None:
@@ -104,14 +319,162 @@ def check_species_tree(tree, path: str, command: str, require_bifurcating: bool 
         )
 
 
-def preflight(args) -> None:
-    """Checks that run before any command starts; raises ``InputError``."""
+# ----------------------------------------------------------------------
+# Gene trees
+# ----------------------------------------------------------------------
+
+
+def find_gene_tree_problem(tree_path, gene_to_species=None, imap_path=None,
+                           species_tree_species=None, species_tree_path=None):
+    """Return the reason one gene tree cannot be used, or ``None``."""
+    if not os.path.exists(tree_path):
+        return f"tree file not found: {tree_path}"
+    if not os.path.isfile(tree_path):
+        return f"not a regular file: {tree_path}"
+    if os.path.getsize(tree_path) == 0:
+        return "tree file is empty"
+    try:
+        tree = _parse_newick(tree_path)
+    except Exception as exc:
+        return f"cannot be parsed as a Newick tree ({describe_exception(exc)})"
+    names = tree.get_leaf_names()
+    if not names or any(not name for name in names):
+        return "tree has leaves without a name"
+    if len(set(names)) != len(names):
+        seen, repeated = set(), None
+        for name in names:
+            if name in seen:
+                repeated = name
+                break
+            seen.add(name)
+        return f"gene '{repeated}' is a leaf more than once"
+    if gene_to_species is not None:
+        missing = [name for name in names if name not in gene_to_species]
+        if missing:
+            return (
+                f"{len(missing)} of {len(names)} genes are not in --input_imap {imap_path} "
+                f"(e.g. {missing[0]})"
+            )
+        if species_tree_species is not None:
+            for name in names:
+                species = gene_to_species[name]
+                if species not in species_tree_species:
+                    return (
+                        f"species '{species}' (gene {name}) is not in the species tree "
+                        f"{species_tree_path}"
+                    )
+    return None
+
+
+@dataclass
+class PreflightReport:
+    """What the pre-flight step found; used for the end-of-run summary."""
+
+    n_trees_listed: int = 0
+    n_trees_skipped: int = 0
+    gf_list: str | None = None
+    notes: list = field(default_factory=list)
+
+
+def _read_tree_list(path: str, shown_path: str):
+    """Entries of a gene tree list; errors name ``shown_path`` (the user's file)."""
+    try:
+        return read_two_columns(
+            path, "--input_GF_list", "GF_ID<TAB>gene_tree_path", path_column=True, skip_comments=True,
+        )
+    except InputError as exc:
+        raise InputError(str(exc).replace(path, shown_path)) from None
+
+
+def _rewrite_tree_list(path: str, entries) -> None:
+    with open(path, "w", encoding="utf-8") as handle:
+        for _, key, value in entries:
+            handle.write(f"{key}\t{value}\n")
+
+
+def preflight(args) -> PreflightReport:
+    """Checks that run before a command starts.
+
+    Raises ``InputError`` for a problem in a shared file. Gene trees that cannot
+    be used are recorded as skipped and removed from the (temporary, absolute
+    path) tree list in ``args.input_GF_list``, so the command never sees them.
+    ``args.input_GF_list_user`` holds the list as the user gave it and is used in
+    messages; line numbers are the same in both files.
+    """
+    report = PreflightReport()
     command = getattr(args, "command", None)
+
+    # gene to species map
+    imap_path = getattr(args, "input_imap", None)
+    gene_to_species = read_gene_to_species(imap_path) if imap_path else None
+
+    # species tree
     species_tree_path = getattr(args, "input_sps_tree", None)
-    needs_bifurcating = command in COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE
-    if command == "Tree_Visualizer" and not getattr(args, "visual_gd", False):
-        # without --visual_gd the species tree is only used to place families on it
-        needs_bifurcating = False
-    if species_tree_path and needs_bifurcating:
-        tree = load_species_tree(species_tree_path)
-        check_species_tree(tree, species_tree_path, command, require_bifurcating=True)
+    reconciles = command in COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE
+    species_tree_species = None
+    if species_tree_path:
+        needs_bifurcating = reconciles
+        if command == "Tree_Visualizer" and not getattr(args, "visual_gd", False):
+            # without --visual_gd the species tree is only used to place families on it
+            needs_bifurcating = False
+        species_tree = load_species_tree(species_tree_path)
+        check_species_tree(species_tree, species_tree_path, command, require_bifurcating=needs_bifurcating)
+        if needs_bifurcating and gene_to_species is not None:
+            species_tree_species = set(species_tree.get_leaf_names())
+            imap_species = set(gene_to_species.values())
+            absent = sorted(imap_species - species_tree_species)
+            if len(absent) == len(imap_species):
+                raise InputError(
+                    f"--input_sps_tree: none of the {len(imap_species)} species in --input_imap {imap_path} "
+                    f"(e.g. {absent[0]}) is a leaf of {species_tree_path} "
+                    f"(e.g. {sorted(species_tree_species)[0]}); species names must match exactly"
+                )
+            if absent:
+                logger.warning(
+                    "%d species in --input_imap %s are not in the species tree %s (e.g. %s); "
+                    "gene trees that contain them are skipped.",
+                    len(absent), imap_path, species_tree_path, ", ".join(absent[:5]),
+                )
+
+    # alignment list (Hybrid_Tracer): only the list itself is checked here; a
+    # family without an alignment is handled by the module (its GDs are skipped)
+    seq_list = getattr(args, "input_Seq_GF_list", None)
+    if seq_list:
+        seq_list_user = getattr(args, "input_Seq_GF_list_user", None) or seq_list
+        seq_entries = read_two_columns(
+            seq_list_user, "--input_Seq_GF_list", "GF_ID<TAB>alignment_path", path_column=True,
+        )
+        check_unique_ids(seq_entries, seq_list_user, "--input_Seq_GF_list", "family ID")
+
+    # gene tree list
+    gf_list = getattr(args, "input_GF_list", None)
+    if gf_list:
+        gf_list_user = getattr(args, "input_GF_list_user", None) or gf_list
+        report.gf_list = gf_list_user
+        # read from the temporary copy (absolute tree paths, same line numbers),
+        # report with the name of the user's file
+        entries = _read_tree_list(gf_list, gf_list_user)
+        check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
+        report.n_trees_listed = len(entries)
+        kept = []
+        for line_no, tree_id, tree_path in entries:
+            problem = find_gene_tree_problem(
+                tree_path,
+                gene_to_species=None if command in COMMANDS_TOLERATING_UNMAPPED_GENES else gene_to_species,
+                imap_path=imap_path,
+                species_tree_species=species_tree_species,
+                species_tree_path=species_tree_path,
+            )
+            if problem is None:
+                kept.append((line_no, tree_id, tree_path))
+            else:
+                record_skipped_tree(
+                    tree_id, tree_path, PREFLIGHT_STAGE,
+                    f"{problem} [{gf_list_user}, line {line_no}]",
+                )
+        report.n_trees_skipped = len(entries) - len(kept)
+        if getattr(args, "input_GF_list_user", None):
+            # Only the temporary copy is rewritten, never the user's file. It
+            # then holds exactly the usable trees, one clean line each.
+            _rewrite_tree_list(gf_list, kept)
+    return report

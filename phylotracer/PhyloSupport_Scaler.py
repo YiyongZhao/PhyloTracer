@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 from ete3 import Tree
 from tqdm import tqdm
 
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
     read_and_return_dict,
     read_tree,
@@ -127,7 +128,7 @@ def support_scaler_main(tree_dict: dict, scale: str = "100") -> None:
             )
             write_tree_to_newick(tree_str, tree_id, dir_path)
         except Exception as exc:
-            logger.error("Error processing %s: %s", tree_id, exc)
+            record_skipped_tree(tree_id, tree_path, "PhyloSupport_Scaler", describe_exception(exc))
         pbar.update(1)
     pbar.close()
 

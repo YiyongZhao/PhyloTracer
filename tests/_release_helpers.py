@@ -53,3 +53,27 @@ def write_inputs(tmp_path, trees, species_tree=SPECIES_TREE, extra_genes=()):
 
 def no_traceback(proc):
     return "Traceback (most recent call last)" not in proc.stderr
+
+
+def run_main(monkeypatch, cwd, *args):
+    """Run the command line in this process (so that tests can patch functions).
+
+    Returns the exit code. The working directory is restored by ``monkeypatch``.
+    """
+    from phylotracer import Phylo_Tracer
+
+    monkeypatch.chdir(cwd)
+    monkeypatch.setattr(sys, "argv", ["PhyloTracer", *[str(a) for a in args]])
+    try:
+        Phylo_Tracer.main()
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+    return 0
+
+
+def skipped_rows(path):
+    """Rows of a ``skipped_trees.tsv`` as dictionaries."""
+    lines = open(str(path)).read().splitlines()
+    header = lines[0].split("\t")
+    assert header == ["tree_id", "tree_path", "stage", "reason"], header
+    return [dict(zip(header, line.split("\t"))) for line in lines[1:]]

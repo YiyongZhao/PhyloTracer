@@ -24,6 +24,11 @@ except ImportError:
     PdfWriter = None
 from tqdm import tqdm
 
+from phylotracer.input_checks import (
+    describe_exception,
+    record_skipped_tree,
+    remove_partial_outputs,
+)
 from phylotracer import (
     read_tree,
     gene_id_transfer,
@@ -418,53 +423,63 @@ def prune_main_LB(
     pbar = tqdm(tree_dict.items(), desc="Processing trees", unit="tree")
 
     for tree_id, tree_path in pbar:
-        pbar.set_description(f"Processing {tree_id}")
-        tree = read_tree(tree_path)
-        tree.ladderize()
-        tree.resolve_polytomy(recursive=True)
-        tree.sort_descendants("support")
+        try:
+            pbar.set_description(f"Processing {tree_id}")
+            tree = read_tree(tree_path)
+            tree.ladderize()
+            tree.resolve_polytomy(recursive=True)
+            tree.sort_descendants("support")
 
-        tree = rename_input_tre(tree, gene2renamed)
-        num_tre_node(tree)
+            tree = rename_input_tre(tree, gene2renamed)
+            num_tre_node(tree)
 
-        delete_path = os.path.join(delete_gene_dir, f"{tree_id}.delete_gene.tsv")
-        with open(delete_path, "w") as delete_gene:
-            delete_gene.write(
-                "tre_ID\tgene\troot_relative_branch_ratio\t"
-                "sister_relative_branch_ratio\n"
-            )
+            delete_path = os.path.join(delete_gene_dir, f"{tree_id}.delete_gene.tsv")
+            with open(delete_path, "w") as delete_gene:
+                delete_gene.write(
+                    "tre_ID\tgene\troot_relative_branch_ratio\t"
+                    "sister_relative_branch_ratio\n"
+                )
+
+                if visual:
+                    styled = style_tree(tree, color_map, renamed2gene)
+                    generate_tree_pdf(tree_id, styled, "before")
+
+                pruned_tree = remove_long_branches(
+                    tree,
+                    rrbr_cutoff,
+                    srbr_cutoff,
+                    lb_mode,
+                    delete_gene,
+                    tree_id,
+                    renamed2gene,
+                )
 
             if visual:
-                styled = style_tree(tree, color_map, renamed2gene)
-                generate_tree_pdf(tree_id, styled, "before")
+                generate_tree_pdf(tree_id, pruned_tree, "after")
+                merge_pdfs(
+                    f"{tree_id}_before.pdf",
+                    f"{tree_id}_after.pdf",
+                    os.path.join(pdf_dir, f"{tree_id}.pdf"),
+                )
+                os.remove(f"{tree_id}_before.pdf")
+                os.remove(f"{tree_id}_after.pdf")
 
-            pruned_tree = remove_long_branches(
-                tree,
-                rrbr_cutoff,
-                srbr_cutoff,
-                lb_mode,
-                delete_gene,
-                tree_id,
-                renamed2gene,
+            restored_tree = rename_input_tre(pruned_tree, renamed2gene)
+            tree_str = serialize_tree_by_input_branch_length_style(
+                restored_tree,
+                source_tree_path=tree_path,
+                fmt=0,
             )
-
-        if visual:
-            generate_tree_pdf(tree_id, pruned_tree, "after")
-            merge_pdfs(
+            write_tree_to_newick(tree_str, tree_id, pruned_dir)
+        except Exception as exc:
+            # one unusable tree must not stop the batch
+            record_skipped_tree(tree_id, tree_path, "OrthoFilter_LB", describe_exception(exc))
+            remove_partial_outputs(
+                os.path.join(delete_gene_dir, f"{tree_id}.delete_gene.tsv"),
+                os.path.join(pruned_dir, f"{tree_id}.nwk"),
                 f"{tree_id}_before.pdf",
                 f"{tree_id}_after.pdf",
-                os.path.join(pdf_dir, f"{tree_id}.pdf"),
             )
-            os.remove(f"{tree_id}_before.pdf")
-            os.remove(f"{tree_id}_after.pdf")
-
-        restored_tree = rename_input_tre(pruned_tree, renamed2gene)
-        tree_str = serialize_tree_by_input_branch_length_style(
-            restored_tree,
-            source_tree_path=tree_path,
-            fmt=0,
-        )
-        write_tree_to_newick(tree_str, tree_id, pruned_dir)
     pbar.close()
 
 

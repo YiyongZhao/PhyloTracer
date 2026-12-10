@@ -28,7 +28,19 @@ from phylotracer import (
     read_tree,
     rename_input_tre,
 )
-from phylotracer.input_checks import EXIT_INPUT_ERROR, InputError, preflight
+from phylotracer.input_checks import (
+    EXIT_INPUT_ERROR,
+    EXIT_RUN_ERROR,
+    SKIPPED_TREES_FILE,
+    InputError,
+    PhyloTracerError,
+    RunError,
+    check_input_files,
+    preflight,
+    reset_skipped_trees,
+    skipped_trees,
+    write_skipped_trees,
+)
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
 from phylotracer.GD_Loss_Tracker import (
@@ -402,7 +414,7 @@ def handle_phylo_tree_collapse_expand(cli_args):
         collapse_expand_main(tre_dic, cli_args.support_value, revert=cli_args.revert, output_dir=output_dir)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for PhyloTree_CollapseExpand command are missing.")
+        raise InputError("Required arguments for PhyloTree_CollapseExpand command are missing.")
 
 
 def handle_phylo_support_scaler(cli_args):
@@ -412,7 +424,7 @@ def handle_phylo_support_scaler(cli_args):
         support_scaler_main(tre_dic, cli_args.scale_to)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for PhyloSupport_Scaler command are missing.")
+        raise InputError("Required arguments for PhyloSupport_Scaler command are missing.")
 
 
 def handle_branch_length_numeric_converter(cli_args):
@@ -422,22 +434,20 @@ def handle_branch_length_numeric_converter(cli_args):
         branch_length_numeric_converter_main(tre_dic, cli_args.decimal_place)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for BranchLength_NumericConverter command are missing.")
+        raise InputError("Required arguments for BranchLength_NumericConverter command are missing.")
 
 
 def handle_phylo_rooter(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_sps_tree:
         start_time = time.time()
         if cli_args.weights is None or len(cli_args.weights) != 6:
-            logger.error("Phylo_Rooter: --weights requires exactly 6 values (OD BLV GD SO GD_consistency RF).")
-            return
+            raise InputError("--weights requires exactly 6 values (OD BLV GD SO GD_consistency RF).")
         weight_sum = sum(cli_args.weights)
         if abs(weight_sum - 1.0) > 1e-6:
-            logger.error(
-                "Phylo_Rooter: --weights must sum to 1. Current sum = %.6f. Input order: OD BLV GD SO GD_consistency RF.",
-                weight_sum,
+            raise InputError(
+                "--weights must sum to 1; the six values given sum to %.6f "
+                "(order: OD BLV GD SO GD_consistency RF)." % weight_sum
             )
-            return
         stage1_weights = {
             "deep": cli_args.weights[0],
             "var": cli_args.weights[1],
@@ -459,7 +469,7 @@ def handle_phylo_rooter(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for Phylo_Rooter command are missing.")
+        raise InputError("Required arguments for Phylo_Rooter command are missing.")
 
 
 def handle_mulrf_distance(cli_args):
@@ -468,8 +478,7 @@ def handle_mulrf_distance(cli_args):
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
 
         if cli_args.mode == '2' and not cli_args.input_sps_tree:
-            logger.error("MulRF_Distance mode 2 requires --input_sps_tree.")
-            return
+            raise InputError("--mode 2 requires --input_sps_tree.")
 
         mulrf_main(
             tre_dic=tre_dic,
@@ -480,7 +489,7 @@ def handle_mulrf_distance(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for MulRF_Distance command are missing.")
+        raise InputError("Required arguments for MulRF_Distance command are missing.")
 
 
 def handle_ortho_filter_lb(cli_args):
@@ -507,7 +516,7 @@ def handle_ortho_filter_lb(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for OrthoFilter_LB command are missing.")
+        raise InputError("Required arguments for OrthoFilter_LB command are missing.")
 
 
 def handle_ortho_filter_mono(cli_args):
@@ -537,7 +546,7 @@ def handle_ortho_filter_mono(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for OrthoFilter_Mono command are missing.")
+        raise InputError("Required arguments for OrthoFilter_Mono command are missing.")
 
 
 def handle_tree_topology_summarizer(cli_args):
@@ -548,7 +557,7 @@ def handle_tree_topology_summarizer(cli_args):
         statistical_main(tre_dic, 'topology', gene2new_named_gene_dic, voucher2taxa_dic, cli_args.visual_top)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for TreeTopology_Summarizer command are missing.")
+        raise InputError("Required arguments for TreeTopology_Summarizer command are missing.")
 
 
 def handle_tree_visualizer(cli_args):
@@ -595,8 +604,7 @@ def handle_tree_visualizer(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap:
         start_time = time.time()
         if cli_args.visual_gd and not cli_args.input_sps_tree:
-            logger.error("Tree_Visualizer: --input_sps_tree is required when --visual_gd is enabled.")
-            return
+            raise InputError("--input_sps_tree is required when --visual_gd is enabled.")
         species_category_list = []
         category_headers = []
         if cli_args.gene_categories is not None:
@@ -643,7 +651,10 @@ def handle_tree_visualizer(cli_args):
             elif file_extension in ('.txt', '.tsv'):
                 df = pd.read_csv(cli_args.heatmap_matrix, sep='\t', index_col=0)
             else:
-                logger.error("Unsupported heatmap matrix format. Use .txt/.tsv (tab-delimited, recommended), .csv, .xls, or .xlsx.")
+                raise InputError(
+                    f"--heatmap_matrix: unsupported file type {file_extension!r} ({cli_args.heatmap_matrix}); "
+                    "use .txt/.tsv (tab-delimited, recommended), .csv, .xls or .xlsx."
+                )
 
         view_main(
             tre_dic,
@@ -666,7 +677,7 @@ def handle_tree_visualizer(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for Tree_Visualizer command are missing.")
+        raise InputError("Required arguments for Tree_Visualizer command are missing.")
 
 
 def handle_gd_detector(cli_args):
@@ -704,7 +715,7 @@ def handle_gd_detector(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for GD_Detector command are missing.")
+        raise InputError("Required arguments for GD_Detector command are missing.")
 
 
 def handle_gd_visualizer(cli_args):
@@ -715,7 +726,7 @@ def handle_gd_visualizer(cli_args):
         gd_visualizer_main(sptree, cli_args.gd_result, taxa, output_file=cli_args.output)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for GD_Visualizer command are missing.")
+        raise InputError("Required arguments for GD_Visualizer command are missing.")
 
 
 def handle_gd_loss_tracker(cli_args):
@@ -731,19 +742,22 @@ def handle_gd_loss_tracker(cli_args):
         allowed_gd_species_sets = set()
         if cli_args.gd_node:
             for pair_str in cli_args.gd_node:
+                # A --gd_node value that cannot be used is an error: ignoring it
+                # would silently run without the requested restriction.
                 if ',' not in pair_str:
-                    logger.warning("Invalid --gd_node format '%s'; expected SpeciesA,SpeciesB. Skipping.", pair_str)
-                    continue
+                    raise InputError(f"--gd_node: '{pair_str}' is not of the form SpeciesA,SpeciesB.")
                 sp1, sp2 = [x.strip() for x in pair_str.split(',', 1)]
                 try:
                     mrca_clade = sptree.get_common_ancestor(sp1, sp2)
-                    species_under_mrca = frozenset(mrca_clade.get_leaf_names())
-                    allowed_gd_species_sets.add(species_under_mrca)
-                    logger.info("GD event restricted to EXACT MRCA of %s and %s", sp1, sp2)
-                    logger.info("   -> Covers species: %s", sorted(species_under_mrca))
                 except Exception as exc:
-                    logger.error("Cannot find MRCA for %s,%s: %s", sp1, sp2, exc)
-                    logger.error("Available species: %s", sorted([leaf.name for leaf in sptree.get_leaves()]))
+                    raise InputError(
+                        f"--gd_node: cannot find the MRCA of '{sp1}' and '{sp2}' in {cli_args.input_sps_tree}; "
+                        f"species in the tree: {', '.join(sorted(leaf.name for leaf in sptree.get_leaves()))}"
+                    ) from exc
+                species_under_mrca = frozenset(mrca_clade.get_leaf_names())
+                allowed_gd_species_sets.add(species_under_mrca)
+                logger.info("GD event restricted to EXACT MRCA of %s and %s", sp1, sp2)
+                logger.info("   -> Covers species: %s", sorted(species_under_mrca))
 
         _, _, filtered_records = get_path_str_num_dic(
             tre_dic,
@@ -779,7 +793,7 @@ def handle_gd_loss_tracker(cli_args):
             os.remove('gd_loss.xlsx')
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for GD_Loss_Tracker command are missing.")
+        raise InputError("Required arguments for GD_Loss_Tracker command are missing.")
 
 
 def handle_gd_loss_visualizer(cli_args):
@@ -793,7 +807,7 @@ def handle_gd_loss_visualizer(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for GD_Loss_Visualizer command are missing.")
+        raise InputError("Required arguments for GD_Loss_Visualizer command are missing.")
 
 
 def handle_ortho_retriever(cli_args):
@@ -815,7 +829,7 @@ def handle_ortho_retriever(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for Ortho_Retriever command are missing.")
+        raise InputError("Required arguments for Ortho_Retriever command are missing.")
 
 
 def handle_hybrid_tracer(cli_args):
@@ -837,8 +851,16 @@ def handle_hybrid_tracer(cli_args):
                     logger.info("Hybrid_Tracer target MRCA selected: %s,%s -> %s", sp1, sp2, target_node_name)
                     break
                 except Exception as exc:
-                    logger.error("Cannot find MRCA for %s,%s: %s", sp1, sp2, exc)
-                    logger.error("Available species: %s", sorted([leaf.name for leaf in sptree.get_leaves()]))
+                    logger.warning("Cannot find MRCA for %s,%s: %s", sp1, sp2, exc)
+                    logger.warning("Available species: %s", sorted([leaf.name for leaf in sptree.get_leaves()]))
+            if target_node_name is None:
+                # none of the given pairs could be used: running on all GDs instead
+                # would silently ignore the requested restriction
+                raise InputError(
+                    "--mrca_node: no usable SpeciesA,SpeciesB pair among "
+                    f"{cli_args.mrca_node}; species in the tree: "
+                    f"{', '.join(sorted(leaf.name for leaf in sptree.get_leaves()))}"
+                )
 
         if target_node_name:
             logger.info("Target node determined: %s", target_node_name)
@@ -874,7 +896,7 @@ def handle_hybrid_tracer(cli_args):
         )
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for Hybrid_Tracer command are missing.")
+        raise InputError("Required arguments for Hybrid_Tracer command are missing.")
 
 
 def handle_hybrid_visualizer(cli_args):
@@ -888,7 +910,7 @@ def handle_hybrid_visualizer(cli_args):
             hyde_visual_leaf_main(cli_args.hyde_out, sptree, output_dir=output_dir)
         report_execution_time(start_time)
     else:
-        logger.error("Required arguments for Hybrid_Visualizer command are missing.")
+        raise InputError("Required arguments for Hybrid_Visualizer command are missing.")
 
 
 def handle_haplofinder(cli_args):
@@ -941,7 +963,7 @@ def handle_haplofinder(cli_args):
                 subgenome_assignments=arh_subgenome_dict,
             )
         else:
-            logger.error("haplofinder_output.tsv not found, cannot run split")
+            raise RunError("haplofinder_output.tsv was not written, so --input_fasta cannot be split.")
 
     report_execution_time(start_time)
 
@@ -1080,10 +1102,14 @@ def _normalize_input_paths(args):
 
     # Mapping files with path-bearing 2nd column
     temp_files_to_cleanup = []
+    # The user's own list paths are kept (``*_user``) for messages; line numbers
+    # are the same in the temporary copies.
     if hasattr(args, "input_GF_list") and args.input_GF_list:
+        args.input_GF_list_user = os.path.abspath(args.input_GF_list)
         args.input_GF_list = _rewrite_mapping_file_with_abs_paths(args.input_GF_list)
         temp_files_to_cleanup.append(args.input_GF_list)
     if hasattr(args, "input_Seq_GF_list") and args.input_Seq_GF_list:
+        args.input_Seq_GF_list_user = os.path.abspath(args.input_Seq_GF_list)
         args.input_Seq_GF_list = _rewrite_mapping_file_with_abs_paths(args.input_Seq_GF_list)
         temp_files_to_cleanup.append(args.input_Seq_GF_list)
 
@@ -1120,24 +1146,62 @@ def main():
             _parser.error(
                 "HaploFinder --input_fasta requires both --hyb_sps and --parental_sps"
             )
-    output_dir_user_provided = bool(getattr(args, "output_dir", None))
-    temp_files_to_cleanup = _normalize_input_paths(args)
-    os.environ["PHYLTR_OUTPUT_DIR_EXPLICIT"] = "1" if output_dir_user_provided else "0"
     handler = COMMAND_HANDLERS.get(args.command)
     if handler is None:
         print_cli_usage()
         return
     CURRENT_COMMAND = args.command
+    exit_code = run_command(args, handler)
+    if exit_code:
+        sys.exit(exit_code)
+
+
+def _side_file_path(args, name: str) -> str:
+    """Where a per-run side file (``skipped_trees.tsv``) goes.
+
+    Commands with ``--output_dir`` run inside that directory. Commands that
+    write one file given by ``--output`` get ``<output>.<name>`` next to it, so
+    two runs in one directory do not overwrite each other's side files.
+    """
+    output_file = getattr(args, "output", None)
+    if not hasattr(args, "output_dir") and output_file:
+        return f"{output_file}.{name}"
+    return os.path.join(os.getcwd(), name)
+
+
+def run_command(args, handler) -> int:
+    """Validate the inputs, run one command and return the process exit code.
+
+    0: finished. 1: the command failed, or none of the listed gene trees could
+    be processed. 2: an input was refused before the analysis started.
+    """
+    command_logger = logging.getLogger(f"phylotracer.{args.command}")
+    output_dir_user_provided = bool(getattr(args, "output_dir", None))
+    os.environ["PHYLTR_OUTPUT_DIR_EXPLICIT"] = "1" if output_dir_user_provided else "0"
+    reset_skipped_trees()
+    temp_files_to_cleanup = []
     exit_code = 0
+    report = None
+    started = False
+    created_output_dir = False
     try:
-        preflight(args)
+        check_input_files(args)
+        temp_files_to_cleanup = _normalize_input_paths(args)
+        report = preflight(args)
         if hasattr(args, 'output_dir') and args.output_dir:
+            created_output_dir = not os.path.isdir(args.output_dir)
             os.makedirs(args.output_dir, exist_ok=True)
             os.chdir(args.output_dir)
-        handler(args)
-    except InputError as exc:
-        logging.getLogger(f"phylotracer.{args.command}").error("Input error: %s", exc)
-        exit_code = EXIT_INPUT_ERROR
+        started = True
+        if report.n_trees_listed and report.n_trees_skipped >= report.n_trees_listed:
+            # nothing left to analyse: do not start the command on an empty list
+            exit_code = EXIT_RUN_ERROR
+        else:
+            handler(args)
+    except PhyloTracerError as exc:
+        kind = "Input error" if isinstance(exc, InputError) else "Error"
+        command_logger.error("%s: %s", kind, exc)
+        exit_code = exc.exit_code
     finally:
         for tmp_file in temp_files_to_cleanup:
             try:
@@ -1145,8 +1209,39 @@ def main():
                     os.remove(tmp_file)
             except OSError as exc:
                 logger.warning("Failed to clean temporary mapping file %s: %s", tmp_file, exc)
-    if exit_code:
-        sys.exit(exit_code)
+        if exit_code == EXIT_INPUT_ERROR:
+            # refused input: leave nothing behind, not even an empty directory
+            if created_output_dir:
+                try:
+                    os.chdir(os.path.dirname(args.output_dir))
+                    os.rmdir(args.output_dir)
+                except OSError:
+                    pass
+        elif started and report is not None and report.gf_list:
+            try:
+                skipped_file = _side_file_path(args, SKIPPED_TREES_FILE)
+                write_skipped_trees(skipped_file)
+                n_skipped = len({row[0] for row in skipped_trees()})
+                if n_skipped:
+                    command_logger.warning(
+                        "%d of %d listed gene trees were skipped; reasons are in %s",
+                        n_skipped, report.n_trees_listed, skipped_file,
+                    )
+            except OSError as exc:
+                logger.warning("Could not write %s: %s", SKIPPED_TREES_FILE, exc)
+
+    all_skipped = bool(
+        report is not None
+        and report.n_trees_listed
+        and len({row[0] for row in skipped_trees()}) >= report.n_trees_listed
+    )
+    if all_skipped and exit_code in (0, EXIT_RUN_ERROR):
+        command_logger.error(
+            "None of the %d gene trees listed in %s could be processed.",
+            report.n_trees_listed, report.gf_list,
+        )
+        exit_code = EXIT_RUN_ERROR
+    return exit_code
 
 
 if __name__ == "__main__":

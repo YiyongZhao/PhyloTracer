@@ -31,6 +31,11 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
 )
+from phylotracer.input_checks import (
+    describe_exception,
+    record_skipped_tree,
+    remove_partial_outputs,
+)
 from phylotracer.MulRF_Distance import compute_mulrf
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
@@ -793,6 +798,128 @@ def normalize_and_score(
 # --------------------------
 
 
+def root_one_tree(
+    tree_id: str,
+    tree_path: str,
+    gene_to_new_name: dict,
+    new_name_to_gene: dict,
+    renamed_species_tree: object,
+    stage1_weights: dict,
+    dir_path: str,
+):
+    """Root one gene tree, write ``<tree_id>.nwk`` and return its statistics row.
+
+    Returns ``None`` for trees written without scoring (one species, at most
+    three genes, or no root candidate).
+    """
+
+    # 1. Read and initial processing
+    Phylo_t0 = read_phylo_tree(tree_path)
+    Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
+    Phylo_t2 = rename_input_tre(Phylo_t1, gene_to_new_name)
+
+    # 2. Handle simple cases
+    if len(get_species_set(Phylo_t2)) == 1 or len(get_species_list(Phylo_t2)) <= 3:
+        rename_output_tre(
+            Phylo_t2,
+            new_name_to_gene,
+            tree_id,
+            dir_path,
+            source_tree_path=tree_path,
+        )
+        return None
+
+    # 3. Canonical starting tree (independent of the input's root),
+    #    depth annotation & basal filtering
+    Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
+    Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
+
+    current_gene_species = set(get_species_list(Phylo_t2))
+    dynamic_basal_set = get_dynamic_basal_set(current_gene_species, renamed_species_tree)
+    outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
+
+    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
+    gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
+    mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
+        Phylo_t2, max_candidates=3
+    )
+
+    root_list = _merge_unique_root_candidate_descriptors(
+        Phylo_t2,
+        outgroup_root_list,
+        gd_root_list,
+        mad_root_list,
+        minvar_root_list,
+    )
+    logger.debug(
+        (
+            "%s: candidate roots from outgroup=%d, from GD_nodes=%d, "
+            "from MAD=%d, from MinVar=%d, merged=%d"
+        ),
+        tree_id,
+        len(outgroup_root_list),
+        len(gd_root_list),
+        len(mad_root_list),
+        len(minvar_root_list),
+        len(root_list),
+    )
+
+    if not root_list:
+        logger.warning("No valid root candidates after basal filter.")
+        rename_output_tre(
+            Phylo_t2,
+            new_name_to_gene,
+            tree_id,
+            dir_path,
+            source_tree_path=tree_path,
+        )
+        return None
+
+    # ==========================================
+    # Single-stage scoring: compute all metrics including RF
+    # ==========================================
+    temp_stats = []
+
+    for n, candidate in enumerate(root_list):
+        # tree is already in renamed Taxa ID format
+        tree = _materialize_root_candidate(Phylo_t2, candidate)
+        tree.resolve_polytomy(recursive=True)
+        tree_key = f"{tree_id}_{n+1}"
+        deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
+            tree=tree,
+            species_tree=renamed_species_tree,
+        )
+        temp_stats.append({
+            "Tree": tree_key,
+            "deep": deep, "var": var, "GD": GD,
+            "species_overlap": species_overlap,
+            "gd_consistency": gd_consistency,
+            "RF": RF,
+        })
+        # print(rename_input_tre(tree, new_name_to_gene))
+        # print(deep, var, GD, species_overlap, gd_consistency, RF)
+    current_df = pd.DataFrame(temp_stats)
+    current_df["score"] = normalize_and_score(current_df, stage1_weights, include_rf=True)
+    best_position = _select_best_candidate(current_df["score"].tolist(), root_list)
+    best_row = current_df.iloc[best_position]
+
+    # ==========================================
+    # Output
+    # ==========================================
+    best_tree = _materialize_root_candidate(Phylo_t2, root_list[best_position])
+    best_tree.resolve_polytomy(recursive=True)
+
+    rename_output_tre(
+        best_tree,
+        new_name_to_gene,
+        tree_id,
+        dir_path,
+        source_tree_path=tree_path,
+    )
+
+    return best_row.to_dict()
+
+
 def root_main(
     tree_dict: dict,
     gene_to_new_name: dict,
@@ -858,116 +985,24 @@ def root_main(
     try:
         for tree_id, tree_path in tree_dict.items():
             pbar.set_description(f"Processing {tree_id}")
-
-            # 1. Read and initial processing
-            Phylo_t0 = read_phylo_tree(tree_path)
-            Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
-            Phylo_t2 = rename_input_tre(Phylo_t1, gene_to_new_name)
-
-            # 2. Handle simple cases
-            if len(get_species_set(Phylo_t2)) == 1 or len(get_species_list(Phylo_t2)) <= 3:
-                rename_output_tre(
-                    Phylo_t2,
-                    new_name_to_gene,
+            try:
+                record = root_one_tree(
                     tree_id,
+                    tree_path,
+                    gene_to_new_name,
+                    new_name_to_gene,
+                    renamed_species_tree,
+                    stage1_weights,
                     dir_path,
-                    source_tree_path=tree_path,
                 )
+            except Exception as exc:
+                # one unusable tree must not stop the batch
+                record_skipped_tree(tree_id, tree_path, "Phylo_Rooter", describe_exception(exc))
+                remove_partial_outputs(os.path.join(dir_path, f"{tree_id}.nwk"))
                 pbar.update(1)
                 continue
-
-            # 3. Canonical starting tree (independent of the input's root),
-            #    depth annotation & basal filtering
-            Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
-            Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
-
-            current_gene_species = set(get_species_list(Phylo_t2))
-            dynamic_basal_set = get_dynamic_basal_set(current_gene_species, renamed_species_tree)
-            outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
-
-            gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
-            gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
-            mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
-                Phylo_t2, max_candidates=3
-            )
-
-            root_list = _merge_unique_root_candidate_descriptors(
-                Phylo_t2,
-                outgroup_root_list,
-                gd_root_list,
-                mad_root_list,
-                minvar_root_list,
-            )
-            logger.debug(
-                (
-                    "%s: candidate roots from outgroup=%d, from GD_nodes=%d, "
-                    "from MAD=%d, from MinVar=%d, merged=%d"
-                ),
-                tree_id,
-                len(outgroup_root_list),
-                len(gd_root_list),
-                len(mad_root_list),
-                len(minvar_root_list),
-                len(root_list),
-            )
-
-            if not root_list:
-                logger.warning("No valid root candidates after basal filter.")
-                rename_output_tre(
-                    Phylo_t2,
-                    new_name_to_gene,
-                    tree_id,
-                    dir_path,
-                    source_tree_path=tree_path,
-                )
-                pbar.update(1)
-                continue
-
-            # ==========================================
-            # Single-stage scoring: compute all metrics including RF
-            # ==========================================
-            temp_stats = []
-
-            for n, candidate in enumerate(root_list):
-                # tree is already in renamed Taxa ID format
-                tree = _materialize_root_candidate(Phylo_t2, candidate)
-                tree.resolve_polytomy(recursive=True)
-                tree_key = f"{tree_id}_{n+1}"
-                deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
-                    tree=tree,
-                    species_tree=renamed_species_tree,
-                )
-                temp_stats.append({
-                    "Tree": tree_key,
-                    "deep": deep, "var": var, "GD": GD,
-                    "species_overlap": species_overlap,
-                    "gd_consistency": gd_consistency,
-                    "RF": RF,
-                })
-                # print(rename_input_tre(tree, new_name_to_gene))
-                # print(deep, var, GD, species_overlap, gd_consistency, RF)
-            current_df = pd.DataFrame(temp_stats)
-            current_df["score"] = normalize_and_score(current_df, stage1_weights, include_rf=True)
-            best_position = _select_best_candidate(current_df["score"].tolist(), root_list)
-            best_row = current_df.iloc[best_position]
-
-            # ==========================================
-            # Output
-            # ==========================================
-            best_tree = _materialize_root_candidate(Phylo_t2, root_list[best_position])
-            best_tree.resolve_polytomy(recursive=True)
-
-            rename_output_tre(
-                best_tree,
-                new_name_to_gene,
-                tree_id,
-                dir_path,
-                source_tree_path=tree_path,
-            )
-
-            record = best_row.to_dict()
-            stat_matrix.append(record)
-
+            if record is not None:
+                stat_matrix.append(record)
             pbar.update(1)
 
         # Save report

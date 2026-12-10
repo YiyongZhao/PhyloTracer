@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 from tqdm import tqdm
 
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
     read_and_return_dict,
     read_tree,
@@ -136,7 +137,7 @@ def collapse_expand_main(
             )
             write_tree_to_newick(tree_str, tree_id, dir_path)
         except Exception as exc:
-            logger.error("Error processing %s: %s", tree_id, exc)
+            record_skipped_tree(tree_id, tree_path, "PhyloTree_CollapseExpand", describe_exception(exc))
         pbar.update(1)
     pbar.close()
 

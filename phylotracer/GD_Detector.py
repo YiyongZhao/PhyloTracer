@@ -17,6 +17,7 @@ import pandas as pd
 from ete3 import PhyloTree
 from tqdm import tqdm
 
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -98,9 +99,8 @@ def write_gene_duplication_results(
     logger.info("===============================================")
 
     gd_type_dict: dict[str, list[str]] = {}
-    gd_clade_count: dict[str, set[object]] = {}
-    gd_num_dict: dict[str, set[object]] = {}
-
+    gd_clade_count: dict[str, int] = {}
+    gd_num_dict: dict[str, int] = {}
 
     gd_num = 1
     pbar = tqdm(total=len(tree_paths), desc="Processing trees", unit="tree")
@@ -114,94 +114,38 @@ def write_gene_duplication_results(
 
         for tree_id, tree_path in tree_paths.items():
             pbar.set_description(f"Processing {tree_id}")
-            gene_tree = read_phylo_tree(tree_path)
-            gene_tree = rename_input_tre(gene_tree, gene_to_new_name)
-            
-            if len(gene_tree.children) != 2:
-                logger.warning("[Skip] %s is not a binary tree", tree_id)
+            # One tree is analysed as a whole and only then added to the tables,
+            # so a tree that fails leaves no partial rows behind.
+            try:
+                result = analyse_gene_tree(
+                    tree_path,
+                    species_tree,
+                    gene_to_new_name,
+                    new_name_to_gene,
+                    voucher_to_taxa,
+                    duplication_support_threshold,
+                    subclade_support_threshold,
+                    duplicated_species_count_threshold,
+                    duplicated_species_percentage_threshold,
+                    max_topology_distance,
+                    gdtype_mode,
+                )
+            except Exception as exc:
+                record_skipped_tree(tree_id, tree_path, "GD_Detector", describe_exception(exc))
+                pbar.update()
+                continue
+            if result["skip_reason"]:
+                record_skipped_tree(tree_id, tree_path, "GD_Detector", result["skip_reason"])
+                pbar.update()
                 continue
 
-            num_tre_node(gene_tree)
-            annotate_gene_tree(gene_tree, species_tree)
-            
-            dup_node_list = find_dup_node(
-                gene_tree,
-                species_tree,
-                duplication_support_threshold,
-                subclade_support_threshold,
-                duplicated_species_count_threshold,
-                duplicated_species_percentage_threshold,
-                max_topology_distance,
-                support_scale_mode="auto",
-            )
-            support_scale = infer_support_scale(gene_tree)
-
-
-            for node in gene_tree.traverse("postorder"):
-                if not hasattr(node, "map"):
-                    continue
-                parent = node.up
-                if parent and hasattr(parent, "map") and parent.map == node.map:
-                    continue
-                level = voucher_to_taxa.get(node.map, node.map)
-                if (species_tree & node.map).is_leaf():
-                    continue
-
-                gd_clade_count.setdefault(level, set()).add(node)
-            for clade in dup_node_list:
-                species_set = get_species_set(species_tree&clade.map)
-                child_a, child_b = clade.get_children()
-                dup_species_count = len(get_species_set(child_a) & get_species_set(child_b))
-                dup_ratio = dup_species_count / len(species_set) if species_set else 0
-
-                mapped_parent = species_tree & clade.map
-                
-                if mapped_parent.is_leaf():  # check is_leaf BEFORE get_model to avoid crash
-                    continue
-
-                if gdtype_mode == "strict":
-                    gd_type_for_output, single_copy_lineage = classify_gd_strict(
-                        clade,
-                        species_tree,
-                        max_topology_distance,
-                    )
-                else:
-                    gd_type_for_output, single_copy_lineage = classify_gd_relaxed(clade, species_tree)
-                single_copy_label = (
-                    voucher_to_taxa.get(single_copy_lineage, single_copy_lineage)
-                    if single_copy_lineage else "NA"
-                )
-
-                # Keep numerator/denominator consistent with `gd_clade_count`
-                # by excluding leaf-level mappings from GD ratio counting.
-                gd_num_dict.setdefault(
-                    voucher_to_taxa.get(clade.map, clade.map),
-                    set(),
-                ).add(clade)
-                
-
-                gd_type_dict.setdefault(
-                    voucher_to_taxa.get(clade.map, clade.map),
-                    [],
-                ).append(gd_type_for_output)
-
-                gene_pairs = get_gene_pairs(clade)
-                parent = clade.map if hasattr(clade, "map") else None
-                level = voucher_to_taxa.get(parent, parent) if parent else "unknown"
-
-                for sp, gene_a, gene_b in gene_pairs:
-                    species = voucher_to_taxa.get(sp, sp)
-
-                    fout.write(
-                        f"{tree_id}\t{gd_num}\t{get_node_support(clade, support_scale)}\t"
-                        f"{new_name_to_gene.get(gene_a, 'NA')}\t"
-                        f"{new_name_to_gene.get(gene_b, 'NA')}\t"
-                        f"{level}\t{species}\t"
-                        f"{dup_species_count}\t{dup_ratio * 100:.2f}%\t"
-                        f"{gd_type_for_output}\t-\t"
-                        f"{clade.name}\t{single_copy_label}\n"
-                    )
-
+            for level in result["clade_levels"]:
+                gd_clade_count[level] = gd_clade_count.get(level, 0) + 1
+            for level, gd_type_for_output, row_tails in result["gd_events"]:
+                gd_num_dict[level] = gd_num_dict.get(level, 0) + 1
+                gd_type_dict.setdefault(level, []).append(gd_type_for_output)
+                for tail in row_tails:
+                    fout.write(f"{tree_id}\t{gd_num}\t{tail}\n")
                 gd_num += 1
             pbar.update()
         pbar.close()
@@ -209,8 +153,8 @@ def write_gene_duplication_results(
     rows = []
 
     for node_name in gd_clade_count:
-        gd_num = len(gd_num_dict.get(node_name, set()))
-        clade_count = len(gd_clade_count[node_name])
+        gd_num = gd_num_dict.get(node_name, 0)
+        clade_count = gd_clade_count[node_name]
         ratio = gd_num / clade_count if clade_count else 0
         ratio_str = f"{ratio * 100:.2f}%" if ratio else "0.00%"
 
@@ -249,6 +193,123 @@ def write_gene_duplication_results(
 
     df = df.sort_values("Newick_label", key=lambda x: x.map(_safe_sort_key))
     df.to_csv(f"gd_type_{gdtype_mode}.tsv", sep="\t", index=False)
+
+
+def analyse_gene_tree(
+    tree_path: str,
+    species_tree: object,
+    gene_to_new_name: dict,
+    new_name_to_gene: dict,
+    voucher_to_taxa: dict,
+    duplication_support_threshold: float,
+    subclade_support_threshold: float,
+    duplicated_species_count_threshold: int,
+    duplicated_species_percentage_threshold: float,
+    max_topology_distance: int,
+    gdtype_mode: str = "relaxed",
+) -> dict:
+    """Detect and type the duplications of one gene tree.
+
+    Returns a dictionary with
+
+    ``skip_reason``
+        ``None``, or why the tree is not analysed (its root is not bifurcating).
+    ``clade_levels``
+        One species-tree level per mapped clade of the gene tree (the ``NUM``
+        column of ``gd_type_<mode>.tsv`` counts these).
+    ``gd_events``
+        One ``(level, gd_type, row_tails)`` triple per duplication, in postorder.
+        ``row_tails`` are the result rows without the leading tree ID and GD
+        number, which the caller assigns across trees.
+    """
+    gene_tree = read_phylo_tree(tree_path)
+    gene_tree = rename_input_tre(gene_tree, gene_to_new_name)
+
+    if len(gene_tree.children) != 2:
+        return {
+            "skip_reason": (
+                f"the root has {len(gene_tree.children)} children; GD_Detector needs a rooted "
+                "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter"
+            ),
+            "clade_levels": [],
+            "gd_events": [],
+        }
+
+    num_tre_node(gene_tree)
+    annotate_gene_tree(gene_tree, species_tree)
+
+    dup_node_list = find_dup_node(
+        gene_tree,
+        species_tree,
+        duplication_support_threshold,
+        subclade_support_threshold,
+        duplicated_species_count_threshold,
+        duplicated_species_percentage_threshold,
+        max_topology_distance,
+        support_scale_mode="auto",
+    )
+    support_scale = infer_support_scale(gene_tree)
+
+    clade_levels = []
+    for node in gene_tree.traverse("postorder"):
+        if not hasattr(node, "map"):
+            continue
+        parent = node.up
+        if parent and hasattr(parent, "map") and parent.map == node.map:
+            continue
+        level = voucher_to_taxa.get(node.map, node.map)
+        if (species_tree & node.map).is_leaf():
+            continue
+        clade_levels.append(level)
+
+    gd_events = []
+    for clade in dup_node_list:
+        species_set = get_species_set(species_tree & clade.map)
+        child_a, child_b = clade.get_children()
+        dup_species_count = len(get_species_set(child_a) & get_species_set(child_b))
+        dup_ratio = dup_species_count / len(species_set) if species_set else 0
+
+        mapped_parent = species_tree & clade.map
+
+        if mapped_parent.is_leaf():  # check is_leaf BEFORE get_model to avoid crash
+            continue
+
+        if gdtype_mode == "strict":
+            gd_type_for_output, single_copy_lineage = classify_gd_strict(
+                clade,
+                species_tree,
+                max_topology_distance,
+            )
+        else:
+            gd_type_for_output, single_copy_lineage = classify_gd_relaxed(clade, species_tree)
+        single_copy_label = (
+            voucher_to_taxa.get(single_copy_lineage, single_copy_lineage)
+            if single_copy_lineage else "NA"
+        )
+
+        # Keep numerator/denominator consistent with the clade count
+        # by excluding leaf-level mappings from GD ratio counting.
+        level_key = voucher_to_taxa.get(clade.map, clade.map)
+
+        gene_pairs = get_gene_pairs(clade)
+        parent = clade.map if hasattr(clade, "map") else None
+        level = voucher_to_taxa.get(parent, parent) if parent else "unknown"
+
+        row_tails = []
+        for sp, gene_a, gene_b in gene_pairs:
+            species = voucher_to_taxa.get(sp, sp)
+            row_tails.append(
+                f"{get_node_support(clade, support_scale)}\t"
+                f"{new_name_to_gene.get(gene_a, 'NA')}\t"
+                f"{new_name_to_gene.get(gene_b, 'NA')}\t"
+                f"{level}\t{species}\t"
+                f"{dup_species_count}\t{dup_ratio * 100:.2f}%\t"
+                f"{gd_type_for_output}\t-\t"
+                f"{clade.name}\t{single_copy_label}"
+            )
+        gd_events.append((level_key, gd_type_for_output, row_tails))
+
+    return {"skip_reason": None, "clade_levels": clade_levels, "gd_events": gd_events}
 
 
 # ======================================================

@@ -28,6 +28,11 @@ except ImportError:
     PdfWriter = None
 from tqdm import tqdm
 
+from phylotracer.input_checks import (
+    describe_exception,
+    record_skipped_tree,
+    remove_partial_outputs,
+)
 from phylotracer import (
     read_tree,
     num_tre_node,
@@ -912,58 +917,68 @@ def prune_main_Mono(
 
     pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")
     for tre_ID, tre_path in tre_dic.items():
-        pbar.set_description(f"Processing {tre_ID}")
-        t0 = read_tree(tre_path)
-        t0.ladderize()
-        t0.resolve_polytomy(recursive=True)
-        t0.sort_descendants("support")
+        try:
+            pbar.set_description(f"Processing {tre_ID}")
+            t0 = read_tree(tre_path)
+            t0.ladderize()
+            t0.resolve_polytomy(recursive=True)
+            t0.sort_descendants("support")
 
-        t = rename_input_tre(t0, gene2new_named_gene_dic)
-        num_tre_node(t)
-        rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
-        with open(os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"), "w") as log:
-            log.write(
-                "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
-                "dominant_target_count\tdominant_total_count\tdominant_purity\t"
-                "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
-                "phylo_distance\talien_coverage\t"
-                "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
-            )
-
-            if visual:
-                set_style(t, color_dic, new_named_gene2gene_dic)
-                generate_pdf(tre_ID, t, "before")
-
-            t1 = prune_all_clades(
-                Phylo_t=t,
-                species_tree=species_tree,
-                taxa_dic=taxa_dic,
-                new_named_gene2gene_dic=new_named_gene2gene_dic,
-                final_purity=purity_cutoff,
-                max_remove_fraction=max_remove_fraction,
-                log_handle=log,
-                tre_ID=tre_ID,
-                dominant_purity=0.9,
-                min_tips_per_clade=2,
-            )
-
-            if visual:
-                generate_pdf(tre_ID, t1, "after")
-                merge_pdfs_side_by_side(
-                    f"{tre_ID}_before.pdf",
-                    f"{tre_ID}_after.pdf",
-                    os.path.join(out_visual_dir, f"{tre_ID}.pdf"),
+            t = rename_input_tre(t0, gene2new_named_gene_dic)
+            num_tre_node(t)
+            rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
+            with open(os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"), "w") as log:
+                log.write(
+                    "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
+                    "dominant_target_count\tdominant_total_count\tdominant_purity\t"
+                    "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
+                    "phylo_distance\talien_coverage\t"
+                    "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
                 )
-                os.remove(f"{tre_ID}_before.pdf")
-                os.remove(f"{tre_ID}_after.pdf")
 
-            t2 = rename_output_tre(t1, new_named_gene2gene_dic)
-            tree_str = serialize_tree_by_input_branch_length_style(
-                t2,
-                source_tree_path=tre_path,
-                fmt=0,
+                if visual:
+                    set_style(t, color_dic, new_named_gene2gene_dic)
+                    generate_pdf(tre_ID, t, "before")
+
+                t1 = prune_all_clades(
+                    Phylo_t=t,
+                    species_tree=species_tree,
+                    taxa_dic=taxa_dic,
+                    new_named_gene2gene_dic=new_named_gene2gene_dic,
+                    final_purity=purity_cutoff,
+                    max_remove_fraction=max_remove_fraction,
+                    log_handle=log,
+                    tre_ID=tre_ID,
+                    dominant_purity=0.9,
+                    min_tips_per_clade=2,
+                )
+
+                if visual:
+                    generate_pdf(tre_ID, t1, "after")
+                    merge_pdfs_side_by_side(
+                        f"{tre_ID}_before.pdf",
+                        f"{tre_ID}_after.pdf",
+                        os.path.join(out_visual_dir, f"{tre_ID}.pdf"),
+                    )
+                    os.remove(f"{tre_ID}_before.pdf")
+                    os.remove(f"{tre_ID}_after.pdf")
+
+                t2 = rename_output_tre(t1, new_named_gene2gene_dic)
+                tree_str = serialize_tree_by_input_branch_length_style(
+                    t2,
+                    source_tree_path=tre_path,
+                    fmt=0,
+                )
+                write_tree_to_newick(tree_str, tre_ID, out_tree_dir)
+        except Exception as exc:
+            # one unusable tree must not stop the batch
+            record_skipped_tree(tre_ID, tre_path, "OrthoFilter_Mono", describe_exception(exc))
+            remove_partial_outputs(
+                os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"),
+                os.path.join(out_tree_dir, f"{tre_ID}.nwk"),
+                f"{tre_ID}_before.pdf",
+                f"{tre_ID}_after.pdf",
             )
-            write_tree_to_newick(tree_str, tre_ID, out_tree_dir)
         pbar.update(1)
     pbar.close()
 

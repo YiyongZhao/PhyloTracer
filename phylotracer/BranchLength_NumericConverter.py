@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 from tqdm import tqdm
 
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import read_tree, read_and_return_dict
 
 # =========================
@@ -132,7 +133,7 @@ def branch_length_numeric_converter_main(
                 tree_str = trans_branch_length(tree, decimal_places)
             write_tree_to_newick(tree_str, tree_id, dir_path)
         except Exception as exc:
-            logger.error("Error processing %s: %s", tree_id, exc)
+            record_skipped_tree(tree_id, tree_path, "BranchLength_NumericConverter", describe_exception(exc))
         pbar.update(1)
     pbar.close()
 

@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 import pandas as pd
 from ete3 import PhyloTree
 
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -895,33 +896,43 @@ def get_path_str_num_dic(
     global_gd_id = 1
 
     for tre_id, tre_path in tre_dic.items():
-        t = read_phylo_tree(tre_path)
-        
-        if len(t.children) != 2:
-            logger.warning("%s is not a binary tree, skipping.", tre_id)
+        # A tree is analysed completely before its records are added, so a tree
+        # that fails leaves nothing behind and does not stop the run.
+        try:
+            t = read_phylo_tree(tre_path)
+
+            if len(t.children) != 2:
+                record_skipped_tree(
+                    tre_id, tre_path, "GD_Loss_Tracker",
+                    f"the root has {len(t.children)} children; GD_Loss_Tracker needs a rooted "
+                    "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter",
+                )
+                continue
+            t1 = rename_input_tre(t, gene2new_named_gene_dic)
+            # Same postorder node names (N0, N1, ...) as GD_Detector, so that
+            # Tree ID + GD node identifies one duplication in both outputs.
+            num_tre_node(t1)
+            annotate_gene_tree(t1,renamed_sptree)
+            records, path_info_list, new_gd_id = get_path_str_with_count_num_lst(
+                tre_id,
+                global_gd_id,
+                t1,
+                renamed_sptree,
+                new_named_gene2gene_dic,
+                voucher2taxa_dic,
+                include_unobserved_species=include_unobserved_species,
+                node_count_mode=node_count_mode,
+                parsimony_min_support_ratio=parsimony_min_support_ratio,
+                parsimony_min_support_species=parsimony_min_support_species,
+                gd_support=gd_support,
+                subclade_support=subclade_support,
+                dup_species_proportion=dup_species_proportion,
+                dup_species_num=dup_species_num,
+                deepvar=deepvar,
+            )
+        except Exception as exc:
+            record_skipped_tree(tre_id, tre_path, "GD_Loss_Tracker", describe_exception(exc))
             continue
-        t1 = rename_input_tre(t, gene2new_named_gene_dic)
-        # Same postorder node names (N0, N1, ...) as GD_Detector, so that
-        # Tree ID + GD node identifies one duplication in both outputs.
-        num_tre_node(t1)
-        annotate_gene_tree(t1,renamed_sptree)
-        records, path_info_list, new_gd_id = get_path_str_with_count_num_lst(
-            tre_id,
-            global_gd_id,
-            t1,
-            renamed_sptree,
-            new_named_gene2gene_dic,
-            voucher2taxa_dic,
-            include_unobserved_species=include_unobserved_species,
-            node_count_mode=node_count_mode,
-            parsimony_min_support_ratio=parsimony_min_support_ratio,
-            parsimony_min_support_species=parsimony_min_support_species,
-            gd_support=gd_support,
-            subclade_support=subclade_support,
-            dup_species_proportion=dup_species_proportion,
-            dup_species_num=dup_species_num,
-            deepvar=deepvar,
-        )
         global_gd_id = new_gd_id
 
         all_records.extend(records)
