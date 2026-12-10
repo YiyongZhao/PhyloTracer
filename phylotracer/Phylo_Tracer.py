@@ -28,6 +28,7 @@ from phylotracer import (
     read_tree,
     rename_input_tre,
 )
+from phylotracer.input_checks import EXIT_INPUT_ERROR, InputError, preflight
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
 from phylotracer.GD_Loss_Tracker import (
@@ -1127,11 +1128,16 @@ def main():
         print_cli_usage()
         return
     CURRENT_COMMAND = args.command
+    exit_code = 0
     try:
+        preflight(args)
         if hasattr(args, 'output_dir') and args.output_dir:
             os.makedirs(args.output_dir, exist_ok=True)
             os.chdir(args.output_dir)
         handler(args)
+    except InputError as exc:
+        logging.getLogger(f"phylotracer.{args.command}").error("Input error: %s", exc)
+        exit_code = EXIT_INPUT_ERROR
     finally:
         for tmp_file in temp_files_to_cleanup:
             try:
@@ -1139,6 +1145,8 @@ def main():
                     os.remove(tmp_file)
             except OSError as exc:
                 logger.warning("Failed to clean temporary mapping file %s: %s", tmp_file, exc)
+    if exit_code:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":
