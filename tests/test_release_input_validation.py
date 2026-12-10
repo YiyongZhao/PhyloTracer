@@ -223,7 +223,7 @@ def _text_outputs(directory):
     return {
         p.name: p.read_bytes()
         for p in sorted(directory.iterdir())
-        if p.is_file() and p.name != "skipped_trees.tsv"
+        if p.is_file() and p.name not in ("skipped_trees.tsv", "run_info.json")
     }
 
 
