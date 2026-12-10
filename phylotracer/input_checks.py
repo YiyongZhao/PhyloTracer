@@ -7,10 +7,14 @@ Two rules decide what happens when an input is wrong:
   output is written. :class:`InputError` carries a message that names the
   option, the file and, where it applies, the line; the exit code is 2.
 * A problem confined to one gene tree (file missing, empty or not Newick, a
-  gene that is not in the map, a species that is not in the species tree, a
-  failure while the tree is processed) skips that tree. The tree and the reason
-  are written to ``skipped_trees.tsv`` and the run continues. If no listed
-  tree could be processed the exit code is 1.
+  species that is not in the species tree, a failure while the tree is
+  processed) skips that tree. The tree and the reason are written to
+  ``skipped_trees.tsv`` and the run continues. If no listed tree could be
+  processed the exit code is 1.
+* Genes that are not in the gene to species map stop the run before any output
+  (exit code 2), with the affected trees and genes named; a species is never
+  guessed from a gene name. With ``--skip_trees_with_unmapped_genes`` the trees
+  that contain such genes are skipped and recorded instead.
 
 ``Phylo_Tracer.main`` calls :func:`check_input_files` and :func:`preflight`
 before a command starts and :func:`write_skipped_trees` when it ends.
@@ -19,6 +23,8 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
+import tempfile
 from dataclasses import dataclass, field
 
 from ete3 import Tree
@@ -47,9 +53,12 @@ COMMANDS_REQUIRING_BIFURCATING_SPECIES_TREE = (
     "Tree_Visualizer",
 )
 
-# Ortho_Retriever keeps its documented behaviour for genes that are not in the
-# map: it warns and writes only the ortholog groups that do not contain them.
-COMMANDS_TOLERATING_UNMAPPED_GENES = ("Ortho_Retriever",)
+# Genes missing from the gene to species map: every command that reads a gene
+# tree list and a map stops before any output (exit code 2), unless this option
+# is given; then the trees that contain such genes are skipped and recorded.
+SKIP_UNMAPPED_OPTION = "--skip_trees_with_unmapped_genes"
+# how many trees and genes the error message names (the full list is in a file)
+UNMAPPED_SHOWN = 10
 
 # HaploFinder is run with maps whose focal species are not leaves of the species
 # tree (bundled example 17: arh/ari/ard in the map, ARH/ARI/ARD in the tree);
@@ -330,22 +339,31 @@ def check_species_tree(tree, path: str, command: str, require_bifurcating: bool 
 # ----------------------------------------------------------------------
 
 
-def find_gene_tree_problem(tree_path, gene_to_species=None, imap_path=None,
-                           species_tree_species=None, species_tree_path=None):
-    """Return the reason one gene tree cannot be used, or ``None``."""
+@dataclass
+class TreeProblem:
+    """Why one gene tree cannot be used; ``unmapped_genes`` lists genes missing from the map."""
+
+    category: str
+    reason: str
+    unmapped_genes: tuple = ()
+
+
+def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
+                      species_tree_species=None, species_tree_path=None):
+    """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``."""
     if not os.path.exists(tree_path):
-        return f"tree file not found: {tree_path}"
+        return TreeProblem("tree_file_missing", f"tree file not found: {tree_path}")
     if not os.path.isfile(tree_path):
-        return f"not a regular file: {tree_path}"
+        return TreeProblem("tree_file_missing", f"not a regular file: {tree_path}")
     if os.path.getsize(tree_path) == 0:
-        return "tree file is empty"
+        return TreeProblem("tree_file_empty", "tree file is empty")
     try:
         tree = _parse_newick(tree_path)
     except Exception as exc:
-        return f"cannot be parsed as a Newick tree ({describe_exception(exc)})"
+        return TreeProblem("not_newick", f"cannot be parsed as a Newick tree ({describe_exception(exc)})")
     names = tree.get_leaf_names()
     if not names or any(not name for name in names):
-        return "tree has leaves without a name"
+        return TreeProblem("unnamed_leaf", "tree has leaves without a name")
     if len(set(names)) != len(names):
         seen, repeated = set(), None
         for name in names:
@@ -353,23 +371,89 @@ def find_gene_tree_problem(tree_path, gene_to_species=None, imap_path=None,
                 repeated = name
                 break
             seen.add(name)
-        return f"gene '{repeated}' is a leaf more than once"
+        return TreeProblem("duplicate_gene", f"gene '{repeated}' is a leaf more than once")
     if gene_to_species is not None:
         missing = [name for name in names if name not in gene_to_species]
         if missing:
-            return (
+            return TreeProblem(
+                "unmapped_gene",
                 f"{len(missing)} of {len(names)} genes are not in --input_imap {imap_path} "
-                f"(e.g. {missing[0]})"
+                f"(e.g. {missing[0]})",
+                tuple(missing),
             )
         if species_tree_species is not None:
             for name in names:
                 species = gene_to_species[name]
                 if species not in species_tree_species:
-                    return (
+                    return TreeProblem(
+                        "species_not_in_species_tree",
                         f"species '{species}' (gene {name}) is not in the species tree "
-                        f"{species_tree_path}"
+                        f"{species_tree_path}",
                     )
     return None
+
+
+def find_gene_tree_problem(tree_path, gene_to_species=None, imap_path=None,
+                           species_tree_species=None, species_tree_path=None):
+    """Return the reason one gene tree cannot be used, or ``None``."""
+    problem = inspect_gene_tree(tree_path, gene_to_species, imap_path, species_tree_species, species_tree_path)
+    return None if problem is None else problem.reason
+
+
+def _write_unmapped_gene_list(unmapped) -> str | None:
+    """Write ``tree_id, tree_path, gene`` rows to a new file in the temporary directory."""
+    try:
+        handle, path = tempfile.mkstemp(prefix="phylotracer_unmapped_genes_", suffix=".tsv")
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write("tree_id\ttree_path\tgene\n")
+            for _, tree_id, tree_path, genes in unmapped:
+                for gene in genes:
+                    out.write(f"{tree_id}\t{tree_path}\t{gene}\n")
+        return path
+    except OSError as exc:
+        logger.warning("Could not write the list of unmapped genes to a file: %s", exc)
+        return None
+
+
+def unmapped_genes_error(unmapped, n_trees_listed: int, imap_path: str, gf_list_user: str) -> InputError:
+    """The error for trees with genes that are not in the map; the full list goes to a file.
+
+    ``unmapped`` holds ``(line_number, tree_id, tree_path, genes)`` per tree.
+    """
+    genes = []
+    seen = set()
+    for _, _, _, tree_genes in unmapped:
+        for gene in tree_genes:
+            if gene not in seen:
+                seen.add(gene)
+                genes.append(gene)
+    shown_trees = ", ".join(
+        f"{tree_id} ({len(tree_genes)}: {', '.join(tree_genes[:3])}{', ...' if len(tree_genes) > 3 else ''})"
+        for _, tree_id, _, tree_genes in unmapped[:UNMAPPED_SHOWN]
+    )
+    more_trees = f", and {len(unmapped) - UNMAPPED_SHOWN} more" if len(unmapped) > UNMAPPED_SHOWN else ""
+    shown_genes = ", ".join(genes[:UNMAPPED_SHOWN])
+    more_genes = f", and {len(genes) - UNMAPPED_SHOWN} more" if len(genes) > UNMAPPED_SHOWN else ""
+    list_path = _write_unmapped_gene_list(unmapped)
+    if list_path is None:
+        # no file: the full list goes to stderr
+        sys.stderr.write("tree_id\ttree_path\tgene\n")
+        for _, tree_id, tree_path, tree_genes in unmapped:
+            for gene in tree_genes:
+                sys.stderr.write(f"{tree_id}\t{tree_path}\t{gene}\n")
+        where = "the full list (tree_id, tree_path, gene) was printed above"
+    else:
+        where = f"full list (tree_id, tree_path, gene): {list_path}"
+    return InputError(
+        f"--input_imap: {len(unmapped)} of {n_trees_listed} gene trees in {gf_list_user} contain "
+        f"{len(genes)} gene(s) that are not in the gene-to-species map {imap_path}. "
+        "PhyloTracer does not guess a species from a gene name, and nothing was written.\n"
+        f"  trees (first {UNMAPPED_SHOWN}; genes per tree): {shown_trees}{more_trees}\n"
+        f"  genes (first {UNMAPPED_SHOWN}): {shown_genes}{more_genes}\n"
+        f"  {where}\n"
+        f"Add the genes to the map, or run again with {SKIP_UNMAPPED_OPTION} to skip these trees "
+        "(they are then listed in skipped_trees.tsv)."
+    )
 
 
 @dataclass
@@ -378,6 +462,8 @@ class PreflightReport:
 
     n_trees_listed: int = 0
     n_trees_skipped: int = 0
+    n_trees_unmapped: int = 0
+    n_genes_unmapped: int = 0
     gf_list: str | None = None
     notes: list = field(default_factory=list)
 
@@ -466,22 +552,37 @@ def preflight(args) -> PreflightReport:
         entries = _read_tree_list(gf_list, gf_list_user)
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
         report.n_trees_listed = len(entries)
-        kept = []
+        skip_unmapped = bool(getattr(args, "skip_trees_with_unmapped_genes", False))
+        kept, unmapped = [], []
         for line_no, tree_id, tree_path in entries:
-            problem = find_gene_tree_problem(
+            problem = inspect_gene_tree(
                 tree_path,
-                gene_to_species=None if command in COMMANDS_TOLERATING_UNMAPPED_GENES else gene_to_species,
+                gene_to_species=gene_to_species,
                 imap_path=imap_path,
                 species_tree_species=species_tree_species,
                 species_tree_path=species_tree_path,
             )
             if problem is None:
                 kept.append((line_no, tree_id, tree_path))
-            else:
-                record_skipped_tree(
-                    tree_id, tree_path, PREFLIGHT_STAGE,
-                    f"{problem} [{gf_list_user}, line {line_no}]",
-                )
+                continue
+            if problem.unmapped_genes:
+                unmapped.append((line_no, tree_id, tree_path, problem.unmapped_genes))
+                if not skip_unmapped:
+                    continue  # the run is stopped below, after every tree was checked
+            record_skipped_tree(
+                tree_id, tree_path, PREFLIGHT_STAGE,
+                f"{problem.reason} [{gf_list_user}, line {line_no}]",
+            )
+        if unmapped and not skip_unmapped:
+            raise unmapped_genes_error(unmapped, len(entries), imap_path, gf_list_user)
+        report.n_trees_unmapped = len(unmapped)
+        report.n_genes_unmapped = len({gene for *_, genes in unmapped for gene in genes})
+        if unmapped:
+            logger.warning(
+                "%s: %d of %d gene trees contain %d gene(s) that are not in --input_imap %s; "
+                "these trees are SKIPPED and listed in skipped_trees.tsv. Results do not include them.",
+                SKIP_UNMAPPED_OPTION, len(unmapped), len(entries), report.n_genes_unmapped, imap_path,
+            )
         report.n_trees_skipped = len(entries) - len(kept)
         if getattr(args, "input_GF_list_user", None):
             # Only the temporary copy is rewritten, never the user's file. It

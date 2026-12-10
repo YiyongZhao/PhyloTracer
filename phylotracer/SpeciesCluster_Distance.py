@@ -57,11 +57,19 @@ def build_species_map(
     separator: str = "_",
     position: str = "last",
 ) -> Dict[str, str]:
-    """Build {gene_leaf: species} mapping for a gene tree."""
+    """Build {gene_leaf: species} mapping for a gene tree.
+
+    With a gene-to-species map every leaf must be in it: a species is never
+    guessed from the gene name of a leaf that the map does not list (ValueError).
+    Only without a map (``gene2sp_map`` empty or None) is the species taken from
+    the gene name with ``separator`` and ``position``.
+    """
     mapping = {}
     for leaf in tree.get_leaves():
         name = leaf.name
-        if gene2sp_map and name in gene2sp_map:
+        if gene2sp_map:
+            if name not in gene2sp_map:
+                raise ValueError(f"gene '{name}' is not in the gene-to-species map")
             mapping[name] = gene2sp_map[name]
         else:
             mapping[name] = infer_species_from_name(name, separator, position)

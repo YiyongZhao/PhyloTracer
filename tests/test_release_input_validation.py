@@ -6,6 +6,9 @@
 * A problem confined to one gene tree skips that tree: it is listed with the
   reason in ``skipped_trees.tsv``, the other trees are processed, exit code 0.
   If no listed tree could be processed the exit code is 1.
+* Genes missing from the gene-to-species map stop the run (exit code 2) unless
+  ``--skip_trees_with_unmapped_genes`` is given (``test_release_unmapped_genes.py``);
+  the tests below that skip such trees pass that option.
 
 Each case of section 3.4 of the code audit has a test here (the polytomous
 species tree is in ``test_release_species_tree_polytomy.py``).
@@ -108,7 +111,7 @@ def test_tree_with_a_gene_missing_from_the_map_is_skipped_with_the_gene_named(tm
     write_inputs(tmp_path, {"GF1": TREE_UNKNOWN_GENE, "GF2": TREE_GD})
     imap = tmp_path / "imap"
     imap.write_text("".join(l for l in imap.read_text().splitlines(True) if not l.startswith("Z_9")))
-    p = run(tmp_path, command)
+    p = run(tmp_path, command, "--skip_trees_with_unmapped_genes")
     assert p.returncode == 0 and no_traceback(p), p.stderr[-1500:]
     rows = skipped_rows(tmp_path / "out" / "skipped_trees.tsv")
     assert [r["tree_id"] for r in rows] == ["GF1"]
@@ -124,21 +127,10 @@ def test_exit_code_1_when_no_listed_tree_can_be_processed(tmp_path, command):
     write_inputs(tmp_path, {"GF1": TREE_UNKNOWN_GENE})
     imap = tmp_path / "imap"
     imap.write_text("".join(l for l in imap.read_text().splitlines(True) if not l.startswith("Z_9")))
-    p = run(tmp_path, command)
+    p = run(tmp_path, command, "--skip_trees_with_unmapped_genes")
     assert p.returncode == 1 and no_traceback(p), (p.returncode, p.stderr[-1500:])
     assert "None of the 1 gene trees listed in" in p.stderr
     assert len(skipped_rows(tmp_path / "out" / "skipped_trees.tsv")) == 1
-
-
-def test_ortho_retriever_keeps_its_warning_for_genes_missing_from_the_map(tmp_path):
-    write_inputs(tmp_path, {"GF1": TREE_UNKNOWN_GENE, "GF2": TREE_NO_GD})
-    imap = tmp_path / "imap"
-    imap.write_text("".join(l for l in imap.read_text().splitlines(True) if not l.startswith("Z_9")))
-    p = cli(tmp_path, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap",
-            "--input_gene_length", "len", "--output_dir", "out")
-    assert p.returncode == 0 and no_traceback(p), p.stderr[-1500:]
-    assert "1 genes are not in --input_imap" in p.stderr
-    assert skipped_rows(tmp_path / "out" / "skipped_trees.tsv") == []
 
 
 def test_tree_with_a_species_missing_from_the_species_tree_is_skipped(tmp_path):

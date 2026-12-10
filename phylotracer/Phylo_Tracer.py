@@ -410,6 +410,23 @@ haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounde
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--n_permutations', metavar='INT', type=bounded_int(100), default=None, help=argparse.SUPPRESS)
 haplofinder_parser.add_argument('--p_threshold', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=None, help=argparse.SUPPRESS)
+# Genes missing from --input_imap: every command that reads a gene-tree list and
+# a gene-to-species map stops before any output (exit code 2) unless this option
+# is given; a species is never guessed from a gene name.
+COMMANDS_WITH_TREE_LIST_AND_MAP = (
+    'Phylo_Rooter', 'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
+    'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
+    'Hybrid_Tracer', 'HaploFinder',
+)
+for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
+    subparsers.choices[_command_name].add_argument(
+        '--skip_trees_with_unmapped_genes',
+        action='store_true',
+        help='Skip gene trees that contain genes missing from --input_imap and list them in skipped_trees.tsv.\n'
+             'Default: such genes stop the run before any output (exit code 2); the message names the trees\n'
+             'and genes. A species is never guessed from a gene name.',
+    )
+
 parser.add_argument('-h', '--help', action='store_true', help=argparse.SUPPRESS)
 # Analyze command line parameters
 
@@ -1292,6 +1309,13 @@ def run_command(args, handler) -> int:
                     command_logger.warning(
                         "%d of %d listed gene trees were skipped; reasons are in %s",
                         n_skipped, report.n_trees_listed, skipped_file,
+                    )
+                if report.n_trees_unmapped:
+                    command_logger.warning(
+                        "%d gene trees were SKIPPED because they contain %d gene(s) that are not in "
+                        "--input_imap (--skip_trees_with_unmapped_genes). The results do not include "
+                        "these trees; they are listed in %s.",
+                        report.n_trees_unmapped, report.n_genes_unmapped, skipped_file,
                     )
             except OSError as exc:
                 logger.warning("Could not write %s: %s", SKIPPED_TREES_FILE, exc)

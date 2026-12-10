@@ -19,6 +19,14 @@ option, the file and the line:
 - a line of the gene-tree list or of the gene-to-species map does not have two columns;
 - a family ID is listed twice in the gene-tree list (both lines are named);
 - a gene is mapped to two different species;
+- a gene of a listed gene tree is not in the gene-to-species map (every command
+  that reads a gene-tree list and a map, ``Ortho_Retriever`` included). All trees
+  are checked first; the message names the number of affected trees, the first
+  10 trees and genes, and a file in the temporary directory that lists every tree
+  and gene. A species is never guessed from a gene name. With
+  ``--skip_trees_with_unmapped_genes`` these trees are skipped instead, listed in
+  ``skipped_trees.tsv``, and a warning at the start and at the end of the run
+  gives their number;
 - the species tree cannot be read, names a species twice, or shares no species with the map;
 - the species tree is not strictly bifurcating and the command reconciles gene
   trees with it (``Phylo_Rooter``, ``OrthoFilter_Mono``, ``GD_Detector``,
@@ -35,14 +43,13 @@ other trees are processed, and the tree is listed in ``skipped_trees.tsv`` in th
 output directory (columns ``tree_id``, ``tree_path``, ``stage``, ``reason``). The
 file is written by every run that takes a gene-tree list and holds only the
 header when nothing was skipped. A tree is skipped when its file is missing,
-empty or not Newick, when a gene appears twice, when a gene is not in the
-gene-to-species map, when one of its species is not in the species tree
-(commands that reconcile with the species tree), when the command cannot use it
-(for example an unrooted tree in ``GD_Detector``), or when an error occurs while
-it is processed. ``Ortho_Retriever`` keeps its earlier behaviour for genes that
-are not in the map (warning; ortholog groups without them are written), and
-``HaploFinder`` for species that are not in the species tree (warning; trees are
-kept). Lines starting with ``#`` in the gene-tree list are ignored.
+empty or not Newick, when a gene appears twice, when one of its species is not
+in the species tree (commands that reconcile with the species tree), when the
+command cannot use it (for example an unrooted tree in ``GD_Detector``), when an
+error occurs while it is processed, and, only with
+``--skip_trees_with_unmapped_genes``, when a gene is not in the gene-to-species
+map. ``HaploFinder`` keeps its earlier behaviour for species that are not in the
+species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tree list are ignored.
 
 Exit codes
 ----------
