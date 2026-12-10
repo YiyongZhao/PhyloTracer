@@ -293,13 +293,44 @@ def _reroot_by_node_set(base_tree: object, node_list: list) -> list:
     return rerooted
 
 
-def _tip_distance_mad(tree: object) -> float:
-    """Compute mean absolute deviation of root-to-tip distances."""
-    distances = [tree.get_distance(leaf) for leaf in tree.iter_leaves()]
+def _root_to_tip_distances(tree: object) -> list:
+    """Root-to-tip distance of every leaf, in ``iter_leaves`` order.
+
+    Gives exactly the floats of ``[tree.get_distance(leaf) for leaf in
+    tree.iter_leaves()]``: ete3 starts at 0.0 and adds the branch lengths from
+    the leaf upwards, and so does this loop. It only leaves out the search for
+    the common ancestor that ete3 repeats for every leaf, which made candidate
+    selection quadratic in the number of leaves.
+    """
+    if tree.up is not None:  # not a root: keep the library call
+        return [tree.get_distance(leaf) for leaf in tree.iter_leaves()]
+    distances = []
+    for leaf in tree.iter_leaves():
+        distance = 0.0
+        node = leaf
+        while node is not tree:
+            distance += node.dist
+            node = node.up
+        distances.append(distance)
+    return distances
+
+
+def _mad_of_distances(distances: list) -> float:
+    """Mean absolute deviation from the median."""
     if len(distances) < 2:
         return 0.0
     median_val = float(np.median(distances))
     return float(np.mean([abs(x - median_val) for x in distances]))
+
+
+def _variance_of_distances(distances: list) -> float:
+    """Same value as ``compute_tip_to_root_branch_length_variance``."""
+    return float(np.var(distances)) if len(distances) > 1 else 0.0
+
+
+def _tip_distance_mad(tree: object) -> float:
+    """Compute mean absolute deviation of root-to-tip distances."""
+    return _mad_of_distances(_root_to_tip_distances(tree))
 
 
 def _select_statistical_root_candidates(base_tree: object, max_candidates: int = 20) -> tuple:
@@ -488,10 +519,12 @@ def _select_statistical_root_candidate_descriptors(
             if sig in seen:
                 continue
             seen.add(sig)
+            # one pass over the tree for both statistics
+            distances = _root_to_tip_distances(tree)
             scored.append(
                 (
-                    _tip_distance_mad(tree),
-                    compute_tip_to_root_branch_length_variance(tree),
+                    _mad_of_distances(distances),
+                    _variance_of_distances(distances),
                     order,
                     candidate,
                 )
