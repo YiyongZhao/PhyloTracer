@@ -18,6 +18,7 @@ from ete3 import PhyloTree
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.parallel import map_ordered
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -52,6 +53,7 @@ def write_gene_duplication_results(
     voucher_to_taxa: dict,
     max_topology_distance: int,
     gdtype_mode: str = "relaxed",
+    threads: int = 1,
 ) -> None:
     """
     Detect gene duplications and write detailed and summary outputs.
@@ -80,6 +82,9 @@ def write_gene_duplication_results(
         Mapping from voucher identifiers to taxa labels.
     max_topology_distance : int
         Maximum allowed topological deviation for model classification.
+    threads : int
+        Number of worker processes. Trees are analysed independently and
+        collected in input order; the output does not depend on this value.
 
     Returns
     -------
@@ -112,30 +117,31 @@ def write_gene_duplication_results(
             "gd_node\tsingle_copy_lineage\n"
         )
 
-        for tree_id, tree_path in tree_paths.items():
-            pbar.set_description(f"Processing {tree_id}")
-            # One tree is analysed as a whole and only then added to the tables,
-            # so a tree that fails leaves no partial rows behind.
-            try:
-                result = analyse_gene_tree(
-                    tree_path,
-                    species_tree,
-                    gene_to_new_name,
-                    new_name_to_gene,
-                    voucher_to_taxa,
-                    duplication_support_threshold,
-                    subclade_support_threshold,
-                    duplicated_species_count_threshold,
-                    duplicated_species_percentage_threshold,
-                    max_topology_distance,
-                    gdtype_mode,
-                )
-            except Exception as exc:
-                record_skipped_tree(tree_id, tree_path, "GD_Detector", describe_exception(exc))
-                pbar.update()
-                continue
-            if result["skip_reason"]:
-                record_skipped_tree(tree_id, tree_path, "GD_Detector", result["skip_reason"])
+        # One tree is analysed as a whole and only then added to the tables,
+        # so a tree that fails leaves no partial rows behind. GD numbers are
+        # assigned here, in input order, whatever the number of processes.
+        results = map_ordered(
+            _analyse_tree_task,
+            list(tree_paths.items()),
+            threads=threads,
+            initializer=_init_detection_worker,
+            initargs=((
+                species_tree,
+                gene_to_new_name,
+                new_name_to_gene,
+                voucher_to_taxa,
+                duplication_support_threshold,
+                subclade_support_threshold,
+                duplicated_species_count_threshold,
+                duplicated_species_percentage_threshold,
+                max_topology_distance,
+                gdtype_mode,
+            ),),
+        )
+        for tree_id, tree_path, result, failure in results:
+            pbar.set_description(f"Processed {tree_id}")
+            if failure is not None or result["skip_reason"]:
+                record_skipped_tree(tree_id, tree_path, "GD_Detector", failure or result["skip_reason"])
                 pbar.update()
                 continue
 
@@ -193,6 +199,24 @@ def write_gene_duplication_results(
 
     df = df.sort_values("Newick_label", key=lambda x: x.map(_safe_sort_key))
     df.to_csv(f"gd_type_{gdtype_mode}.tsv", sep="\t", index=False)
+
+
+_DETECTION_ARGUMENTS: list = []
+
+
+def _init_detection_worker(arguments):
+    """Store the arguments shared by all trees; runs once per worker process."""
+    del _DETECTION_ARGUMENTS[:]
+    _DETECTION_ARGUMENTS.extend(arguments)
+
+
+def _analyse_tree_task(item):
+    """Analyse one tree; returns ``(tree_id, tree_path, result, failure)``."""
+    tree_id, tree_path = item
+    try:
+        return tree_id, tree_path, analyse_gene_tree(tree_path, *_DETECTION_ARGUMENTS), None
+    except Exception as exc:
+        return tree_id, tree_path, None, describe_exception(exc)
 
 
 def analyse_gene_tree(

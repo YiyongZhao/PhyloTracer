@@ -36,6 +36,7 @@ from phylotracer.input_checks import (
     record_skipped_tree,
     remove_partial_outputs,
 )
+from phylotracer.parallel import map_ordered
 from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
@@ -929,12 +930,49 @@ def root_one_tree(
     return best_row.to_dict()
 
 
+_ROOTING_CONTEXT: dict = {}
+
+
+def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path):
+    """Store what every tree needs; runs once per worker process."""
+    _ROOTING_CONTEXT.clear()
+    _ROOTING_CONTEXT.update(
+        gene_to_new_name=gene_to_new_name,
+        new_name_to_gene=new_name_to_gene,
+        renamed_species_tree=renamed_species_tree,
+        stage1_weights=stage1_weights,
+        dir_path=dir_path,
+    )
+
+
+def _root_tree_task(item):
+    """Root one tree; returns ``(tree_id, tree_path, statistics_row, skip_reason)``."""
+    tree_id, tree_path = item
+    context = _ROOTING_CONTEXT
+    try:
+        record = root_one_tree(
+            tree_id,
+            tree_path,
+            context["gene_to_new_name"],
+            context["new_name_to_gene"],
+            context["renamed_species_tree"],
+            context["stage1_weights"],
+            context["dir_path"],
+        )
+    except Exception as exc:
+        # one unusable tree must not stop the batch
+        remove_partial_outputs(os.path.join(context["dir_path"], f"{tree_id}.nwk"))
+        return tree_id, tree_path, None, describe_exception(exc)
+    return tree_id, tree_path, record, None
+
+
 def root_main(
     tree_dict: dict,
     gene_to_new_name: dict,
     new_name_to_gene: dict,
     renamed_species_tree: object,
     stage1_weights: dict = None,
+    threads: int = 1,
 ) -> None:
     """Root gene trees and select optimal candidates using staged scoring.
 
@@ -945,6 +983,9 @@ def root_main(
         renamed_species_tree (object): Species tree with renamed taxa.
         stage1_weights (dict, optional): Prior-knowledge weights for
             deep/var/GD/species_overlap/gd_consistency/RF.
+        threads (int): Number of worker processes. Each tree is rooted
+            independently and results are collected in input order, so the
+            output does not depend on this value.
 
     Returns:
         None
@@ -992,25 +1033,18 @@ def root_main(
 
 
     try:
-        for tree_id, tree_path in tree_dict.items():
-            pbar.set_description(f"Processing {tree_id}")
-            try:
-                record = root_one_tree(
-                    tree_id,
-                    tree_path,
-                    gene_to_new_name,
-                    new_name_to_gene,
-                    renamed_species_tree,
-                    stage1_weights,
-                    dir_path,
-                )
-            except Exception as exc:
-                # one unusable tree must not stop the batch
-                record_skipped_tree(tree_id, tree_path, "Phylo_Rooter", describe_exception(exc))
-                remove_partial_outputs(os.path.join(dir_path, f"{tree_id}.nwk"))
-                pbar.update(1)
-                continue
-            if record is not None:
+        results = map_ordered(
+            _root_tree_task,
+            list(tree_dict.items()),
+            threads=threads,
+            initializer=_init_rooting_worker,
+            initargs=(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path),
+        )
+        for tree_id, tree_path, record, skip_reason in results:
+            pbar.set_description(f"Processed {tree_id}")
+            if skip_reason is not None:
+                record_skipped_tree(tree_id, tree_path, "Phylo_Rooter", skip_reason)
+            elif record is not None:
                 stat_matrix.append(record)
             pbar.update(1)
 

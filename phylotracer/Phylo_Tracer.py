@@ -190,6 +190,7 @@ Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', re
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0),metavar=('OD', 'BLV', 'GD', 'SO', 'GDC', 'RF'),default=[0.30, 0.10, 0.30, 0.10, 0.10, 0.10],help='Weights in fixed order: OD BLV GD SO GD_consistency RF; six values must sum to 1, default = 0.30 0.10 0.30 0.10 0.10 0.10',)
+Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # SpeciesCluster_Distance command (and its deprecated alias MulRF_Distance)
@@ -292,6 +293,7 @@ GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded
 GD_Detector_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum tolerated depth-variance score for GD screening, default = 1')
 GD_Detector_parser.add_argument('--gdtype_mode', choices=['relaxed', 'strict'], default='relaxed', help='GD type mode: relaxed (species overlap only) or strict (overlap + depth constraint), default = relaxed')
+GD_Detector_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Detector_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # GD_Visualizer command
 GD_Visualizer_parser = subparsers.add_parser(
@@ -495,6 +497,7 @@ def handle_phylo_rooter(cli_args):
             new_named_gene2gene_dic,
             renamed_sptree,
             stage1_weights=stage1_weights,
+            threads=cli_args.threads,
         )
         report_execution_time(start_time)
     else:
@@ -754,6 +757,7 @@ def handle_gd_detector(cli_args):
             voucher2taxa_dic,
             cli_args.deepvar,
             gdtype_mode=cli_args.gdtype_mode,
+            threads=cli_args.threads,
         )
         report_execution_time(start_time)
     else:
