@@ -294,10 +294,8 @@ def test_zoom_mode_draws_only_the_chromosome_pair(sim, monkeypatch):
     png_shape(d / "zoom_dotplot.png")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (API only, chr_pair is not a command-line option): the zoom-mode conversion-zone "
-    "rectangle is placed at the raw gene offsets (x from species A, y from species B) while the "
-    "dots are drawn at (0.05 + offset_B, 0.95 - offset_A), so the rectangle does not enclose the zone"))
+# Fixed 2026-12-12 (was a strict xfail; API only): the zoom-mode zone rectangle was placed at the raw gene
+# offsets (x from species A, y from species B), not at the dot coordinates (0.05 + offset_B, 0.95 - offset_A).
 def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     d, _ = sim
     rects = []
@@ -325,6 +323,45 @@ def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     xs = [0.05 + _order(r["ARH_gene"])[1] * step for r in zone]
     ys = [0.95 - _order(r["ARD_gene"])[1] * step for r in zone]
     assert rect == pytest.approx((min(xs), min(ys), max(xs), max(ys)))
+
+
+def test_zoom_mode_rectangle_matches_the_drawn_zone_dots_and_the_table_is_unchanged(sim, monkeypatch):
+    """The rectangle is the bounding box of the zone's drawn dot centres; zoom does not change the table."""
+    d, _ = sim
+    dots, _ = _spy_dots(monkeypatch)
+    rects = []
+    original_add_patch = hf.plt.Axes.add_patch
+
+    def add_patch(ax, patch):
+        if isinstance(patch, hf.mpatches.Rectangle):
+            x, y = patch.get_xy()
+            rects.append((x, y, x + patch.get_width(), y + patch.get_height(), patch.get_edgecolor()))
+        return original_add_patch(ax, patch)
+
+    monkeypatch.setattr(hf.plt.Axes, "add_patch", add_patch)
+    pairs, sources, _ = hf.process_gd_result(str(d / "gf.txt"), str(d / "gene2sps.imap"), str(d / "sptree.nwk"),
+                                             "ARD", "ARH", 50, 50)
+    kwargs = dict(size=0.001, min_pairs=5, min_shared_pairs=3, pair_source_dict=sources)
+    (d / "zoom").mkdir()
+    (d / "full").mkdir()
+    hf.generate_dotplot(str(d / "ARD.gff"), str(d / "ARH.gff"), str(d / "ARD.lens"), str(d / "ARH.lens"), pairs,
+                        "ARD", "ARH", "zoom", output_dir=str(d / "zoom"), chr_pair="chr01,chr03", **kwargs)
+    zone_dots = []
+    zone = {(r["ARD_gene"], r["ARH_gene"]) for r in _table(d / "zoom" / "haplofinder_output.tsv")
+            if r["Gene_conversion_zone"] != "."}
+    step = 0.92 / 20
+    for a, b in zone:
+        centre = (round(0.05 + _order(b)[1] * step, 9), round(0.95 - _order(a)[1] * step, 9))
+        assert centre in {(x, y) for x, y, _, _ in dots}   # every zone pair is drawn at this centre
+        zone_dots.append(centre)
+    (rect,) = rects
+    xs, ys = [x for x, _ in zone_dots], [y for _, y in zone_dots]
+    assert rect[:4] == pytest.approx((min(xs), min(ys), max(xs), max(ys)))
+    assert all(0.05 <= v <= 0.97 for v in rect[:4])
+    # zoom is display only: the table equals the one written without zoom
+    hf.generate_dotplot(str(d / "ARD.gff"), str(d / "ARH.gff"), str(d / "ARD.lens"), str(d / "ARH.lens"), pairs,
+                        "ARD", "ARH", "full", output_dir=str(d / "full"), **kwargs)
+    assert (d / "zoom" / "haplofinder_output.tsv").read_bytes() == (d / "full" / "haplofinder_output.tsv").read_bytes()
 
 
 # ---------------------------------------------------------------- helpers by hand

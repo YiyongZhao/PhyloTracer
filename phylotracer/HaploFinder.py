@@ -1019,8 +1019,11 @@ def generate_dotplot(
             if rec["contig1"] != chr_a_filter or rec["contig2"] != chr_b_filter:
                 continue
             g1, g2 = rec["gene1"], rec["gene2"]
-            x = gene_loc_1.get(g1)
-            y = gene_loc_2.get(g2)
+            if g1 not in gene_loc_1 or g2 not in gene_loc_2:
+                continue
+            # Same transform as plot_dot: species B on x from 0.05, species A on y down from 0.95.
+            x = 0.05 + gene_loc_2[g2]
+            y = 0.95 - gene_loc_1[g1]
             if x is not None and y is not None:
                 zid = rec["zone_id"]
                 cur = zone_spans[zid]
