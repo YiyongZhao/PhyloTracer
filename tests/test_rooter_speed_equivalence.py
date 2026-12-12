@@ -54,3 +54,33 @@ def test_pairwise_mrcas_by_bisection_equal_all_pairs():
         assert got == _pairwise_reference(tree, leaves)
         checked += 1
     assert checked > 100
+
+
+# --- A3: TipDev / MinVar candidates without tree copies ---------------------------------------------
+
+def _scores(scored):
+    return [(repr(a), repr(b), order, c) for a, b, order, c in scored]
+
+
+def test_statistical_scores_without_copies_equal_materialized_rerootings():
+    rng = random.Random("a3")
+    checked = 0
+    for k in range(120):
+        tree = _random_tree(rng, rng.choice([4, 9, 30, 90]), polytomies=k % 4 == 0)
+        if k % 2:
+            tree = PR._canonical_start_tree(tree)
+        internal = [n for n in tree.traverse() if not n.is_leaf() and not n.is_root()]
+        fast = PR._statistical_scores_without_copies(tree, internal)
+        if fast is None:
+            continue
+        assert _scores(fast) == _scores(PR._statistical_scores_by_copies(tree, internal))
+        checked += 1
+    assert checked > 100
+
+
+def test_statistical_scores_fall_back_for_a_three_child_root():
+    tree = PhyloTree("(A_1:1,B_1:2,(C_1:1,D_1:3):1);")
+    internal = [n for n in tree.traverse() if not n.is_leaf() and not n.is_root()]
+    assert PR._statistical_scores_without_copies(tree, internal) is None
+    tipdev, minvar = PR._select_statistical_root_candidate_descriptors(tree, 3)
+    assert [c.leaf_names for c in tipdev] == [("C_1", "D_1")] == [c.leaf_names for c in minvar]

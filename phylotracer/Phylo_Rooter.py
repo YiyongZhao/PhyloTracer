@@ -849,11 +849,41 @@ def _select_statistical_root_candidate_descriptors(
     base_tree: object,
     max_candidates: int = 20,
 ) -> tuple:
-    """Select TipDev/MinVar descriptors without retaining all rerooted trees."""
+    """Select TipDev/MinVar descriptors without retaining all rerooted trees.
+
+    The root-to-tip distances of each re-rooting are rebuilt without copying
+    the tree (``_statistical_scores_without_copies``) when the tree allows it;
+    otherwise each re-rooted tree is materialized. Both give the same floats.
+    """
     internal_nodes = [n for n in base_tree.traverse() if (not n.is_leaf() and not n.is_root())]
     if not internal_nodes:
         return [], []
 
+    scored = _statistical_scores_without_copies(base_tree, internal_nodes)
+    if scored is None:
+        scored = _statistical_scores_by_copies(base_tree, internal_nodes)
+    if not scored:
+        return [], []
+
+    if max_candidates <= 0:
+        max_candidates = 1
+    keep_n = min(max_candidates, len(scored))
+
+    # Ties are broken by the candidate's leaf names, not by traversal order,
+    # so the selected set does not depend on how the input tree is written.
+    tipdev_candidates = [
+        _candidate_from_leaf_names("TipDev", item[3].leaf_names)
+        for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
+    ]
+    minvar_candidates = [
+        _candidate_from_leaf_names("MinVar", item[3].leaf_names)
+        for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
+    ]
+    return tipdev_candidates, minvar_candidates
+
+
+def _statistical_scores_by_copies(base_tree: object, internal_nodes: list) -> list:
+    """``(TipDev, variance, order, candidate)`` of every distinct re-rooting at an internal node."""
     scored = []
     seen = set()
     order = 0
@@ -881,25 +911,123 @@ def _select_statistical_root_candidate_descriptors(
         except Exception as exc:
             logger.debug("Statistical rerooting candidate failed (non-fatal): %s", exc)
             continue
+    return scored
 
-    if not scored:
-        return [], []
 
-    if max_candidates <= 0:
-        max_candidates = 1
-    keep_n = min(max_candidates, len(scored))
+def _plain_bifurcating(tree: object) -> bool:
+    """Root with two children, no node with one child, unique leaf names (fast paths apply)."""
+    if len(tree.children) != 2:
+        return False
+    names = set()
+    for node in tree.traverse():
+        if len(node.children) == 1:
+            return False
+        if not node.children:
+            if node.name in names:
+                return False
+            names.add(node.name)
+    return True
 
-    # Ties are broken by the candidate's leaf names, not by traversal order,
-    # so the selected set does not depend on how the input tree is written.
-    tipdev_candidates = [
-        _candidate_from_leaf_names("TipDev", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
-    ]
-    minvar_candidates = [
-        _candidate_from_leaf_names("MinVar", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
-    ]
-    return tipdev_candidates, minvar_candidates
+
+def _statistical_scores_without_copies(base_tree: object, internal_nodes: list):
+    """``_statistical_scores_by_copies`` without materializing a re-rooted copy per node.
+
+    For a re-rooting at node X, ete3's ``set_outgroup`` keeps every branch
+    below the path X..old root, moves each path branch one step down, merges
+    the two old root branches and halves X's branch (or, when X is a child of
+    the root, splits the root edge in two). The root-to-tip distances of the
+    re-rooted tree are rebuilt here with the same float additions in the same
+    order (leaf upwards, as ``_root_to_tip_distances``) and listed in its
+    ``iter_leaves`` order, so TipDev and variance are bit-identical. Returns
+    ``None`` when the tree does not have a two-child root, has a one-child
+    node or repeated leaf names (the caller then materializes the copies).
+    """
+    root = base_tree
+    if not _plain_bifurcating(root):
+        return None
+    preorder = list(root.traverse("preorder"))
+    leaves = [node for node in preorder if not node.children]
+    names = [leaf.name for leaf in leaves]
+    position = {leaf: i for i, leaf in enumerate(leaves)}
+    span = {}
+    for node in reversed(preorder):
+        if not node.children:
+            i = position[node]
+            span[node] = (i, i + 1)
+        else:
+            span[node] = (span[node.children[0]][0], span[node.children[-1]][1])
+    depth = {root: 0}
+    for node in preorder[1:]:
+        depth[node] = depth[node.up] + 1
+    # prefix[i][j]: sum of the first j branch lengths from leaf i upwards, added one by one from 0.0
+    prefix = []
+    for leaf in leaves:
+        sums = [0.0]
+        total = 0.0
+        node = leaf
+        while node.up is not None:
+            total += node.dist
+            sums.append(total)
+            node = node.up
+        prefix.append(sums)
+    leaf_depth = [depth[leaf] for leaf in leaves]
+    all_names = frozenset(names)
+
+    def below(clade, lo, hi):
+        """distances of leaves lo..hi-1 up to (not including) the branch of ``clade``"""
+        d = depth[clade]
+        return [prefix[i][leaf_depth[i] - d] for i in range(lo, hi)]
+
+    def others(parent, child):
+        a, b = span[parent]
+        ca, cb = span[child]
+        return below(parent, a, ca) + below(parent, cb, b)
+
+    scored, seen, order = [], set(), 0
+    for x in internal_nodes:
+        a, b = span[x]
+        leaf_names = names[a:b]
+        candidate = _candidate_from_leaf_names("stat", leaf_names)
+        if len(candidate.leaf_names) == len(names):
+            continue
+        clade = frozenset(leaf_names)
+        signature = frozenset((clade, all_names - clade))
+        if signature in seen:
+            continue
+        seen.add(signature)
+        parent = x.up
+        if parent is root:
+            y = root.children[1] if root.children[0] is x else root.children[0]
+            half = (y.dist + x.dist) / 2
+            dist = np.concatenate([np.asarray(below(x, a, b)) + half,
+                                   np.asarray(below(y, *span[y])) + half])
+        else:
+            path = [parent]
+            while path[-1].up is not root:
+                path.append(path[-1].up)
+            k = len(path) - 1
+            top = path[k]
+            y = root.children[1] if root.children[0] is top else root.children[0]
+            half = (0 + x.dist) / 2
+            # accumulated distances, layout [Y | level k | level k-1 | ... | level 0]
+            seg_y = np.asarray(below(y, *span[y])) + (y.dist + top.dist)
+            lengths = [len(seg_y)]
+            acc = seg_y
+            for i in range(k, -1, -1):
+                level = np.asarray(others(path[i], path[i - 1] if i >= 1 else x))
+                acc = np.concatenate([acc, level]) if len(level) else acc
+                lengths.append(len(level))
+                if i >= 1:
+                    acc = acc + path[i - 1].dist
+            acc = acc + half
+            # re-rooted pre-order: X, level 0, level 1, ..., level k, Y
+            bounds = np.cumsum([0] + lengths)
+            pieces = [acc[bounds[j]:bounds[j + 1]] for j in range(len(lengths))]
+            dist = np.concatenate([np.asarray(below(x, a, b)) + half] + pieces[:0:-1] + [pieces[0]])
+        distances = dist.tolist()
+        scored.append((_meandev_of_distances(distances), _variance_of_distances(distances), order, candidate))
+        order += 1
+    return scored
 
 
 def _merge_unique_root_candidate_descriptors(
