@@ -411,9 +411,13 @@ def _read_blocks(path):
 
 def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_dir, root_species=None,
                       subgenome_labels=None, gene_blocks=None, n_boot=500, seed=1, threads=1):
-    names = [hybrid, parent1, parent2, outgroup] + ([root_species] if root_species else [])
+    names = [hybrid, parent1, parent2, outgroup]
     if len(set(names)) != len(names):
-        raise InputError("Hybrid_Event: --hybrid, --parents, --outgroup_species and --root_species must be different species")
+        raise InputError("Hybrid_Event: --hybrid, --parents and --outgroup_species must be four different species")
+    if root_species in (hybrid, parent1, parent2):
+        raise InputError("Hybrid_Event: --root_species must differ from --hybrid and --parents")
+    if root_species:
+        names.append(root_species)
     gene2sp = read_gene_to_species(imap)
     species = set(gene2sp.values())
     missing = [s for s in names if s not in species]
