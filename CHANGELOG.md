@@ -260,6 +260,10 @@ modules give different (corrected) results; see Changed and Fixed.
 - **Hybrid_Tracer `--outgroup_species` requires `--mrca_node`** (audit round 2). Without
   `--mrca_node` the option was ignored (logged at INFO only); it now stops with exit 2. The option
   is now documented.
+- **Hybrid_Tracer significance filter documented** (audit round 2). `hyde_filtered_out.txt` uses
+  P < 0.05 / m with m the triples of the same HyDe run (one GD node, `--split_groups` batch and
+  outgroup species), so the Bonferroni correction is per run and depends on `--split_groups`; the
+  filter itself is unchanged.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

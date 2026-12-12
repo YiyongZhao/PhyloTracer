@@ -509,7 +509,10 @@ Optional Parameters:
 
 Output:
     - ``hyde_out.txt``            Full HyDe output table with columns: P1, Hybrid, P2, Zscore, Pvalue, Gamma, and site-pattern counts (AAAA, AAAB, AABA, AABB, AABC, ABAA, ABAB, ABAC, ABBA, BAAA, ABBC, CABC, BACA, BCAA, ABCD).
-    - ``hyde_filtered_out.txt``   Filtered HyDe results (significant tests only).
+    - ``hyde_filtered_out.txt``   Tests with P < 0.05 / m, |Z| not the sentinel 99999.9 and 0 < gamma < 1,
+      where m is the number of triples in the same HyDe run (one GD node, ``--split_groups`` batch and
+      outgroup species): a Bonferroni correction per HyDe run, not across runs. ``hyde_out.txt`` keeps
+      all raw P-values for another correction.
 
 Example:
     .. code-block:: bash
