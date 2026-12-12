@@ -1,30 +1,33 @@
-.. PhyloTracer documentation master file, created by
-   sphinx-quickstart on Wed Jan  8 15:57:49 2025.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
+PhyloTracer
+===========
 
-PhyloTracer: A Versatile Toolkit for Comparative Genomics and Phylogenomics Analysis
-====================================================================================
+**PhyloTracer** is a command-line toolkit for gene-family trees in comparative genomics. Its
+commands root gene trees on the species tree, reformat and filter them, compare topologies, retrieve
+single-copy orthologs, detect gene duplications and follow the loss of duplicated copies, summarize
+HyDe tests on duplication-derived gene sets, compare gene pairs between a diploid and a polyploid
+(HaploFinder), and draw the results.
 
-**PhyloTracer** is a user-friendly toolkit designed for comprehensive phylogenetic analysis, including tree format manipulation, gene tree rooting, detection of gene duplication origins and losses, ortholog retrieval, phylogenetic noise elimination, gene tree topology summarization, species hybridization-related signal detection, and visualization. By enabling more accurate rooting of gene trees, PhyloTracer lays a solid foundation for inferring putative orthologous genes. Additionally, it provides tools to statistically summarize topology types and admixture-compatible patterns that can support downstream hybridization interpretation.
+Every command takes a list of gene trees, writes one output folder with a record of the run
+(``run_info.json``) and a list of the trees it could not use (``skipped_trees.tsv``). Each section of
+the module reference states what was tested and where a command is unreliable; read
+:doc:`limitations` before interpreting results.
 
-Features
---------
+.. code-block:: bash
 
-- Incorporating the principles of maximizing the outgroup depth score, minimizing the Robinson-Foulds (RF) distance, reducing the variance in ingroup branch lengths, and maximizing the overlap ratio of gene duplication species enhances the accuracy of root determination.
-- Use GD clades to prioritize gene sets for downstream HyDe-based admixture screening between species.
-- Introducing the concept of long-branch genes for noise filtration in gene trees.
-- Introducing the concept of inserted genes for monophyletic filtering in single-copy gene trees.
+   pip install PhyloTracer
+   PhyloTracer --help
+   PhyloTracer GD_Detector --help
 
 Documentation
-=============
+-------------
 
 .. toctree::
-   :maxdepth: 1
+   :maxdepth: 2
 
    installation.rst
    input_files.rst
    run_behaviour.rst
    analyze.rst
    gd_loss_tracker.rst
-
+   limitations.rst
+   design_principles.rst

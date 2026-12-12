@@ -2,133 +2,117 @@
 
 .. _Input_Files:
 
-PhyloTracer Data Files
-======================
+Input files
+===========
 
-The main data files for running PhyloTracer. Examples of these files can be found in the  ``example_data/`` directories within the main PhyloTracer folder. Below we describe each file in more detail. If you installed PhyloTracer from PyPI and do not have a clone of the GitHub repository, these files can be viewed `here <https://github.com/YiyongZhao/PhyloTracer/tree/main/example_data/>`__.
+Examples of every file are in ``example_data/`` of the repository (`on GitHub
+<https://github.com/YiyongZhao/PhyloTracer/tree/main/example_data/>`__).
 
-Path Map
---------
-A tab-delimited file mapping gene family identifiers to their corresponding gene tree file paths. Each line contains a gene family ID followed by the path to its tree file.
-**Example:** ``GF_ID2path.imap``
-
-.. code::
-
-  OG_1  example_data/Phylo_Rooter/OG_1.treefile   
-  OG_2  example_data/Phylo_Rooter/OG_2.treefile    
-  OG_3  example_data/Phylo_Rooter/OG_3.treefile
-  .
-  .
-  .
-
-Gene To Species Map
--------------------
-
-A two-column tab-delimited file mapping each gene identifier to its corresponding species name. This file is required by most PhyloTracer modules.
-
-**Example:** ``gene2sps.imap``
-
-.. code::
-
-  AMTR_s00796p00010580  Amborella_trichopoda
-  ATCG00500.1           Arabidopsis_thaliana
-  Glyma.07G273800.2     Glycine_max
-  .
-  .
-  .
-
-GeneLength Map
---------------
-
-A two-column tab-delimited file mapping each gene identifier to its sequence length (in base pairs or amino acids). Used by Phylo_Rooter and Ortho_Retriever.
-
-.. code::
-
-  AMTR_s00796p00010580  201
-  ATCG00500.1           1467
-  Glyma.07G273800.2     3417
-  .
-  .
-  .
-
-Gene To Family Map
-------------------
-
-A two-column tab-delimited file mapping each gene identifier to its taxonomic family. Used by Tree_Visualizer for family-level annotations.
-
-**Example:** ``Family.imap``
-
-.. code::
-
-  AMTR_s00796p00010580  Amborellaceae
-  ATCG00500.1           Brassicaceae
-  Glyma.07G273800.2     Fabaceae
-  .
-  .
-  .
-
-Gene To Order Map
+Two-column tables
 -----------------
 
-A two-column tab-delimited file mapping each gene identifier to its taxonomic order. Used by Tree_Visualizer for order-level category annotations.
+The gene-tree list, the gene-to-species map and the other ``.imap`` files below have exactly two
+columns, separated by a tab (a line without a tab is split on white space). Blank lines are
+ignored, and lines starting with ``#`` in the gene-tree list. A line with fewer or more than two
+columns or an empty column stops the run with a message that names the file and the line.
 
-**Example:** ``Order.imap``
+Gene-tree list (``--input_GF_list``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code::
+``family_ID<TAB>tree_path``, one gene tree (Newick) per line. A relative path is read relative to
+the directory of the list file. Family IDs must be unique. Example:
+``example_data/01_Phylo_Rooter/GF_ID2path.imap``.
 
-  AMTR_s00796p00010580  Amborellales
-  ATCG00500.1           Brassicales
-  Glyma.07G273800.2     Fabales
-  .
-  .
-  .
+.. code-block:: text
 
-Gene To Taxa Map
-----------------
+   OG0000622   OG0000622_254.nwk
+   OG0000629   OG0000629_253.nwk
 
-A two-column tab-delimited file mapping each gene identifier to a higher-level taxonomic group (e.g., Angiosperm, Malvids). Used for taxonomic category annotations in visualization.
+Hybrid_Tracer also takes an alignment list (``--input_Seq_GF_list``) of the same form,
+``family_ID<TAB>alignment_path``, with the same family IDs.
 
-**Example:** ``gene2taxa.imap``
+Gene-to-species map (``--input_imap``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code::
+``gene_ID<TAB>species``. Every gene of every listed gene tree must be in it (see
+:doc:`run_behaviour`); a gene mapped to two species stops the run. Species names must match the
+species-tree leaves exactly. Species named ``S`` followed by a number (``S1``) are refused by the
+commands that number the species tree.
 
-  AMTR_s00796p00010580  Angiosperm
-  ATCG00500.1           Malvids
-  Glyma.07G273800.2     Fabids
-  .
-  .
-  .
+.. code-block:: text
 
-Gene To Clade Map
------------------
+   ACT_0000049   ACT
+   ACT_0000118   ACT
 
-A two-column tab-delimited file mapping each gene identifier to a predefined clade or lineage label (e.g., Nitrogen-fixing). Used by OrthoFilter_Mono for monophyletic constraint filtering.
+Gene lengths (``Ortho_Retriever --input_gene_length``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Example:** ``Clade.imap``
+``gene_ID<TAB>length`` (bp or amino acids; used only to break ties).
 
-.. code::
+Annotation maps (``Tree_Visualizer --gene_categories``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-  AMTR_s00796p00010580  Nitrogen-fixing
-  ATCG00500.1           Nitrogen-fixing
-  Glyma.07G273800.2     non-Nitrogen-fixing
-  .
-  .
-  .
+``gene_ID<TAB>label``, for example a family, order or clade per gene
+(``example_data/09_Tree_Visualizer/Family.imap``, ``Order.imap``). Each file adds one coloured
+column right of the tips, in the order given. An optional first line ``gene_id<TAB>Title`` sets the
+column title. Gene IDs are matched exactly.
 
-Gene To Expression Map
-----------------------
+Lineage map (``OrthoFilter_Mono --input_taxa``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A two-column tab-delimited file mapping each gene identifier to its expression level. Used by Tree_Visualizer for overlaying expression data on gene tree figures.
+``gene_ID<TAB>lineage_label`` for every gene, for example
+``example_data/07_OrthoFilter_Mono/Clade.imap``. Use lineages whose monophyly is well established.
 
-**Example:** ``gene2expression.imap``
+Trees
+-----
 
-.. code::
+- **Gene trees**: Newick, one per file, leaf names = gene IDs. Support values on internal nodes
+  (0-1 or 0-100) are optional; branch lengths are needed by OrthoFilter_LB. Commands that
+  reconcile with the species tree need rooted gene trees (root on Phylo_Rooter first).
+- **Species tree** (``--input_sps_tree``): Newick, leaf names = species of the map. It must be
+  strictly bifurcating for Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
+  Hybrid_Tracer, HaploFinder and ``Tree_Visualizer --visual_gd``; Tree_Comparator and the other
+  visualizers accept polytomies. Branch lengths and internal labels are not used.
 
-  AMTR_s00796p00010580  5.0
-  ATCG00500.1           12.0
-  Glyma.07G273800.2     0.0
-  .
-  .
-  .
+Heat-map matrix (``Tree_Visualizer --heatmap_matrix``)
+------------------------------------------------------
 
-You can add any number of imap files. They will sequentially provide annotations to the right of the gene tips according to the order of input.
+A table with gene IDs as row names and one column per sample: tab-separated ``.txt`` or ``.tsv``,
+``.csv``, ``.xls`` or ``.xlsx``. Values are coloured in steps of 10 from 0 to 100 (values above 100
+get the top colour); empty cells are white. Example:
+``example_data/09_Tree_Visualizer/heatmap_matrix.txt``.
+
+.. code-block:: text
+
+   gene          sample_A   sample_B   sample_C
+   ACT_0000049   63.943     2.501      27.503
+
+Synteny files
+-------------
+
+``Ortho_Retriever --input_synteny_blocks`` and ``HaploFinder --micro_synteny`` read gene pairs
+from MCScanX ``.collinearity`` files, JCVI ``.anchors`` files, WGDI collinearity blocks, or plain
+two-column gene pairs (an optional third column is a score). For Ortho_Retriever the input may also
+be a directory of ``SpeciesA.SpeciesB.anchors`` files. Example:
+``example_data/14_Ortho_Retriever/collinearity`` (WGDI style).
+
+HaploFinder gene positions and chromosome tables
+------------------------------------------------
+
+- ``--species_a_gff`` / ``--species_b_gff``: a WGDI-style gene table, not raw GFF3: six tab-separated
+  columns ``chromosome``, ``gene_ID``, ``start``, ``end``, ``strand``, ``gene order on the
+  chromosome``. Gene IDs must match the gene trees.
+- ``--species_a_lens`` / ``--species_b_lens``: WGDI lens, ``chromosome<TAB>number of genes``.
+
+.. code-block:: text
+
+   chr01   arharahy.Tifrunner.gnm1.Arahy.01g00001   20298   26071   +   1     (gene table)
+   chr01   3418                                                             (lens)
+
+Example: ``example_data/17_Haplofinder/arh.gff``, ``arh.lens``. Only chromosomes listed in the lens
+file are drawn.
+
+Outgroup list (``Phylo_Rooter --outgroup``)
+-------------------------------------------
+
+One species per line.

@@ -1,647 +1,1412 @@
-.. include:: links.rst
-
 .. _usage:
 
-Usage
-=====
+Module reference
+================
 
-This section provides detailed usage instructions for the various modules and features of **PhyloTracer**. Each command includes a description, required parameters, optional parameters (if any), and an example of how to use it.
+One section per command: what it does, its inputs, a command that runs on the bundled
+example data, its options, its outputs, how to read them, and the limits found in tests.
+The numbers under "Tested limits" come from simulations with a known answer unless stated
+otherwise; :doc:`limitations` collects them in one place.
 
-Recommended workflow order for tree-processing modules is root-first:
-``Phylo_Rooter -> PhyloTree_CollapseExpand -> PhyloSupport_Scaler -> BranchLength_NumericConverter -> downstream modules``.
+**Running the examples.** Every command below runs from the root of a clone of the
+repository (the bundled data are in ``example_data/``). Without a clone, download
+``example_data/`` from GitHub or run ``python -m phylotracer.Phylo_Tracer`` instead of
+``PhyloTracer``. Paths inside a gene-tree list are read relative to the list file.
+
+**Options shared by many commands.** They are described once in :doc:`run_behaviour`:
+
+- ``--output_dir DIR``: write all outputs directly into ``DIR``. Without it, each command
+  writes into its own folder in the current directory (named in each section below).
+- ``--threads N``: worker processes for the per-tree work (default 1); output files are
+  byte-identical for any ``N``.
+- ``--skip_trees_with_unmapped_genes``: skip, instead of refusing, gene trees with genes that
+  are missing from ``--input_imap``.
+- ``--skip_trees_with_errors``: exit code 0 instead of 1 when a tree failed with an
+  unexpected error (the other trees are written either way).
+
+Each section lists which of these the command accepts.
+
+**Workflow order.** Root first, then reformat or filter, then analyse:
+``Phylo_Rooter -> PhyloTree_CollapseExpand / PhyloSupport_Scaler / BranchLength_NumericConverter
+-> OrthoFilter_LB / OrthoFilter_Mono -> GD_Detector, GD_Loss_Tracker, Ortho_Retriever, ...``.
+Commands that reconcile gene trees with the species tree need rooted gene trees and a fully
+bifurcating species tree.
 
 
-1. PhyloTree_CollapseExpand
+Rooting and tree comparison
 ---------------------------
 
-Description:
-    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. With ``--revert`` the comb is then resolved into an arbitrary binary tree (inserted branches: length 0, support 0); this is not the original tree.
+Phylo_Rooter
+~~~~~~~~~~~~
 
-Required Parameters:
-    - ``--input_GF_list``   File containing paths to gene tree files, one per line.
+Roots every gene tree of a list on the outgroup that the species tree defines for that
+family. Trees whose outgroup genes do not form one clade are rooted by a rule; the root
+choice of each tree is recorded.
 
-Optional Parameters:
-    - ``--support_value``   Support cutoff in percent; nodes below it are collapsed (default is 50). Supports are read on each tree's own scale (0-1 or 0-100), a value strictly between 0 and 1 is a fraction, and the collapsed branch length is added to each child so root-to-tip distances are unchanged.
-    - ``--revert``          After collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). Does not restore the original topology or supports.
-    - ``--output_dir``      Output directory (default: current working directory).
+.. TODO 45: rooting method, accuracy and "when the outgroup root is wrong" are pending the
+   rooting study with whole-genome duplications (5_revision/45_rooting_with_wgd). Fill in from
+   its OUTCOME.md: the root-choice flow (outgroup branch -> outgroup rule S_IO/S_AD -> fewest
+   duplications x 2 + losses), accuracy on held-out simulations, the trees no outgroup method
+   can root (~24 % in 36_rooter_hard_class), and the meaning of score_gap / ambiguous. Keep the
+   options and outputs below in sync with the code after 45.
 
-Output:
-    - ``collapse_expand_tree/``  Directory containing the collapsed (or reverted) gene trees in Newick format.
+.. note::
 
-Example:
-    .. code-block:: bash
+   The description of how the root is chosen and how accurate it is will be added after the
+   current rooting study. The options and output files below describe release 1.1.0.
 
-        PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap
+**Input.** Gene-tree list, gene-to-species map, species tree (bifurcating). Gene trees may be
+rooted or unrooted; only the unrooted topology is used. Branch lengths are not used.
 
+**Command.**
 
-2. PhyloSupport_Scaler
------------------------
+.. code-block:: bash
 
-Description:
-    To recalibrate support value from bootstrap or posterior probability in a phylogenetic tree, scaling them between [0,1] and [1,100] ranges for computational compatibility, and vice versa to meet various analytical needs.
+   PhyloTracer Phylo_Rooter \
+     --input_GF_list example_data/01_Phylo_Rooter/GF_ID2path.imap \
+     --input_imap example_data/01_Phylo_Rooter/gene2sps.imap \
+     --input_sps_tree example_data/01_Phylo_Rooter/sptree.nwk
 
-Required Parameters:
-    - ``--input_GF_list``   File containing paths to gene tree files, one per line.
-    - ``--scale_to``        Specify '1' to scale support values from 1-100 to 0-1, or '100' to scale from 0-1 to 1-100.
+**Options.**
 
-Optional Parameters:
-    - ``--output_dir``      Output directory (default: current working directory).
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-Output:
-    - ``support_scaler_tree/``  Directory containing gene trees with rescaled support values.
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list: ``family_ID<TAB>tree_path``.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map: ``gene_ID<TAB>species``.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (Newick, bifurcating).
+   * - ``--outgroup FILE``
+     - none
+     - Outgroup species, one per line. Families that contain any of them are rooted on these
+       species; a family with none of them uses its own outgroup layer
+       (``outgroup_source`` = ``manual_absent``).
 
-Example:
-    .. code-block:: bash
+Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
+The options ``--root_mode`` and ``--weights`` of earlier versions were removed and are refused.
 
-        PhyloTracer PhyloSupport_Scaler --input_GF_list GF_ID2path.imap --scale_to 100
+**Outputs** (in ``rooted_trees/``).
 
-
-3. BranchLength_NumericConverter
----------------------------------
-
-Description:
-    To convert branch length values of a phylogenetic tree from string to numerical format.
-
-Required Parameters:
-    - ``--input_GF_list``   File containing paths to gene tree files, one per line.
-
-Optional Parameters:
-    - ``--decimal_place``   Specify the number of decimal places for branch lengths (default is 10).
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer BranchLength_NumericConverter --input_GF_list GF_ID2path.imap
-
-
-4. Phylo_Rooter
----------------
-
-Description:
-    Roots gene trees using a six-metric composite scoring framework guided by the species tree.
-    All six metrics are normalized to [0, 1] (higher = better) via direction-aware min-max
-    normalization before weighting, ensuring each metric contributes according to its assigned
-    weight regardless of raw scale.
-
-    Scoring metrics (all mapped to higher-is-better after normalization):
-
-    - ``OD`` (Outgroup Depth, *lower raw value = better*): topological distance from species-tree
-      root to the mapped outgroup clade. A smaller value means a more basal outgroup placement.
-    - ``BLV`` (Branch Length Variance, *lower = better*): absolute difference in tip-to-root
-      branch-length variance between the two root child-clades. Smaller values indicate more
-      balanced, clock-like branch lengths after rooting.
-    - ``GD`` (Gene Duplication count, *lower = better*): number of GD events inferred under the
-      candidate root. Parsimony favours fewer duplications.
-    - ``SO`` (Species Overlap at largest GD node, *higher = better*): Jaccard overlap of species
-      sets in the two child-clades of the largest GD node. High overlap indicates a true
-      duplication rather than a rooting artefact.
-    - ``GDC`` (GD Consistency, *higher = better*): mean of (size_symmetry x Jaccard) across all
-      GD nodes. Measures how consistently the GD nodes are biologically coherent.
-    - ``RF`` (*lower = better*): normalized species-cluster distance between the rooted gene
-      tree and the species tree (see SpeciesCluster_Distance). Measures topological concordance.
-
-Candidate generation and selection:
-    The input tree is first unrooted (the two root branches are merged into one
-    edge) and midpoint-rooted, so the result depends only on the unrooted input,
-    not on where the input file happens to be rooted. Each candidate rooting is
-    reconciled with the species tree before it is scored. Because criteria are
-    scaled to 0-1 within each tree, exact ties are common; scores within 1e-9 of
-    the best are treated as tied and resolved by candidate source (outgroup,
-    duplication node, MAD, MinVar) and then by leaf names.
-
-Required Parameters:
-    - ``--input_GF_list``       Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree per line.
-    - ``--input_imap``          Two-column mapping file (gene_id<TAB>species_name).
-    - ``--input_sps_tree``      Species tree file in Newick format.
-
-Optional Parameters:
-    - ``--weights OD BLV GD SO GDC RF``
-                                Six space-separated float weights applied when
-                                in the fixed order OD BLV GD SO GDC RF; must sum to 1.0.
-                                Default: ``0.30 0.10 0.30 0.10 0.10 0.10``.
-    - ``--threads``             Number of worker processes (default: 1). The output is byte-identical for any value.
-    - ``--output_dir``          Output directory (default: current working directory).
-
-Output:
-    - ``rooted_trees/``         Directory of rooted gene trees in Newick format.
-    - ``stat_matrix.csv``       Per-tree scoring table with columns:
-                                Tree, score, deep (OD), var (BLV), GD, species_overlap (SO),
-                                gd_consistency (GDC), RF (species-cluster distance).
-
-Caveats:
-    Trees without branch lengths: ete3 reads every branch as length 1, so BLV and
-    the MAD/MinVar candidates would measure node counts. For such a tree BLV is left
-    out of the score (the other weights are renormalized) and no MAD/MinVar candidate
-    roots are added. Polytomies
-    left in the rooted tree are resolved arbitrarily before scoring and in the
-    written tree (inserted splits: support 0, length 0). A warning gives the number
-    of trees of each kind.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
+- ``<family_ID>.nwk``: the rooted tree. A polytomy left in the rooted tree is resolved
+  arbitrarily (inserted splits: support 0, length 0; a warning gives the number of trees).
+- ``stat_matrix.csv``: one row per input tree, sorted by tree ID. ``Tree`` (tree ID followed
+  by ``_1``), ``root_method`` (``outgroup``, ``outgroup_rule``, ``duplication_loss``,
+  ``midpoint_skipped`` = one species or at most three genes, written midpoint-rooted,
+  ``not_rooted`` = skipped), ``outgroup_type`` (``single_copy``, ``monophyletic_multi``,
+  ``non_monophyletic``, ``absent``), ``outgroup_species`` (``;``-separated),
+  ``outgroup_layer``, ``outgroup_conflict``, ``score_gap``, ``ambiguous``. Missing values are
+  ``NA``.
+- ``root_basis.tsv``: ``tree_id``, ``root_basis`` (``outgroup``, ``outgroup_rule``,
+  ``duplication_loss``, ``unscored``, ``skipped``), ``outgroup_layer`` (species-tree depth of the
+  outgroup split, 1 = root split; ``manual`` with ``--outgroup``), ``outgroup_source``
+  (``dynamic``, ``manual``, ``manual_absent``), ``outgroup_conflict`` (0, 1, or ``NA`` without a
+  second layer).
+- ``skipped_trees.tsv``, ``run_info.json`` (see :doc:`run_behaviour`).
 
 
-5. SpeciesCluster_Distance
---------------------------
+Tree_Comparator
+~~~~~~~~~~~~~~~
 
-Description:
-    To compute a normalized species-cluster distance between gene trees (or a gene
-    tree and the species tree). Every internal node of a tree defines the set of
-    species below it; clusters found in only one of the two trees are counted and
-    divided by the number of clusters in both trees (rooted comparison, restricted
-    to shared species). Clusters made of copies of a single species, e.g.
-    ``(A_1,A_2)``, are not species-level topology and are not counted, so
-    in-paralogs do not count as conflict. It is a rooted Robinson-Foulds-type cluster
-    distance on species sets, not the MulRF distance. Earlier versions called the
-    command ``MulRF_Distance``; that name still runs as a deprecated alias (it logs a
-    warning and writes the old column names ``mulrf_distance``,
-    ``maximum_possible_mulrf_distance``, ``normalized_mulrf_distance``; same numbers).
-    Supports two modes:
+Measures how far the topology of each gene tree is from another gene tree (mode 1, all pairs
+of the list) or from the species tree (mode 2). It works for single-copy and multi-copy
+families. The distance is a topology distance, not a sequence distance.
 
-    - **Mode 1** – Gene Tree vs Gene Tree: pairwise comparisons within one gene family list (self-comparisons excluded).
-    - **Mode 2** – Gene Tree vs Species Tree: each gene tree is compared against a reference species tree.
+**Input.** Gene-tree list and gene-to-species map; for mode 2 also the species tree
+(polytomies allowed).
 
-    This is a topology-distance metric (not a sequence/genetic distance). Practical uses include quantifying gene-tree/species-tree discordance, comparing evolutionary pattern similarity among gene families, and supporting rooting decisions in Phylo_Rooter.
+**Command.**
 
-Required Parameters:
-    - ``--mode``            Comparison mode: ``1`` = Gene Tree vs Gene Tree, ``2`` = Gene Tree vs Species Tree.
-    - ``--input_GF_list``   Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line.
-    - ``--input_imap``      Two-column mapping file (gene_id<TAB>species_name).
+.. code-block:: bash
 
-Optional Parameters:
-    - ``--input_sps_tree``  Species tree file in Newick format (required when ``--mode 2``).
-    - ``--output``          Output TSV filename (default: ``species_cluster_distance.tsv``).
+   PhyloTracer Tree_Comparator --mode 2 \
+     --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
+     --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
+     --input_sps_tree example_data/02_Tree_Comparator/sptree.nwk
 
-Output:
-    A tab-separated file (``species_cluster_distance.tsv``) with columns:
+   PhyloTracer Tree_Comparator --mode 1 --metric mulrf \
+     --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
+     --input_imap example_data/02_Tree_Comparator/gene2sps.imap
 
-    - ``tre_id_1``, ``tre_id_2`` – tree identifiers for the compared pair.
-    - ``gene_tree_1_leaf_count``, ``gene_tree_2_leaf_count`` – leaf counts.
-    - ``gene_tree_1_species_count``, ``gene_tree_2_species_count`` – species counts.
-    - ``shared_species_count`` – number of shared species between the two trees.
-    - ``species_cluster_distance`` – number of species clusters found in only one of the two trees.
-    - ``maximum_possible_species_cluster_distance`` – number of species clusters in both trees together.
-    - ``normalized_species_cluster_distance`` – ``species_cluster_distance / maximum_possible_species_cluster_distance``.
-    - ``shared_species_cluster_count`` – species clusters found in both trees.
-    - ``gene_tree_1_only_species_cluster_count``, ``gene_tree_2_only_species_cluster_count`` – species clusters found in only one tree
-      (the deprecated command ``MulRF_Distance`` writes these columns under their 1.0 names ``*_bipartition_count``).
+**Options.**
 
-Example:
-    .. code-block:: bash
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-        PhyloTracer SpeciesCluster_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
+   * - Option
+     - Default
+     - Meaning
+   * - ``--mode {1,2}``
+     - required
+     - 1 = every pair of gene trees of the list (self-comparisons excluded); 2 = every gene
+       tree against the species tree.
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--input_sps_tree FILE``
+     - none
+     - Species tree; required with ``--mode 2``.
+   * - ``--metric {species_rf,mulrf}``
+     - ``species_rf``
+     - ``species_rf``: rooted species-cluster distance (copies of a species count once).
+       ``mulrf``: distance on gene copies (RF, MulRF or edge-side multiset distance, see below).
+   * - ``--rooted``
+     - off
+     - ``mulrf`` only: compare rooted clusters instead of unrooted splits. ``species_rf`` is
+       always rooted.
+
+Also accepts ``--threads``, ``--output_dir`` (default ``tree_comparator/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``. The command names
+``SpeciesCluster_Distance`` and ``MulRF_Distance`` of earlier versions were removed;
+``--metric species_rf`` gives the numbers of ``SpeciesCluster_Distance``.
+
+**What the two metrics measure.**
+
+- ``species_rf``: every internal node except the root gives the set of species below it,
+  restricted to the species present in both trees; sets with more than one and fewer than all
+  shared species are the species clusters. The distance is the number of clusters found in
+  only one of the two trees. Copies are invisible: ``((A,B),(A,B))`` gives the cluster
+  ``{A,B}`` twice and agrees with a species tree that has ``{A,B}``. It is not the MulRF
+  distance.
+- ``mulrf``: every gene copy is a leaf. Both trees are restricted to the shared species; a
+  species with one copy in one tree and *k* > 1 in the other is replaced by a star of *k*
+  copies. For two single-copy trees this is the Robinson-Foulds distance; for a multi-copy
+  tree against a single-copy tree (always the case in mode 2) it is MulRF (Chaudhary, Burleigh
+  & Fernandez-Baca 2013); for two multi-copy trees it is the edge-side multiset distance, a
+  lower bound of the RF distance between multi-labelled trees. The edge-side distance can be 0
+  for two different trees and does not obey the triangle inequality after restriction; do not
+  call it a metric. There is no published rooted MulRF; ``--rooted`` was checked against hand
+  cases only.
+
+**Outputs** (in ``tree_comparator/``): ``tree_comparator_mode1.tsv`` or
+``tree_comparator_mode2.tsv``, plus ``skipped_trees.tsv`` and ``run_info.json``.
+
+Columns for both metrics (mode 2 has ``tre_id`` and ``gene_tree_*`` instead of ``tre_id_1``,
+``tre_id_2`` and ``gene_tree_1_*`` / ``gene_tree_2_*``):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Column
+     - Meaning
+   * - ``tre_id_1``, ``tre_id_2``
+     - Tree IDs.
+   * - ``metric``, ``rooted``
+     - ``species_rf`` or ``mulrf``; ``true`` / ``false`` (``species_rf``: always ``true``).
+   * - ``gene_tree_1_leaf_count``, ``gene_tree_1_species_count`` (and tree 2)
+     - Leaves and species of each tree before restriction.
+   * - ``shared_species_count``
+     - Species in both trees (mode 2: in the gene tree and the species tree).
+   * - ``distance``
+     - The distance (integer).
+   * - ``maximum_distance``
+     - Clusters (``species_rf``, rooted ``mulrf``) or nontrivial splits (unrooted ``mulrf``) of
+       both restricted trees together.
+   * - ``normalized_distance``
+     - ``distance / maximum_distance``, 6 decimals; 0 = same, 1 = nothing shared.
+
+Then, for ``species_rf``: ``shared_species_cluster_count``,
+``gene_tree_1_only_species_cluster_count``, ``gene_tree_2_only_species_cluster_count``
+(mode 2: ``gene_tree_only_species_cluster_count``).
+For ``mulrf``, mode 1: ``pair_type`` (``single/single``, ``MUL/single``, ``single/MUL``,
+``MUL/MUL``), ``distance_definition`` (``RF``, ``MulRF``, ``edge_side_multiset``,
+``cluster_multiset``), ``gene_tree_1_multicopy_species_count``,
+``gene_tree_2_multicopy_species_count``, ``gene_tree_1_split_count``,
+``gene_tree_2_split_count``, ``shared_split_count`` (NA for unrooted MUL/MUL rows),
+``shared_side_count``.
+For ``mulrf``, mode 2: ``pruned_gene_count`` (genes of species not in the species tree),
+``multicopy_species_count``, ``pair_type``, ``distance_definition``, ``gene_tree_split_count``,
+``extended_species_tree_split_count``, ``shared_split_count``, ``species_level_rf`` (RF between
+the species tree and the gene tree reduced to one leaf per species) and
+``copy_structure_term`` (``distance - species_level_rf``; depends on the gene tree only).
+
+**Rows and NA values.** Every pair (mode 1) and every gene tree (mode 2) gets a row; there is
+no filter on the number of shared species. No shared species: ``distance``,
+``maximum_distance`` and ``normalized_distance`` are ``NA`` and ``shared_species_count`` is 0.
+Shared species but no common cluster or split: ``distance`` = ``maximum_distance`` and
+``normalized_distance`` = 1. ``maximum_distance`` = 0 (too few shared species or copies for
+any cluster or split, for example one shared species, or fewer than four shared leaves for
+unrooted splits): ``normalized_distance`` is ``NA``, not 0. A tree that fails with an
+unexpected error gives ``NA`` rows and is listed in ``skipped_trees.tsv``. Mode 2 rows are
+sorted by distance (``NA`` last); mode 1 rows follow the gene-tree list.
+
+**Interpretation.** ``species_rf`` asks whether the species groupings of a gene tree conflict
+with the species tree, whatever the duplications. ``mulrf`` also counts duplications: a gene
+tree that agrees perfectly with the species tree but has one duplication has MulRF > 0
+(species tree ``(((A,B),C),D)``, gene tree ``((((A1,B1),(A2,B2)),C1),D1)``: MulRF 4 of 6,
+``species_rf`` 0). Mode 2 splits MulRF into ``species_level_rf`` and ``copy_structure_term``,
+but the reduction to one leaf per species also contracts edges after a duplication whose
+copies share species, so ``species_level_rf`` is above 0 for many conflict-free trees with
+duplications.
+
+**Tested limits.**
+
+- ``species_rf`` agreed with an independent computation in every test (0 mismatches against
+  ete3's rooted RF on 234 pairs; 19,900 symmetric pairs); MulRF equalled MulRFScorer on 153
+  test cases.
+- **Values are comparable between families only for** ``species_rf`` **and only at similar
+  copy numbers.** In simulated families with duplications and losses inside a known species
+  tree, ``mulrf`` ``normalized_distance`` was 0.6-0.95 with no conflict at all, grew with the
+  number of gene copies, and ranked families by their true conflict poorly (Spearman 0.19).
+  The same held for ``species_level_rf`` divided by its maximum, for (distance -
+  copy_structure_term) / (maximum - copy_structure_term), and for mode 1 between two
+  multi-copy trees. ``species_rf`` was least affected (Spearman 0.90; 0.02-0.05 with no
+  conflict at about two copies per species) but also reads duplications followed by different
+  losses as conflict (up to 0.2 at four to seven copies per species). Use ``mulrf`` to compare
+  trees of the same genes or the same copy structure, not to rank families. Report the leaf and
+  species counts with every value.
+- In simulated conflict-free families with about two copies per species, ``species_level_rf``
+  was above 0 in 93 % of families.
+- ``normalized_distance`` of single-copy trees was comparable between pairs of different size
+  once roughly 50 or more species are shared; with 10-20 shared species one topological change
+  moves it in large steps. A chance-corrected version is not provided: the expected normalized
+  distance of two random trees is already above 0.96 from 10 species on.
 
 
-6. OrthoFilter_LB
+Tree format tools
 -----------------
 
-Description:
-    To prune phylogenomic noises from both single-copy and multi-copy gene family trees by removing the tips with long branch length.
+Three commands rewrite the gene trees of a list one by one. All three write supports with 6
+significant digits (0.123456789 becomes 0.123457), keep only the first value of a multi-value
+support label such as the IQ-TREE ``SH-aLRT/UFBoot`` label ``80/95`` (a warning says so), and
+write trees without support values without supports. Keep the input trees if all digits or the
+second support value are needed. Each command writes ``<family_ID>.nwk`` per tree plus
+``skipped_trees.tsv`` and ``run_info.json``, and accepts ``--threads``, ``--output_dir`` and
+``--skip_trees_with_errors``. In tests on 200 random trees per setting, collapsing, rescaling
+and rounding gave no violation of the stated rules.
 
-Required Parameters:
-    - ``--input_GF_list``           File containing paths to gene tree files, one per line.
-    - ``--input_imap``              File with species classification information corresponding to genes.
-    - ``--rrbr_cutoff``  RRBR cutoff based on root-to-tip distance (default is 5).
-    - ``--srbr_cutoff``  SRBR cutoff based on sister-relative branch ratio (default is 2.5).
+PhyloTree_CollapseExpand
+~~~~~~~~~~~~~~~~~~~~~~~~
 
-Optional Parameters:
-    - ``--lb_mode``                 Long-branch decision mode: ``or`` (remove when RRBR OR SRBR exceeds cutoff) or ``and`` (remove only when both exceed cutoff). Default is ``or``.
-    - ``--visual``                  Visualize the results of gene family trees before and after removing long branches.
-    - ``--output_dir``              Output directory (default: current working directory).
+Collapses internal branches whose support is below a cutoff into polytomies (a 'comb').
+With ``--revert`` each polytomy is then resolved into an arbitrary binary order (inserted
+branches: length 0, support 0); this is not the original tree.
 
-Output:
-    - ``orthofilter_lb/pruned_tree/``   Directory containing pruned gene trees.
-    - ``orthofilter_lb/delete_gene/``    Directory containing lists of removed genes per family.
+.. code-block:: bash
 
-Example:
-    .. code-block:: bash
+   PhyloTracer PhyloTree_CollapseExpand \
+     --input_GF_list example_data/03_PhyloTree_CollapseExpand/GF_ID2path.imap \
+     --support_value 50
 
-        PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--support_value NUM``
+     - 50
+     - Cutoff in percent; branches with support below it are collapsed (a support equal to the
+       cutoff is kept). Supports are read on each tree's own scale (0-1 or 0-100, decided once
+       per tree); a value strictly between 0 and 1 is a fraction (0.5 = 50). The collapsed
+       branch length is added to each child, so root-to-tip distances do not change.
+   * - ``--revert``
+     - off
+     - After collapsing, resolve every polytomy into an arbitrary binary order. Does not restore
+       the input topology or supports.
 
-7. OrthoFilter_Mono
--------------------
+Default output folder: ``collapse_expand_tree/``.
 
-Description:
-    To prune phylogenomic noise from both single-copy and multi-copy gene family trees. It removes outliers and paralogs based on predefined taxonomic constraints (e.g., ensuring members from taxa such as families or orders form monophyletic groups). Caution: Groupings should be selected with care, prioritizing well-established relationships unless otherwise required for specific objectives.
+PhyloSupport_Scaler
+~~~~~~~~~~~~~~~~~~~
 
-Required Parameters:
-    - ``--input_GF_list``           File containing paths to gene tree files, one per line.
-    - ``--input_taxa``              Two-column mapping file (``gene_id<TAB>clade_or_lineage_label``), one row per gene, as in ``example_data/07_OrthoFilter_Mono/Clade.imap``.
-    - ``--input_imap``              File with species classification information corresponding to genes.
-    - ``--input_sps_tree``          Species tree file in Newick format.
+Rescales support values between the 0-1 scale (posterior probabilities) and the 0-100 scale
+(bootstrap percentages).
 
-Optional Parameters:
-    - ``--purity_cutoff``           Target purity for dominant lineage (default is 0.95).
-    - ``--max_remove_fraction``     (``--method purity`` only) Maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip; default is 0.5).
-    - ``--visual``                  Visualize results before and after filtering.
-    - ``--output_dir``              Output directory (default: current working directory).
+.. code-block:: bash
 
-Output:
-    - ``orthofilter_mono/pruned_tree/``   Directory containing pruned gene trees.
-    - ``orthofilter_mono/delete_gene/``    Directory containing lists of removed genes per family.
+   PhyloTracer PhyloSupport_Scaler \
+     --input_GF_list example_data/04_PhyloSupport_Scaler/GF_ID2path.imap \
+     --scale_to 100
 
-Example:
-    .. code-block:: bash
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-        PhyloTracer OrthoFilter_Mono --input_GF_list GF_ID2path.imap --input_taxa Clade.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--scale_to {1,100}``
+     - required
+     - ``1``: write supports on the 0-1 scale; ``100``: on the 0-100 scale.
 
+Default output folder: ``support_scaler_tree/``.
 
-8. TreeTopology_Summarizer
----------------------------
+BranchLength_NumericConverter
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Description:
-    To enumerate and visualize the frequency of both absolute and relative topologies for single-copy gene trees or interested predefined clades.
-    Absolute topologies are identical rooted topologies. Relative groups are formed greedily: trees are taken in a fixed order (more species first, then the topology string, then the tree ID); the first unassigned tree is the seed, and every unassigned tree with the same rooted topology as the seed on the species they share (Robinson-Foulds distance 0) joins its group. The groups do not depend on the order of the gene-tree list. On trees with the same species set they equal the absolute topologies; with partial trees, a tree compatible with several seeds joins the first one, so group sizes are a deterministic assignment, not topology frequencies. A single-copy tree whose root has more than two children is skipped and listed in ``skipped_trees.tsv``.
+Writes every branch length as a plain fixed-point decimal, for downstream tools that cannot
+read scientific notation (``1.23e-05`` with 7 decimals becomes ``0.0000123``). A non-zero length
+shorter than half the last decimal place becomes 0 (``1e-05`` with 4 decimals becomes
+``0.0000``); the run then logs a warning naming the tree and the number of such branches.
 
-Required Parameters:
-    - ``--input_GF_list``   Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree per line.
-    - ``--input_imap``      Two-column mapping file (gene_id<TAB>species_name).
+.. code-block:: bash
 
-Optional Parameters:
-    - ``--visual_top``      Number of top-ranked topologies to visualize (default is 10).
-    - ``--output_dir``      Output directory (default: current working directory).
+   PhyloTracer BranchLength_NumericConverter \
+     --input_GF_list example_data/05_BranchLength_NumericConverter/GF_ID2path.imap \
+     --decimal_place 10
 
-Output:
-    - ``absolute_topology.txt``   Tab-delimited table listing each unique absolute topology, its number of trees and the tree IDs.
-    - ``relative_topology.txt``   Tab-delimited table listing each relative group: the seed topology, the number of trees and the tree IDs.
-    - Merged vector PDF files visualizing the top-ranked topologies.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-Example:
-    .. code-block:: bash
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--decimal_place INT``
+     - 10
+     - Number of decimal places written for every branch length.
 
-        PhyloTracer TreeTopology_Summarizer --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
-
-
-9. Tree_Visualizer
--------------------
-
-Description:
-    To mark tips of gene trees with provided tags, identify GD nodes, and integrate gene duplication results onto the species tree.
-
-Required Parameters:
-    - ``--input_GF_list``   File containing paths to gene tree files, one per line.
-    - ``--input_imap``      File with species classification information corresponding to genes.
-
-Optional Parameters:
-    - ``--keep_branch``     Whether to preserve branch length information (``1`` = yes, ``0`` = no).
-    - ``--tree_style``      Tree style (``r`` for rectangular, ``c`` for circular; default is ``r``).
-    - ``--gene_categories`` One or more two-column files in format ``gene_id<TAB>category_label``; each file is one annotation layer (e.g., family/order/clade).
-    - ``--input_sps_tree``  Species tree file in Newick format.
-    - ``--heatmap_matrix``  Gene-associated numeric matrix file (recommended: .txt/.tsv tab-delimited; also supports .csv/.xls/.xlsx), genes as row index. Values should be in the range [0, 100]; normalize your data before input if needed.
-    - ``--visual_gd``       Visualize GD nodes of gene family trees.
-    - ``--gd_support``      Minimum support of a GD candidate node used by ``--visual_gd`` (range: 0-100, default is 50).
-    - ``--subclade_support``  Minimum support required in GD child subclades used by ``--visual_gd`` (range: 0-100, default is 0).
-    - ``--dup_species_proportion``  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by ``--visual_gd`` (range: 0-1, default is 0).
-    - ``--dup_species_num``  Minimum number of overlapping duplicated species under a GD node used by ``--visual_gd`` (default is 2).
-    - ``--deepvar``         Maximum depth difference used by ``--visual_gd``, same meaning as in GD_Detector (default is 1).
-    - ``--output_dir``      Output directory (default: current working directory).
-
-Output:
-    - Per-gene-family annotated tree PDFs with tip labels, category color strips, and optional heatmap columns.
-    - If ``--visual_gd`` is set, GD nodes are highlighted on the gene tree figures.
-    - If ``--input_sps_tree`` is provided, a species-tree PDF annotated with family-level GD counts.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer Tree_Visualizer --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
+Default output folder: ``converter_tree/``.
 
 
-10. GD_Detector
----------------
+Orthology and tree filtering
+----------------------------
 
-Description:
-    To identify gene duplication events by reconciling gene trees with a species tree.
+OrthoFilter_LB
+~~~~~~~~~~~~~~
 
-Required Parameters:
-    - ``--input_GF_list``           File containing paths to gene tree files, one per line.
-    - ``--input_imap``              File with species classification information corresponding to genes.
-    - ``--gd_support``              GD node support (default is 50).
-    - ``--subclade_support``        Subclade support of GD node (default is 0).
-    - ``--dup_species_proportion``  Minimum number of shared species divided by the number of species under the mapped species-tree node (default is 0).
-    - ``--dup_species_num``         Minimum number of overlapping duplicated species under a GD node (default is 2).
-    - ``--input_sps_tree``          Species tree file in Newick format.
-    - ``--deepvar``                 Maximum depth difference between the mapped species-tree node and the LCA of the species in both child clades (default is 1; see Detection limits).
+Removes tips with abnormally long branches from single-copy or multi-copy gene trees, by two
+fixed ratios. It catches gross contaminants only (see Tested limits).
 
-Optional Parameters:
-    - ``--gdtype_mode``             GD type assignment mode: ``relaxed`` (default) or ``strict`` (see GD types below).
-    - ``--threads``                 Number of worker processes (default: 1). The output is byte-identical for any value.
-    - ``--output_dir``              Output directory (default: current working directory).
+**Rule.** For each tip, with root-to-tip path lengths:
 
-Support values:
-    The support scale is decided once per gene tree: if any non-root internal
-    node has a value above 1 the tree is read on a 0-100 scale (bootstrap,
-    UFBoot), otherwise on a 0-1 scale (posterior probabilities); a tree without
-    support labels is treated as fully supported. ``--gd_support`` and
-    ``--subclade_support`` are percentages; a value strictly between 0 and 1
-    (e.g. 0.5) is read as a fraction (50). The support of a GD at the root is the
-    support of the rooted edge (stored on both root children after rerooting),
-    not ete3's default root value 1.0; leaves count as 100 %. The ``gd_support``
-    output column reports this value on the tree's own scale. GD_Loss_Tracker
-    and Tree_Visualizer ``--visual_gd`` use the same rule.
+- RRBR = (tip root-to-tip distance - mean root-to-tip distance of the tree) / mean root-to-tip
+  distance;
+- SRBR = (tip root-to-tip distance - sister root-to-tip distance) / sister root-to-tip distance,
+  where the sister distance is that of the sister tip, or the mean over the tips of a sister
+  subtree.
 
-Detection limits:
-    A gene-tree node is called a duplication when its two child clades share
-    species (species-overlap rule). This is not a full duplication-loss
-    reconciliation and it misses duplications in three situations. (1)
-    Complementary loss: if every species kept only one of the two copies, the
-    child clades share no species and the duplication is never detected. (2) Few
-    species with both copies: fewer than ``--dup_species_num`` species (default 2)
-    in both child clades, which includes every species-specific duplication with
-    the default. (3) Ladder-like loss: the last common ancestor of the species
-    that kept both copies lies more than ``--deepvar`` levels (default 1) below
-    the species-tree node to which the clade maps. Duplication counts are lower
-    bounds under these rules and depend on the thresholds; report them together.
+With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
+``--srbr_cutoff``; with ``--lb_mode and`` only when both are. Trees need branch lengths (a tree
+without them is skipped, category ``no_branch_lengths``).
 
-GD types:
-    For each GD, A and B are the two child lineages of the mapped species-tree
-    node. In relaxed mode a lineage is covered by a GD copy when the copy contains
-    at least one species of that lineage. Strict mode additionally requires the
-    covered species to reach the lineage: their species-tree LCA may lie at most
-    ``--deepvar`` nodes below the lineage node. Without gene loss both modes agree.
-    Types are ``AABB`` (both lineages carry both copies), ``AXBB`` (lineage A
-    carries only one copy), ``AABX`` (lineage B carries only one copy) and
-    ``Complex``. As in Tree2GD, A is the child written first in the species-tree
-    Newick, so AXBB and AABX swap when the species tree is written the other way
-    round; ``single_copy_lineage`` names the lineage that kept one copy (a
-    species, or its node label ``S#`` in ``numed_sptree.nwk`` of the same run). The
-    lineage does not depend on that order; its ``S#`` label does, because nodes are
-    numbered as the species tree is written. Compare AXBB and AABX totals across
-    nodes only with this in mind. ``gd_node`` gives the gene-tree
-    node (N#); ``Tree ID`` + ``gd_node`` identifies a GD in GD_Detector and
-    GD_Loss_Tracker outputs alike.
+.. code-block:: bash
 
-Output:
-    - ``gd_result_relaxed.txt`` (or ``gd_result_strict.txt``)  Tab-delimited GD event table.
-    - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD counts per species-tree node:
-      ``GD`` (GD events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same
-      mapping count once), ``GD_ratio`` (GD / NUM, GD events per mapped clade; can exceed 100 % when
-      duplications are nested), ``GD_clades`` (mapped clades holding at least one GD event),
-      ``GD_clade_ratio`` (GD_clades / NUM, the share of mapped clades with a duplication; at most
-      100 %, the measure used to place WGDs, e.g. MAPS, Li et al. 2015) and the counts of each GD type.
-    - ``numed_sptree.nwk``                                       Numbered species tree for use with GD_Visualizer.
+   PhyloTracer OrthoFilter_LB \
+     --input_GF_list example_data/06_OrthoFilter_LB/GF_ID2path.imap \
+     --input_imap example_data/06_OrthoFilter_LB/gene2sps.imap \
+     --rrbr_cutoff 5 --srbr_cutoff 2.5
 
-Example:
-    .. code-block:: bash
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-        PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (trees with branch lengths).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--rrbr_cutoff FLOAT``
+     - 5
+     - RRBR cutoff.
+   * - ``--srbr_cutoff FLOAT``
+     - 2.5
+     - SRBR cutoff.
+   * - ``--lb_mode {or,and}``
+     - ``or``
+     - Remove a tip when either ratio (``or``) or both ratios (``and``) reach their cutoff.
+   * - ``--visual``
+     - off
+     - Also draw each tree before and after filtering (needs PyQt5).
+
+Also accepts ``--threads``, ``--output_dir`` (default ``orthofilter_lb/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
+
+**Outputs.** ``pruned_tree/<family_ID>.nwk`` (filtered trees); ``delete_gene/<family_ID>.delete_gene.tsv``
+with ``tre_ID``, ``gene``, ``root_relative_branch_ratio``, ``sister_relative_branch_ratio`` for
+every removed tip (header only when nothing was removed); ``visual/<family_ID>.pdf`` with
+``--visual``.
+
+**Tested limits.** With the defaults it removes tips whose terminal branch is about 4 or more
+times the tree's mean root-to-tip distance: grafted contaminants at 4x were found in 87-100 %
+of cases, but contaminants at 2x in only 12-26 % and terminal branches stretched 10-fold in
+only 11-45 % (eight simulated and real-data test sets). On clean simulated trees it removed 0 of
+5,391 tips (0.3 % under strong lineage-rate heterogeneity); on two real data sets it removed
+1.4 % and 0.13 % of the tips (an upper bound of false removals, as their true contaminants are
+unknown). Under strong rate heterogeneity it removes some tips of a lone, deep, fast-evolving
+lineage (23 of 415 tips of a simulated second outgroup), which are true long branches.
+``--lb_mode and`` removed almost nothing. Lowering ``--srbr_cutoff`` finds more stretched
+branches but also removes more true long branches; stricter local rules that were tested removed
+11 % of the tips of a simulated fast-evolving clade, so none was added. Inspect
+``delete_gene/`` before downstream use, and do not use this filter to look for moderately long
+branches.
 
 
-11. GD_Visualizer
-------------------
+OrthoFilter_Mono
+~~~~~~~~~~~~~~~~
 
-Description:
-    To visualize gene duplication detection results and integrate findings onto the species tree.
+Removes genes that sit inside another predefined lineage, for example a Brassicaceae gene
+nested inside the Fabaceae genes of a family tree. Lineages are given per gene; choose
+lineages whose monophyly is well established.
 
-Required Parameters:
-    - ``--input_sps_tree``  A numbered species tree file in Newick format (use ``numed_sptree.nwk`` from GD_Detector).
-    - ``--gd_result``       Result file from GD_Detector.
-    - ``--input_imap``      File with species classification information corresponding to genes.
+**Rule (default** ``--method nested`` **).** A gene X of lineage *b* is removed when the rest
+of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain
+only lineage *a* (*a* != *b*), the parent split has support >= ``--support_cutoff`` (splits
+added to resolve polytomies count as unsupported), and the species tree does not place lineage
+*b* inside lineage *a*. The test is repeated on the pruned tree until nothing changes. A clade
+of two or more genes nested the same way is reported (``removed_flag`` 0) and removed only with
+``--remove_clusters`` (and only when it is smaller than the host lineage and either displaced
+from the rest of its own lineage or smaller than the host genes beside it): a nested clade
+cannot be told apart from incomplete lineage sorting or hidden paralogy by topology alone. The
+rule reads nesting from the rooted tree, so root the gene trees on an outgroup first.
 
-Optional Parameters:
-    - ``--output_dir``      Output directory (default: current working directory).
+``--method purity`` keeps the rule of earlier versions (dominant-lineage purity with a removal
+cap); it depends on the size of the host lineage and is not recommended.
 
-Output:
-    - Species tree PDF(s) annotated with GD event counts on each node/branch.
+.. code-block:: bash
 
-Example:
-    .. code-block:: bash
+   PhyloTracer OrthoFilter_Mono \
+     --input_GF_list example_data/07_OrthoFilter_Mono/GF_ID2path.imap \
+     --input_taxa example_data/07_OrthoFilter_Mono/Clade.imap \
+     --input_imap example_data/07_OrthoFilter_Mono/gene2sps.imap \
+     --input_sps_tree example_data/07_OrthoFilter_Mono/sptree.nwk
 
-        PhyloTracer GD_Visualizer --input_sps_tree numed_sptree.nwk --gd_result gd_result_relaxed.txt --input_imap gene2sps.imap
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (rooted trees).
+   * - ``--input_taxa FILE``
+     - required
+     - ``gene_ID<TAB>lineage_label`` for every gene.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (bifurcating).
+   * - ``--method {nested,purity}``
+     - ``nested``
+     - Rule, see above.
+   * - ``--support_cutoff FLOAT``
+     - 70
+     - ``nested`` only: minimum support (0-100) of the split that nests a gene; 0-1 supports are
+       read as fractions.
+   * - ``--remove_clusters``
+     - off
+     - ``nested`` only: also remove nested clades of two or more genes (always reported).
+   * - ``--purity_cutoff FLOAT``
+     - 0.95
+     - ``purity`` only: target purity of the dominant lineage.
+   * - ``--max_remove_fraction FLOAT``
+     - 0.5
+     - ``purity`` only: maximum fraction of tips removed, per dominant lineage and per tree over
+       all rounds (at least one tip).
+   * - ``--visual``
+     - off
+     - Also draw each tree before and after filtering (needs PyQt5).
+
+Also accepts ``--threads``, ``--output_dir`` (default ``orthofilter_mono/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
+
+**Outputs.** ``pruned_tree/<family_ID>.nwk``; ``delete_gene/<family_ID>.delete_gene.tsv`` with
+one row per candidate: ``tre_ID``, ``host_clade`` (lineage the candidate sits in),
+``candidate_id`` (gene, or gene-tree node for a cluster), ``candidate_type`` (``tip`` or
+``cluster``), ``candidate_leaf_count``, ``candidate_clades`` (lineages of the candidate),
+``nesting_support``, ``round``, ``removed_flag`` (1 = removed), ``removed_tips_original``;
+``visual/<family_ID>.pdf`` with ``--visual``.
+
+**Tested limits.** In an injection test one gene moved into another lineage was removed in
+97-99 % of cases whatever the size of the host lineage (purity rule: 0-53 %, only when the host
+lineage had 9-18 genes). Several misplaced genes of one small lineage were found less often
+(about 0.3-0.4).
 
 
-12. GD_Loss_Tracker
+Ortho_Retriever
+~~~~~~~~~~~~~~~
+
+Splits multi-copy gene family trees into groups of putative single-copy orthologs, one tree per
+group. Optionally keeps only groups supported by synteny, and attaches outgroup genes to each
+group.
+
+**Rule.** At every duplication node of the gene tree (the two child clades share a species),
+the side with fewer species is cut off as a paralog set; with equal species counts the side
+with fewer genes, and with equal gene counts the side with the smaller mean gene length per
+species (gene lengths from ``--input_gene_length``). The genes left form the first ortholog
+group (``T1``); each cut-off set with at least two species is split the same way, recursively.
+Groups with fewer than two species are not written. Unrooted trees are midpoint-rooted; a node
+with a single child is removed first (its branch length is added to the child). Trees with an internal
+polytomy are skipped (category ``polytomy_in_gene_tree``); resolve polytomies first.
+
+**Input.** Gene-tree list, gene-to-species map, gene lengths (``gene_ID<TAB>length``); optional
+synteny anchors (see :doc:`input_files`).
+
+.. code-block:: bash
+
+   PhyloTracer Ortho_Retriever \
+     --input_GF_list example_data/14_Ortho_Retriever/GF_ID2path.imap \
+     --input_imap example_data/14_Ortho_Retriever/gene2sps.imap \
+     --input_gene_length example_data/14_Ortho_Retriever/gene2length.imap
+
+   # keep groups supported by synteny and attach outgroup genes
+   PhyloTracer Ortho_Retriever \
+     --input_GF_list example_data/14_Ortho_Retriever/GF_ID2path.imap \
+     --input_imap example_data/14_Ortho_Retriever/gene2sps.imap \
+     --input_gene_length example_data/14_Ortho_Retriever/gene2length.imap \
+     --input_synteny_blocks example_data/14_Ortho_Retriever/collinearity \
+     --synteny_threshold 0.2 --add_outgroup --output_dir ortho_retriever_synteny
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--input_gene_length FILE``
+     - required
+     - ``gene_ID<TAB>length``; used only to break ties between duplicated sides.
+   * - ``--input_synteny_blocks FILE_OR_DIR``
+     - none
+     - A synteny file, or a directory of ``SpeciesA.SpeciesB.anchors`` files; an optional third
+       column is a pair score. Turns on the synteny filter.
+   * - ``--synteny_threshold FLOAT``
+     - 0.2
+     - Minimum fraction of the cross-species gene pairs of a group found in synteny (0-1).
+       Requires ``--input_synteny_blocks``.
+   * - ``--add_outgroup``
+     - off
+     - Attach outgroup genes from the sister clade of each group: outgroup species must not
+       occur in the group and must have one gene in that sister clade.
+
+Also accepts ``--output_dir`` (default ``ortho_retriever/``) and
+``--skip_trees_with_unmapped_genes``.
+
+**Outputs** (in ``ortho_retriever/``).
+
+- ``ortho_retriever_summary.txt``: ``tre_name`` (``<family_ID>_T<n>_<number of genes>``) and
+  ``single_copy_tree`` (Newick of the group; with ``--add_outgroup``, the group plus its
+  outgroup genes, rooted on them).
+- ``ortholog_trees.tsv``: one row per family, ``tre_ID`` and the comma-separated genes of each
+  group in columns ``OG_1``, ``OG_2``, ...
+- ``ortholog_synteny_report.tsv`` (with ``--input_synteny_blocks``): per group ``total_pairs``
+  (*n*\ (*n*-1)/2 cross-species pairs), ``matched_pairs``, ``unmatched_pairs`` (pairs missing
+  from the anchors, including missing species-pair files), ``pairs_without_synteny_data``,
+  ``synteny_rate`` = matched / total, the raw ``mean_matched_anchor_score`` (not compared with
+  the threshold), ``threshold`` and the filter result. A directory input is indexed in an SQLite
+  cache under ``${XDG_CACHE_HOME:-~/.cache}/phylotracer/synteny``.
+- ``ortholog_outgroup_report.tsv`` (with ``--add_outgroup``): ``tre_name``, ``gf_id``,
+  ``num_ingroup``, ``num_outgroup``, ``outgroup_genes``, ``status`` (``ok`` or
+  ``skip_no_valid_outgroup``).
+- ``skipped_trees.tsv``: a tree with a single gene is listed with category ``single_species``.
+
+**Tested limits.** On simulated families with one whole-genome duplication (IQ-TREE trees),
+compared family by family with OrthoSNAP (``-o 4``): gene-pair precision 0.978 vs 0.968, recall
+0.675 vs 0.333. The synteny filter keeps or drops a whole group by its pair fraction: it cannot
+remove a single non-syntenic gene, and at the default 0.2 it barely changed precision (0.9585
+without, 0.9588 with the filter; 369 of 399 groups holding a planted non-syntenic gene passed).
+When the two sides of a duplication tie in species and gene counts, a gene missing from
+``--input_gene_length`` counts as length 0 without a warning, and an exact tie keeps the first
+child in the input order.
+
+
+TreeTopology_Summarizer
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Counts the rooted topologies of single-copy gene trees (species-level topologies).
+
+**Input.** Gene-tree list of rooted single-copy trees and the gene-to-species map. A tree with
+more than one gene of a species (``not_single_copy``), with one species only
+(``single_species``) or with a root of more than two children is skipped and listed in
+``skipped_trees.tsv``.
+
+.. code-block:: bash
+
+   PhyloTracer TreeTopology_Summarizer \
+     --input_GF_list example_data/08_TreeTopology_Summarizer/GF_ID2path.imap \
+     --input_imap example_data/08_TreeTopology_Summarizer/gene2sps.imap
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (rooted, single-copy).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--visual_top INT``
+     - 10
+     - Number of top-ranked topologies drawn.
+
+Also accepts ``--output_dir`` (default ``tree_topology_summarizer/``) and
+``--skip_trees_with_unmapped_genes``. Runs in one process.
+
+**Outputs.** ``absolute_topology.txt`` and ``relative_topology.txt`` with ``Topology_ID``,
+``Topology_num`` (number of trees), ``Topology`` (species Newick) and ``Tree_IDs``;
+``merge_absolutely_top<N>.pdf`` and ``merge_relative_top<N>.pdf`` (vector PDF, one panel per
+topology).
+
+**Interpretation.** Absolute topologies are identical rooted species topologies. Relative
+groups are an assignment, not topology frequencies: trees are taken in a fixed order (more
+species first, then the topology string, then the tree ID); the first unassigned tree is the
+seed of a group and every unassigned tree with Robinson-Foulds distance 0 to the seed on their
+shared species joins it. The groups do not depend on the order of the gene-tree list. When all
+trees contain the same species the groups equal the absolute topologies; when trees cover
+different species, a partial tree compatible with several seeds joins the first one, so do not
+report group sizes as support for a topology.
+
+**Tested limits.** Counts, topology strings and tree-ID lists were exact in 15 of 15 simulated
+runs (complete trees, 30 % partial trees, and runs with excluded trees).
+
+
+Duplication and loss
 --------------------
 
-Trace inferred lineage states and loss transitions after duplication.
-See :doc:`gd_loss_tracker` for full parameter descriptions, examples, output definitions,
-and the Chinese translation.
+GD_Detector
+~~~~~~~~~~~
 
-Required parameters:
-    - ``--input_GF_list``: tab-delimited ``GF_ID<TAB>gene_tree_path`` mapping.
-    - ``--input_sps_tree``: species tree in Newick format.
-    - ``--input_imap``: two-column ``gene_id<TAB>species_name`` mapping.
+Finds gene duplications (GDs) in rooted gene trees, places each on the species tree, and
+classifies how the two copies were kept in the two child lineages of that species-tree node.
 
-Key options:
-    - ``--gd_node SP1,SP2`` selects GDs born exactly at the two species' MRCA.
-      Repeat for several origins. ``--mrca_node`` remains a legacy alias.
-    - ``--node_count_mode parsimony`` (default) groups supported shared transitions
-      and deduplicates Tree/GD/node/type in the node summary.
-    - ``--node_count_mode accumulate`` counts every descendant-species path transition,
-      including repeated ancestral steps, without changing numeric path states.
-    - ``--output_dir DIR`` writes directly in DIR; otherwise a command-specific folder is used.
+**Rule.** A gene-tree node is a duplication when its two child clades share species
+(species-overlap rule) and it passes the filters: node support >= ``--gd_support``, both
+children >= ``--subclade_support``, at least ``--dup_species_num`` shared species and a shared
+fraction >= ``--dup_species_proportion`` of the species under the mapped node, and the last
+common ancestor (LCA) of the shared species at most ``--deepvar`` levels below the mapped
+node. Each duplication is placed by LCA mapping: on the species-tree node that is the LCA of
+all species below the gene-tree node. Duplications mapped to a single species are not reported.
 
-Outputs:
-    - ``gd_loss.csv``: event/species records, inferred path states and loss patterns.
-    - ``gd_loss_node_summary.tsv``: mode-specific loss-transition counts.
-    - ``numed_sptree.nwk``: numbered species tree for interpreting node labels.
+**GD types.** For a GD mapped to a species-tree node, A and B are that node's two child
+lineages, A being the child written first in the species-tree Newick (Tree2GD convention).
+``AABB``: both lineages carry both copies; ``AXBB``: lineage A carries one copy; ``AABX``:
+lineage B carries one copy; ``Complex``: other patterns. In relaxed mode a lineage is covered by
+a copy when the copy contains at least one of its species; strict mode also requires the
+covered species to reach the lineage (their LCA at most ``--deepvar`` nodes below the lineage
+node). Without gene loss both modes agree. AXBB and AABX swap when the species tree is written
+the other way round; ``single_copy_lineage`` names the lineage that kept one copy (a species, or
+its ``S#`` label in ``numed_sptree.nwk`` of the same run) and does not depend on that order,
+although its ``S#`` label does. Their sum is independent of the writing order.
 
+**Support values.** The support scale is decided once per gene tree: if any non-root internal
+node has a value above 1 the tree is read on a 0-100 scale, otherwise on a 0-1 scale; a tree
+without supports is treated as fully supported. Cutoffs are percentages; a value strictly
+between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
+GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule.
 
-13. GD_Loss_Visualizer
------------------------
+.. code-block:: bash
 
-Description:
-    To visualize the summary of gene duplication loss events on the context of species tree.
+   PhyloTracer GD_Detector \
+     --input_GF_list example_data/10_GD_Detector/GF_ID2path.imap \
+     --input_imap example_data/10_GD_Detector/gene2sps.imap \
+     --input_sps_tree example_data/10_GD_Detector/sptree.nwk \
+     --gd_support 50 --subclade_support 50 --dup_species_proportion 0 \
+     --dup_species_num 2 --deepvar 1
 
-Required Parameters:
-    - ``--gd_loss_result``  CSV table generated by GD_Loss_Tracker (gd_loss.csv).
-    - ``--input_sps_tree``  A numbered species tree file in Newick format (required for species tree layout).
+   # second label of each GD type, corrected for incomplete lineage sorting
+   PhyloTracer GD_Detector \
+     --input_GF_list example_data/10_GD_Detector/GF_ID2path.imap \
+     --input_imap example_data/10_GD_Detector/gene2sps.imap \
+     --input_sps_tree example_data/10_GD_Detector/sptree.nwk \
+     --ils_check --output_dir gd_detector_ils_check
 
-Optional Parameters:
-    - ``--output_dir``      Output directory (default: current working directory).
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
 
-Output:
-    - Species tree PDF annotated with per-node and per-tip loss counts (colored by loss category: 2-2, 2-1, 2-0).
-    - Example outputs may be stored in paired ``parsimony/`` and
-      ``accumulate/`` folders so each PDF stays next to the exact
-      ``gd_loss.csv`` and ``gd_loss_node_summary.tsv`` used to render it.
-    - Node-loss counts are read from ``gd_loss_node_summary.tsv`` in the same
-      folder as ``gd_loss.csv``. Without it they are rebuilt from
-      ``gd_loss_events.tsv`` of the same run (same counts, terminal branches
-      included). Without both, parsimony counts fall back to the
-      ``GD loss pattern`` column, which lists internal nodes only, so losses on
-      terminal branches are not drawn (a warning is logged).
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (rooted trees; unrooted trees are skipped).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (bifurcating).
+   * - ``--gd_support NUM``
+     - 50
+     - Minimum support of the duplication node (0-100).
+   * - ``--subclade_support NUM``
+     - 0
+     - Minimum support of both child clades (0-100).
+   * - ``--dup_species_num INT``
+     - 2
+     - Minimum number of species found in both child clades.
+   * - ``--dup_species_proportion FLOAT``
+     - 0
+     - Minimum number of shared species divided by the number of species under the mapped
+       species-tree node (0-1).
+   * - ``--deepvar INT``
+     - 1
+     - Maximum difference, in species-tree levels, between the mapped node and the LCA of the
+       shared species (a difference of node depths). 0 requires the two to be the same node.
+   * - ``--gdtype_mode {relaxed,strict}``
+     - ``relaxed``
+     - How lineages are counted as covered for the GD type (see above).
+   * - ``--ils_check``
+     - off
+     - Relaxed mode only (refused with ``strict``). Adds ``gd_type_ils_checked`` and
+       ``ils_check_note`` to ``gd_result_relaxed.txt``; other outputs unchanged.
 
-Example:
-    .. code-block:: bash
+Also accepts ``--threads``, ``--output_dir`` (default ``gd_detector/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
 
-        PhyloTracer GD_Loss_Visualizer --input_sps_tree numed_sptree.nwk --gd_loss_result gd_loss.csv
+**Outputs** (``<mode>`` = ``relaxed`` or ``strict``).
 
+- ``gd_result_<mode>.txt``: one row per species and gene pair of each GD (every gene of the
+  species in one child paired with every gene in the other; ``NA`` when the species has no gene
+  on one side). Columns ``#tree_ID``, ``gd_id`` (running number), ``gd_support`` (on the tree's
+  own scale), ``gene1``, ``gene2``, ``level`` (species-tree node, ``S#``), ``species``,
+  ``GD_dup_sps`` (number of shared species), ``dup_ratio`` (shared species / species under
+  ``level``), ``gd_type``, ``comment``, ``gd_node`` (gene-tree node, ``N#``),
+  ``single_copy_lineage``; with ``--ils_check`` also ``gd_type_ils_checked`` (``AABB``, ``AXBB``,
+  ``AABX``, ``Complex``, ``uncertain``) and ``ils_check_note`` (``-``,
+  ``second_copy_in_gd_clade:<lineage>``, ``genes_outside_gd_clade:<lineage>``,
+  ``nested_same_level``). ``#tree_ID`` + ``gd_node`` identifies a GD across GD_Detector and
+  GD_Loss_Tracker.
+- ``gd_type_<mode>.tsv``: one row per internal species-tree node: ``Newick_label``, ``GD``
+  (events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same mapping
+  count once), ``GD_ratio`` (GD / NUM; can exceed 100 % when duplications are nested),
+  ``GD_clades`` (mapped clades with at least one GD), ``GD_clade_ratio`` (GD_clades / NUM, at most
+  100 %; the share used to locate WGDs, e.g. MAPS, Li et al. 2015) and the counts of ``AABB``,
+  ``AXBB``, ``AABX``, ``Complex``. It always counts the default types.
+- ``numed_sptree.nwk``: the species tree with the node labels ``S0``, ``S1``, ... used above.
 
-14. Ortho_Retriever
---------------------
+**Interpretation.** Counts of GDs per species-tree node are lower bounds under the rule and
+depend on the thresholds; report the thresholds with the counts. A whole-genome duplication
+appears as a peak at its node with a tail at the descendant nodes (loss, incomplete lineage
+sorting) and a small excess at ancestral nodes (incomplete lineage sorting). GD types describe
+the gene-tree node, not the retention pattern; with incomplete lineage sorting use
+``--ils_check``.
 
-Description:
-    To infer single-copy putative orthologs by splitting paralogs from large-scale gene family trees for multiple species. Optional synteny support can be applied, and strict sister-clade outgroup genes can also be attached to the written trees.
+**What the rule cannot see.**
 
-Required Parameters:
-    - ``--input_GF_list``       File containing paths to gene tree files, one per line.
-    - ``--input_imap``          File with species classification information corresponding to genes.
-    - ``--input_gene_length``   File with gene length information.
+- *Complementary loss*: if every species kept only one of the two copies, the children share no
+  species and the duplication is never detected.
+- *Few species with both copies*: fewer than ``--dup_species_num`` shared species (with the
+  default this includes every species-specific duplication).
+- *Ladder-like loss*: the species that kept both copies sit more than ``--deepvar`` levels below
+  the mapped node.
 
-Optional Parameters:
-    - ``--input_synteny_blocks``  Raw synteny file or directory of ``SpeciesA.SpeciesB.anchors`` files used to refine candidate ortholog sets. The optional third anchors column is the raw pair score.
-    - ``--synteny_threshold``     Minimum supported fraction of all cross-species gene pairs in each candidate single-copy tree (0-1, default: 0.2; requires ``--input_synteny_blocks``). All missing gene pairs and missing species-pair files count as unmatched.
-    - ``--add_outgroup``          Attach strict sister-clade outgroup genes to output trees. Outgroup species must not overlap with ingroup species and must be single-copy within the candidate sister clade.
-    - ``--output_dir``          Output directory (default: current working directory).
+**Tested limits.**
 
-Output:
-    - ``ortho_retriever_summary.txt``  Summary of ortholog extraction results per gene family.
-    - ``ortholog_trees.tsv``           Tab-delimited list of extracted single-copy ortholog subtrees.
-    - ``ortholog_synteny_report.tsv``  Written only when ``--input_synteny_blocks`` is used; includes total, matched and unmatched pair counts, ``synteny_rate = matched_pairs / total_pairs``, the separate raw ``mean_matched_anchor_score``, threshold and filter result for each candidate subtree.
-    - ``ortholog_outgroup_report.tsv`` Written only when ``--add_outgroup`` is used; records selected outgroup genes and whether each tree received a valid strict outgroup. Contains only its header when no trees pass filtering.
+- Placement: every reported duplication was at exactly the LCA node of its gene-tree node (0
+  mismatches in 128 simulated test cells). Errors come from the data: (1) loss: when every species on
+  one side of the duplication lost both copies, it is placed below the true node (12-31 % of
+  simulated WGD events); (2) incomplete lineage sorting of the paralogs or of outgroup lineages
+  makes the gene tree look like a younger or older duplication (up to 34-40 % of events at strong
+  incomplete lineage sorting, below 2 % at weak); (3) gene-tree estimation error (a few %). WGD
+  events at the exact node: 0.34-0.82 depending on incomplete lineage sorting and tree shape; for
+  scattered small duplications 0.96 / 0.86 / 0.76 (low / mid / high incomplete lineage sorting).
+- ``--deepvar`` and the other filters decide which duplications are reported, not where.
+  ``--deepvar 1`` removes true duplications whose shared species sit deeper (for example a WGD
+  that only two sister species kept in both copies): only 9-44 % of families carrying a
+  simulated WGD reported an event at the WGD node (plain LCA mapping without filters: 29-57 %),
+  in exchange for far fewer events placed above it. Raising ``--deepvar`` raises recall and
+  admits more nodes caused by tree error.
+- No duplication was reported in single-copy families. At high incomplete lineage sorting
+  GD_Detector made 2 false duplication calls against 102 for plain LCA mapping, 116 for
+  ASTRAL-Pro tags and 1,573 for GeneRax on the same rooted trees. DLCpar placed scattered small
+  duplications better at mid / high incomplete lineage sorting (0.90 / 0.88) but placed
+  simulated WGDs below the true node in 66-87 % of events.
+- A correction of placement by branch lengths (duplication age) helped on clock-like simulated
+  trees but made placement worse under lineage rate heterogeneity; it is not offered.
+- GD types under incomplete lineage sorting: a duplication whose copies were both kept in both
+  lineages is often reported as AXBB or AABX (simulated WGDs, true gene trees: 0.69-0.96 correct
+  by condition, in one condition below the trivial 'always AABB'; 100 % on the true locus tree).
+  ``--ils_check`` labels were correct in 0.945-1.000 of the duplications they label (0.989
+  pooled), leaving 3-17 % ``uncertain``; it reads lineage-specific small duplications as retained
+  copies. Families whose duplication is not placed at the WGD node (about 44 % of simulated
+  families with a WGD signal under strong incomplete lineage sorting) get no type at that node;
+  the check does not change detection.
+- A duplication older than the outgroup split whose outgroup copy was lost is placed on the
+  ingroup stem after outgroup rooting. Use several outgroup species before dating a WGD to the
+  ingroup stem.
 
-    For a synteny directory, queried anchors files are indexed on demand in a reusable SQLite database under ``${XDG_CACHE_HOME:-~/.cache}/phylotracer/synteny``. Files changed since the previous run are reindexed.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer Ortho_Retriever --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_gene_length gene2length.imap
-
-
-15. Hybrid_Tracer
-------------------
-
-Description:
-    To screen GD-derived gene sets with coalescent-based phylogenetic invariants (HyDe) on species-tree mapped GD nodes and summarize admixture-compatible triplets.
-
-Required Parameters:
-    - ``--input_GF_list``       File containing paths to gene tree files, one per line.
-    - ``--input_Seq_GF_list``   File containing paths to sequence alignment files corresponding to the gene trees.
-    - ``--input_imap``          File with species classification information corresponding to genes.
-    - ``--input_sps_tree``      A species tree file in Newick format.
-
-Optional Parameters:
-    - ``--mrca_node``           Restrict Hybrid_Tracer to the MRCA of two species. Format: ``SpeciesA,SpeciesB`` (comma-separated, no space).
-    - ``--outgroup_species``    Outgroup species for the GD node chosen with ``--mrca_node``; only its genes are used as outgroup genes. Requires ``--mrca_node`` (exit 2 without it).
-    - ``--split_groups``        Number of partitions for HYDE batch processing (default is 1).
-    - ``--output_dir``          Output directory (default: current working directory).
-
-Output:
-    - ``hyde_out.txt``            Full HyDe output table with columns: P1, Hybrid, P2, Zscore, Pvalue, Gamma, and site-pattern counts (AAAA, AAAB, AABA, AABB, AABC, ABAA, ABAB, ABAC, ABBA, BAAA, ABBC, CABC, BACA, BCAA, ABCD).
-    - ``hyde_filtered_out.txt``   Tests rejected by the Benjamini-Hochberg procedure at a false discovery
-      rate of 0.05 over all tests of the run (every GD node, ``--split_groups`` batch and outgroup species
-      together), with |Z| not the sentinel 99999.9 and 0 < gamma < 1. The correction does not depend on
-      the number of ``--split_groups`` batches (earlier versions: P < 0.05 / triples of the same HyDe run,
-      a Bonferroni correction per HyDe run). ``hyde_out.txt`` keeps all raw P-values for another
-      correction.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap
-
-    Outputs: ``hyde_out.txt``, ``hyde_filtered_out.txt``, and ``hyde_summary.txt``.
-
-Interpretation:
-    In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates each, 1,000 families,
-    base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer made a call (a row of
-    ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid of the two candidate
-    parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin
-    (autopolyploidy, a diploid with one or two ancestral WGDs, introgression into a diploid) and in
-    17/20 = 0.85 (0.621-0.968) replicates with a true allopolyploid origin. Its output is a summary and
-    visualisation of HyDe output on GD-derived gene sets, not evidence of hybrid origin on its own.
-    Hybrid_Tracer has changed since that commit only in one import for Python 3.9.
-
-
-16. Hybrid_Visualizer
-----------------------
-
-Description:
-    To visualize HyDe-derived admixture summaries, highlighting gamma values and tested triplets on the species tree.
-
-Required Parameters:
-    - ``--hyde_out``        File containing the result of HyDe from Hybrid_Tracer.
-    - ``--input_sps_tree``  A species tree file in Newick format.
-
-Optional Parameters:
-    - ``--node``            Node model, stack up all the heatmaps for each monophyletic clade respectively, only the squares in all heatmaps were light, the square after superimposition will be light.
-    - ``--output_dir``      Output directory (default: current working directory).
-
-Output:
-    - Heatmap PDF(s) showing HyDe gamma summaries across species pairs, annotated on the species tree.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer Hybrid_Visualizer --hyde_out hyde_filtered_out.txt --input_sps_tree sptree.nwk
-
-    Combined figure legend: red = focal hybrid/clade, blue = target internal node label in ``--node`` mode, yellow = γ values, white = tested HyDe combinations.
-
-
-17. HaploFinder
-----------------
-
-Description:
-   A unified pipeline that extracts GD-derived gene pairs from rooted gene
-   family trees, preserves raw gene-tree pair colors, renders chromosome-level
-   synteny dotplots using projection-aware colors, and detects local
-   conversion-like zones via color-pattern scanning.
-
-   When ``--parental_sps`` and ``--hyb_sps`` are provided, subgenome assignment
-   (A/B/...) is performed inline using S-node sister-clade logic: for each
-   hybrid-species gene, the algorithm walks upward to the nearest S (speciation)
-   node and inspects the sister clade. If the sister clade contains exactly one
-   parental species tag and no other hybrid genes, the gene is assigned the
-   corresponding subgenome label (A, B, ...). Labels are derived from the sorted
-   order of ``--parental_sps``. Optional ``--input_fasta`` triggers FASTA
-   partitioning of the hybrid proteome into per-subgenome files.
-
-Required Parameters:
-    - ``--input_GF_list``   Tab-delimited mapping file (GF_ID<TAB>gene_tree_path).
-    - ``--input_imap``      Two-column mapping file (gene_id<TAB>species_name).
-    - ``--input_sps_tree``  Species tree file in Newick format.
-    - ``--species_a``       Name of species A (typically the diploid/donor).
-    - ``--species_b``       Name of species B (typically the polyploid/hybrid).
-    - ``--species_a_gff``   Gene position table for species A in WGDI style: chromosome, gene ID, start, end, strand, gene order (6 tab-separated columns; not raw GFF3).
-    - ``--species_b_gff``   Gene position table for species B in the same 6-column WGDI style.
-    - ``--species_a_lens``  Chromosome file for species A: chromosome<TAB>number of genes (WGDI lens).
-    - ``--species_b_lens``  Chromosome file for species B: chromosome<TAB>number of genes (WGDI lens).
-
-Optional Parameters:
-    - ``--gd_support``      Minimum support of GD nodes used for pair extraction
-                            (range: 0-100, default is 50).
-    - ``--pair_support``    Minimum support of ortholog/speciation pair nodes
-                            (range: 0-100, default is 50).
-    - ``--parental_sps``    Parental species names for subgenome assignment;
-                            space-separated, quoted string (e.g., ``"ARD ARI"``).
-                            Requires ``--hyb_sps``.
-    - ``--hyb_sps``         Hybrid species name for subgenome assignment.
-                            Requires ``--parental_sps``.
-    - ``--input_fasta``     Input FASTA file (.fa/.fasta). If provided, triggers
-                            per-subgenome FASTA partitioning using assignments
-                            from ``haplofinder_output.tsv``.
-    - ``--visual_chr_a``    Optional chromosome list file for species A visualization subset.
-    - ``--visual_chr_b``    Optional chromosome list file for species B visualization subset.
-    - ``--size``            Point size in dotplot rendering (positive float, default is 0.0005).
-    - ``--output_dir``      Output directory (default: current working directory).
-
-Gene conversion detection parameters:
-    - ``--min_shared_pairs``  Minimum gene pairs required between two chromosomes
-                              to infer a chromosome-pair projection by collinear
-                              coverage (default is 5).
-    - ``--min_conv_pairs``    Minimum gene pairs on a chromosome pair to attempt
-                              gene conversion detection (default is 10).
-Output:
-    - ``haplofinder_output.tsv``  17-column unified table including raw pair color,
-                                   projection color/type, inferred exchange direction,
-                                   subgenome labels, and conversion-zone annotations.
-    - ``haplofinder_pairs_dotplot.pdf``    Vector dotplot of GD pairs.
-    - ``haplofinder_pairs_dotplot.png``    Raster dotplot of GD pairs.
-
-    When ``--input_fasta`` is provided, additionally:
-        - ``split_assignment.tsv``        Per-gene subgenome assignments.
-        - ``split_subgenome_A.fasta``     Subgenome-A FASTA sequences.
-        - ``split_subgenome_B.fasta``     Subgenome-B FASTA sequences.
-        - ``split_summary.txt``           Partitioning statistics.
-
-Example:
-    .. code-block:: bash
-
-        PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens
+.. TODO 45: revisit the last bullet with the WGD-near-outgroup results of
+   5_revision/45_rooting_with_wgd.
 
 
-For additional modules and detailed usage examples, refer to the relevant sections in this documentation.
+GD_Loss_Tracker
+~~~~~~~~~~~~~~~
+
+Follows the two copies of each duplication down the species tree and reports, per species, how
+many of the two copy lineages it kept, and where along the tree they were lost. Detects
+duplications itself with the GD_Detector rule. The full description of states, counting modes
+and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
+
+.. code-block:: bash
+
+   PhyloTracer GD_Loss_Tracker \
+     --input_GF_list example_data/12_GD_Loss_Tracker/GF_ID2path.imap \
+     --input_sps_tree example_data/12_GD_Loss_Tracker/sptree.nwk \
+     --input_imap example_data/12_GD_Loss_Tracker/gene2sps.imap
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (rooted trees).
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (bifurcating).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--gd_node SP1,SP2``
+     - all GDs
+     - Keep GDs mapped exactly to the MRCA of the two species, then trace their descendants;
+       repeat for several nodes. Not a loss-location filter. ``--mrca_node`` is an alias.
+   * - ``--target_species SP``
+     - all
+     - Keep output rows and paths ending in SP; repeat for several species. Applied after the
+       inference.
+   * - ``--include_unobserved_species`` / ``--no-include_unobserved_species``
+     - on
+     - Classify species absent from the whole family by GD-child presence (marked
+       ``Species in family`` = ``no``). The ``--no-`` form gives them ``NA`` (use it with
+       incomplete genomes or transcriptomes).
+   * - ``--node_count_mode {parsimony,accumulate}``
+     - ``parsimony``
+     - ``parsimony``: assign each loss type to fully affected clades and count it once per
+       GD, node and type. ``accumulate``: count every descendant-species path transition.
+   * - ``--parsimony_min_support_species INT``
+     - 2
+     - Minimum affected species at an internal node in parsimony mode; terminal assignments are
+       exempt.
+   * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
+       ``--dup_species_num``, ``--deepvar``
+     - 50, 0, 0, 2, 1
+     - Duplication detection, as in GD_Detector. Use the same values as there.
+
+Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
+
+**Outputs.** ``gd_loss.csv`` (one row per GD and species: A/B gene lists and counts,
+``Species final loss type`` 2_2 / 2_1 / 2_0, ``Lost copy``, numeric paths),
+``gd_loss_events.tsv`` (one row per copy-resolved loss event), ``gd_loss_node_summary.tsv``
+(loss transitions per species-tree node: ``P2_0/P2_1/P1_0`` or ``C2_0/C2_1/C1_0``),
+``numed_sptree.nwk``. Join with GD_Detector on ``Tree ID`` + ``GD node``, not on ``GD ID``.
+
+**Tested limits.** On simulated WGDs with incomplete lineage sorting, the per-species loss call
+(2_1 or 2_0) had precision 0.856 at recall 1.000, while simply counting
+the genes of each species in the family gave precision 1.000 and recall 0.994. Which copy (A or
+B) was lost had precision of about 0.5 under incomplete lineage sorting. In families without
+incomplete lineage sorting all calls were correct. **To ask whether a species lost a copy, count
+its genes in the family**; read ``Lost copy`` and the loss node as unreliable when incomplete
+lineage sorting is likely. A check that removes the over-calls was tested and not added, because
+it was no better than gene counts.
+
+
+Hybridization and subgenomes
+----------------------------
+
+Hybrid_Tracer
+~~~~~~~~~~~~~
+
+Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and summarizes the
+admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
+on its own (see Tested limits).
+
+**Rule.** Duplications are detected with the GD_Detector rule (default thresholds). A
+species-tree node is analysed when at least 10 of its duplications are typed AABB, AXBB or AABX
+and at least 0.1 of these are AXBB or AABX (fixed thresholds). For each such node, one outgroup
+species is searched on the sister branch in topological-distance order; duplications are
+grouped by the first candidate species that has a usable outgroup gene, and each group is
+analysed separately.
+
+**Input.** Gene-tree list, a matching list of alignments (``family_ID<TAB>alignment_path``),
+gene-to-species map, species tree.
+
+.. code-block:: bash
+
+   PhyloTracer Hybrid_Tracer \
+     --input_GF_list example_data/15_Hybrid_Tracer/gf.txt \
+     --input_Seq_GF_list example_data/15_Hybrid_Tracer/gf_aln.txt \
+     --input_sps_tree example_data/15_Hybrid_Tracer/sptree.nwk \
+     --input_imap example_data/15_Hybrid_Tracer/gene2sps.imap
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--input_Seq_GF_list FILE``
+     - required
+     - Alignment list with the same family IDs.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (bifurcating).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--mrca_node SP1,SP2``
+     - all nodes
+     - Analyse only the duplication node at the MRCA of the two species (first valid pair).
+   * - ``--outgroup_species SP``
+     - automatic
+     - Outgroup species for the node chosen with ``--mrca_node``; requires it (exit 2 without).
+   * - ``--split_groups INT``
+     - 1
+     - Number of batches for HyDe.
+
+Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
+``--skip_trees_with_unmapped_genes``.
+
+**Outputs.** ``hyde_out.txt`` (every HyDe test: ``Outgroup``, ``P1``, ``Hybrid``, ``P2``,
+``Zscore``, ``Pvalue``, ``Gamma`` and the site-pattern counts), ``hyde_filtered_out.txt`` (tests
+rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 over all tests of
+the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
+nodes, events, triples and the filter used), ``hyde_event_assignments.tsv`` (which duplication
+went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
+
+**Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
+each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer
+made a call (a row of ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid
+of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates
+without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs,
+introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true
+allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived
+gene sets, not evidence of hybrid origin on its own. That test used a per-run Bonferroni filter;
+re-filtering its raw output with the Benjamini-Hochberg filter of this version gave calls in
+17/50 replicates without and 17/20 with an allopolyploid origin. ``hyde_out.txt`` keeps every
+raw P-value for another correction.
+
+
+HaploFinder
+~~~~~~~~~~~
+
+Extracts gene pairs between two species (typically a diploid relative, species A, and a
+polyploid or hybrid, species B) from rooted gene-family trees, colours each pair by whether it
+comes from a speciation node or from across a duplication, and draws them on a
+chromosome-level dotplot. Also lists candidate conversion-like zones and can draw a
+microsynteny plot of one region. Subgenome assignment of the polyploid's genes is described
+separately (pending).
+
+**Pairs and colours.** Red pairs come from speciation nodes (support >= ``--pair_support``);
+blue pairs are genes of A and B in opposite child clades of a duplication node (node and both
+children with support >= ``--gd_support``; of nested duplication nodes the independent
+innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
+colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
+``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
+order, explicit A/B/D chromosome suffixes (support from at least 60 % of donor chromosomes),
+numeric ``N -> kN`` chromosome numbering (whole-genome offsets), and otherwise normalized anchor
+coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
+unmatched is ``homeologous`` only to the species-A chromosome with the most shared anchors, if
+that support is at least 1.15 times the next one; every other chromosome pair (for example the
+partners of a translocation) is ``ambiguous`` and keeps its raw colour.
+
+**Input.** Gene-tree list (rooted), gene-to-species map, species tree, and for each of the two
+species a gene position table (6 columns, WGDI style) and a chromosome table (WGDI lens); see
+:doc:`input_files`.
+
+.. code-block:: bash
+
+   PhyloTracer HaploFinder \
+     --input_GF_list example_data/17_Haplofinder/gf.txt \
+     --input_imap example_data/17_Haplofinder/gene2sps.imap \
+     --input_sps_tree example_data/17_Haplofinder/sptree.nwk \
+     --species_a ard --species_b arh \
+     --species_a_gff example_data/17_Haplofinder/ard.gff \
+     --species_b_gff example_data/17_Haplofinder/arh.gff \
+     --species_a_lens example_data/17_Haplofinder/ard.lens \
+     --species_b_lens example_data/17_Haplofinder/arh.lens
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list (rooted trees).
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree (bifurcating).
+   * - ``--species_a``, ``--species_b``
+     - required
+     - The two species compared (names as in the map); B is drawn on the y axis.
+   * - ``--species_a_gff``, ``--species_b_gff``
+     - required
+     - Gene position tables: chromosome, gene ID, start, end, strand, gene order (6
+       tab-separated columns; not raw GFF3).
+   * - ``--species_a_lens``, ``--species_b_lens``
+     - required
+     - Chromosome tables: chromosome, number of genes (WGDI lens).
+   * - ``--gd_support INT``
+     - 50
+     - Minimum support of duplication nodes used for blue pairs (0-100).
+   * - ``--pair_support INT``
+     - 50
+     - Minimum support of speciation nodes used for red pairs (0-100).
+   * - ``--visual_chr_a``, ``--visual_chr_b``
+     - all
+     - Chromosome list (one per line): draw only these chromosomes. Plotting only; either may be
+       given alone.
+   * - ``--size FLOAT``
+     - 0.0005
+     - Dot size in the dotplot.
+   * - ``--min_shared_pairs INT``
+     - 5
+     - Minimum pairs between two chromosomes to infer their projection.
+   * - ``--min_conv_pairs INT``
+     - 10
+     - Minimum pairs on a chromosome pair to scan it for conversion-like zones.
+   * - ``--min_conv_run INT``
+     - 5
+     - Minimum zone length in genes (the smaller of the distinct species-A and species-B gene
+       counts).
+   * - ``--micro_region CHR:START-END``
+     - none
+     - Draw a microsynteny plot of this species-B region (see below).
+   * - ``--micro_parent_region CHR:START-END``
+     - automatic
+     - Species-A region of the microsynteny plot.
+   * - ``--micro_synteny FILE [FILE ...]``
+     - none
+     - Collinearity files for the grey links and the automatic region choice.
+   * - ``--micro_parent2 SP``, ``--micro_parent2_gff FILE``, ``--micro_parent2_region CHR:START-END``
+     - none
+     - A second parent drawn below species B (needs ``--micro_region``; no lens file needed).
+   * - ``--hyb_sps``, ``--parental_sps``, ``--input_fasta``
+     - none
+     - Subgenome assignment and FASTA partitioning; see the subgenome section below.
+
+Also accepts ``--output_dir`` (default ``haplofinder/``) and
+``--skip_trees_with_unmapped_genes``. Species of the gene trees that are not in the species tree
+are reported with a warning and the trees are kept.
+
+**Outputs.**
+
+- ``haplofinder_output.tsv``: comment lines starting with ``#``, then one row per pair with
+  17 columns: ``<A>_gene``, ``<B>_gene``, ``<A>_chr``, ``<B>_chr``, ``<A>_start``, ``<A>_end``,
+  ``<B>_start``, ``<B>_end``, ``Raw_pair_color``, ``Pair_color``, ``Projection_type``
+  (``primary``, ``homeologous``, ``ambiguous`` or ``.``), ``Pair_type`` (``Orthologs`` for red,
+  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (a heuristic label;
+  ``.`` = not inferred), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
+  ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
+  subgenome assignment). ``<A>``/``<B>`` are the species names.
+- ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured
+  by ``Pair_color``.
+- With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``.
+
+**Candidate conversion-like zones.** For each chromosome pair with a confident projection and at
+least ``--min_conv_pairs`` pairs, pairs are split into collinear chains (consecutive pairs at
+most 50 genes apart on both genomes). A zone is a run of signal-colour pairs (``Raw_pair_color``
+blue on a primary projection, red on a homeologous one) of at least ``--min_conv_run`` genes with
+background-colour pairs of the same chain on both sides (a run near a species-B chromosome end
+needs background on the inner side only). No significance test is made. The zones are
+candidates for follow-up (read coverage, SNP evidence), not detected conversions; see Tested
+limits.
+
+**Microsynteny plot of one region.** ``--micro_region`` draws the species-A region on top, the
+species-B region in the middle and the optional second parent below, with genes as grey boxes and
+straight links:
+
+- red: GD ortholog, a parent gene and a species-B gene in the *same* child clade of a GD node;
+- blue: GD paralog, the two genes in *opposite* child clades of a GD node;
+- grey: a syntenic pair from ``--micro_synteny`` (MCScanX ``.collinearity``, JCVI
+  ``.anchors``, WGDI blocks or two-column gene pairs; one file may hold both parents), drawn
+  underneath.
+
+A GD node here is a supported duplication node (node and both children at ``--gd_support``)
+whose two children both contain species B; of nested GD nodes the innermost is used. Speciation
+pairs outside such a node (for example in a single-copy family) are not red, so the red links are
+not the dotplot's red pairs. Unless ``--micro_parent_region`` / ``--micro_parent2_region`` is
+given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart)
+on the parent chromosome with the most partners of the region's genes: syntenic partners when
+``--micro_synteny`` pairs the region with that parent, otherwise the red and blue partners (a
+warning is logged). Regions are written ``chr05:540000-1200000`` or ``chr05:0.54-1.2Mb``
+(``k``/``kb``/``M``/``Mb``; a unit after END applies to both numbers). The ``.tsv`` has one row
+per drawn link (species-B gene and position, parent, parent gene and position, colour,
+``syntenic``), ``# summary`` lines with per-parent red / blue / grey counts and partners outside
+the drawn region, and ``# region`` lines with each track's region, gene count, orientation and
+how it was chosen. A parent track whose pairs run opposite to species B is drawn right to left
+(label END-START).
+
+.. code-block:: bash
+
+   PhyloTracer HaploFinder \
+     --input_GF_list example_data/17_Haplofinder/gf.txt \
+     --input_imap example_data/17_Haplofinder/gene2sps.imap \
+     --input_sps_tree example_data/17_Haplofinder/sptree.nwk \
+     --species_a ard --species_b arh \
+     --species_a_gff example_data/17_Haplofinder/ard.gff \
+     --species_b_gff example_data/17_Haplofinder/arh.gff \
+     --species_a_lens example_data/17_Haplofinder/ard.lens \
+     --species_b_lens example_data/17_Haplofinder/arh.lens \
+     --micro_region chr01:94-94.8Mb --output_dir haplofinder_micro
+
+The bundled example has only 100 gene trees, so this region gets a handful of links and a short
+automatic parent region; with sparse data give ``--micro_parent_region``. The showcase figures
+of peanut regions (both parents, whole-genome synteny) were the top 0.2 % of 1,201 scanned
+60-gene windows by colour purity; the genome-wide median purity of the expected colours was
+0.750, so a typical region is less clean than a showcase.
+
+**Subgenome assignment** (``--hyb_sps``, ``--parental_sps``, ``--input_fasta``).
+
+.. TODO 46: subgenome assignment of HaploFinder is pending the study
+   5_revision/46_subgenome_tree_synteny (gene-tree votes pooled over synteny blocks). Fill in from
+   its OUTCOME.md: the rule as implemented (see 40_haplofinder_subgenome_assignment DOCS_TODO item 1:
+   walk from the gene to speciation nodes, sister clade with exactly one parental species;
+   duplication nodes skipped; trees lacking a parent give no call), labels follow the parental
+   names sorted as text (ARD = A, ARI = B), the outputs split_assignment.tsv,
+   split_subgenome_<X>.fasta, split_summary.txt, and the accuracy statement: with chromosome-level
+   assemblies whose chromosomes carry subgenome labels, chromosome position was more accurate
+   (peanut SNP truth 97.5 % vs 92.7 % on 56 % of genes called; held-out simulation -1.2 to -3.1
+   points), useful only when exchanges move more than ~2-5 % of genes.
+
+.. note::
+
+   The description and accuracy of subgenome assignment will be added after the current study.
+   Assignment needs the parental (progenitor) lineages in the gene trees; see
+   :doc:`limitations`.
+
+**Tested limits.**
+
+- Conversion-like zones, held-out simulation (four synthetic genome layouts not used for tuning;
+  colour level): 0.945 of zones overlapped a true tract; tracts of >= 10 genes were found in
+  0.935 of cases, tracts of 10-19 genes in 0.81 and of 5-9 genes in only 0.39; genomes without any
+  conversion had 0.82 false zones each (0.13-1.40 by layout, more when gene-tree colour errors are
+  clustered); zone boundaries were off by a median of 3 genes, and a long tract can appear as
+  several zones. Conversions that put the other parent's sequence on species B's own subgenome
+  ("blue islands") are mostly invisible (1 of 33 found), because the gene tree places the
+  converted copy with the other parent. The defaults were chosen on peanut data, where all 13
+  reported zones overlapped a tract of genes with SNP-inferred subgenome origin differing from
+  their chromosome and 6 of 10 such tracts of >= 10 genes were found; that is not an independent
+  validation. No real data set with independently known conversions was tested.
+- Chromosome pairs without a confident projection (for example translocation partners) are not
+  scanned; a species-B chromosome made of two species-A chromosomes in similar proportions
+  (fusion) is not scanned against either when names have no ``N -> kN`` or suffix structure; a
+  second species-A-like chromosome (fission) is labelled homeologous to its donor.
+- Microsynteny: links come only from gene trees with a qualifying GD node, so regions whose genes
+  are in few gene trees have few links; above about 200 genes on a track, gene boxes merge and
+  links overlap (a warning is logged): choose a smaller region. A second parent costs one more
+  pass over the gene trees.
+
+
+Visualizers
+-----------
+
+The visualizers draw the results of other commands. They need PyQt5 (``pip install
+"PhyloTracer[viz]"``; on a server set ``QT_QPA_PLATFORM=offscreen``). In tests, every number they
+read equalled the tables written by GD_Detector and GD_Loss_Tracker.
+
+Tree_Visualizer
+~~~~~~~~~~~~~~~
+
+Draws each gene tree with coloured annotation columns for its genes, an optional heat map and
+optional GD marks, and (with a species tree and a family map) the species tree with the families
+that duplicated at each node.
+
+.. code-block:: bash
+
+   PhyloTracer Tree_Visualizer \
+     --input_GF_list example_data/09_Tree_Visualizer/GF_ID2path.visual20.imap \
+     --input_imap example_data/09_Tree_Visualizer/gene2sps.imap \
+     --gene_categories example_data/09_Tree_Visualizer/Family.imap example_data/09_Tree_Visualizer/Order.imap \
+     --input_sps_tree example_data/09_Tree_Visualizer/sptree.nwk \
+     --heatmap_matrix example_data/09_Tree_Visualizer/heatmap_matrix.txt \
+     --visual_gd
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--gene_categories FILE [FILE ...]``
+     - none
+     - ``gene_ID<TAB>label`` files, one annotation column each. An optional first line
+       ``gene_id<TAB>Title`` sets the column title. Gene IDs are matched exactly. The first file
+       is also the family map of the species-tree figure.
+   * - ``--keep_branch {0,1}``
+     - 0
+     - 1 = draw branch lengths; otherwise tips are aligned.
+   * - ``--tree_style {r,c}``
+     - ``r``
+     - Rectangular or circular layout.
+   * - ``--input_sps_tree FILE``
+     - none
+     - Species tree; required with ``--visual_gd`` and for the species-tree figure.
+   * - ``--heatmap_matrix FILE``
+     - none
+     - Numeric matrix with gene IDs as row names (tab-separated ``.txt``/``.tsv``, or ``.csv``,
+       ``.xls``, ``.xlsx``); values in 0-100. A gene that is not a row gets empty cells.
+   * - ``--visual_gd``
+     - off
+     - Mark GD nodes on the gene trees.
+   * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
+       ``--dup_species_num``, ``--deepvar``
+     - 50, 0, 0, 2, 1
+     - GD rule of GD_Detector, used by ``--visual_gd`` and the species-tree figure.
+
+Also accepts ``--threads`` (each tree is drawn into its own file), ``--output_dir`` (default
+``tree_visualizer/``) and ``--skip_trees_with_unmapped_genes``.
+
+**Outputs.** ``<family_ID>.pdf`` per gene tree; ``genefamily_map2_sptree.pdf`` with
+``--gene_categories`` and ``--input_sps_tree``: a family is marked at a species-tree node only for
+a GD (GD_Detector rule and thresholds) at which the family has genes in both GD child clades.
+
+GD_Visualizer
+~~~~~~~~~~~~~
+
+Draws the GD counts and types of a GD_Detector run on the species tree.
+
+.. code-block:: bash
+
+   PhyloTracer GD_Visualizer \
+     --input_sps_tree example_data/11_GD_Visualizer/numed_sptree.nwk \
+     --gd_result example_data/11_GD_Visualizer/gd_result_relaxed.txt \
+     --input_imap example_data/11_GD_Visualizer/gene2sps.imap
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_sps_tree FILE``
+     - required
+     - The ``numed_sptree.nwk`` of the same GD_Detector run. The run stops with an input error if
+       a GD level of ``--gd_result`` is not a node of this tree.
+   * - ``--gd_result FILE``
+     - required
+     - ``gd_result_<mode>.txt`` of GD_Detector.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--output_dir DIR``
+     - ``gd_visualizer/``
+     - The figure is ``gd_visualizer.pdf``. ``--output PDF`` (one file) is a deprecated alias.
+
+GD_Loss_Visualizer
+~~~~~~~~~~~~~~~~~~
+
+Draws the per-node copy states (2-2 / 2-1 / 2-0) and loss counts of a GD_Loss_Tracker run on
+the species tree.
+
+.. code-block:: bash
+
+   PhyloTracer GD_Loss_Visualizer \
+     --gd_loss_result example_data/12_GD_Loss_Tracker/gd_loss_tracker/parsimony/gd_loss.csv \
+     --input_sps_tree example_data/12_GD_Loss_Tracker/gd_loss_tracker/parsimony/numed_sptree.nwk
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--gd_loss_result FILE``
+     - required
+     - ``gd_loss.csv`` of GD_Loss_Tracker. Keep ``gd_loss_node_summary.tsv`` of the same run next
+       to it: node-loss counts are read from it.
+   * - ``--input_sps_tree FILE``
+     - required
+     - The ``numed_sptree.nwk`` of the same GD_Loss_Tracker run.
+   * - ``--output_dir DIR``
+     - ``gd_loss_visualizer/``
+     - The figure is ``gd_loss_visualizer.pdf``. ``--output PDF`` is a deprecated alias.
+
+Without ``gd_loss_node_summary.tsv`` the counts are rebuilt from ``gd_loss_events.tsv`` of the
+same run; without both, parsimony counts come from the ``GD loss pattern`` column, which lists
+internal nodes only (a warning is logged). Loss counts are written next to internal nodes only.
+
+Hybrid_Visualizer
+~~~~~~~~~~~~~~~~~
+
+Draws HyDe results on the species tree as heat maps of gamma, one figure per tested hybrid
+species (or, with ``--node``, per internal node).
+
+.. code-block:: bash
+
+   PhyloTracer Hybrid_Visualizer \
+     --hyde_out example_data/16_Hybrid_Visualizer/hyde_out.txt \
+     --input_sps_tree example_data/16_Hybrid_Visualizer/sptree.nwk
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--hyde_out FILE``
+     - required
+     - ``hyde_out.txt`` or ``hyde_filtered_out.txt`` of Hybrid_Tracer.
+   * - ``--input_sps_tree FILE``
+     - required
+     - Species tree.
+   * - ``--node``
+     - off
+     - One figure per internal node (heat maps of its clade stacked) instead of one per hybrid
+       species.
+
+Also accepts ``--output_dir`` (default ``hybrid_visualizer/``).
+
+**Outputs.** ``<species>.png`` per tested hybrid species (``<node>.png`` with ``--node``). Legend:
+red = focal hybrid or clade, blue = target internal node label (``--node``), yellow = gamma
+values, white = tested HyDe combinations. Figures of ``hyde_out.txt`` show every test, not only
+the significant ones; they inherit the limits of Hybrid_Tracer.
