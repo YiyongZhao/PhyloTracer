@@ -28,6 +28,11 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **README: rooting section describes the outgroup-first flow as the default; the six-criterion score is the
+  optional `composite` mode** (rooter step 8, 2026-12-12), with the SimPhy benchmark of this version (1,600
+  families with known roots): all trees 0.544 (`composite`) -> 0.691 (`outgroup_first` before step 4) -> 0.730
+  (this version; OrthoFinder 2.3.8: 0.728); `composite` gives the same roots as before on all 4,436 benchmark
+  trees.
 - **Hybrid_Tracer: `get_dynamic_basal_set_for_gd` calls `Phylo_Rooter.get_outgroup_layers`** (rooter step 7,
   2026-12-12) instead of keeping its own copy of the walk; same result on every species subset of four test
   species trees. No module calls the function at present.

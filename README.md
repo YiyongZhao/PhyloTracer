@@ -37,7 +37,7 @@ An integrated phylogenomics toolkit designed for comprehensive post–gene-tree 
 ---
 ## What does PhyloTracer do?
 
-`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It employs a six-metric composite scoring framework for gene tree rooting, identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, screens hybridization-related signals via HyDe on GD-derived gene sets, and detects ancient recombination events on chromosomal synteny dotplots with subgenome-aware ortholog partitioning.
+`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It roots gene trees on species-tree-defined outgroups (with OrthoFinder's S_IO/S_AD rule for outgroup paralogs and an optional six-metric composite score), identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, screens hybridization-related signals via HyDe on GD-derived gene sets, and detects ancient recombination events on chromosomal synteny dotplots with subgenome-aware ortholog partitioning.
 All 17 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
 
 ---
@@ -86,8 +86,8 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 ---
 ## Features
 
-- **Multi-criterion rooting** (via `Phylo_Rooter`):  
-  Evaluates candidate roots from four strategies (outgroup, GD-node, TipDev, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, RF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
+- **Outgroup-first rooting** (via `Phylo_Rooter`):  
+  Roots each gene tree on its outgroup layer from the species tree; trees whose outgroup genes are split by old duplications are rooted by the S_IO/S_AD rule of OrthoFinder, ties flagged as ambiguous. An optional mode (`--root_mode composite`) scores outgroup, GD-node, TipDev and MinVar candidates with a six-metric composite score (OD, BLV, GD, SO, GDC, RF).
 
 - **Topology statistics** (via `TreeTopology_Summarizer`):  
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
@@ -327,7 +327,7 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
 
-**Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Outgroup-first mode" in the rooting section. Trees without such a branch are rooted by the outgroup rule of OrthoFinder (S_IO/S_AD, Emms & Kelly 2019). `--root_mode composite` (formerly `score`) restores the earlier behaviour.
+**Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Rooting principle". Trees without such a branch are rooted by the outgroup rule of OrthoFinder (S_IO/S_AD, Emms & Kelly 2019). `--root_mode composite` (formerly `score`) restores the earlier behaviour.
 
 **HaploFinder assigns subgenomes from gene trees; with a chromosome-level assembly, chromosome position is more accurate.** In peanut (*Arachis hypogaea* Tifrunner), scored against 12.1 million A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), HaploFinder assigned 56 % of annotated genes, and 92.7 % of these correctly; assigning every gene by the subgenome of its chromosome gave 97.5 %, and on the genes HaploFinder assigned, 98.7 %. A rule that takes the diploid progenitor with the higher BLASTN identity gave 91.6 % on the same genes. HaploFinder is intended for polyploids without a chromosome-level assembly or with uncertain subgenome labels; agreement with chromosome labels is not a measure of its accuracy.
 
@@ -342,16 +342,27 @@ This section follows an OrthoFinder-like CLI reference style with compact layout
 
 ### Rooting principle (for `Phylo_Rooter`)
 
-`Phylo_Rooter` selects gene-tree roots by scoring multiple candidate roots and choosing the best-ranked result.
+`Phylo_Rooter` roots each gene tree on its outgroup (default, `--root_mode outgroup_first`). The six-criterion composite score of earlier versions is an optional mode (`--root_mode composite`) and the fallback for a tree in which the outgroup gives no root.
 
-**1. Candidate root generation**
+**1. The outgroup of a gene tree (outgroup layers)**
 
-- Outgroup-based candidates
+Going down the species tree, each split spanned by the family's species gives its smaller side as one outgroup layer, outermost first (for the species tree `(((A,B),O2),O1)`: L1 = O1, L2 = O2, L3 = A; a family without O1 starts with L1 = O2). L1 is the outgroup. L2 is used as a consistency check: `outgroup_conflict` = 1 marks a tree whose L2 genes do not split off from the rest of the non-L1 genes (an L2 gene nested among ingroup genes, or one copy of a duplication without an L2 gene). `--outgroup FILE` (one species per line) replaces L1 by the listed species in every family that contains any of them; a family without them is rooted on its own L1 (`outgroup_source` = `manual_absent`).
+
+**2. Default flow (`--root_mode outgroup_first`)**
+
+1. A tree of one species or with at most three genes is written midpoint-rooted and not scored (`midpoint_skipped`).
+2. If one branch separates exactly the outgroup genes from all other genes, the tree is rooted on it, as in plain outgroup rooting (`outgroup`).
+3. Otherwise the outgroup genes fall into several clades (outgroup paralogs from a duplication before the outgroup split, or gene-tree error), and the tree is rooted by the outgroup rule of OrthoFinder (`outgroup_rule`), re-implemented from its description (Emms & Kelly 2019, *Genome Biol.* 20:238; OrthoFinder 2.3.8 behaviour, no OrthoFinder code). Genes are labelled outgroup or ingroup. At a node whose three sides are pure outgroup, pure ingroup and mixed, the branch to the mixed side is a candidate root; at a node with two or more mixed sides, the branch to each mixed side is a candidate. Each candidate is scored with max(S_AD, S_IO), which measure how well the branch fits a duplication older than the outgroup split (S_AD) or the outgroup/ingroup split itself (S_IO). Ties go to the lower duplication + loss cost (2D+L of the LCA reconciliation), then to the sorted leaf names, and the tree is flagged `ambiguous` = 1. An ingroup gene nested inside the outgroup clade is therefore read as part of an old duplication with losses, not as a misplaced gene (an ingroup gene just outside the outgroup clade leaves a clean outgroup branch, step 2). Branch lengths are not used.
+4. Only a tree in which the rule finds no candidate is rooted by the six-criterion score over duplication-node and statistical candidates (`composite_fallback`; see 3).
+
+**3. Optional six-criterion composite score (`--root_mode composite`)**
+
+`--root_mode composite` (called `score` before 1.1.0; the old name is still accepted) chooses every root by the six-criterion score, as earlier versions did, and reproduces their roots. Candidate roots come from four sources:
+
+- Outgroup-based candidates (every outgroup gene, the MRCA of every pair of outgroup genes, the MRCA of all outgroup genes)
 - GD-node-based candidates
 - TipDev candidates (lowest mean absolute deviation of root-to-tip distances from their median; not the MAD rooting of Tria et al. 2017)
 - MinVar candidates
-
-**2. Root quality metrics**
 
 All six metrics are normalized to [0, 1] (higher = better) via direction-aware min-max normalization before weighting:
 
@@ -364,37 +375,44 @@ All six metrics are normalized to [0, 1] (higher = better) via direction-aware m
 | `GDC` | GD Consistency | higher = better | Mean (size_symmetry × Jaccard) across GD nodes |
 | `RF` | Normalized species-cluster distance to the species tree (see `SpeciesCluster_Distance`; called "MulRF" in earlier versions, but it is not the MulRF distance) | lower = better | Topological concordance with species tree |
 
-**3. Composite scoring**
-
 $$
 \text{score} = \sum_{m} w_m \cdot \widetilde{m}
 $$
 
-where $\widetilde{m} \in [0,1]$ is the direction-corrected normalized value of metric $m$ (higher is always better), and $w_m$ is the weight for that metric. The candidate with the **highest** composite score is selected as the optimal root.
+where $\widetilde{m} \in [0,1]$ is the direction-corrected normalized value of metric $m$ (higher is always better), and $w_m$ is the weight for that metric (`--weights`). The candidate with the **highest** composite score is selected.
 
-**4. Final root selection**
+A known limitation of the score: in the 30-species plant data set of the PhyloTracer paper (9,871 gene families that could be scored), a clean outgroup branch existed in 8,829 trees; in 3,635 of them the score chose another root, always at a duplication node and always at a higher duplication + loss cost than the outgroup root (4.4 more events on average). The score has no gene-loss term and rewards species overlap at the largest duplication, which favours roots at duplication nodes.
 
-- The candidate with the **highest** composite score is selected as the optimal root.
+**4. Accuracy on simulated gene trees**
 
-**5. Outgroup-first mode and a known limitation of the score**
+SimPhy 1.0.2 gene trees with known roots (2026-12-12; species tree of 8 ingroup species and two outgroup lineages; low/high duplication-loss rate x low/high incomplete lineage sorting, 2 replicates, 1,600 families; true gene trees, unrooted, with branch lengths). Fraction of trees rooted on the true root (95 % Wilson interval):
 
-For each gene tree the outgroup is the smaller species clade at the deepest split of the species tree that the gene tree's species span (a tree without the first-diverging lineage uses the next one). With `--root_mode outgroup_first`, a tree in which one branch separates exactly the genes of these species from all other genes is rooted on that branch, as in plain outgroup rooting. In the other trees the outgroup genes fall into several clades (outgroup paralogs from a duplication before the split, or gene-tree error). These trees are rooted by the outgroup rule of OrthoFinder, re-implemented from its description (Emms & Kelly 2019, *Genome Biol.* 20:238; OrthoFinder 2.3.8 behaviour, no OrthoFinder code). Genes are labelled outgroup or ingroup. At a node whose three sides are pure outgroup, pure ingroup and mixed, the branch to the mixed side is a candidate root; at a node with two or more mixed sides, the branch to each mixed side is a candidate. Each candidate is scored with max(S_AD, S_IO), which measure how well the branch fits a duplication older than the outgroup split (S_AD) or the outgroup/ingroup split itself (S_IO). Ties go to the lower duplication + loss cost (2D+L of the LCA reconciliation), then to the sorted leaf names. An ingroup gene nested inside the outgroup clade is therefore read as part of an old duplication with losses, not as a misplaced gene (an ingroup gene just outside the outgroup clade leaves a clean outgroup branch). In simulated gene trees with known roots (SimPhy; 8 conditions, 1,600 families; benchmark of 2026-12-12), the rule recovered the root in 0.72 of trees with an outgroup duplication older than the outgroup split, against 0.37 for the earlier six-criterion score over outgroup candidates. Duplication-node and statistical (TipDev, MinVar) candidates are scored only for a tree in which the rule finds no candidate. Outgroups are taken in layers: going down the species tree, each split spanned by the family gives its smaller side as one layer (for the species tree `(((A,B),O2),O1)`: L1 = O1, L2 = O2, L3 = A). L1 roots the tree; L2 is used as a consistency check, and `outgroup_conflict` = 1 marks a tree whose L2 genes do not split off from the rest of the non-L1 genes (an L2 gene nested among ingroup genes, or one copy of a duplication without an L2 gene). `--outgroup FILE` (one species per line) replaces L1 by the listed species in every family that contains any of them; a family without them is rooted on its own L1 (`outgroup_source` = `manual_absent`). `root_basis.tsv` records for every tree whether its root came from the outgroup branch (`outgroup`), the outgroup rule (`outgroup_rule`), the score over duplication-node and statistical candidates (`score`), was not scored (`unscored`: one species or at most three genes; written midpoint-rooted) or the tree was skipped (`skipped`), and the columns `outgroup_layer` (species-tree depth of the outgroup split, 1 = root split; `manual` for `--outgroup`), `outgroup_source` (`dynamic`, `manual`, `manual_absent`) and `outgroup_conflict` (0, 1, or NA without a second layer).
+| Mode | true root at the outgroup split (n = 1,021) | outgroup duplication older than the outgroup split (n = 198) | one root side with outgroup and ingroup genes (n = 381) | all (n = 1,600) |
+|------|------|------|------|------|
+| `composite` (= earlier default) | 0.733 [0.70, 0.76] | 0.374 [0.31, 0.44] | 0.129 [0.10, 0.17] | 0.544 [0.52, 0.57] |
+| `outgroup_first`, outgroup candidates scored (1.1.0 development) | 1.000 | 0.374 [0.31, 0.44] | 0.026 [0.01, 0.05] | 0.691 [0.67, 0.71] |
+| `outgroup_first`, outgroup rule (this version) | 1.000 | 0.742 [0.68, 0.80] | 0.000 [0.00, 0.01] | 0.730 [0.71, 0.75] |
+| OrthoFinder 2.3.8 | 1.000 | 0.722 [0.66, 0.78] | 0.000 [0.00, 0.01] | 0.728 [0.71, 0.75] |
+
+Without branch lengths `outgroup_first` gives the same roots; with the oldest outgroup lineage removed from every family (1,236 families) it recovers 0.693 (`composite` 0.557). In the third class (incomplete lineage sorting, or a duplication followed by loss, puts outgroup and ingroup genes on one side of the true root) no outgroup-based rule finds the root; 299 of these 381 trees even have a clean outgroup branch. A wrong root still implied the same duplications as the true tree in most trees of the second class (0.985 of the class equivalent downstream) but not of the third (0.304). Of the 280 trees rooted by the outgroup rule, 0.47 had a wrong root (0.26 of those with an old outgroup duplication): 0.61 of the 72 tied trees (`ambiguous` = 1), 0.71 of the 72 untied trees with a second candidate and 0.28 of the 136 trees with a single candidate. No `score_gap` threshold gave at most 2 % wrong roots. `root_method` = `outgroup_rule` is therefore the main warning sign; `ambiguous` = 1 only says that the choice among tied candidates was arbitrary.
+
+**5. Outputs**
+
+`root_basis.tsv` (`outgroup_first` only) records for every tree whether its root came from the outgroup branch (`outgroup`), the outgroup rule (`outgroup_rule`), the six-criterion score over duplication-node and statistical candidates (`score`), was not scored (`unscored`: one species or at most three genes, written midpoint-rooted; or no candidate) or the tree was skipped (`skipped`), and the columns `outgroup_layer` (species-tree depth of the outgroup split, 1 = root split; `manual` for `--outgroup`), `outgroup_source` (`dynamic`, `manual`, `manual_absent`) and `outgroup_conflict` (0, 1, or NA without a second layer).
 
 `stat_matrix.csv` (both modes) has exactly one row per input tree, sorted by tree ID: the six criteria of the written root (empty where not computed), then `root_method` (`outgroup`, `outgroup_rule`, `composite`, `composite_fallback` = six-criterion score in `outgroup_first` mode when the outgroup rule has no candidate, `midpoint_skipped` = one species or at most three genes, written midpoint-rooted, `no_candidate` = written as read, `not_rooted` = skipped, see `skipped_trees.tsv`), `outgroup_type` (`single_copy`, `monophyletic_multi`, `non_monophyletic`, `absent`), `outgroup_species` (`;`-separated), `outgroup_layer`, `outgroup_conflict`, `score_gap` (best minus second-best candidate score, outgroup-rule or six-criterion; NA with one candidate or for a clean outgroup branch) and `ambiguous` (1 when the best score is tied: the root was then chosen by 2D+L and leaf names, or by the candidate-source order for the six-criterion score). Missing values are `NA`.
-
-Use `outgroup_first` whenever such an outgroup branch can be expected. In the 30-species plant data set of the PhyloTracer paper (9,871 gene families that could be scored), the outgroup branch existed in 8,829 trees; in 3,635 of them the default score chose another root, always at a duplication node and always at a higher duplication + loss cost than the outgroup root (4.4 more events on average). The score has no gene-loss term and rewards species overlap at the largest duplication, which favours roots at duplication nodes. `--root_mode composite` (called `score` before 1.1.0; the old name is still accepted) scores outgroup, duplication-node and statistical candidates together, as earlier versions did, and reproduces their results.
 
 ### Phylo_Rooter
 ```
 Description:
-    Roots gene trees using a six-metric composite scoring framework (OD, BLV, GD, SO, GDC, RF) guided by the species tree.
+    Roots gene trees on the outgroup defined by the species tree (default), with OrthoFinder's S_IO/S_AD rule for trees whose outgroup genes form several clades; --root_mode composite uses the six-metric composite score (OD, BLV, GD, SO, GDC, RF).
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
     --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
-    --root_mode             outgroup_first (default): root on the branch that separates exactly the outgroup genes when one exists; otherwise root by the OrthoFinder outgroup rule (S_IO/S_AD), and score duplication-node and statistical candidates only for trees where that rule finds no candidate; writes root_basis.tsv. composite: choose every root by the six-metric score over all candidates (the only mode before 1.1.0; score is its former name, still accepted); see "Outgroup-first mode" above
+    --root_mode             outgroup_first (default): root on the branch that separates exactly the outgroup genes when one exists; otherwise root by the OrthoFinder outgroup rule (S_IO/S_AD), and score duplication-node and statistical candidates only for trees where that rule finds no candidate; writes root_basis.tsv. composite: choose every root by the six-metric score over all candidates (the only mode before 1.1.0; score is its former name, still accepted); see "Rooting principle" above
     --outgroup              Outgroup species, one name per line (names as in --input_imap or the species tree). Families containing any of them are rooted on these species instead of their first outgroup layer; a family with none of them uses its own layer (outgroup_source = manual_absent)
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
