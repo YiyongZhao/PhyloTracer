@@ -413,13 +413,10 @@ haplofinder_parser.add_argument('--size', metavar='FLOAT', type=bounded_float(0.
 haplofinder_parser.add_argument('--hyb_sps', metavar='HYBRID_SPECIES', type=str, required=False, help='Hybrid species name for subgenome assignment. Requires --parental_sps')
 haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Requires --hyb_sps')
 haplofinder_parser.add_argument('--input_fasta', metavar='FASTA_FILE', required=False, help='Input FASTA file (.fa/.fasta). If provided, triggers per-subgenome FASTA partitioning')
-haplofinder_parser.add_argument('--cluster_file', metavar='CLUSTER_FILE', required=False, help=argparse.SUPPRESS)
 haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # --- gene conversion detection (refactored) ---
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
-haplofinder_parser.add_argument('--n_permutations', metavar='INT', type=bounded_int(100), default=None, help=argparse.SUPPRESS)
-haplofinder_parser.add_argument('--p_threshold', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=None, help=argparse.SUPPRESS)
 # Genes missing from --input_imap: every command that reads a gene-tree list and
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
@@ -1026,13 +1023,6 @@ def handle_hybrid_visualizer(cli_args):
 
 def handle_haplofinder(cli_args):
     start_time = time.time()
-    for legacy_name in ("n_permutations", "p_threshold", "cluster_file"):
-        if getattr(cli_args, legacy_name, None) is not None:
-            logger.warning(
-                "--%s is deprecated and has no effect; it is accepted only "
-                "for command compatibility.",
-                legacy_name,
-            )
     parental_sps = cli_args.parental_sps.split() if cli_args.parental_sps else None
     hyb_sps = cli_args.hyb_sps if cli_args.hyb_sps else None
 
@@ -1057,8 +1047,6 @@ def handle_haplofinder(cli_args):
         cli_args.visual_chr_a, cli_args.visual_chr_b, size,
         min_pairs=cli_args.min_conv_pairs,
         min_shared_pairs=cli_args.min_shared_pairs,
-        n_permutations=cli_args.n_permutations or 1000,
-        p_threshold=cli_args.p_threshold if cli_args.p_threshold is not None else 0.05,
         pair_source_dict=pair_source_dict,
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
@@ -1197,7 +1185,6 @@ def _normalize_input_paths(args):
         "hyde_out",
         "heatmap_matrix",
         "input_fasta",
-        "cluster_file",
         "output",
         "species_a_gff",
         "species_b_gff",

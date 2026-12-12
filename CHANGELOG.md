@@ -24,6 +24,10 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **HaploFinder: `--cluster_file`, `--n_permutations` and `--p_threshold` removed.** They were hidden from
+  `--help` and had no effect on any result (accepted with a deprecation warning); a command line that still
+  uses them now stops with "unrecognized arguments". The unused p-value helpers `_binomial_p_value` and
+  `_permutation_p_value` were removed with them.
 - **Phylo_Rooter roots on the outgroup branch by default** (`--root_mode outgroup_first`; was `score`). In simulation
   the score lost 12-14 % of identifiable roots when the outgroup species was absent from a family; `outgroup_first`
   recovered 0.999-1.000 in every tested case (5_revision/15_module_truth_smoke). `--root_mode score` gives the old result.

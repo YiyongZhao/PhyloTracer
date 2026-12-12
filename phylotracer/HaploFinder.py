@@ -23,12 +23,10 @@ import gc
 import importlib
 import logging
 import os
-import random
 import re
 import sys
 import time
 from collections import Counter, defaultdict
-from math import exp, fsum, lgamma, log
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib
@@ -829,8 +827,6 @@ def generate_dotplot(
     file_name, target_chr1=None, target_chr2=None, size=None,
     min_pairs: int = 10,
     min_shared_pairs: int = 5,
-    n_permutations: int = 1000,
-    p_threshold: float = 0.05,
     pair_source_dict: dict = None,
     arh_subgenome_dict: dict = None,
     output_dir: str = ".",
@@ -928,8 +924,6 @@ def generate_dotplot(
     gene_conversion_list = find_gene_conversion(
         raw_pair_colors, dict_gff1, dict_gff2, homolog_pairs,
         min_pairs=min_pairs,
-        n_permutations=n_permutations,
-        p_threshold=p_threshold,
         mode=mode,
     )
 
@@ -1398,63 +1392,12 @@ def read_homolog_pair_map(
 # ======================================================
 
 
-def _binomial_p_value(blue_count: int, total: int, background_blue_rate: float) -> float:
-    """One-tailed binomial P(X >= blue_count | n=total, p=background_blue_rate).
-
-    Uses a log-space PMF seed plus recurrence to avoid float overflow for
-    large ``total``.
-    """
-    if total == 0 or background_blue_rate <= 0:
-        return 1.0
-    if blue_count <= 0:
-        return 1.0
-    if blue_count > total:
-        return 0.0
-    if background_blue_rate >= 1:
-        return 1.0 if blue_count <= total else 0.0
-
-    p = background_blue_rate
-    k = blue_count
-
-    # log-sum-exp over j = k..total: starting a recurrence at P(X = k) gave a
-    # tail of 0 when that term underflows (k far below total * p, true tail ~1)
-    log_terms = [
-        lgamma(total + 1) - lgamma(j + 1) - lgamma(total - j + 1)
-        + j * log(p) + (total - j) * log(1 - p)
-        for j in range(k, total + 1)
-    ]
-    peak = max(log_terms)
-    tail = exp(peak) * fsum(exp(t - peak) for t in log_terms)
-    return max(0.0, min(1.0, tail))
-
-
-def _permutation_p_value(
-    blue_count: int,
-    total: int,
-    all_colors: list,
-    n_permutations: int = 1000,
-    rng_seed: int = 42,
-) -> float:
-    """Permutation test: how often does random sampling yield >= blue_count blues?"""
-    if total == 0:
-        return 1.0
-    rng = random.Random(rng_seed)
-    exceed = 0
-    for _ in range(n_permutations):
-        sample = rng.choices(all_colors, k=total)
-        if sample.count("blue") >= blue_count:
-            exceed += 1
-    return exceed / n_permutations
-
-
 def find_gene_conversion(
     dict_gd: dict,
     dict_gff1: dict,
     dict_gff2: dict,
     homolog_pairs: List[Tuple[str, str]],
     min_pairs: int = 10,
-    n_permutations: int = 1000,
-    p_threshold: float = 0.05,
     mode: str = "auto",
 ) -> list:
     """Collect supported chromosome pairs to scan for local conversion islands.
@@ -1471,10 +1414,6 @@ def find_gene_conversion(
         Output of infer_homolog_pairs_from_collinearity.
     min_pairs : int
         Minimum number of gene pairs on a chromosome pair to scan.
-    n_permutations : int
-        Retained for CLI compatibility; not used by the local-island scanner.
-    p_threshold : float
-        Retained for CLI compatibility; not used by the local-island scanner.
     """
     all_colors = [c for c in dict_gd.values() if c in ("red", "blue")]
     total_global = len(all_colors)
