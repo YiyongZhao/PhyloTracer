@@ -109,16 +109,14 @@ the parsimony assignments; do not assume it is identical to the nodes in the pat
 Parsimony support gates
 ~~~~~~~~~~~~~~~~~~~~~~
 
-* ``--parsimony_min_support_ratio`` (default 0.5) uses affected descendant species
-  divided by **all descendant species of the candidate node**, not all species
-  under the original GD node. It is not bootstrap or posterior branch support.
-  The current clade-cover rule only selects fully affected clades, so this
-  fraction is 1 for selected candidates; changing a cutoff within 0–1 does not
-  make a partially affected clade eligible.
 * ``--parsimony_min_support_species`` (default 2) sets the minimum affected-species
   count for internal candidate nodes. Terminal assignments are exempt.
-* A candidate that fails either gate is skipped; it is not recursively re-expanded
-  after rejection. Both parameters are ignored in accumulate mode.
+* A candidate that fails the gate is skipped; it is not recursively re-expanded
+  after rejection (re-expansion splits one ancestral loss into terminal ones; on
+  simulated families it lowered precision from 0.98 to 0.47). The parameter is
+  ignored in accumulate mode. The former ``--parsimony_min_support_ratio`` was
+  removed: the clade cover selects only fully affected clades, so the fraction
+  was always 1.
 
 Endpoint and missing-data policies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -288,11 +286,8 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
 支持参数、缺失值及输出
 ~~~~~~~~~~~~~~~~~~~~~~
 
-* ``--parsimony_min_support_ratio`` 默认 0.5，分母为候选节点的全部后代物种，
-  不是整个 GD 起源类群，也不是基因树分支支持度。当前完整类群覆盖使入选
-  候选的该比例为 1；在 0–1 内调整阈值不会使部分受影响类群入选。
 * ``--parsimony_min_support_species`` 默认 2，只限制内部候选节点，终端豁免。
-  不满足门槛的候选会被跳过，不会再拆回终端；两参数在 accumulate 中不使用。
+  不满足门槛的候选会被跳过，不会再拆回终端；该参数在 accumulate 中不使用。原 ``--parsimony_min_support_ratio`` 已删除：完整类群覆盖只选完全受影响的类群，该比例恒为 1。
 * ``--target_species`` 在每个事件推断完成后筛选输出终点，不会在仅保留的
   物种集合上重新做一次简约推断。
 * 默认将整个家族均未观察到的物种标为终端 ``NA``（内部原因 ``missing_data``）；

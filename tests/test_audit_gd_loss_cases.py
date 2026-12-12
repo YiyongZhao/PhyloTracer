@@ -128,14 +128,19 @@ def test_gd_node_with_an_unknown_species_stops(tmp_path, pairs):
 
 
 @pytest.mark.parametrize("option, value", [
-    ("--parsimony_min_support_ratio", "1.5"),
-    ("--parsimony_min_support_ratio", "-0.1"),
     ("--parsimony_min_support_species", "0"),
 ])
 def test_parsimony_gate_out_of_range_is_refused(tmp_path, option, value):
     # a ratio above 1 rejected every internal clade and silently removed its losses
     p = _run(tmp_path, "gate", option, value, expect=2)
     assert option in p.stderr
+
+
+def test_parsimony_ratio_option_is_removed(tmp_path):
+    # design choice 2026-12-12 (user decision "第4项删掉比例参数"): the clade cover selects only
+    # fully affected clades, so the affected fraction was always 1 and the option had no effect
+    p = _run(tmp_path, "ratio", "--parsimony_min_support_ratio", "0.5", expect=2)
+    assert "unrecognized arguments" in p.stderr
 
 
 def test_parsimony_species_gate_skips_clade_without_reexpansion(tmp_path):

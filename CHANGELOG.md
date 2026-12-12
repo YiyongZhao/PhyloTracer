@@ -28,6 +28,12 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **GD_Loss_Tracker `--parsimony_min_support_ratio` removed** (design choice 2026-12-12). The
+  parsimony clade cover selects only clades whose species are all affected, so the affected
+  fraction was always 1 and the option changed nothing; passing it is now an error (exit 2).
+  `--parsimony_min_support_species` (default 2, rejected clades skipped) is kept: on simulated
+  one-WGD families a gate of 3 lowered event-level recall from 0.93 to 0.58, and re-expanding
+  rejected clades lowered precision from 0.98 to 0.47. Outputs are unchanged.
 - **Phylo_Rooter on trees without branch lengths** (design choice 2026-12-12). For such a tree BLV
   is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV)
   and no MAD/MinVar candidate roots are added, because with ete3's unit lengths they measure node
@@ -114,8 +120,8 @@ modules give different (corrected) results; see Changed and Fixed.
   BranchLength_NumericConverter, Phylo_Rooter and OrthoFilter_LB wrote `:1` on every branch of a
   cladogram. Inputs with lengths, including zero lengths, are written as before.
 - **GD_Loss_Tracker parsimony gates are checked** (single-agent audit).
-  `--parsimony_min_support_ratio` must lie in [0, 1] and `--parsimony_min_support_species` must
-  be at least 1; before, a ratio of 1.5 silently removed every loss assigned to an internal clade.
+  `--parsimony_min_support_ratio` (since removed, see above) had to lie in [0, 1] and
+  `--parsimony_min_support_species` must be at least 1; before, a ratio of 1.5 silently removed every loss assigned to an internal clade.
 - **GD_Loss_Visualizer warns when it cannot show terminal losses** (single-agent audit). Without
   `gd_loss_node_summary.tsv` next to `gd_loss.csv`, parsimony counts come from `GD loss pattern`,
   which lists internal nodes only; losses on terminal branches were dropped without notice.

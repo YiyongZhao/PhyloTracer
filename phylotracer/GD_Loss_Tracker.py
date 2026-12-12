@@ -355,7 +355,6 @@ def infer_parsimony_transition_keys(
     rows,
     mapped_clade,
     voucher2taxa_dic,
-    min_support_ratio: float = 0.5,
     min_support_species: int = 2,
 ):
     """Infer minimal ancestor-level loss events for one GD event.
@@ -414,15 +413,10 @@ def infer_parsimony_transition_keys(
             desc = set(node.get_leaf_names()) & affected_species
             if not desc:
                 continue
-            support_species = len(desc)
-            node_leaves = set(node.get_leaf_names())
-            local_species_total = len(node_leaves)
-            support_ratio = (support_species / local_species_total) if local_species_total else 0.0
-            if not node.is_leaf():
-                if support_species < min_support_species:
-                    continue
-                if support_ratio < min_support_ratio:
-                    continue
+            # cover_nodes selects only fully affected clades (or single species),
+            # so only the number of affected species can reject an internal clade
+            if not node.is_leaf() and len(desc) < min_support_species:
+                continue
             node_label = voucher2taxa_dic.get(node.name, node.name)
             for species_voucher in desc:
                 if (node_label, trans_type) not in assigned[species_voucher]:
@@ -541,7 +535,6 @@ def get_path_str_with_count_num_lst(
     voucher2taxa_dic,
     include_unobserved_species=False,
     node_count_mode: str = "parsimony",
-    parsimony_min_support_ratio: float = 0.5,
     parsimony_min_support_species: int = 2,
     gd_support: float = 50,
     subclade_support: float = 0,
@@ -747,7 +740,6 @@ def get_path_str_with_count_num_lst(
                 pending_rows,
                 max_clade2sp,
                 voucher2taxa_dic,
-                min_support_ratio=parsimony_min_support_ratio,
                 min_support_species=parsimony_min_support_species,
             )
         else:
@@ -844,7 +836,6 @@ def get_path_str_num_dic(
     allowed_gd_species_sets=None,
     include_unobserved_species=False,
     node_count_mode: str = "parsimony",
-    parsimony_min_support_ratio: float = 0.5,
     parsimony_min_support_species: int = 2,
     gd_support: float = 50,
     subclade_support: float = 0,
@@ -919,7 +910,6 @@ def get_path_str_num_dic(
                 voucher2taxa_dic,
                 include_unobserved_species=include_unobserved_species,
                 node_count_mode=node_count_mode,
-                parsimony_min_support_ratio=parsimony_min_support_ratio,
                 parsimony_min_support_species=parsimony_min_support_species,
                 gd_support=gd_support,
                 subclade_support=subclade_support,
