@@ -32,6 +32,7 @@ from phylotracer import (
     parse_loss_path,
     parse_node_number,
 )
+from phylotracer.GD_Detector import drop_species_specific_duplications
 
 # ======================================================
 # Constants
@@ -582,6 +583,7 @@ def get_path_str_with_count_num_lst(
         deepvar,
         support_scale_mode="auto",
     )
+    dup_nodes = drop_species_specific_duplications(dup_nodes, renamed_sptree)
     support_scale = infer_support_scale(genetree)
 
     gd_id = gd_id_start

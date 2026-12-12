@@ -845,7 +845,9 @@ the gene-tree node, not the retention pattern; with incomplete lineage sorting u
 - *Complementary loss*: if every species kept only one of the two copies, the children share no
   species and the duplication is never detected.
 - *Few species with both copies*: fewer than ``--dup_species_num`` shared species (with the
-  default this includes every species-specific duplication).
+  default this includes every species-specific duplication). A species-specific duplication
+  (mapped to a species-tree leaf) is never reported by GD_Detector or GD_Loss_Tracker, also with
+  ``--dup_species_num 1``: GD types and loss paths are defined only at internal species-tree nodes.
 - *Ladder-like loss*: the species that kept both copies sit more than ``--deepvar`` levels below
   the mapped node.
 
