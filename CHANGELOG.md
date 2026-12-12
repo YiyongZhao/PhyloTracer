@@ -243,6 +243,10 @@ modules give different (corrected) results; see Changed and Fixed.
   bundled 30-species example 4 of 243 GD events change: four ancestral `2_1`
   assignments move to the nodes where each copy was actually lost (`P2_1` total
   295 -> 299); `P2_0`, `P1_0` and all accumulate counts are unchanged.
+- **HaploFinder writes every speciation ortholog pair** (audit round 2). Red pairs were
+  de-duplicated by the species_b gene alone, so of several species_a paralogs only the first in
+  tree order kept its ortholog, and swapping `--species_a`/`--species_b` changed the output.
+  Bundled example 17: 490 -> 501 pairs (11 red ortholog pairs added, other rows unchanged).
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

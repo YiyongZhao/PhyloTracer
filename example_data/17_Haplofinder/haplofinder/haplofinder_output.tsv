@@ -1,5 +1,5 @@
 # HaploFinder unified output
-# species_a=arh  species_b=ard  total_pairs=490
+# species_a=arh  species_b=ard  total_pairs=501
 # Homeologous: corresponding homologs between different subgenomes in a polyploid.
 # Homeologous_exchange_direction: backward-compatible direction label; in polyploid mode it denotes inferred exchange between subgenomes, while in inter-species mode it is only a donor-to-recipient signal heuristic; . means not inferred.
 # Gene_conversion_signal_run: number of consecutive signal-colored pairs supporting the conversion zone.
@@ -125,6 +125,7 @@ arharahy.Tifrunner.gnm1.Arahy.05g02133	ardaradu.V14167.gnm1.Aradu.A05g02242	chr0
 arharahy.Tifrunner.gnm1.Arahy.05g02157	ardaradu.V14167.gnm1.Aradu.A05g02264	chr05	chr05	87386433	87388660	82060315	82065061	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.05g02195	ardaradu.V14167.gnm1.Aradu.A05g02305	chr05	chr05	88305407	88312742	82632201	82640540	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.05g02497	ardaradu.V14167.gnm1.Aradu.A05g02626	chr05	chr05	94577504	94580539	88498090	88500877	red	red	ambiguous	Orthologs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.05g02499	ardaradu.V14167.gnm1.Aradu.A05g02626	chr05	chr05	94593125	94596127	88498090	88500877	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.05g02625	ardaradu.V14167.gnm1.Aradu.A05g02757	chr05	chr05	97220099	97221133	90998401	91000692	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.05g02800	ardaradu.V14167.gnm1.Aradu.A05g02948	chr05	chr05	101007319	101009464	94914652	94916779	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.05g02839	ardaradu.V14167.gnm1.Aradu.A05g02987	chr05	chr05	101565018	101569678	95401931	95406588	red	red	ambiguous	Orthologs	.	.	.	.	.
@@ -234,8 +235,11 @@ arharahy.Tifrunner.gnm1.Arahy.09g00681	ardaradu.V14167.gnm1.Aradu.A09g00668	chr0
 arharahy.Tifrunner.gnm1.Arahy.09g00696	ardaradu.V14167.gnm1.Aradu.A09g00682	chr09	chr09	7895670	7904073	7816317	7824483	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01122	ardaradu.V14167.gnm1.Aradu.A09g01123	chr09	chr09	17656208	17671381	17017807	17032539	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01490	ardaradu.V14167.gnm1.Aradu.A09g01500	chr09	chr09	34092807	34097314	33715206	33719515	red	red	ambiguous	Orthologs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.09g01545	ardaradu.V14167.gnm1.Aradu.A03g02564	chr09	chr03	37081258	37081557	66552774	66554455	red	red	.	Orthologs	A_to_B	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01752	ardaradu.V14167.gnm1.Aradu.A09g01854	chr09	chr09	64731304	64733452	62295981	62297577	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01885	ardaradu.V14167.gnm1.Aradu.A09g02029	chr09	chr09	77081242	77089180	79060187	79067728	red	red	ambiguous	Orthologs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.09g01914	ardaradu.V14167.gnm1.Aradu.A05g01846	chr09	chr05	78992507	78996593	40943232	40947154	red	red	.	Orthologs	A_to_B	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.09g01914	ardaradu.V14167.gnm1.Aradu.A07g01847	chr09	chr07	78992507	78996593	48551101	48553579	red	red	.	Orthologs	A_to_B	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01914	ardaradu.V14167.gnm1.Aradu.A01g02272	chr09	chr01	78992507	78996593	89511038	89514666	blue	blue	.	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g01945	ardaradu.V14167.gnm1.Aradu.A09g02086	chr09	chr09	81176351	81185100	82360185	82368606	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.09g02693	ardaradu.V14167.gnm1.Aradu.A09g02897	chr09	chr09	110380807	110384053	110925609	110928719	red	red	ambiguous	Orthologs	.	.	.	.	.
@@ -338,8 +342,11 @@ arharahy.Tifrunner.gnm1.Arahy.14g02642	ardaradu.V14167.gnm1.Aradu.A04g02646	chr1
 arharahy.Tifrunner.gnm1.Arahy.14g02643	ardaradu.V14167.gnm1.Aradu.A04g02646	chr14	chr04	123887099	123891022	106598235	106622063	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g02644	ardaradu.V14167.gnm1.Aradu.A04g02646	chr14	chr04	123892135	123894135	106598235	106622063	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g02645	ardaradu.V14167.gnm1.Aradu.A04g02647	chr14	chr04	123911459	123913912	106630115	106632439	blue	blue	ambiguous	Paralogs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.14g02945	ardaradu.V14167.gnm1.Aradu.A04g02967	chr14	chr04	130700817	130708241	112205799	112213178	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g02945	ardaradu.V14167.gnm1.Aradu.A04g02945	chr14	chr04	130700817	130708241	111970964	111972100	blue	blue	ambiguous	Paralogs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.14g02947	ardaradu.V14167.gnm1.Aradu.A04g02967	chr14	chr04	130720878	130727811	112205799	112213178	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g02947	ardaradu.V14167.gnm1.Aradu.A04g02945	chr14	chr04	130720878	130727811	111970964	111972100	blue	blue	ambiguous	Paralogs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.14g02950	ardaradu.V14167.gnm1.Aradu.A04g02967	chr14	chr04	130751861	130753568	112205799	112213178	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g02950	ardaradu.V14167.gnm1.Aradu.A04g02945	chr14	chr04	130751861	130753568	111970964	111972100	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g03100	ardaradu.V14167.gnm1.Aradu.A04g03101	chr14	chr04	133852880	133862204	114309305	114318397	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.14g03686	ardaradu.V14167.gnm1.Aradu.A06g03030	chr14	chr06	141478552	141482343	102914775	102918197	blue	blue	.	Paralogs	.	.	.	.	.
@@ -349,6 +356,8 @@ arharahy.Tifrunner.gnm1.Arahy.14g03725	ardaradu.V14167.gnm1.Aradu.A09g03340	chr1
 arharahy.Tifrunner.gnm1.Arahy.15g00680	ardaradu.V14167.gnm1.Aradu.A02g00439	chr15	chr02	7660273	7661331	5565663	5566721	blue	blue	.	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.15g00680	ardaradu.V14167.gnm1.Aradu.A09g00723	chr15	chr09	7660273	7661331	8245648	8246889	blue	blue	.	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.15g00680	ardaradu.V14167.gnm1.Aradu.A08g02773	chr15	chr08	7660273	7661331	47605100	47605566	blue	blue	.	Paralogs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.15g00709	ardaradu.V14167.gnm1.Aradu.A07g01807	chr15	chr07	8112583	8123510	46320867	46321788	red	red	.	Orthologs	A_to_B	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.15g00709	ardaradu.V14167.gnm1.Aradu.A10g01679	chr15	chr10	8112583	8123510	50064001	50064405	red	red	.	Orthologs	A_to_B	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.15g00709	ardaradu.V14167.gnm1.Aradu.A05g00673	chr15	chr05	8112583	8123510	7565860	7572408	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.15g00837	ardaradu.V14167.gnm1.Aradu.A05g00807	chr15	chr05	10048513	10052607	9143299	9145530	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.15g01001	ardaradu.V14167.gnm1.Aradu.A05g00978	chr15	chr05	13290633	13294669	12018999	12022793	blue	blue	ambiguous	Paralogs	.	.	.	.	.
@@ -416,6 +425,7 @@ arharahy.Tifrunner.gnm1.Arahy.17g03246	ardaradu.V14167.gnm1.Aradu.A08g00744	chr1
 arharahy.Tifrunner.gnm1.Arahy.17g03261	ardaradu.V14167.gnm1.Aradu.A08g00756	chr17	chr08	129017356	129021742	12445062	12448649	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.17g03269	ardaradu.V14167.gnm1.Aradu.A08g00765	chr17	chr08	129207801	129212936	12636479	12640574	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.17g03473	ardaradu.V14167.gnm1.Aradu.A08g00963	chr17	chr08	132849819	132860010	16299639	16304379	red	red	ambiguous	Orthologs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.17g03482	ardaradu.V14167.gnm1.Aradu.A08g00970	chr17	chr08	132970445	132975169	16401708	16404542	red	red	ambiguous	Orthologs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.17g03482	ardaradu.V14167.gnm1.Aradu.A09g00358	chr17	chr09	132970445	132975169	3553042	3555055	blue	blue	.	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.17g03513	ardaradu.V14167.gnm1.Aradu.A08g01002	chr17	chr08	133374619	133377965	16812197	16815218	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.17g03537	ardaradu.V14167.gnm1.Aradu.A08g01018	chr17	chr08	133594280	133600025	16997530	17002200	blue	blue	ambiguous	Paralogs	.	.	.	.	.
@@ -461,6 +471,7 @@ arharahy.Tifrunner.gnm1.Arahy.19g02029	ardaradu.V14167.gnm1.Aradu.A06g00411	chr1
 arharahy.Tifrunner.gnm1.Arahy.19g02045	ardaradu.V14167.gnm1.Aradu.A09g01854	chr19	chr09	82221770	82223765	62295981	62297577	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.19g02083	ardaradu.V14167.gnm1.Aradu.A05g02757	chr19	chr05	90837530	90838561	90998401	91000692	blue	blue	.	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.19g02172	ardaradu.V14167.gnm1.Aradu.A09g02029	chr19	chr09	101633684	101641614	79060187	79067728	blue	blue	ambiguous	Paralogs	.	.	.	.	.
+arharahy.Tifrunner.gnm1.Arahy.19g02176	ardaradu.V14167.gnm1.Aradu.A03g02564	chr19	chr03	102456721	102460365	66552774	66554455	red	red	.	Orthologs	A_to_B	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.19g02214	ardaradu.V14167.gnm1.Aradu.A09g02086	chr19	chr09	107812617	107821239	82360185	82368606	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.19g02796	ardaradu.V14167.gnm1.Aradu.A09g03450	chr19	chr09	138852431	138853031	116896074	116903206	blue	blue	ambiguous	Paralogs	.	.	.	.	.
 arharahy.Tifrunner.gnm1.Arahy.19g02982	ardaradu.V14167.gnm1.Aradu.A09g03630	chr19	chr09	144463666	144467833	119653625	119660451	blue	blue	ambiguous	Paralogs	.	.	.	.	.
