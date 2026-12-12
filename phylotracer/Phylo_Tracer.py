@@ -442,7 +442,7 @@ haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounde
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
 # --- microsynteny plot of one hybrid region (optional) ---
-haplofinder_parser.add_argument('--micro_region', metavar='CHR:START-END', default=None, help='Draw a microsynteny plot of this species_b (hybrid) region: species_a region above it, optional --micro_parent2 region below; writes microsynteny_<chr>_<start>_<end>.pdf and .tsv (every drawn link, link counts). START/END in bp or with a k/M suffix, e.g. chr05:540000-1200000 or chr05:0.54-1.2Mb. Links: red = GD ortholog (parent and hybrid gene in the same child clade of a duplication node whose two children both hold the hybrid), blue = GD paralog (opposite child clades), grey = syntenic pair from --micro_synteny')
+haplofinder_parser.add_argument('--micro_region', metavar='CHR:START-END', default=None, help='Draw a microsynteny plot of this species_b (hybrid) region: species_a region above it, optional --micro_parent2 region below; writes microsynteny_<chr>_<start>_<end>.pdf and .tsv (every drawn link, link counts). START/END in bp or with a k/M suffix, e.g. chr05:540000-1200000 or chr05:0.54-1.2Mb. Links, decided per gene pair at its lowest common ancestor L: blue = GD paralog (L is a duplication node, supported with both children at --gd_support, whose two children both hold the hybrid and whose species lie within the species-tree clade of the hybrid and the parents species_a, --micro_parent2, --parental_sps), red = GD ortholog (L is a speciation node supported at --pair_support below such a duplication), grey = syntenic pair from --micro_synteny')
 haplofinder_parser.add_argument('--micro_parent_region', metavar='CHR:START-END', default=None, help='species_a region of the microsynteny plot. Default: the species_a chromosome with the most partners of the --micro_region genes (syntenic partners from --micro_synteny, else red/blue GD partners), spanning the longest collinear chain of those pairs (consecutive pairs at most 50 genes apart on both genomes)')
 haplofinder_parser.add_argument('--micro_synteny', metavar='FILE', nargs='+', default=None, help='Collinearity file(s) for the grey links of the microsynteny plot and for choosing parent regions: MCScanX .collinearity, JCVI .anchors, WGDI blocks or two-column gene pairs; pairs are assigned to a parent by their gene IDs, so one file may hold both parents. Without it no grey links are drawn')
 haplofinder_parser.add_argument('--micro_parent2', metavar='SPECIES', default=None, help='Second parent drawn below the hybrid in the microsynteny plot; its red/blue links come from the same gene trees by the same GD rule. Requires --micro_region and --micro_parent2_gff')
@@ -1121,10 +1121,13 @@ def handle_haplofinder(cli_args):
 
     # Step 2b: optional microsynteny plot of one hybrid region
     if micro_parents:
+        # GD nodes must map at or below the species-tree LCA of the hybrid and these parents
+        target_parents = list(dict.fromkeys([p["name"] for p in micro_parents] + (parental_sps or [])))
         for parent in micro_parents:
-            parent["gd_pairs"] = gd_link_pairs(
+            parent["gd_pairs"], parent["gd_conflicts"] = gd_link_pairs(
                 cli_args.input_GF_list, cli_args.input_imap, cli_args.input_sps_tree,
-                parent["name"], cli_args.species_b, cli_args.gd_support, hybrid_genes=micro_region_genes,
+                parent["name"], cli_args.species_b, cli_args.gd_support, cli_args.pair_support,
+                hybrid_genes=micro_region_genes, target_parents=target_parents,
             )
         microsynteny_main(cli_args.micro_region, cli_args.species_b, cli_args.species_b_gff,
                           micro_parents, output_dir=out_dir, synteny=micro_synteny)
