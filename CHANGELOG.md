@@ -46,6 +46,11 @@ modules give different (corrected) results; see Changed and Fixed.
   gene-tree node (`gd node=N12`) instead of the run-wide GD number.
 
 ### Changed
+- **GD_Visualizer and GD_Loss_Visualizer take `--output_dir`** like every other command (default
+  `gd_visualizer/` and `gd_loss_visualizer/`; fixed file names `gd_visualizer.pdf` and
+  `gd_loss_visualizer.pdf`; `run_info.json` inside the folder). Before, the figure went to the working
+  directory as `<gd_result_basename>.pdf` and `gd_loss_pie_visualizer.PDF`. `--output FILE` still works as a
+  deprecated alias (warning; side files `<FILE>.run_info.json` as before); giving both options is an error.
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`
