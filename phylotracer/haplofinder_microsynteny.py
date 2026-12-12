@@ -3,19 +3,28 @@
 """HaploFinder microsynteny plot: one region of the hybrid (species_b) against one or two parents.
 
 Tracks, top to bottom: parent 1 (species_a), the hybrid region, and optionally parent 2. Genes
-are grey boxes at their positions in the gene position table. A link joins a hybrid gene and a
-parent gene that HaploFinder paired from the gene trees, in the pair's raw gene-tree colour
-(``Raw_pair_color`` of ``haplofinder_output.tsv``): red = speciation (orthologous) pair, blue =
-pair across the two child copies of a gene duplication (paralogous). These are the pairs the
-dotplot draws; the dotplot colours them by chromosome-pair projection (``Pair_color``), which
-paints a whole chromosome pair one colour, so the raw colour is used here. Pairs of any other
-colour are not drawn.
+are grey boxes at their positions in the gene position table. Links (manuscript Methods: "gene
+pairs from the same or opposite child clades of duplication nodes"):
 
-Parent region, unless given by the user: take the hybrid genes in the region and their red/blue
-partners in the parent, choose the parent chromosome with the most partner genes, split the pairs
-on it into collinear chains with ``HaploFinder.collinear_chains`` (consecutive pairs at most
-``CONV_MAX_GAP_GENES`` genes apart on both genomes, the rule of the conversion-zone scan), and
-take the span of the parent genes of the longest chain. No external synteny input is used.
+* grey  = syntenic gene pair from the ``--micro_synteny`` file(s) (complete synteny of the shown
+  regions as far as the file has it), drawn underneath;
+* red   = GD-derived ortholog: a parent gene and a hybrid gene in the SAME child clade of a GD node;
+* blue  = GD-derived paralog: a parent gene and a hybrid gene in OPPOSITE child clades of a GD node.
+
+GD node (``qualifying_gd_nodes``): a duplication node of the reconciled gene tree found by
+HaploFinder's ``collect_duplication_nodes_legacy`` (node and both children supported at
+``--gd_support``, node holds the parent and the hybrid) whose two children BOTH contain the hybrid.
+Nested GD nodes: of the qualifying nodes only the independent ones are used
+(``find_independent_dup_nodes``: the innermost node is kept and a qualifying node that contains a
+kept one is dropped), so every pair is classified at the innermost qualifying GD that holds both
+genes; pairs that meet only at a dropped outer GD are not coloured. Speciation pairs outside a
+qualifying GD (for example 1:1 families) are never red; they are grey if the synteny file pairs them.
+
+Parent region, unless given by the user: the region's hybrid genes and their partners in the
+parent (syntenic partners when a synteny file pairs any of them with this parent, otherwise the
+red/blue GD partners), the parent chromosome with the most partner genes, the longest collinear
+chain of those pairs (``HaploFinder.collinear_chains``, at most ``CONV_MAX_GAP_GENES`` genes
+between consecutive pairs on both genomes), and the span of that chain's parent genes.
 """
 
 import logging
@@ -31,21 +40,34 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
+from phylotracer import (
+    annotate_gene_tree,
+    gene_id_transfer,
+    get_species_set,
+    read_and_return_dict,
+    read_phylo_tree,
+    rename_input_tre,
+)
 from phylotracer.HaploFinder import (
     CONV_MAX_GAP_GENES,
     _gene_ranks,
+    collect_duplication_nodes_legacy,
     collinear_chains,
+    find_independent_dup_nodes,
+    get_ortholog_pairs_by_species,
     read_gff,
-    read_haplofinder_pairs,
+    resolve_polytomy_marking_new_nodes,
 )
-from phylotracer.input_checks import InputError
+from phylotracer.input_checks import InputError, check_readable_file
+from phylotracer.Ortho_Retriever import _iter_synteny_pairs
 
 logger = logging.getLogger(__name__)
 
-LINK_COLOURS = {"red": "#d7191c", "blue": "#2c7bb6"}
+LINK_COLOURS = {"grey": "#bdbdbd", "red": "#d7191c", "blue": "#2c7bb6"}
 LINK_LABELS = {
-    "red": "orthologous pair (speciation)",
-    "blue": "paralogous pair (gene duplication)",
+    "grey": "syntenic pair",
+    "red": "GD ortholog (same child clade)",
+    "blue": "GD paralog (opposite child clades)",
 }
 GENE_COLOUR = "#7f7f7f"
 #: Above this many genes on a track, boxes and links overlap (a warning is logged).
@@ -129,22 +151,90 @@ def species_in_imap(imap_path: str) -> set:
     return names
 
 
-def link_pairs(pair_lines: list, parent_table: dict, hybrid_table: dict) -> Dict[Tuple[str, str], str]:
-    """(parent gene, hybrid gene) -> 'red'/'blue' from HaploFinder pair lines (parent first).
+def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: int) -> list:
+    """GD nodes used for red/blue links (see the module docstring), on a renamed, annotated tree."""
+    nodes = [
+        node for node in collect_duplication_nodes_legacy(tree, parent_code, hybrid_code, support_value=gd_support)
+        if all(hybrid_code in get_species_set(child) for child in node.get_children())
+    ]
+    return find_independent_dup_nodes(nodes)
 
-    The colour is the one ``read_haplofinder_pairs`` gives the pair, i.e. the colour the dotplot
-    starts from (the last line wins if a pair occurs twice).
-    """
-    colours = read_haplofinder_pairs(pair_lines)
+
+def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int) -> Dict[Tuple[str, str], str]:
+    """(parent leaf, hybrid leaf) -> 'red' (same child clade) or 'blue' (opposite child clades)."""
     pairs = {}
-    for line in pair_lines:
-        parts = line.strip().split("\t")
-        if len(parts) < 3:
+    for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support):
+        for child in node.get_children():
+            leaves = child.get_leaf_names()
+            parent_leaves = [leaf for leaf in leaves if leaf.split("_")[0] == parent_code]
+            hybrid_leaves = [leaf for leaf in leaves if leaf.split("_")[0] == hybrid_code]
+            for p in parent_leaves:
+                for h in hybrid_leaves:
+                    pairs[(p, h)] = "red"
+        for p, h in get_ortholog_pairs_by_species(node, parent_code, hybrid_code):
+            pairs[(p, h)] = "blue"
+    return pairs
+
+
+_LEAF_NAME = re.compile(r"[(,]\s*([^:(),;\s]+)")
+
+
+def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: int,
+                  hybrid_genes=None) -> Dict[Tuple[str, str], str]:
+    """Red/blue (parent gene, hybrid gene) pairs from all gene trees of ``gf``.
+
+    Trees are read, resolved, renamed and reconciled as in ``process_gd_result``. With
+    ``hybrid_genes``, only trees holding one of these genes are reconciled and only their pairs
+    are returned. A pair coloured differently in two trees keeps the last colour (logged).
+    """
+    gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
+    parent_code, hybrid_code = taxa2voucher[parent], taxa2voucher[hybrid]
+    renamed_sptree = rename_input_tre(read_phylo_tree(sptree), taxa2voucher)
+    wanted = set(hybrid_genes) if hybrid_genes is not None else None
+    pairs: Dict[Tuple[str, str], str] = {}
+    conflicts = 0
+    for tree_path in read_and_return_dict(gf).values():
+        if wanted is not None:
+            with open(tree_path, encoding="utf-8") as handle:
+                if not wanted & set(_LEAF_NAME.findall(handle.read())):
+                    continue
+        tree = read_phylo_tree(tree_path)
+        resolve_polytomy_marking_new_nodes(tree)
+        tree.sort_descendants()
+        tree = rename_input_tre(tree, gene2new)
+        if not {parent_code, hybrid_code} <= get_species_set(tree):
             continue
-        parent_gene, hybrid_gene = parts[0], parts[1]
-        colour = colours.get(f"{parent_gene}:{hybrid_gene}")
-        if colour in LINK_COLOURS and parent_gene in parent_table and hybrid_gene in hybrid_table:
-            pairs[(parent_gene, hybrid_gene)] = colour
+        annotate_gene_tree(tree, renamed_sptree)
+        for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support).items():
+            key = (new2gene[p], new2gene[h])
+            if wanted is not None and key[1] not in wanted:
+                continue
+            conflicts += key in pairs and pairs[key] != colour
+            pairs[key] = colour
+    if conflicts:
+        logger.warning("Microsynteny %s: %d gene pairs are red in one gene tree and blue in another; "
+                       "the last tree's colour is used", parent, conflicts)
+    return pairs
+
+
+def read_synteny(paths) -> set:
+    """Gene pairs of the ``--micro_synteny`` files (MCScanX .collinearity, JCVI .anchors, WGDI, two columns)."""
+    pairs = set()
+    for path in paths or []:
+        check_readable_file(path, "--micro_synteny")
+        for gene1, gene2, _ in _iter_synteny_pairs(path, option="--micro_synteny"):
+            pairs.add((gene1, gene2))
+    return pairs
+
+
+def synteny_link_pairs(synteny: set, parent_table: dict, hybrid_table: dict) -> Dict[Tuple[str, str], str]:
+    """(parent gene, hybrid gene) pairs of the synteny set, in either column order."""
+    pairs = {}
+    for g1, g2 in synteny:
+        if g1 in parent_table and g2 in hybrid_table:
+            pairs[(g1, g2)] = "grey"
+        elif g2 in parent_table and g1 in hybrid_table:
+            pairs[(g2, g1)] = "grey"
     return pairs
 
 
@@ -158,8 +248,11 @@ def choose_parent_region(
     parent_dict_gff: dict,
     hybrid_dict_gff: dict,
     max_gap: int = CONV_MAX_GAP_GENES,
+    basis: str = "partner",
 ) -> Optional[Tuple[str, int, int, str]]:
     """Parent region for the hybrid genes ``region_genes``: (chromosome, start, end, how).
+
+    ``pairs``: (parent gene, hybrid gene) keys (synteny or GD pairs; ``basis`` names them in ``how``).
 
     The parent chromosome with the most partner genes (ties: first in natural chromosome order);
     on it the longest collinear chain of the region's pairs (most distinct parent genes, then most
@@ -188,7 +281,7 @@ def choose_parent_region(
     end = max(parent_table[g][2] for g in chain_genes)
     n_partner_genes = len({pg for pg, _ in partners})
     how = (
-        f"auto: {chrom} has {len(genes_by_chr[chrom])} of {n_partner_genes} partner genes; "
+        f"auto from {basis} pairs: {chrom} has {len(genes_by_chr[chrom])} of {n_partner_genes} partner genes; "
         f"longest collinear chain {len(chain_genes)} genes (max gap {max_gap} genes)"
     )
     return chrom, start, end, how
@@ -259,6 +352,7 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
                 "genes. A smaller region reads better.", len(tr["genes"]), tr["name"], DENSE_TRACK_GENES,
             )
     width = 0.5 if len(links) <= DENSE_TRACK_GENES else 0.25
+    order = {"grey": 0, "red": 1, "blue": 2}  # grey underneath
     segments = defaultdict(list)
     for link in links:
         top, bottom = link["top"], link["bottom"]
@@ -267,13 +361,15 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
             (xpos[top][link["top_gene"]], y_top - box_h / 2),
             (xpos[bottom][link["bottom_gene"]], y_bottom + box_h / 2),
         ])
-    for (top, bottom, colour), segs in sorted(segments.items()):
+    for (top, bottom, colour), segs in sorted(segments.items(), key=lambda item: order[item[0][2]]):
         ax.add_collection(LineCollection(
-            segs, colors=LINK_COLOURS[colour], linewidths=width, alpha=0.75, zorder=2,
-            gid=f"links_{top}_{bottom}_{colour}",
+            segs, colors=LINK_COLOURS[colour], linewidths=width, alpha=0.9 if colour == "grey" else 0.8,
+            zorder=1.5 if colour == "grey" else 2, gid=f"links_{top}_{bottom}_{colour}",
         ))
-    handles = [Line2D([], [], color=LINK_COLOURS[c], linewidth=1.5, label=LINK_LABELS[c]) for c in ("red", "blue")]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=2, frameon=False, fontsize=8)
+    shown = [c for c in ("grey", "red", "blue") if any(link["colour"] == c for link in links)] or ["red", "blue"]
+    handles = [Line2D([], [], color=LINK_COLOURS[c], linewidth=1.5, label=LINK_LABELS[c]) for c in shown]
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=len(handles), frameon=False,
+              fontsize=8)
     return fig
 
 
@@ -305,63 +401,81 @@ def microsynteny_main(
     hybrid_gff: str,
     parents: List[dict],
     output_dir: str = ".",
+    synteny: Optional[set] = None,
     max_gap: int = CONV_MAX_GAP_GENES,
 ) -> Tuple[str, str]:
     """Write ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``; return their paths.
 
-    ``parents``: one or two dicts with ``name``, ``gff``, ``pair_lines`` (HaploFinder pair lines
-    with the parent gene first and the hybrid gene second) and ``region`` (``CHR:START-END`` or
-    None for the automatic choice). The first parent is drawn above the hybrid, the second below.
+    ``parents``: one or two dicts with ``name``, ``gff``, ``gd_pairs`` ((parent gene, hybrid gene)
+    -> 'red'/'blue', from ``gd_link_pairs``) and ``region`` (``CHR:START-END`` or None for the
+    automatic choice). The first parent is drawn above the hybrid, the second below.
+    ``synteny``: gene pairs of the ``--micro_synteny`` files (``read_synteny``) for the grey links;
+    None = no file given (no grey links, regions from GD pairs).
     """
     chrom, start, end, hybrid_dict, region_genes = precheck(region, hybrid, hybrid_gff, parents)
     hybrid_table = _gene_table(hybrid_dict)
     region_set = set(region_genes)
+    if synteny is None:
+        logger.warning("Microsynteny: no --micro_synteny file, so no grey (syntenic) links; parent regions "
+                       "are chosen from the GD pairs, which cover fewer genes than a synteny file")
 
-    parent_tracks, parent_links = [], []
+    parent_tracks, parent_links, summaries = [], [], []
     for k, parent in enumerate(parents):
         option = "--micro_parent_region" if k == 0 else "--micro_parent2_region"
         _, parent_dict = read_gff(parent["gff"])
         parent_table = _gene_table(parent_dict)
-        pairs = link_pairs(parent["pair_lines"], parent_table, hybrid_table)
+        gd = {key: c for key, c in parent["gd_pairs"].items() if key[0] in parent_table and key[1] in hybrid_table}
+        syn = synteny_link_pairs(synteny or set(), parent_table, hybrid_table)
         if parent.get("region"):
             p_chrom, p_start, p_end = check_region(option, parent["region"], parent["gff"], parent["name"])
             how = "user"
         else:
-            chosen = choose_parent_region(region_genes, pairs, parent_dict, hybrid_dict, max_gap)
+            syn_region = {key: c for key, c in syn.items() if key[1] in region_set}
+            if synteny is not None and not syn_region:
+                logger.warning("Microsynteny %s: no syntenic partner of the region in the --micro_synteny "
+                               "file(s); the region is chosen from the GD pairs", parent["name"])
+            basis, pairs = ("synteny", syn_region) if syn_region else ("GD", gd)
+            chosen = choose_parent_region(region_genes, pairs, parent_dict, hybrid_dict, max_gap, basis)
             if chosen is None:
                 raise InputError(
-                    f"--micro_region {region}: none of its {len(region_genes)} {hybrid} genes has a red or "
-                    f"blue pair with {parent['name']} in the gene trees; choose another region or give {option}"
+                    f"--micro_region {region}: none of its {len(region_genes)} {hybrid} genes has a syntenic "
+                    f"or GD partner in {parent['name']}; choose another region or give {option}"
                 )
             p_chrom, p_start, p_end, how = chosen
         p_genes = genes_in_region(parent_table, p_chrom, p_start, p_end)
         p_set = set(p_genes)
-        links = sorted(
-            (hg, pg, colour) for (pg, hg), colour in pairs.items() if hg in region_set and pg in p_set
-        )
-        if not links:
-            logger.warning("Microsynteny: no red or blue link between the %s region and %s %s:%d-%d",
-                           hybrid, parent["name"], p_chrom, p_start, p_end)
+        shown = {key for key in set(gd) | set(syn) if key[1] in region_set and key[0] in p_set}
+        links = sorted((hg, pg, gd.get((pg, hg), "grey"), (pg, hg) in syn) for pg, hg in shown)
         mids_h = {g: sum(hybrid_table[g][1:]) / 2 for g in region_genes}
         mids_p = {g: sum(parent_table[g][1:]) / 2 for g in p_genes}
-        orientation = _orientation([(mids_h[hg], mids_p[pg]) for hg, pg, _ in links])
+        orientation = _orientation([(mids_h[hg], mids_p[pg]) for hg, pg, _, _ in links])
         parent_tracks.append(dict(
             name=parent["name"], chrom=p_chrom, start=p_start, end=p_end, reverse=orientation == "reversed",
             genes=[(g,) + parent_table[g][1:] for g in p_genes], how=how, orientation=orientation,
             table=parent_table,
         ))
         parent_links.append(links)
-        counts = Counter(c for _, _, c in links)
-        logger.info("Microsynteny %s region %s:%d-%d (%s): %d genes, links red=%d blue=%d",
-                    parent["name"], p_chrom, p_start, p_end, how, len(p_genes), counts["red"], counts["blue"])
+        counts = Counter(c for _, _, c, _ in links)
+        syntenic = Counter(c for _, _, c, s in links if s)
+        outside = Counter(c for (pg, hg), c in gd.items() if hg in region_set and pg not in p_set)
+        summary = (parent["name"], counts["red"], counts["blue"], counts["grey"], syntenic["red"],
+                   syntenic["blue"], outside["red"], outside["blue"])
+        summaries.append(summary)
+        logger.info("Microsynteny %s region %s:%d-%d (%s): %d genes; links red=%d blue=%d grey=%d "
+                    "(syntenic: red %d, blue %d); GD pairs to %s genes outside the region: red %d, blue %d",
+                    parent["name"], p_chrom, p_start, p_end, how, len(p_genes), *summary[1:6],
+                    parent["name"], *summary[6:])
+        if not links:
+            logger.warning("Microsynteny: no link between the %s region and %s %s:%d-%d",
+                           hybrid, parent["name"], p_chrom, p_start, p_end)
 
     hybrid_track = dict(name=hybrid, chrom=chrom, start=start, end=end, reverse=False,
                         genes=[(g,) + hybrid_table[g][1:] for g in region_genes], how="user",
                         orientation="forward")
     tracks = [parent_tracks[0], hybrid_track] + parent_tracks[1:]
-    links = [dict(top=0, bottom=1, top_gene=pg, bottom_gene=hg, colour=c) for hg, pg, c in parent_links[0]]
+    links = [dict(top=0, bottom=1, top_gene=pg, bottom_gene=hg, colour=c) for hg, pg, c, _ in parent_links[0]]
     if len(parents) > 1:
-        links += [dict(top=1, bottom=2, top_gene=hg, bottom_gene=pg, colour=c) for hg, pg, c in parent_links[1]]
+        links += [dict(top=1, bottom=2, top_gene=hg, bottom_gene=pg, colour=c) for hg, pg, c, _ in parent_links[1]]
 
     stem = os.path.join(output_dir, f"microsynteny_{_safe(chrom)}_{start}_{end}")
     fig = build_figure(tracks, links)
@@ -371,19 +485,25 @@ def microsynteny_main(
 
     with open(stem + ".tsv", "w", encoding="utf-8") as fh:
         fh.write("# HaploFinder microsynteny: every link drawn in " + os.path.basename(stem) + ".pdf\n")
-        fh.write("# colour = raw gene-tree pair colour (Raw_pair_color of haplofinder_output.tsv): "
-                 "red = speciation (orthologous) pair, blue = pair across a gene duplication (paralogous)\n")
+        fh.write("# colour: red = GD ortholog (parent and hybrid gene in the same child clade of a GD node), "
+                 "blue = GD paralog (opposite child clades), grey = syntenic pair (--micro_synteny) "
+                 "without GD colour; syntenic = pair is in the --micro_synteny file(s)\n")
+        fh.write("# summary\tparent\tred\tblue\tgrey\tred_syntenic\tblue_syntenic\t"
+                 "red_partner_outside_region\tblue_partner_outside_region\n")
+        for summary in summaries:
+            fh.write("# summary\t" + "\t".join(str(x) for x in summary) + "\n")
         fh.write("# region\ttrack\tspecies\tchromosome\tstart\tend\tn_genes\torientation\tchosen_by\n")
         roles = ["parent1", "hybrid"] + (["parent2"] if len(parents) > 1 else [])
         for role, tr in zip(roles, tracks):
             fh.write(f"# region\t{role}\t{tr['name']}\t{tr['chrom']}\t{tr['start']}\t{tr['end']}\t"
                      f"{len(tr['genes'])}\t{tr['orientation']}\t{tr['how']}\n")
         fh.write("hybrid_gene\thybrid_chr\thybrid_start\thybrid_end\tparent\tparent_gene\t"
-                 "parent_chr\tparent_start\tparent_end\tcolour\n")
+                 "parent_chr\tparent_start\tparent_end\tcolour\tsyntenic\n")
         for tr, plinks in zip(parent_tracks, parent_links):
-            for hg, pg, colour in plinks:
+            for hg, pg, colour, is_syn in plinks:
                 hc, hs, he = hybrid_table[hg]
                 pc, ps, pe = tr["table"][pg]
-                fh.write(f"{hg}\t{hc}\t{hs}\t{he}\t{tr['name']}\t{pg}\t{pc}\t{ps}\t{pe}\t{colour}\n")
+                fh.write(f"{hg}\t{hc}\t{hs}\t{he}\t{tr['name']}\t{pg}\t{pc}\t{ps}\t{pe}\t{colour}\t"
+                         f"{'yes' if is_syn else 'no'}\n")
     logger.info("Wrote %s.pdf and %s.tsv", stem, stem)
     return stem + ".pdf", stem + ".tsv"

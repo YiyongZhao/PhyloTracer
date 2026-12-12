@@ -169,9 +169,10 @@ def collect_inputs(args) -> list:
         value = getattr(args, attr, None)
         if isinstance(value, str) and value and os.path.exists(value):
             inputs.append(_file_entry(option, value))
-    for value in getattr(args, "gene_categories", None) or []:
-        if os.path.exists(value):
-            inputs.append(_file_entry("--gene_categories", value))
+    for attr, option in (("gene_categories", "--gene_categories"), ("micro_synteny", "--micro_synteny")):
+        for value in getattr(args, attr, None) or []:
+            if os.path.exists(value):
+                inputs.append(_file_entry(option, value))
     return inputs
 
 

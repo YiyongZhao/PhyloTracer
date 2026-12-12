@@ -733,21 +733,29 @@ def get_single_copy_trees(
     return trees
 
 
-def _iter_synteny_pairs(synteny_blocks_path: str):
+#: Start of an MCScanX ``.collinearity`` anchor line: ``  0-  0:`` (block-anchor number).
+_MCSCANX_ANCHOR_PREFIX = re.compile(r"^\d+-\s*\d+:\s+")
+
+
+def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny_blocks"):
     """Yield explicit anchor pairs in file order.
 
-    A line with one column or a score that is not a finite nonnegative number
-    stops the run (``InputError`` naming the file and line). A pair (in either
-    order) listed again with another score gives a warning and the last score
-    is used; it affects only the reported mean anchor score, not filtering.
+    Accepted lines: ``gene1 gene2 [score]`` (two-column pairs, JCVI ``.anchors``),
+    WGDI rows ``gene1 n gene2 ...``, and MCScanX ``.collinearity`` rows
+    ``N-  M:  gene1  gene2  evalue`` (the block-anchor number is dropped); lines
+    starting with ``#`` are skipped. A line with one column or a score that is
+    not a finite nonnegative number stops the run (``InputError`` naming
+    ``option``, the file and line). A pair (in either order) listed again with
+    another score gives a warning and the last score is used; it affects only
+    the reported mean anchor score, not filtering.
     """
-    option = "--input_synteny_blocks"
     seen = {}
     with open(synteny_blocks_path, "r", encoding="utf-8") as handle:
         for line_number, raw_line in enumerate(handle, 1):
             line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
+            line = _MCSCANX_ANCHOR_PREFIX.sub("", line, count=1)
             where = f"{option}: {synteny_blocks_path}, line {line_number}"
 
             parts = line.split()
