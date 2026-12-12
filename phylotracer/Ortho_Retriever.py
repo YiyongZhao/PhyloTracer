@@ -736,10 +736,10 @@ def get_single_copy_trees(
 def _iter_synteny_pairs(synteny_blocks_path: str):
     """Yield explicit anchor pairs in file order.
 
-    A line with one column, a score that is not a finite nonnegative number, or
-    a pair (in either order) listed again with another score stops the run
-    (``InputError`` naming the file and line); a repeated pair with the same
-    score is yielded again and changes nothing.
+    A line with one column or a score that is not a finite nonnegative number
+    stops the run (``InputError`` naming the file and line). A pair (in either
+    order) listed again with another score gives a warning and the last score
+    is used; it affects only the reported mean anchor score, not filtering.
     """
     option = "--input_synteny_blocks"
     seen = {}
@@ -770,11 +770,13 @@ def _iter_synteny_pairs(synteny_blocks_path: str):
             if gene1 != gene2:
                 pair = (gene1, gene2) if gene1 < gene2 else (gene2, gene1)
                 if pair in seen and seen[pair][0] != score:
-                    raise InputError(
-                        f"{option}: {synteny_blocks_path}: the pair {gene1} {gene2} has score "
-                        f"{seen[pair][0]:g} on line {seen[pair][1]} and {score:g} on line {line_number}"
+                    logger.warning(
+                        "%s: %s: the pair %s %s has score %g on line %d and %g on line %d; "
+                        "the last one is used (it affects only mean_matched_anchor_score)",
+                        option, synteny_blocks_path, gene1, gene2,
+                        seen[pair][0], seen[pair][1], score, line_number,
                     )
-                seen.setdefault(pair, (score, line_number))
+                seen[pair] = (score, line_number)
                 yield gene1, gene2, score
 
 
@@ -792,7 +794,7 @@ def parse_synteny_blocks(synteny_blocks_path: str) -> dict[str, dict[str, float]
     -------
     dict
         Mapping from each gene to partner genes and raw anchor scores. Pairs
-        are stored in both directions; a pair listed twice must have the same score.
+        are stored in both directions; a pair listed twice keeps its last score (with a warning).
 
     Assumptions
     -----------

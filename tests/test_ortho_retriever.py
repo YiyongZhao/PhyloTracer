@@ -214,16 +214,18 @@ class TestParseSyntenyBlocks:
         os.unlink(path)
         assert result == {"AAB_1": {"AAC_1": 131.0}, "AAC_1": {"AAB_1": 131.0}}
 
-    def test_duplicate_pair_with_another_score_is_refused(self):
-        """Before: the last row won silently, so the reported mean score depended on row order."""
+    def test_duplicate_pair_with_another_score_warns_and_uses_last(self, caplog):
+        """Real MCScanX/JCVI files can list one pair in two blocks; the last score is kept, with a warning."""
         path = self._write_tmp("""\
             AAB_1\tAAC_1\t2140
             # block 2
             AAC_1\tAAB_1\t131
         """)
-        with pytest.raises(InputError, match="pair AAC_1 AAB_1 has score 2140 on line 1 and 131 on line 3"):
-            parse_synteny_blocks(path)
+        with caplog.at_level("WARNING", logger="phylotracer.Ortho_Retriever"):
+            result = parse_synteny_blocks(path)
         os.unlink(path)
+        assert result["AAB_1"]["AAC_1"] == 131.0
+        assert "pair AAC_1 AAB_1 has score 2140 on line 1 and 131 on line 3; the last one is used" in caplog.text
 
     @pytest.mark.parametrize("line, message", [
         ("AAB_1", "line 2: expected a gene pair"),
