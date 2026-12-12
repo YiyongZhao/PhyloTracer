@@ -50,8 +50,9 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --output_dir example_data/02_Tree_Comparator
 ```
 
-The reference outputs are `tree_comparator_mode1.tsv` and `tree_comparator_mode2.tsv`
-(default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
+The gene trees are the rooted trees of example 01 (`01_Phylo_Rooter/rooted_trees`): `species_rf`
+compares rooted clusters and skips unrooted trees. The reference outputs are `tree_comparator_mode1.tsv`
+and `tree_comparator_mode2.tsv` (default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
 ### 03-17. Remaining Modules
 

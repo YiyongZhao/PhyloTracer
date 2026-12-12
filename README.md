@@ -464,6 +464,8 @@ Optional parameters:
     --input_sps_tree        Species tree file in Newick format (required when --mode 2; polytomies allowed)
     --metric                species_rf (default) or mulrf
     --rooted                mulrf: compare rooted clusters instead of unrooted splits; species_rf is always rooted
+                            (a rooted comparison skips gene trees whose root has > 2 children: unrooted_gene_tree;
+                            root them first, e.g. with Phylo_Rooter)
     --threads               Number of worker processes, default = 1; the output is byte-identical for any value
     --output_dir            Output directory, default = tree_comparator/ (files tree_comparator_mode1.tsv, tree_comparator_mode2.tsv)
 Usage:

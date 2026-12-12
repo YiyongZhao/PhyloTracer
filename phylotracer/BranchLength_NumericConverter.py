@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 from phylotracer.input_checks import extend_skipped_trees
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
-from phylotracer import newick_format_for_source, read_tree, strip_lengths_if_source_has_none
+from phylotracer import newick_format_for_source, read_tree, strip_lengths_if_source_has_none, strip_unknown_supports
 
 # =========================
 # Low-Level Tree Utilities
@@ -46,10 +46,10 @@ def trans_branch_length(phylo_tree: object, decimal_places: int = 10, fmt: int =
     if not hasattr(phylo_tree, "write"):
         raise AttributeError("phylo_tree must have a 'write' method.")
     try:
-        tree_str = phylo_tree.write(
+        tree_str = strip_unknown_supports(phylo_tree.write(
             format=fmt,
             dist_formatter="%.{}f".format(decimal_places),
-        )
+        ))
     except Exception as exc:
         raise RuntimeError(f"Failed to convert tree to Newick string: {exc}") from exc
     return tree_str

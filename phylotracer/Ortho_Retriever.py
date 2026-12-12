@@ -361,7 +361,7 @@ def _find_tre_dup_pairs(tree: object) -> tuple:
 # ======================================================
 
 
-def offcut_tre(Phylo_t: object, renamed_len_dic: dict) -> list:
+def offcut_tre(Phylo_t: object, renamed_len_dic: dict, renamed2gene: dict | None = None) -> list:
     """
     Identify offcut gene sets based on duplication structure and lengths.
 
@@ -371,6 +371,12 @@ def offcut_tre(Phylo_t: object, renamed_len_dic: dict) -> list:
         ETE tree object representing a gene family.
     renamed_len_dic : dict
         Mapping from renamed gene identifiers to sequence lengths.
+    renamed2gene : dict, optional
+        Mapping from renamed identifiers to the input gene names. When both
+        sides of a duplication tie (same species count, gene count and mean
+        length), the side holding the alphabetically first input gene name is
+        kept, so the result does not depend on the child order of the Newick
+        file (before 52_external_review_fixes the first-written side was kept).
 
     Returns
     -------
@@ -428,7 +434,12 @@ def offcut_tre(Phylo_t: object, renamed_len_dic: dict) -> list:
                 else:
                     ev_seqs1_avg_len = 0
                     ev_seqs2_avg_len = 0
-                if ev_seqs1_avg_len >= ev_seqs2_avg_len:
+                if ev_seqs1_avg_len == ev_seqs2_avg_len:
+                    names = renamed2gene or {}
+                    first1 = min(names.get(gene, gene) for gene in ev_seqs1)
+                    first2 = min(names.get(gene, gene) for gene in ev_seqs2)
+                    offcut_ev_seqs_L0.append(ev_seqs2 if first1 < first2 else ev_seqs1)
+                elif ev_seqs1_avg_len > ev_seqs2_avg_len:
                     offcut_ev_seqs_L0.append(ev_seqs2)
                 else:
                     offcut_ev_seqs_L0.append(ev_seqs1)
@@ -519,6 +530,7 @@ def iterator(
     tre_path: str,
     renamed_len_dic: dict,
     renamed_tree_source: _PruneSource | None = None,
+    renamed2gene: dict | None = None,
 ) -> list:
     """
     Recursively extract ortholog sets from offcut paralogs.
@@ -541,6 +553,8 @@ def iterator(
         The rooted, renamed gene tree of ``tre_path``. Each paralog set is cut
         from a pruned copy of it. If omitted, the tree is read from
         ``tre_path``, rooted and renamed once.
+    renamed2gene : dict, optional
+        Renamed identifier -> input gene name, for ties (see ``offcut_tre``).
 
     Returns
     -------
@@ -560,7 +574,7 @@ def iterator(
             )
         for i, ev_seqs in enumerate(paralogs_L):
             Phylo_t = renamed_tree_source.pruned_copy(ev_seqs)
-            principal_gene_S, offcut_ev_seqs_L0 = offcut_tre(Phylo_t, renamed_len_dic)
+            principal_gene_S, offcut_ev_seqs_L0 = offcut_tre(Phylo_t, renamed_len_dic, renamed2gene)
             minor_othologs_L.append(principal_gene_S)
             iterator(
                 offcut_ev_seqs_L0,
@@ -570,6 +584,7 @@ def iterator(
                 tre_path,
                 renamed_len_dic,
                 renamed_tree_source,
+                renamed2gene,
             )
     return minor_othologs_L
 
@@ -704,7 +719,7 @@ def get_single_copy_trees(
     Input tree identifiers are consistent across mapping dictionaries.
     """
     trees = []
-    principal_gene_S, filtered_offcut_ev_seqs_L0 = offcut_tre(Phylo_t1, renamed_len_dic)
+    principal_gene_S, filtered_offcut_ev_seqs_L0 = offcut_tre(Phylo_t1, renamed_len_dic, new_named_gene2gene_dic)
     rooted_source = _PruneSource(rooted_tree) if rooted_tree is not None else None
     renamed_source = None
     if rooted_source is not None:
@@ -718,6 +733,7 @@ def get_single_copy_trees(
         tre_path,
         renamed_len_dic,
         renamed_source,
+        new_named_gene2gene_dic,
     )
     ordered_name_OG_L = rename_OGs_tre_name(principal_gene_S, minor_othologs_L, tre_ID)
     for tre_name, OG_S in ordered_name_OG_L:
@@ -1119,6 +1135,16 @@ def choose_strict_single_copy_outgroup_genes(
     return sorted(selected)
 
 
+def _largest_clade(nodes):
+    """The node with the most leaves; a tie goes to the node holding the alphabetically last gene name.
+
+    For two single genes this is the rule of earlier releases (the larger name); for clades the
+    tie used to go to the first-written child (internal nodes have no name), so the result
+    depended on the Newick child order (52_external_review_fixes).
+    """
+    return max(nodes, key=lambda node: (len(node.get_leaf_names()), max(node.get_leaf_names())))
+
+
 def get_preferred_sister_subclade(mrca_node) -> object | None:
     """Return the largest child clade on the sister side of the ingroup MRCA."""
     parent = mrca_node.up
@@ -1129,10 +1155,7 @@ def get_preferred_sister_subclade(mrca_node) -> object | None:
     if not sister_nodes:
         return None
 
-    sister = max(
-        sister_nodes,
-        key=lambda node: (len(node.get_leaf_names()), node.name),
-    )
+    sister = _largest_clade(sister_nodes)
     if sister.is_leaf():
         return sister
 
@@ -1140,10 +1163,7 @@ def get_preferred_sister_subclade(mrca_node) -> object | None:
     if not child_clades:
         return sister
 
-    return max(
-        child_clades,
-        key=lambda node: (len(node.get_leaf_names()), node.name),
-    )
+    return _largest_clade(child_clades)
 
 
 def select_outgroup_genes(
