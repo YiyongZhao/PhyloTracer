@@ -124,7 +124,7 @@ def collapse_expand_main(
             shutil.rmtree(dir_path)
         os.makedirs(dir_path, exist_ok=True)
     except Exception as exc:
-        raise OSError(f"Failed to prepare output directory: {exc}")
+        raise OSError(f"Failed to prepare output directory: {exc}") from exc
 
     # Each tree is read, collapsed and written on its own; skipped trees are
     # listed in input order, so the output does not depend on ``threads``.

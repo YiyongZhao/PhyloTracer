@@ -77,7 +77,6 @@ def test_mulrf_mode2_accepts_species_tree_with_internal_labels(tmp_path):
 def test_gd_loss_visualizer_fallback_counts_2_0_as_2_0(tmp_path):
     from ete3 import PhyloTree
     from phylotracer import GD_Loss_Visualizer as V
-    fn = [n for n in dir(V) if "parsimony" in n.lower() and "count" in n.lower()]
     src = open(V.__file__).read()
     assert "parsimony_counts[node_name]['2_0'] += 1" in src
     assert "parsimony_counts[node_name]['1_0'] += 1\n            parsimony_counts[node_name]['total'] += 1\n            try:\n                covered_by_two" not in src

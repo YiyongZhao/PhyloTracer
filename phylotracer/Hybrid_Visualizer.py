@@ -837,11 +837,9 @@ def combine_fig(prefix, mode="leaf"):
             _loaded_font = None
 
     if _loaded_font:
-        font_base = ImageFont.truetype(_loaded_font, base_font_size)
         font_title = ImageFont.truetype(_loaded_font, title_font_size)
         font_legend = ImageFont.truetype(_loaded_font, legend_font_size)
     else:
-        font_base = ImageFont.load_default()
         font_title = ImageFont.load_default()
         font_legend = ImageFont.load_default()
 
@@ -863,11 +861,6 @@ def combine_fig(prefix, mode="leaf"):
     if mode == "node":
         legend_lines.insert(1, "Blue: target node label")
 
-    legend_text_width = int(
-        max(len(oney_text) * (title_font_size * 0.6),
-            max(len(line) for line in legend_lines) * (legend_font_size * 0.62))
-    )
-    legend_box_width = legend_text_width + 28
     legend_box_height = int((len(legend_lines) + 1) * legend_spacing + 24)
     legend_x = 24
     legend_y = max_height - legend_box_height - 24

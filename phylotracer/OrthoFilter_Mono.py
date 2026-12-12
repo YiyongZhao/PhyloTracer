@@ -756,7 +756,6 @@ def prune_one_clade_in_tree(
 
         # Record deletion rows only (one row per removed tip) without changing pruning behavior.
         for item in scores:
-            candidate_node = item["node"]
             candidate_leaf_names = item["leaf_names"]
 
             candidate_leaf_set = set(candidate_leaf_names)

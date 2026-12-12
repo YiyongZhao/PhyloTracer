@@ -149,7 +149,7 @@ class TestReadAndReturnDict:
     def test_read_empty_file_raises(self, tmp_path):
         fpath = tmp_path / "empty.tsv"
         fpath.write_text("")
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             read_and_return_dict(str(fpath))
 
     def test_read_with_custom_separator(self, tmp_path):
