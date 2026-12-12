@@ -713,53 +713,6 @@ def _detect_mode(lens_1: list, lens_2: list) -> tuple:
     return "inter", n_a if n_a > 0 else 10
 
 
-def calculate_he_direction(chr_a: str, chr_b: str, color: str,
-                            parent_genome: str = "A",
-                            mode: str = "auto",
-                            chrs_per_subgenome: int = 10) -> str:
-    """Calculate the exported direction label from expected vs observed color pattern.
-
-    Two modes:
-    1. intra: same species, A/B subgenome structure.
-       Donor has chrs_per_subgenome chromosomes; polyploid has 2×.
-       same-subgenome (chr_b == chr_a): expected RED, blue → B_to_A.
-       cross-subgenome (chr_b == chr_a + chrs_per_subgenome): expected BLUE, red → A_to_B.
-
-    2. inter: different species, all chr pairs are cross-subgenome.
-       Expected BLUE; red → A_to_B donor-to-recipient signal.
-
-    Notes
-    -----
-    The output column is named ``Homeologous_exchange_direction`` for backward
-    compatibility. In inter-species mode, the exported ``A_to_B`` label should
-    be interpreted as a directional cross-species signal heuristic rather than
-    strict within-polyploid homeologous exchange.
-    """
-    chr_a_num = _normalize_chr_num(chr_a)
-    chr_b_num = _normalize_chr_num(chr_b)
-    if chr_a_num is None or chr_b_num is None:
-        return "."
-
-    if mode == "inter":
-        if color == "red":
-            return "A_to_B"
-        return "."
-
-    # --- intra mode: donor has chr 1..chrs_per_subgenome ---
-    if not (1 <= chr_a_num <= chrs_per_subgenome):
-        return "."
-
-    expected_red  = (chr_b_num == chr_a_num)
-    expected_blue = (chr_b_num == chr_a_num + chrs_per_subgenome)
-
-    if expected_red and color == "blue":
-        return "B_to_A"
-    elif expected_blue and color == "red":
-        return "A_to_B"
-
-    return "."
-
-
 def write_unified_output(
     sorted_lines: list,
     pair_source_dict: dict,
@@ -771,8 +724,6 @@ def write_unified_output(
     spe2: str,
     arh_subgenome_dict: dict = None,
     output_path: str = "haplofinder_output.tsv",
-    mode: str = "auto",
-    chrs_per_subgenome: int = 10,
     interpreted_color_dict: dict = None,
     projection_map: dict = None,
 ) -> str:
@@ -832,7 +783,7 @@ def write_unified_output(
         f"# HaploFinder unified output\n"
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
-        f"# Homeologous_exchange_direction: backward-compatible direction label; in polyploid mode it denotes inferred exchange between subgenomes, while in inter-species mode it is only a donor-to-recipient signal heuristic; . means not inferred.\n"
+        f"# Homeologous_exchange_direction: only for signal-colour pairs inside a Gene_conversion_zone of a primary (B_to_A) or homeologous (A_to_B) projection; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction).\n"
         f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
@@ -863,25 +814,20 @@ def write_unified_output(
                 if projection_map else "."
             )
 
-            # Direction: compare the raw gene-tree colour with the background the
-            # projection expects for this chromosome pair (the re-coloured pair
-            # colour is uniform within a chromosome pair and cannot show local
-            # departures).
-            he_direction = "."
-            if projection == "primary" and raw_color == "blue":
-                he_direction = "B_to_A"
-            elif projection == "homeologous" and raw_color == "red":
-                he_direction = "A_to_B"
-            elif projection not in ("primary", "homeologous", "ambiguous"):
-                he_direction = calculate_he_direction(
-                    chr_a, chr_b, raw_color, parent_genome="A",
-                    mode=mode, chrs_per_subgenome=chrs_per_subgenome,
-                )
-
             source = pair_source_dict.get((gene_a, gene_b, raw_color), "?")
             display_source = source_map.get(source, source)
             zone_info = zone_lookup.get((gene_a, gene_b), (".", ".", "."))
             zid, zcp, zbr = zone_info
+            # Direction is segment-level evidence (Chalhoub et al. 2014; Bertioli et
+            # al. 2019): only signal-colour pairs inside a candidate exchange zone of a
+            # confidently projected chromosome pair get one. A single pair against the
+            # background, or a pair without a projection, gets ".".
+            he_direction = "."
+            if zid != ".":
+                if projection == "primary" and raw_color == "blue":
+                    he_direction = "B_to_A"
+                elif projection == "homeologous" and raw_color == "red":
+                    he_direction = "A_to_B"
             subgenome = arh_subgenome_dict.get(gene_b, ".") if arh_subgenome_dict else "."
             fh.write(
                 f"{gene_a}\t{gene_b}\t"
@@ -892,6 +838,23 @@ def write_unified_output(
             )
     logger.info("Wrote unified output: %s (%d pairs)", output_path, total_pairs)
     return output_path
+
+
+def _warn_if_polyploid_is_species_a(lens_1: list, lens_2: list, spe1: str, spe2: str) -> None:
+    """Warn when species_a has about 2-4x the chromosomes of species_b (roles look inverted).
+
+    The projection and the exchange scan expect the diploid parent as
+    ``--species_a`` and the polyploid as ``--species_b``; with the roles swapped
+    no chromosome pair can be projected confidently.
+    """
+    n_1, n_2 = len(lens_1), len(lens_2)
+    if n_1 > 1.5 * n_2 and _detect_mode(lens_2, lens_1)[0] == "intra":
+        logger.warning(
+            "--species_a %s has about 2-4x the chromosomes of --species_b %s: the polyploid looks like "
+            "--species_a. HaploFinder expects the diploid parent as --species_a and the polyploid as "
+            "--species_b; with the roles inverted the chromosome projections are not confident and no "
+            "exchange zones are scanned.", spe1, spe2,
+        )
 
 
 def generate_dotplot(
@@ -958,6 +921,8 @@ def generate_dotplot(
         if chr_file and not subset:
             logger.warning("%s %s: none of the listed chromosomes is in the lens file; "
                            "that axis of the dotplot is empty.", option, chr_file)
+
+    _warn_if_polyploid_is_species_a(lens_1, lens_2, spe1, spe2)
 
     # Resolve mode: auto-detect from donor/receiver chromosome counts
     if mode == "auto":
@@ -1030,8 +995,6 @@ def generate_dotplot(
             dict_gff1, dict_gff2, spe1, spe2,
             arh_subgenome_dict=arh_subgenome_dict,
             output_path=os.path.join(output_dir, "haplofinder_output.tsv"),
-            mode=mode,
-            chrs_per_subgenome=chrs_per_subgenome,
             interpreted_color_dict=interpreted_pair_colors,
             projection_map=projection_map,
         )
@@ -1868,6 +1831,11 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     unknown = [f"{option} {name}" for option, name in named if name not in taxa2voucher_dic]
     if unknown:
         raise InputError(f"species not in --input_imap {imap}: {', '.join(unknown)}")
+    if hyb_sps and hyb_sps == sp1:
+        logger.warning(
+            "--hyb_sps %s is also --species_a: HaploFinder expects the diploid parent as --species_a and "
+            "the polyploid (hybrid) as --species_b.", hyb_sps,
+        )
     rename_sp1 = taxa2voucher_dic[sp1]
     rename_sp2 = taxa2voucher_dic[sp2]
     renamed_sptree = rename_input_tre(
@@ -1973,20 +1941,27 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                     continue
                 if leaf_name not in new_named_gene2gene_dic:
                     continue
+                # ``child`` is the lineage of the leaf on the input tree: nodes inserted
+                # by polytomy resolution (pt_inserted) are arbitrary, so they are neither
+                # speciation nodes nor lineage boundaries, and the sisters of ``child``
+                # are all other leaves of ``node`` (every member of the original polytomy).
                 child = leaf
                 node = leaf.up
                 best_parent = None
                 while node is not None:
-                    if node not in s_nodes:
-                        child = node; node = node.up; continue
+                    inserted = getattr(node, "pt_inserted", False)
+                    if inserted or node not in s_nodes:
+                        if not inserted:
+                            child = node
+                        node = node.up; continue
                     sister_tags = set()
                     sister_has_hybrid = False
-                    for sister in node.children:
-                        if sister is child: continue
-                        for ln in sister.get_leaf_names():
-                            tag = ln.split("_")[0]
-                            if tag == hyb_renamed: sister_has_hybrid = True
-                            elif tag in parental_renamed: sister_tags.add(tag)
+                    child_leaves = set(child.get_leaf_names())
+                    for ln in node.get_leaf_names():
+                        if ln in child_leaves: continue
+                        tag = ln.split("_")[0]
+                        if tag == hyb_renamed: sister_has_hybrid = True
+                        elif tag in parental_renamed: sister_tags.add(tag)
                     if len(sister_tags) == 1 and not sister_has_hybrid:
                         best_parent = next(iter(sister_tags)); break
                     if len(sister_tags) > 1: break
@@ -2006,8 +1981,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         logger.info("Subgenome assigned to %d %s genes (%d unresolved)", n_assigned, sp2,
                     len(arh_subgenome_dict) - n_assigned)
 
-    # Note: Conversion_direction calculation removed.
-    # HE_direction is now calculated in write_unified_output() based on chromosome positions.
+    # Homeologous_exchange_direction is set in write_unified_output() (zone rows only).
 
     sorted_lines = processed_lines  # sorting deferred to write_unified_output (chr-aware)
     return sorted_lines, pair_source_dict, arh_subgenome_dict

@@ -202,12 +202,12 @@ run_cmd m17 1 HaploFinder \
   --input_GF_list "${SCRIPT_DIR}/17_Haplofinder/gf.txt" \
   --input_imap "${SCRIPT_DIR}/17_Haplofinder/gene2sps.imap" \
   --input_sps_tree "${SCRIPT_DIR}/17_Haplofinder/sptree.nwk" \
-  --species_a arh \
-  --species_b ard \
-  --species_a_gff "${SCRIPT_DIR}/17_Haplofinder/arh.gff" \
-  --species_b_gff "${SCRIPT_DIR}/17_Haplofinder/ard.gff" \
-  --species_a_lens "${SCRIPT_DIR}/17_Haplofinder/arh.lens" \
-  --species_b_lens "${SCRIPT_DIR}/17_Haplofinder/ard.lens" \
+  --species_a ard \
+  --species_b arh \
+  --species_a_gff "${SCRIPT_DIR}/17_Haplofinder/ard.gff" \
+  --species_b_gff "${SCRIPT_DIR}/17_Haplofinder/arh.gff" \
+  --species_a_lens "${SCRIPT_DIR}/17_Haplofinder/ard.lens" \
+  --species_b_lens "${SCRIPT_DIR}/17_Haplofinder/arh.lens" \
   --gd_support 50 \
   --pair_support 50
 
