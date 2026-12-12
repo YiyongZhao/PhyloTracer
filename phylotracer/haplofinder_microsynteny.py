@@ -221,10 +221,10 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
     ``links_<top>_<bottom>_<colour>``.
     """
     n = len(tracks)
-    fig = Figure(figsize=(7.0, 0.9 * n + 0.7))
-    ax = fig.add_axes([0.25, 0.16 if n > 2 else 0.2, 0.72, 0.8 if n > 2 else 0.74])
+    fig = Figure(figsize=(7.0, 0.9 * n))
+    ax = fig.add_axes([0.25, 0.0, 0.72, 1.0])
     ax.set_xlim(0, 1)
-    ax.set_ylim(-0.4, n - 0.6)
+    ax.set_ylim(-0.25, n - 0.75)
     ax.set_axis_off()
     box_h = 0.14
     min_w = 0.0015
@@ -273,7 +273,7 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
             gid=f"links_{top}_{bottom}_{colour}",
         ))
     handles = [Line2D([], [], color=LINK_COLOURS[c], linewidth=1.5, label=LINK_LABELS[c]) for c in ("red", "blue")]
-    fig.legend(handles=handles, loc="lower center", ncol=2, frameon=False, fontsize=8)
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=2, frameon=False, fontsize=8)
     return fig
 
 
@@ -366,7 +366,8 @@ def microsynteny_main(
     stem = os.path.join(output_dir, f"microsynteny_{_safe(chrom)}_{start}_{end}")
     fig = build_figure(tracks, links)
     with matplotlib.rc_context({"pdf.fonttype": 42}):
-        fig.savefig(stem + ".pdf", metadata={"CreationDate": None})
+        # tight bounding box: long chromosome names in the labels stay on the page
+        fig.savefig(stem + ".pdf", metadata={"CreationDate": None}, bbox_inches="tight", pad_inches=0.05)
 
     with open(stem + ".tsv", "w", encoding="utf-8") as fh:
         fh.write("# HaploFinder microsynteny: every link drawn in " + os.path.basename(stem) + ".pdf\n")
