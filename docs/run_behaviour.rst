@@ -31,13 +31,14 @@ option, the file and the line:
 - the species tree is not strictly bifurcating and the command reconciles gene
   trees with it (``Phylo_Rooter``, ``OrthoFilter_Mono``, ``GD_Detector``,
   ``GD_Loss_Tracker``, ``Hybrid_Tracer``, ``HaploFinder``, ``Tree_Visualizer
-  --visual_gd``). ``SpeciesCluster_Distance`` and the other visualizers accept
+  --visual_gd``). ``Tree_Comparator`` and the other visualizers accept
   polytomies;
 - a species is named ``S`` followed by a number (``S1``, ``S12``) and the command
   is one of those listed above (``Tree_Visualizer`` with or without
   ``--visual_gd``): they name the internal nodes of the species tree ``S0``,
   ``S1``, ... and would confuse the two. Rename such species;
-- an option value cannot be used (for example ``--weights`` that do not sum to 1).
+- an option value cannot be used (for example ``Tree_Comparator --mode 2`` without
+  ``--input_sps_tree``, or ``GD_Detector --ils_check`` with ``--gdtype_mode strict``).
 
 Skipped trees
 -------------
@@ -65,7 +66,7 @@ The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``polytomy_in_gene_tree``, ``no_branch_lengths`` (OrthoFilter_LB, a tree
 without branch lengths), ``not_single_copy`` (TreeTopology_Summarizer, more than
 one gene of a species) and ``single_species`` (TreeTopology_Summarizer, a tree
-with one species) are expected problems of the input. The category
+with one species; Ortho_Retriever, a tree with one gene) are expected problems of the input. The category
 ``unexpected_error`` is a tree whose processing raised an error that PhyloTracer
 does not expect, most likely a bug or an input case it does not handle. Such a
 tree is skipped and the other trees are processed and written as before, but
@@ -73,8 +74,8 @@ the exit code is then 1 and the last error message names the trees. Give
 ``--skip_trees_with_errors`` to accept these skips (exit code 0). The option
 exists for the commands that isolate the work of each tree
 (``PhyloTree_CollapseExpand``, ``PhyloSupport_Scaler``,
-``BranchLength_NumericConverter``, ``Phylo_Rooter``, ``SpeciesCluster_Distance``,
-``MulRF_Distance``, ``OrthoFilter_LB``, ``OrthoFilter_Mono``, ``GD_Detector``,
+``BranchLength_NumericConverter``, ``Phylo_Rooter``, ``Tree_Comparator``,
+``OrthoFilter_LB``, ``OrthoFilter_Mono``, ``GD_Detector``,
 ``GD_Loss_Tracker``); in the other commands an error stops the run. A non-zero
 exit code is the default because a pipeline should not treat a programming
 error as a normal skip, and it costs nothing: the outputs of the other trees are
@@ -93,7 +94,8 @@ Run record
 ----------
 
 Every run that passes the input checks writes ``run_info.json`` into its output
-directory (``<output file>.run_info.json`` for ``SpeciesCluster_Distance``):
+directory (``<PDF>.run_info.json`` when ``GD_Visualizer`` or ``GD_Loss_Visualizer`` is run
+with the deprecated ``--output PDF``):
 PhyloTracer version, git commit of the source tree if it is a git checkout, the
 full command line, working and output directory, start and end time, status and
 exit code, number of listed and skipped trees (also per category), Python version, platform,
@@ -104,6 +106,17 @@ the same output directory replaces the file.
 Several processes
 -----------------
 
-``Phylo_Rooter`` and ``GD_Detector`` accept ``--threads N``. Each gene tree is
-processed independently and results are collected in the order of the gene-tree
-list, so all output files are byte-identical for any ``N``.
+``Phylo_Rooter``, ``Tree_Comparator``, ``PhyloTree_CollapseExpand``,
+``PhyloSupport_Scaler``, ``BranchLength_NumericConverter``, ``OrthoFilter_LB``,
+``OrthoFilter_Mono``, ``GD_Detector`` and ``GD_Loss_Tracker`` accept ``--threads N``
+(default 1). Each gene tree is processed independently and results are collected in
+the order of the gene-tree list, so all output files are byte-identical for any ``N``.
+``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The other
+commands run in one process.
+
+Output directory
+----------------
+
+Each command writes into its own folder in the current directory (for example
+``gd_detector/``; the names are given in :doc:`analyze`). ``--output_dir DIR`` writes
+all files directly into ``DIR`` instead.

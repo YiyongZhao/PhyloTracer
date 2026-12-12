@@ -1,5 +1,5 @@
 GD_Loss_Tracker: counting modes and interpretation
-=================================================
+==================================================
 
 English
 -------
@@ -107,7 +107,7 @@ counts. ``GD loss node`` is derived separately from first raw decreases, not fro
 the parsimony assignments; do not assume it is identical to the nodes in the pattern.
 
 Parsimony support gates
-~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~
 
 * ``--parsimony_min_support_species`` (default 2) sets the minimum affected-species
   count for internal candidate nodes. Terminal assignments are exempt.
@@ -125,10 +125,12 @@ Endpoint and missing-data policies
 species. Transition inference is performed before this filter, so a restricted
 export is not a fresh parsimony inference on only those terminal species.
 
-By default, a species absent from the entire gene family receives terminal ``NA``
-(internal reason ``missing_data``). With ``--include_unobserved_species``, it is
-classified from GD-child presence instead. This flag changes terminal labels,
-not GD detection or numeric path states. An ``NA`` row may still have a numeric
+By default (``--include_unobserved_species``, on since version 1.1.0), a species
+absent from the entire gene family is classified from GD-child presence and marked
+``Species in family`` = ``no``. With ``--no-include_unobserved_species`` it receives
+terminal ``NA`` instead (internal reason ``missing_data``; the behaviour before
+1.1.0), which suits incomplete genomes or transcriptomes. The option changes terminal
+labels, not GD detection or numeric path states. An ``NA`` row may still have a numeric
 path ending in 0, and those numeric transitions can enter node counts in either
 mode. ``NA`` is not automatically excluded from path-based calculations. Absence
 in a family tree or both GD children is not independent proof of biological loss;
@@ -153,7 +155,7 @@ Outputs and cumulative histories
 
     * ``Lost copy``: terminal state of the species: ``none`` (both copies kept),
       ``A``, ``B``, ``AB`` (both lost) or ``NA`` (species absent from the family
-      and ``--include_unobserved_species`` off).
+      and ``--no-include_unobserved_species``).
     * ``Retained copy path``: the numeric path with the copies present at each
       node, e.g. ``S17(AB)->S6(B)->ARA(B)``; ``-`` means neither copy.
       The number of letters equals the numeric state of ``GD loss path``.
@@ -193,19 +195,30 @@ total equals the selected GD count only when every selected GD has a consistent
 state at the target node. The full gene-tree topology requires the original
 rooted Newick tree; it cannot be reconstructed from the loss table alone.
 
+Accuracy under incomplete lineage sorting
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In simulated whole-genome duplications with incomplete lineage sorting, the
+per-species loss call (terminal ``2_1`` or ``2_0``) had precision 0.856 at recall 1.000; counting the genes of each species in the family gave
+precision 1.000 and recall 0.994. Which copy was lost (``Lost copy`` A or B) was
+right about half of the time. Without incomplete lineage sorting all calls were
+correct. To ask whether a species lost a copy, count its genes in the family; read
+``Lost copy``, ``Retained copy path`` and loss nodes as unreliable when incomplete
+lineage sorting is likely.
+
 Examples
 ~~~~~~~~
 
-Use separate output directories for the two modes. The following example assumes
-that SpeciesA and SpeciesB are valid names in the supplied tree:
+Use separate output directories for the two modes. The example keeps the GDs at the
+MRCA of PHA and ARD (the legume node of the bundled species tree):
 
 .. code-block:: bash
 
     PhyloTracer GD_Loss_Tracker \
-      --input_GF_list GF_ID2path.imap \
-      --input_sps_tree sptree.nwk \
-      --input_imap gene2sps.imap \
-      --gd_node "SpeciesA,SpeciesB" \
+      --input_GF_list example_data/12_GD_Loss_Tracker/GF_ID2path.imap \
+      --input_sps_tree example_data/12_GD_Loss_Tracker/sptree.nwk \
+      --input_imap example_data/12_GD_Loss_Tracker/gene2sps.imap \
+      --gd_node "PHA,ARD" \
       --node_count_mode parsimony \
       --output_dir loss_parsimony
 
@@ -261,7 +274,7 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
 两种计数模式
 ~~~~~~~~~~~~
 
-``parsimony``（默认，简约计数）
+``parsimony``\ （默认，简约计数）
     对每个 GD、每种转换类型，找出原始路径出现过该转换的物种集合；
     用所有后代物种均属于该集合的最大完整类群覆盖它。
     通过内部节点支持门槛后，将转换分配到类群根；节点表按
@@ -271,7 +284,7 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
     这是当前实现的类群覆盖规则，不代表穷举所有演化历史后的全局最优。
     分配节点不一定等于原始路径第一次下降的位置。
 
-``accumulate``（路径累加计数）
+``accumulate``\ （路径累加计数）
     对每个后代物种的路径逐步统计原始下降。同一祖先下降若出现在
     19 条输出路径中，就计 19 次；这些不是 19 次独立的生物学丢失。
 
@@ -290,8 +303,10 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
   不满足门槛的候选会被跳过，不会再拆回终端；该参数在 accumulate 中不使用。原 ``--parsimony_min_support_ratio`` 已删除：完整类群覆盖只选完全受影响的类群，该比例恒为 1。
 * ``--target_species`` 在每个事件推断完成后筛选输出终点，不会在仅保留的
   物种集合上重新做一次简约推断。
-* 默认将整个家族均未观察到的物种标为终端 ``NA``（内部原因 ``missing_data``）；
-  ``--include_unobserved_species`` 改变终端分类策略，不改变数值路径。
+* 默认（``--include_unobserved_species``，1.1.0 起默认开启）整个家族均未观察到的物种
+  按 GD 子支有无基因分类，并标记 ``Species in family`` = ``no``；
+  ``--no-include_unobserved_species`` 则标为终端 ``NA``（内部原因 ``missing_data``，
+  1.1.0 之前的行为，适合基因组或转录组不完整的数据）。该选项只改变终端分类，不改变数值路径。
   NA 行仍可能有终点为 0 的数值路径，相关下降仍可进入两模式的路径计数，
   不能假定 NA 已自动排除。基因树缺失和路径 0 本身不证明生物学丢失。
 
@@ -318,3 +333,12 @@ A 为输入有根树中 GD 节点的第一个子支；A/B 只在同一个 GD 内
 2→0 或曾经过 1 的历史时，需读此前路径并声明 NA 政策。
 只有每个事件在该目标节点都有一致状态时，分类和才等于固定事件集大小。
 完整基因树拓扑仍需原始定根 Newick，不能仅靠 Tracker 表重建。
+
+不完全谱系分选下的准确度
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+在含不完全谱系分选的全基因组加倍模拟中，逐物种丢失判定（终端 ``2_1`` 或 ``2_0``）
+精确率 0.856，召回率 1.000；直接统计该物种在家族中的基因数，
+精确率 1.000、召回率 0.994。丢失的是哪个拷贝（``Lost copy`` 为 A 或 B）约一半正确。
+无不完全谱系分选时全部正确。判断某物种是否丢失拷贝请直接统计基因数；
+不完全谱系分选可能存在时，``Lost copy``、``Retained copy path`` 和丢失节点不可靠。
