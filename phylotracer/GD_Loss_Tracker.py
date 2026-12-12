@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 import pandas as pd
 from ete3 import PhyloTree
 
-from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.input_checks import extend_skipped_trees, record_skipped_tree
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -684,8 +685,8 @@ def get_path_str_with_count_num_lst(
                 ] != list(transition_keys):
                     logger.warning(
                         "Copy-aware transition labels do not reproduce the numeric path; "
-                        "falling back to type-only parsimony grouping: tre=%s, gd=%s, species=%s",
-                        tre_id, gd_id, species_voucher,
+                        "falling back to type-only parsimony grouping: tre=%s, gd node=%s, species=%s",
+                        tre_id, dup_node.name, species_voucher,
                     )
                     copy_transition_keys = None
 
@@ -777,20 +778,20 @@ def get_path_str_with_count_num_lst(
         n_missing = gd_counter["missing_data"]
         if (n22 + n21 + n20 + n_missing) != clade_species_count:
             logger.warning(
-                "Species accounting mismatch: tre=%s, gd=%s, "
+                "Species accounting mismatch: tre=%s, gd node=%s, "
                 "n22=%d, n21=%d, n20=%d, n_missing=%d, "
                 "clade_species_count=%d",
-                tre_id, gd_id, n22, n21, n20, n_missing, clade_species_count
+                tre_id, dup_node.name, n22, n21, n20, n_missing, clade_species_count
             )
         if (
             not include_unobserved_species
             and (n22 + n21 + n20) != observed_species_in_clade
         ):
             logger.warning(
-                "Observed-species accounting mismatch: tre=%s, gd=%s, "
+                "Observed-species accounting mismatch: tre=%s, gd node=%s, "
                 "n22=%d, n21=%d, n20=%d, "
                 "observed_species_in_clade=%d",
-                tre_id, gd_id, n22, n21, n20, observed_species_in_clade
+                tre_id, dup_node.name, n22, n21, n20, observed_species_in_clade
             )
 
         gd_id += 1
@@ -842,6 +843,7 @@ def get_path_str_num_dic(
     dup_species_proportion: float = 0,
     dup_species_num: int = 2,
     deepvar: int = 1,
+    threads: int = 1,
 ):
     """
     Aggregate loss-path statistics with optional filtering constraints.
@@ -864,6 +866,8 @@ def get_path_str_num_dic(
         List of taxa to restrict loss endpoints.
     allowed_gd_species_sets : set, optional
         Set of frozensets representing allowed MRCA species sets.
+    threads : int, optional
+        Number of worker processes; the output does not depend on it.
 
     Returns
     -------
@@ -882,49 +886,46 @@ def get_path_str_num_dic(
     all_path_info_list = []
     global_gd_id = 1
 
-    for tre_id, tre_path in tre_dic.items():
-        # A tree is analysed completely before its records are added, so a tree
-        # that fails leaves nothing behind and does not stop the run.
-        try:
-            t = read_phylo_tree(tre_path)
-
-            if len(t.children) != 2:
-                record_skipped_tree(
-                    tre_id, tre_path, "GD_Loss_Tracker",
-                    f"the root has {len(t.children)} children; GD_Loss_Tracker needs a rooted "
-                    "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter",
-                    category="unrooted_gene_tree",
-                )
-                continue
-            t1 = rename_input_tre(t, gene2new_named_gene_dic)
-            # Same postorder node names (N0, N1, ...) as GD_Detector, so that
-            # Tree ID + GD node identifies one duplication in both outputs.
-            num_tre_node(t1)
-            annotate_gene_tree(t1,renamed_sptree)
-            records, path_info_list, new_gd_id = get_path_str_with_count_num_lst(
-                tre_id,
-                global_gd_id,
-                t1,
-                renamed_sptree,
-                new_named_gene2gene_dic,
-                voucher2taxa_dic,
-                include_unobserved_species=include_unobserved_species,
-                node_count_mode=node_count_mode,
-                parsimony_min_support_species=parsimony_min_support_species,
-                gd_support=gd_support,
-                subclade_support=subclade_support,
-                dup_species_proportion=dup_species_proportion,
-                dup_species_num=dup_species_num,
-                deepvar=deepvar,
-            )
-        except Exception as exc:
-            record_skipped_tree(tre_id, tre_path, "GD_Loss_Tracker", describe_exception(exc))
+    # A tree is analysed completely before its records are added, so a tree
+    # that fails leaves nothing behind and does not stop the run. GD IDs are
+    # numbered from 1 in each tree and shifted here, in input order, so the
+    # output does not depend on ``threads``.
+    context = {
+        "renamed_sptree": renamed_sptree,
+        "gene2new_named_gene_dic": gene2new_named_gene_dic,
+        "new_named_gene2gene_dic": new_named_gene2gene_dic,
+        "voucher2taxa_dic": voucher2taxa_dic,
+        "options": dict(
+            include_unobserved_species=include_unobserved_species,
+            node_count_mode=node_count_mode,
+            parsimony_min_support_species=parsimony_min_support_species,
+            gd_support=gd_support,
+            subclade_support=subclade_support,
+            dup_species_proportion=dup_species_proportion,
+            dup_species_num=dup_species_num,
+            deepvar=deepvar,
+        ),
+    }
+    results = map_ordered(
+        _loss_tree_task,
+        list(tre_dic.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, context),
+    )
+    for tre_id, result, rows in results:
+        extend_skipped_trees(rows)
+        if result is None:
             continue
-        global_gd_id = new_gd_id
+        records, path_info_list, n_gd = result
+        offset = global_gd_id - 1
+        for row in records:
+            row["gd_id"] += offset
+        global_gd_id += n_gd
 
         all_records.extend(records)
         for p_str, g_id, g_node in path_info_list:
-            all_path_info_list.append((p_str, g_id, g_node, tre_id))
+            all_path_info_list.append((p_str, g_id + offset, g_node, tre_id))
 
     target_voucher_set = set()
     if target_species_list:
@@ -984,6 +985,50 @@ def get_path_str_num_dic(
 
     return path_str_num_dic, path2_treeid_dic, filtered_records
 
+
+
+def loss_records_for_tree(tre_id, tre_path, context):
+    """Records of one gene tree with GD IDs numbered from 1.
+
+    Returns ``(records, path_info_list, number_of_gd_ids)``, or None when the
+    tree is skipped (recorded in skipped_trees.tsv).
+    """
+    t = read_phylo_tree(tre_path)
+
+    if len(t.children) != 2:
+        record_skipped_tree(
+            tre_id, tre_path, "GD_Loss_Tracker",
+            f"the root has {len(t.children)} children; GD_Loss_Tracker needs a rooted "
+            "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter",
+            category="unrooted_gene_tree",
+        )
+        return None
+    renamed_sptree = context["renamed_sptree"]
+    t1 = rename_input_tre(t, context["gene2new_named_gene_dic"])
+    # Same postorder node names (N0, N1, ...) as GD_Detector, so that
+    # Tree ID + GD node identifies one duplication in both outputs.
+    num_tre_node(t1)
+    annotate_gene_tree(t1, renamed_sptree)
+    records, path_info_list, next_gd_id = get_path_str_with_count_num_lst(
+        tre_id,
+        1,
+        t1,
+        renamed_sptree,
+        context["new_named_gene2gene_dic"],
+        context["voucher2taxa_dic"],
+        **context["options"],
+    )
+    return records, path_info_list, next_gd_id - 1
+
+
+def _loss_tree_task(item):
+    """One tree in a worker process: ``(tree_id, result or None, skipped-tree rows)``."""
+    tre_id, tre_path = item
+    context = worker_context(__name__)
+    result, rows = run_one_tree(
+        lambda: loss_records_for_tree(tre_id, tre_path, context), tre_id, tre_path, "GD_Loss_Tracker",
+    )
+    return tre_id, result, rows
 
 # ======================================================
 # Section 6: Sorting and Excel Reporting

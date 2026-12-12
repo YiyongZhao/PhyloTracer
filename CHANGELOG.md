@@ -34,6 +34,16 @@ modules give different (corrected) results; see Changed and Fixed.
   per loss event with the lost copy (A/B/AB), the retained copy, affected
   species, affected species absent from the family, and the retained copy's
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
+- **`--threads N` for more per-tree commands**: PhyloTree_CollapseExpand, PhyloSupport_Scaler,
+  BranchLength_NumericConverter, OrthoFilter_LB, OrthoFilter_Mono, GD_Loss_Tracker and Tree_Visualizer
+  (default 1), with the worker helper of Phylo_Rooter / GD_Detector. Every output file is byte-identical for
+  any `N` (GD_Loss_Tracker numbers GDs per tree in the workers and continues the numbering in input order;
+  a failed tree is listed in `skipped_trees.tsv` as in one process). Figures (Tree_Visualizer,
+  OrthoFilter_* `--visual`) draw the same pages; PDF bytes differ between any two runs (creation time).
+  Tree_Visualizer starts its workers with "spawn" because Qt cannot be used in a forked copy of a process
+  that has drawn already. TreeTopology_Summarizer stays single-process: its cost is the all-against-all
+  grouping and the PDF merge, not the per-tree reading. GD_Loss_Tracker warnings now name the GD by its
+  gene-tree node (`gd node=N12`) instead of the run-wide GD number.
 
 ### Changed
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module

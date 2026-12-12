@@ -182,6 +182,18 @@ def extend_skipped_trees(rows) -> None:
         _SKIPPED.append(tuple(str(x) for x in row))
 
 
+def take_skipped_trees_since(start: int) -> list[tuple[str, str, str, str, str]]:
+    """Remove and return the rows recorded after the first ``start`` rows.
+
+    A per-tree task run by ``phylotracer.parallel`` hands its rows back to the
+    main process this way, which adds them with ``extend_skipped_trees`` in
+    input order (in a single process the rows are taken out and put back).
+    """
+    rows = _SKIPPED[start:]
+    del _SKIPPED[start:]
+    return rows
+
+
 def write_skipped_trees(path: str) -> int:
     """Write the skipped-tree table (header only when nothing was skipped)."""
     with open(path, "w", encoding="utf-8") as handle:

@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 from tqdm import tqdm
 
-from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.input_checks import extend_skipped_trees
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import newick_format_for_source, read_tree, strip_lengths_if_source_has_none
 
 # =========================
@@ -103,12 +104,15 @@ def write_tree_to_newick(tree_str: str, tree_id: str, dir_path: str) -> None:
 def branch_length_numeric_converter_main(
     tree_dict: dict,
     decimal_places: int = 10,
+    threads: int = 1,
 ) -> None:
     """Batch-convert branch lengths to fixed precision and write Newick files.
 
     Args:
         tree_dict (dict): Mapping from tree identifiers to tree file paths.
         decimal_places (int): Number of decimal places for branch lengths.
+        threads (int): Number of worker processes; the output files are
+            byte-identical for any value.
 
     Raises:
         ValueError: If ``tree_dict`` is not a dict or ``decimal_places`` is invalid.
@@ -139,29 +143,50 @@ def branch_length_numeric_converter_main(
     except Exception as exc:
         raise OSError(f"Failed to prepare output directory: {exc}")
 
+    # Each tree is read, converted and written on its own; skipped trees are
+    # listed in input order, so the output does not depend on ``threads``.
     pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree")
-    for tree_id, tree_path in tree_dict.items():
-        try:
-            pbar.set_description(f"Processing {tree_id}")
-            tree = read_tree(tree_path)
-            # a tree without support values is written without them (ete3
-            # would write its default support 1 on every internal node)
-            fmt = newick_format_for_source(tree_path, 0)
-            places = 10 if decimal_places is None else decimal_places
-            n_zero, smallest = count_lengths_written_as_zero(tree, places)
-            if n_zero:
-                # the numbers are written as asked; the warning names what is lost
-                logger.warning(
-                    "%s: %d non-zero branch length(s) are written as 0 with %d decimal places "
-                    "(smallest such length %.3g); use a larger --decimal_place to keep them.",
-                    tree_id, n_zero, places, smallest)
-            tree_str = trans_branch_length(tree, places, fmt=fmt)
-            write_tree_to_newick(strip_lengths_if_source_has_none(tree_str, tree_path), tree_id, dir_path)
-        except Exception as exc:
-            record_skipped_tree(tree_id, tree_path, "BranchLength_NumericConverter", describe_exception(exc))
+    results = map_ordered(
+        _convert_tree_task,
+        list(tree_dict.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, {"decimal_places": decimal_places, "dir_path": dir_path}),
+    )
+    for tree_id, rows in results:
+        extend_skipped_trees(rows)
+        pbar.set_description(f"Processed {tree_id}")
         pbar.update(1)
     pbar.close()
 
+
+def convert_one_tree(tree_id: str, tree_path: str, decimal_places, dir_path: str) -> None:
+    """Write one tree with fixed-precision branch lengths to ``<dir_path>/<tree_id>.nwk``."""
+    tree = read_tree(tree_path)
+    # a tree without support values is written without them (ete3
+    # would write its default support 1 on every internal node)
+    fmt = newick_format_for_source(tree_path, 0)
+    places = 10 if decimal_places is None else decimal_places
+    n_zero, smallest = count_lengths_written_as_zero(tree, places)
+    if n_zero:
+        # the numbers are written as asked; the warning names what is lost
+        logger.warning(
+            "%s: %d non-zero branch length(s) are written as 0 with %d decimal places "
+            "(smallest such length %.3g); use a larger --decimal_place to keep them.",
+            tree_id, n_zero, places, smallest)
+    tree_str = trans_branch_length(tree, places, fmt=fmt)
+    write_tree_to_newick(strip_lengths_if_source_has_none(tree_str, tree_path), tree_id, dir_path)
+
+
+def _convert_tree_task(item):
+    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    tree_id, tree_path = item
+    context = worker_context(__name__)
+    _, rows = run_one_tree(
+        lambda: convert_one_tree(tree_id, tree_path, context["decimal_places"], context["dir_path"]),
+        tree_id, tree_path, "BranchLength_NumericConverter",
+    )
+    return tree_id, rows
 
 if __name__ == "__main__":
     # One interface: running this module directly is the same as `PhyloTracer BranchLength_NumericConverter ...`

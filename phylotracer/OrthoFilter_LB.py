@@ -24,10 +24,10 @@ except ImportError:
 from tqdm import tqdm
 
 from phylotracer.input_checks import (
-    describe_exception,
+    extend_skipped_trees,
     record_skipped_tree,
-    remove_partial_outputs,
 )
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_tree,
     get_species_set,
@@ -362,6 +362,7 @@ def prune_main_LB(
     srbr_cutoff: float = 2.5,
     lb_mode: str = "or",
     visual: bool = False,
+    threads: int = 1,
 ) -> None:
     """
     Run the long-branch pruning workflow across a set of gene trees.
@@ -384,6 +385,9 @@ def prune_main_LB(
         Decision mode for combining RRBR and SRBR (or|and).
     visual : bool, optional
         Whether to generate before/after tree visualization PDFs.
+    threads : int, optional
+        Number of worker processes; the output files are byte-identical for
+        any value.
 
     Returns
     -------
@@ -418,77 +422,111 @@ def prune_main_LB(
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d, exist_ok=True)
 
-    pbar = tqdm(tree_dict.items(), desc="Processing trees", unit="tree")
-
-    for tree_id, tree_path in pbar:
-        try:
-            pbar.set_description(f"Processing {tree_id}")
-            if source_has_no_branch_lengths(tree_path):
-                # ete3 would read every branch as length 1, so RRBR/SRBR would
-                # measure node depth, not branch length
-                record_skipped_tree(
-                    tree_id, tree_path, "OrthoFilter_LB",
-                    "the tree has no branch lengths; RRBR and SRBR need them",
-                    category="no_branch_lengths",
-                )
-                continue
-            tree = read_tree(tree_path)
-            tree.ladderize()
-            tree.resolve_polytomy(recursive=True)
-            tree.sort_descendants("support")
-
-            tree = rename_input_tre(tree, gene2renamed)
-            num_tre_node(tree)
-
-            delete_path = os.path.join(delete_gene_dir, f"{tree_id}.delete_gene.tsv")
-            with open(delete_path, "w") as delete_gene:
-                delete_gene.write(
-                    "tre_ID\tgene\troot_relative_branch_ratio\t"
-                    "sister_relative_branch_ratio\n"
-                )
-
-                if visual:
-                    styled = style_tree(tree, color_map, renamed2gene)
-                    generate_tree_pdf(tree_id, styled, "before")
-
-                pruned_tree = remove_long_branches(
-                    tree,
-                    rrbr_cutoff,
-                    srbr_cutoff,
-                    lb_mode,
-                    delete_gene,
-                    tree_id,
-                    renamed2gene,
-                )
-
-            if visual:
-                generate_tree_pdf(tree_id, pruned_tree, "after")
-                merge_pdfs(
-                    f"{tree_id}_before.pdf",
-                    f"{tree_id}_after.pdf",
-                    os.path.join(pdf_dir, f"{tree_id}.pdf"),
-                )
-                os.remove(f"{tree_id}_before.pdf")
-                os.remove(f"{tree_id}_after.pdf")
-
-            restored_tree = rename_input_tre(pruned_tree, renamed2gene)
-            tree_str = serialize_tree_by_input_branch_length_style(
-                restored_tree,
-                source_tree_path=tree_path,
-                fmt=0,
-            )
-            write_tree_to_newick(tree_str, tree_id, pruned_dir)
-        except Exception as exc:
-            # one unusable tree must not stop the batch
-            record_skipped_tree(tree_id, tree_path, "OrthoFilter_LB", describe_exception(exc))
-            remove_partial_outputs(
-                os.path.join(delete_gene_dir, f"{tree_id}.delete_gene.tsv"),
-                os.path.join(pruned_dir, f"{tree_id}.nwk"),
-                f"{tree_id}_before.pdf",
-                f"{tree_id}_after.pdf",
-            )
+    # Each tree is filtered and written on its own; skipped trees are listed in
+    # input order, so the output does not depend on ``threads``.
+    context = {
+        "color_map": color_map,
+        "gene2renamed": gene2renamed,
+        "renamed2gene": renamed2gene,
+        "rrbr_cutoff": rrbr_cutoff,
+        "srbr_cutoff": srbr_cutoff,
+        "lb_mode": lb_mode,
+        "visual": visual,
+        "pruned_dir": pruned_dir,
+        "delete_gene_dir": delete_gene_dir,
+        "pdf_dir": pdf_dir,
+    }
+    pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree")
+    results = map_ordered(
+        _lb_tree_task,
+        list(tree_dict.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, context),
+    )
+    for tree_id, rows in results:
+        extend_skipped_trees(rows)
+        pbar.set_description(f"Processed {tree_id}")
+        pbar.update(1)
     pbar.close()
 
+
+def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
+    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF."""
+    if source_has_no_branch_lengths(tree_path):
+        # ete3 would read every branch as length 1, so RRBR/SRBR would
+        # measure node depth, not branch length
+        record_skipped_tree(
+            tree_id, tree_path, "OrthoFilter_LB",
+            "the tree has no branch lengths; RRBR and SRBR need them",
+            category="no_branch_lengths",
+        )
+        return
+    visual = context["visual"]
+    renamed2gene = context["renamed2gene"]
+    tree = read_tree(tree_path)
+    tree.ladderize()
+    tree.resolve_polytomy(recursive=True)
+    tree.sort_descendants("support")
+
+    tree = rename_input_tre(tree, context["gene2renamed"])
+    num_tre_node(tree)
+
+    delete_path = os.path.join(context["delete_gene_dir"], f"{tree_id}.delete_gene.tsv")
+    with open(delete_path, "w") as delete_gene:
+        delete_gene.write(
+            "tre_ID\tgene\troot_relative_branch_ratio\t"
+            "sister_relative_branch_ratio\n"
+        )
+
+        if visual:
+            styled = style_tree(tree, context["color_map"], renamed2gene)
+            generate_tree_pdf(tree_id, styled, "before")
+
+        pruned_tree = remove_long_branches(
+            tree,
+            context["rrbr_cutoff"],
+            context["srbr_cutoff"],
+            context["lb_mode"],
+            delete_gene,
+            tree_id,
+            renamed2gene,
+        )
+
+    if visual:
+        generate_tree_pdf(tree_id, pruned_tree, "after")
+        merge_pdfs(
+            f"{tree_id}_before.pdf",
+            f"{tree_id}_after.pdf",
+            os.path.join(context["pdf_dir"], f"{tree_id}.pdf"),
+        )
+        os.remove(f"{tree_id}_before.pdf")
+        os.remove(f"{tree_id}_after.pdf")
+
+    restored_tree = rename_input_tre(pruned_tree, renamed2gene)
+    tree_str = serialize_tree_by_input_branch_length_style(
+        restored_tree,
+        source_tree_path=tree_path,
+        fmt=0,
+    )
+    write_tree_to_newick(tree_str, tree_id, context["pruned_dir"])
+
+
+def _lb_tree_task(item):
+    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    tree_id, tree_path = item
+    context = worker_context(__name__)
+    _, rows = run_one_tree(
+        lambda: prune_one_tree_LB(tree_id, tree_path, context),
+        tree_id, tree_path, "OrthoFilter_LB",
+        cleanup=(
+            os.path.join(context["delete_gene_dir"], f"{tree_id}.delete_gene.tsv"),
+            os.path.join(context["pruned_dir"], f"{tree_id}.nwk"),
+            f"{tree_id}_before.pdf",
+            f"{tree_id}_after.pdf",
+        ),
+    )
+    return tree_id, rows
 
 # ======================================================
 # Section 5: CLI Entry Point

@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 from tqdm import tqdm
 
-from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.input_checks import extend_skipped_trees
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_tree,
     serialize_tree_by_input_branch_length_style,
@@ -83,6 +84,7 @@ def collapse_expand_main(
     support_value: int,
     revert: bool = False,
     output_dir: str = None,
+    threads: int = 1,
 ) -> None:
     """Batch-collapse low-support nodes across multiple trees.
 
@@ -96,6 +98,8 @@ def collapse_expand_main(
         revert (bool): If True, resolves polytomies (arbitrary binary order,
             inserted branches with length 0 and support 0) and sorts descendants
             after collapsing nodes. This does not restore the input tree.
+        threads (int): Number of worker processes; the output files are
+            byte-identical for any value.
 
     Raises:
         ValueError: If ``tree_dict`` is not a dictionary.
@@ -122,30 +126,52 @@ def collapse_expand_main(
     except Exception as exc:
         raise OSError(f"Failed to prepare output directory: {exc}")
 
+    # Each tree is read, collapsed and written on its own; skipped trees are
+    # listed in input order, so the output does not depend on ``threads``.
     pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree")
-    for tree_id, tree_path in tree_dict.items():
-        try:
-            pbar.set_description(f"Processing {tree_id}")
-            tree = read_tree(tree_path)
-            if source_has_no_supports(tree_path):
-                logger.warning("%s: the tree has no support values; no node is collapsed and "
-                               "the tree is written without supports.", tree_id)
-            collapsed_tree = collapse_nodes(tree, support_value)
-            if revert:
-                collapsed_tree.resolve_polytomy(recursive=True)
-                collapsed_tree.sort_descendants("support")
-            tree_str = serialize_tree_by_input_branch_length_style(
-                collapsed_tree,
-                source_tree_path=tree_path,
-                fmt=0,
-                omit_supports_if_source_has_none=True,
-            )
-            write_tree_to_newick(tree_str, tree_id, dir_path)
-        except Exception as exc:
-            record_skipped_tree(tree_id, tree_path, "PhyloTree_CollapseExpand", describe_exception(exc))
+    results = map_ordered(
+        _collapse_tree_task,
+        list(tree_dict.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, {"support_value": support_value, "revert": revert, "dir_path": dir_path}),
+    )
+    for tree_id, rows in results:
+        extend_skipped_trees(rows)
+        pbar.set_description(f"Processed {tree_id}")
         pbar.update(1)
     pbar.close()
 
+
+def collapse_one_tree(tree_id: str, tree_path: str, support_value, revert: bool, dir_path: str) -> None:
+    """Collapse one tree and write ``<dir_path>/<tree_id>.nwk``."""
+    tree = read_tree(tree_path)
+    if source_has_no_supports(tree_path):
+        logger.warning("%s: the tree has no support values; no node is collapsed and "
+                       "the tree is written without supports.", tree_id)
+    collapsed_tree = collapse_nodes(tree, support_value)
+    if revert:
+        collapsed_tree.resolve_polytomy(recursive=True)
+        collapsed_tree.sort_descendants("support")
+    tree_str = serialize_tree_by_input_branch_length_style(
+        collapsed_tree,
+        source_tree_path=tree_path,
+        fmt=0,
+        omit_supports_if_source_has_none=True,
+    )
+    write_tree_to_newick(tree_str, tree_id, dir_path)
+
+
+def _collapse_tree_task(item):
+    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    tree_id, tree_path = item
+    context = worker_context(__name__)
+    _, rows = run_one_tree(
+        lambda: collapse_one_tree(tree_id, tree_path, context["support_value"], context["revert"],
+                                  context["dir_path"]),
+        tree_id, tree_path, "PhyloTree_CollapseExpand",
+    )
+    return tree_id, rows
 
 if __name__ == "__main__":
     # One interface: running this module directly is the same as `PhyloTracer PhyloTree_CollapseExpand ...`

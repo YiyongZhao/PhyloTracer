@@ -176,18 +176,21 @@ PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpan
 PhyloTree_CollapseExpand_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloTree_CollapseExpand_parser.add_argument('--support_value', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Node support cutoff in percent used for collapsing internal branches (default=50).\nSupports are read on each tree\'s own scale (0-1 or 0-100); a value strictly between 0 and 1 is read as a fraction (0.5 = 50).')
 PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False')
+PhyloTree_CollapseExpand_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 PhyloTree_CollapseExpand_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # PhyloSupport_Scaler command
 PhyloSupport_Scaler_parser = subparsers.add_parser('PhyloSupport_Scaler', help='Rescale branch support values for all gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloSupport_Scaler --input_GF_list GF_ID2path.imap --scale_to 100')
 PhyloSupport_Scaler_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloSupport_Scaler_parser.add_argument('--scale_to', metavar='1|100', choices=['1', '100'], required=True, help='Target support scale: "1" for [0,1], "100" for [0,100]')
+PhyloSupport_Scaler_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 PhyloSupport_Scaler_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # BranchLength_NumericConverter command
 BranchLength_NumericConverter_parser = subparsers.add_parser('BranchLength_NumericConverter', help='Standardize branch-length precision for all gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer BranchLength_NumericConverter --input_GF_list GF_ID2path.imap')
 BranchLength_NumericConverter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 BranchLength_NumericConverter_parser.add_argument('--decimal_place', metavar='INT', type=bounded_int(0), default=10, help='Number of decimal places to keep for branch lengths, default = 10')
+BranchLength_NumericConverter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 BranchLength_NumericConverter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Phylo_Rooter command
@@ -239,6 +242,7 @@ OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounde
 OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
 OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
+OrthoFilter_LB_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_LB_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # OrthoFilter_Mono command
@@ -253,6 +257,7 @@ OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bo
 OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip), default = 0.5')
 OrthoFilter_Mono_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='If set, export before/after pruning visualization PDFs, default = False')
+OrthoFilter_Mono_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_Mono_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # TreeTopology_Summarizer command
@@ -288,6 +293,7 @@ Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector; range: 0-1), default = 0')
 Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd and by the species-tree family map, default = 2')
 Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector), default = 1')
+Tree_Visualizer_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for drawing the gene trees, default = 1. Each tree is drawn into its own file')
 Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Detector command
@@ -354,6 +360,7 @@ GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
 GD_Loss_Tracker_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
 GD_Loss_Tracker_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1.\nUse the same five detection values as GD_Detector so both outputs describe the same events\n(join them on Tree ID + GD node).')
+GD_Loss_Tracker_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
@@ -481,7 +488,8 @@ def handle_phylo_tree_collapse_expand(cli_args):
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         output_dir = getattr(cli_args, 'output_dir', None)
-        collapse_expand_main(tre_dic, cli_args.support_value, revert=cli_args.revert, output_dir=output_dir)
+        collapse_expand_main(tre_dic, cli_args.support_value, revert=cli_args.revert, output_dir=output_dir,
+                             threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for PhyloTree_CollapseExpand command are missing.")
@@ -491,7 +499,7 @@ def handle_phylo_support_scaler(cli_args):
     if cli_args.input_GF_list and cli_args.scale_to:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        support_scaler_main(tre_dic, cli_args.scale_to)
+        support_scaler_main(tre_dic, cli_args.scale_to, threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for PhyloSupport_Scaler command are missing.")
@@ -501,7 +509,7 @@ def handle_branch_length_numeric_converter(cli_args):
     if cli_args.input_GF_list:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        branch_length_numeric_converter_main(tre_dic, cli_args.decimal_place)
+        branch_length_numeric_converter_main(tre_dic, cli_args.decimal_place, threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for BranchLength_NumericConverter command are missing.")
@@ -601,6 +609,7 @@ def handle_ortho_filter_lb(cli_args):
             srbr_cutoff,
             cli_args.lb_mode,
             visual=cli_args.visual,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -643,6 +652,7 @@ def handle_ortho_filter_mono(cli_args):
             method=cli_args.method,
             support_cutoff=cli_args.support_cutoff,
             remove_clusters=cli_args.remove_clusters,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -779,6 +789,7 @@ def handle_tree_visualizer(cli_args):
             dup_species_num=cli_args.dup_species_num,
             dup_species_proportion=cli_args.dup_species_proportion,
             deepvar=cli_args.deepvar,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -882,6 +893,7 @@ def handle_gd_loss_tracker(cli_args):
             dup_species_proportion=cli_args.dup_species_proportion,
             dup_species_num=cli_args.dup_species_num,
             deepvar=cli_args.deepvar,
+            threads=getattr(cli_args, 'threads', 1),
         )
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(

@@ -20,7 +20,8 @@ from phylotracer import (
     source_has_no_supports,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
-from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.input_checks import extend_skipped_trees
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 
 # =========================
 # Low-Level Tree Utilities
@@ -85,12 +86,14 @@ def scale_support(phylo_tree: object, scale: str = "100") -> object:
 # =========================
 
 
-def support_scaler_main(tree_dict: dict, scale: str = "100") -> None:
+def support_scaler_main(tree_dict: dict, scale: str = "100", threads: int = 1) -> None:
     """Batch-scale support values and write Newick outputs.
 
     Args:
         tree_dict (dict): Mapping from tree identifiers to tree file paths.
         scale (str or int): Target scale for support values.
+        threads (int): Number of worker processes; the output files are
+            byte-identical for any value.
 
     Raises:
         ValueError: If ``tree_dict`` is not a dictionary.
@@ -117,29 +120,50 @@ def support_scaler_main(tree_dict: dict, scale: str = "100") -> None:
     except Exception as exc:
         raise OSError(f"Failed to prepare output directory: {exc}")
 
+    # Each tree is read, scaled and written on its own; skipped trees are
+    # listed in input order, so the output does not depend on ``threads``.
     pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree")
-    for tree_id, tree_path in tree_dict.items():
-        try:
-            pbar.set_description(f"Processing {tree_id}")
-            tree = read_tree(tree_path)
-            if source_has_no_supports(tree_path):
-                # nothing to scale; ete3's default 1.0 would become 100
-                logger.warning("%s: the tree has no support values; it is written without supports.", tree_id)
-                scaled_tree = tree
-            else:
-                scaled_tree = scale_support(tree, scale)
-            tree_str = serialize_tree_by_input_branch_length_style(
-                scaled_tree,
-                source_tree_path=tree_path,
-                fmt=0,
-                omit_supports_if_source_has_none=True,
-            )
-            write_tree_to_newick(tree_str, tree_id, dir_path)
-        except Exception as exc:
-            record_skipped_tree(tree_id, tree_path, "PhyloSupport_Scaler", describe_exception(exc))
+    results = map_ordered(
+        _scale_tree_task,
+        list(tree_dict.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, {"scale": scale, "dir_path": dir_path}),
+    )
+    for tree_id, rows in results:
+        extend_skipped_trees(rows)
+        pbar.set_description(f"Processed {tree_id}")
         pbar.update(1)
     pbar.close()
 
+
+def scale_one_tree(tree_id: str, tree_path: str, scale, dir_path: str) -> None:
+    """Scale the supports of one tree and write ``<dir_path>/<tree_id>.nwk``."""
+    tree = read_tree(tree_path)
+    if source_has_no_supports(tree_path):
+        # nothing to scale; ete3's default 1.0 would become 100
+        logger.warning("%s: the tree has no support values; it is written without supports.", tree_id)
+        scaled_tree = tree
+    else:
+        scaled_tree = scale_support(tree, scale)
+    tree_str = serialize_tree_by_input_branch_length_style(
+        scaled_tree,
+        source_tree_path=tree_path,
+        fmt=0,
+        omit_supports_if_source_has_none=True,
+    )
+    write_tree_to_newick(tree_str, tree_id, dir_path)
+
+
+def _scale_tree_task(item):
+    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    tree_id, tree_path = item
+    context = worker_context(__name__)
+    _, rows = run_one_tree(
+        lambda: scale_one_tree(tree_id, tree_path, context["scale"], context["dir_path"]),
+        tree_id, tree_path, "PhyloSupport_Scaler",
+    )
+    return tree_id, rows
 
 if __name__ == "__main__":
     # One interface: running this module directly is the same as `PhyloTracer PhyloSupport_Scaler ...`
