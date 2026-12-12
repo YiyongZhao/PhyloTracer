@@ -38,7 +38,7 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --mode 1 \
   --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
   --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
-  --output example_data/02_Tree_Comparator/species_cluster_distance_mode1.tsv
+  --output_dir example_data/02_Tree_Comparator
 ```
 
 ```bash
@@ -47,8 +47,11 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
   --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
   --input_sps_tree example_data/02_Tree_Comparator/sptree.nwk \
-  --output example_data/02_Tree_Comparator/species_cluster_distance_mode2.tsv
+  --output_dir example_data/02_Tree_Comparator
 ```
+
+The reference outputs are `tree_comparator_mode1.tsv` and `tree_comparator_mode2.tsv`
+(default `--metric species_rf`).
 
 ### 03-17. Remaining Modules
 

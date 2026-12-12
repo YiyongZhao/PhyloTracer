@@ -429,7 +429,10 @@ Required parameters:
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:
     --input_sps_tree        Species tree file in Newick format (required when --mode 2)
-    --output                Output TSV filename, default = species_cluster_distance.tsv
+    --metric                species_rf (default)
+    --rooted                species_rf is always rooted
+    --threads               Number of worker processes, default = 1; the output is byte-identical for any value
+    --output_dir            Output directory, default = tree_comparator/ (files tree_comparator_mode1.tsv, tree_comparator_mode2.tsv)
 Usage:
     PhyloTracer Tree_Comparator --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
 Output columns (species_cluster_distance.tsv):
