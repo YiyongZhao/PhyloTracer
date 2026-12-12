@@ -272,6 +272,10 @@ modules give different (corrected) results; see Changed and Fixed.
   branch lengths BLV and the MAD/MinVar candidates use node counts; polytomies are resolved
   arbitrarily for scoring and in the written trees (inserted splits: support 0, length 0). The run
   now logs how many trees are affected, and README/docs describe both cases. Rooting is unchanged.
+- **PhyloTree_CollapseExpand `--revert` documented as it behaves** (audit round 2). It resolves
+  each polytomy after collapsing into an arbitrary binary order (inserted branches: length 0,
+  support 0) and does not restore the input tree; help, README and docs said "revert"/"back to
+  binary form". Behaviour unchanged.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

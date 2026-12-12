@@ -65,7 +65,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 
 1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, MAD, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
 2. **SpeciesCluster_Distance** (called `MulRF_Distance` in earlier versions; the old name still works as a deprecated alias): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
-3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally re-expand these collapsed topologies back to binary form for sensitivity analyses.
+3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally resolve the polytomies again into an arbitrary binary order (`--revert`; this is not the input tree).
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
 5. **BranchLength_NumericConverter:** Standardizes branch-length representation to user-defined decimal precision while preserving the original notation style (decimal or scientific).
 6. **OrthoFilter_LB:** Removes abnormally long branches that may cause phylogenetic artifacts (e.g., long-branch attraction). Each tip is evaluated by two ratios: one measuring deviation from the tree-wide average (RRBR), the other measuring asymmetry relative to its sister lineage (SRBR). Users can require both or either to exceed the cutoff before removal.
@@ -448,12 +448,12 @@ Output columns (species_cluster_distance.tsv):
 ### PhyloTree_CollapseExpand
 ```
 Description:
-    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. It can also revert this `comb` structure to a fully resolved binary tree, allowing dynamic topology adjustments
+    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. With `--revert` the comb is then resolved into an arbitrary binary tree (inserted branches: length 0, support 0); this is not the original tree
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --support_value         Support cutoff in percent; internal branches with support BELOW it are collapsed (default = 50). Supports are read on each tree's own scale (0-1 or 0-100, decided once per tree), and a value strictly between 0 and 1 is read as a fraction (0.5 = 50). The collapsed branch length is added to each child branch, so root-to-tip distances are unchanged.
 Optional parameters:
-    --revert                If set, expand previously collapsed comb structures back to binary form, default = False
+    --revert                If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap

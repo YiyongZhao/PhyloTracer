@@ -173,7 +173,7 @@ subparsers = parser.add_subparsers(dest='command', help='Available subcommands')
 PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpand', help='Collapse low-support branches or restore resolved binary trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap')
 PhyloTree_CollapseExpand_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloTree_CollapseExpand_parser.add_argument('--support_value', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Node support cutoff in percent used for collapsing internal branches (default=50).\nSupports are read on each tree\'s own scale (0-1 or 0-100); a value strictly between 0 and 1 is read as a fraction (0.5 = 50).')
-PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, expand previously collapsed comb structures back to binary form, default = False')
+PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False')
 PhyloTree_CollapseExpand_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # PhyloSupport_Scaler command
