@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
 import pandas as pd
 from ete3 import PhyloTree, Tree
+from ete3.coretype.tree import TreeError
 try:
     from ete3 import NodeStyle, TextFace, TreeStyle
 except ImportError:
@@ -45,6 +46,8 @@ __all__ = [
     "get_species_list",
     "get_species_set",
     "calculate_species_num",
+    "species_sets_by_node",
+    "SpeciesTreeLookup",
     "annotate_gene_tree",
     "compute_tip_to_root_branch_length_variance",
     "realign_branch_length",
@@ -668,7 +671,102 @@ def calculate_species_num(node) -> int:
     return len(get_species_set(node))
 
 
-def annotate_gene_tree(gene_tree, species_tree):
+def species_sets_by_node(tree) -> Dict[object, Set[str]]:
+    """Species below every node of a tree, from one post-order pass.
+
+    ``species_sets_by_node(tree)[node] == get_species_set(node)`` for every
+    node (species = leaf-name prefix before the first ``_``), without walking
+    all leaves below each node again. The sets are shared with the caller's
+    dictionary only; do not modify them.
+    """
+    sets = {}
+    for node in tree.traverse("postorder"):
+        children = node.children
+        if children:
+            species = set()
+            for child in children:
+                species |= sets[child]
+        else:
+            species = {node.name.split("_")[0]}
+        sets[node] = species
+    return sets
+
+
+class SpeciesTreeLookup:
+    """Memo of the species-tree lookups made by GD detection.
+
+    ``annotate_gene_tree`` and ``find_dup_node`` look up the species-tree node
+    of a species set (``species_tree & name`` or ``get_common_ancestor``), a
+    node by name and the species below it, once per gene-tree node. The answers
+    depend only on the species tree, so they are kept here: a lookup made with
+    one instance returns exactly what the direct call returns. One instance
+    may serve many gene trees (Phylo_Rooter scores every candidate root of a
+    tree with one), but only while the species tree is not changed; the
+    functions make a new one per call when none is given.
+    """
+
+    _FAILED = object()
+
+    def __init__(self, species_tree):
+        self.tree = species_tree
+        self._lca = {}
+        self._by_name = {}
+        self._species_below = {}
+        self._overlap_map = {}
+
+    def mapped_node(self, species):
+        """Species-tree node of a species set as ``annotate_gene_tree`` maps it, or None if that raises."""
+        key = frozenset(species)
+        hit = self._lca.get(key, self._FAILED)
+        if hit is self._FAILED:
+            try:
+                if len(key) == 1:
+                    hit = self.tree & next(iter(key))
+                else:
+                    hit = self.tree.get_common_ancestor(list(key))
+            except Exception:
+                hit = None
+            self._lca[key] = hit
+        return hit
+
+    def node_by_name(self, name):
+        """``species_tree & name``; raises as that does (TreeError) when there is no such node."""
+        hit = self._by_name.get(name, self._FAILED)
+        if hit is self._FAILED:
+            try:
+                hit = self.tree & name
+            except Exception:
+                hit = None
+            self._by_name[name] = hit
+        if hit is None:
+            raise TreeError(f"Node not found: {name!r}")
+        return hit
+
+    def species_below(self, name) -> Set[str]:
+        """``get_species_set(species_tree & name)``; raises when there is no such node. Do not modify the set."""
+        species = self._species_below.get(name)
+        if species is None:
+            species = get_species_set(self.node_by_name(name))
+            self._species_below[name] = species
+        return species
+
+    def overlap_node(self, species):
+        """``map_species_set_to_node(species_tree, species)``."""
+        key = frozenset(species)
+        hit = self._overlap_map.get(key, self._FAILED)
+        if hit is self._FAILED:
+            hit = map_species_set_to_node(self.tree, key)
+            self._overlap_map[key] = hit
+        return hit
+
+
+def _lookup_for(species_tree, lookup):
+    if lookup is None or lookup.tree is not species_tree:
+        return SpeciesTreeLookup(species_tree)
+    return lookup
+
+
+def annotate_gene_tree(gene_tree, species_tree, lookup=None):
     """Annotate a gene tree with species mapping and duplication features.
 
     This function attaches four features to each node: ``map`` (species-tree
@@ -679,6 +777,8 @@ def annotate_gene_tree(gene_tree, species_tree):
     Args:
         gene_tree: ete3 PhyloTree representing a gene family.
         species_tree: ete3 PhyloTree representing the species phylogeny.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree`` to reuse
+            across gene trees (results are the same without it).
 
     Returns:
         The same ``gene_tree`` with added node features.
@@ -688,45 +788,37 @@ def annotate_gene_tree(gene_tree, species_tree):
         tree contains matching leaf labels. Duplication is flagged when the
         overlap between child species sets is at least one (legacy criterion).
         The ``depth`` feature is defined on the species tree (root = 0) and
-        reflects the evolutionary depth of the mapped LCA.
+        reflects the evolutionary depth of the mapped LCA. ``map`` holds the
+        species-tree node's name, so the internal nodes of the species tree
+        need unique names (``num_sptree``) for ``find_dup_node``.
     """
+    lookup = _lookup_for(species_tree, lookup)
     for s_node in species_tree.traverse("preorder"):
         if s_node.up is None:
             s_node.add_feature("depth", 0)
         else:
             s_node.add_feature("depth", s_node.up.depth + 1)
 
+    species_of = species_sets_by_node(gene_tree)
     for node in gene_tree.traverse("postorder"):
-        curr_sps = get_species_set(node)
+        curr_sps = species_of[node]
 
         if not curr_sps:
             continue
 
-        try:
-            if len(curr_sps) == 1:
-                mapped_node = species_tree & list(curr_sps)[0]
-            else:
-                mapped_node = species_tree.get_common_ancestor(list(curr_sps))
-
-            node.add_feature("map", mapped_node.name)
-            node.add_feature("depth", mapped_node.depth)
-        except Exception:
+        mapped_node = lookup.mapped_node(curr_sps)
+        if mapped_node is None:
             node.add_feature("map", "unknown")
             node.add_feature("depth", None)
+        else:
+            node.add_feature("map", mapped_node.name)
+            node.add_feature("depth", mapped_node.depth)
 
-        if not node.is_leaf():
-            children = node.get_children()
-            if len(children) == 2:
-                sps_a = get_species_set(children[0])
-                sps_b = get_species_set(children[1])
-                overlap_sps = sps_a & sps_b
-                overlap_num = len(overlap_sps)
-
-                node.add_feature("overlap", overlap_num)
-                node.add_feature("is_gd", overlap_num >= 1)
-            else:
-                node.add_feature("overlap", 0)
-                node.add_feature("is_gd", False)
+        children = node.children
+        if children and len(children) == 2:
+            overlap_num = len(species_of[children[0]] & species_of[children[1]])
+            node.add_feature("overlap", overlap_num)
+            node.add_feature("is_gd", overlap_num >= 1)
         else:
             node.add_feature("overlap", 0)
             node.add_feature("is_gd", False)
@@ -1061,6 +1153,7 @@ def find_dup_node(
     dup_species_percent: float = 0,
     max_topology_distance: int = 1,
     support_scale_mode: str = "auto",
+    lookup=None,
 ) -> List:
     """Identify duplication nodes using reconciliation and overlap criteria.
 
@@ -1082,6 +1175,8 @@ def find_dup_node(
             PhyloTracer <= 1.0 (``judge_support``, which converts every value
             <= 1 to percent, and ete3's default 1.0 at the root) and is kept
             only for comparisons with old results.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree`` to reuse
+            across gene trees (results are the same without it).
 
     Returns:
         List: List of ete3 nodes that meet duplication criteria.
@@ -1090,6 +1185,8 @@ def find_dup_node(
         The gene tree has been annotated with ``map`` and ``is_gd`` features and
         uses species labels compatible with ``species_tree``."""
     dup_nodes = []
+    lookup = _lookup_for(species_tree, lookup)
+    species_of = None  # species below each gene-tree node, computed on first use
 
     if support_scale_mode not in ("legacy", "auto"):
         raise ValueError(f"support_scale_mode must be 'legacy' or 'auto', got {support_scale_mode!r}")
@@ -1123,31 +1220,17 @@ def find_dup_node(
             continue
 
         try:  # guard against TreeError when node.map not in species_tree
-            species_set = get_species_set(species_tree&node.map)
+            species_set = lookup.species_below(node.map)
         except Exception:
             continue
         if not species_set:
             continue
-        
 
-        # if len(species_set) == 1:
-        #     dup_nodes.append(node)
-        #     continue
-
-        # if len(species_set) == 2:
-        #     sps_tree_lca = species_tree.get_common_ancestor(list(species_set))
-        #     s_tree_leaves = set(sps_tree_lca.get_leaf_names())
-            
-        #     if species_set == s_tree_leaves:
-        #         dup_nodes.append(node)
-        #         continue
-
-        # else:
-        sps_a = get_species_set(children[0])
-        sps_b = get_species_set(children[1])
-        overlap_sps = sps_a & sps_b
+        if species_of is None:
+            species_of = species_sets_by_node(gene_tree)
+        overlap_sps = species_of[children[0]] & species_of[children[1]]
         overlap_num = len(overlap_sps)
-        
+
         # Exclude small-scale duplications by enforcing a minimum overlap.
         if overlap_num < dup_species_num:
             continue
@@ -1156,15 +1239,12 @@ def find_dup_node(
             continue
 
         # Map overlap species to the species-tree LCA for topology validation.
-        dup_map = map_species_set_to_node(species_tree, overlap_sps)
+        dup_map = lookup.overlap_node(overlap_sps)
 
         if dup_map is None:
             continue
 
-        clade_map = species_tree & node.map
-
-        # if abs(children[0].depth-children[1].depth)  >max_topology_distance:
-        #     continue
+        clade_map = lookup.node_by_name(node.map)
 
         if abs(clade_map.depth - dup_map.depth) > max_topology_distance:
             continue

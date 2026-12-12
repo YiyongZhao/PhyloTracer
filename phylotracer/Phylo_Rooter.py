@@ -20,6 +20,7 @@ from ete3 import PhyloTree, Tree
 from tqdm import tqdm
 
 from phylotracer import (
+    SpeciesTreeLookup,
     annotate_gene_tree,
     compute_tip_to_root_branch_length_variance,
     find_dup_node,
@@ -32,6 +33,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
     source_has_no_branch_lengths,
+    species_sets_by_node,
 )
 from phylotracer.input_checks import (
     describe_exception,
@@ -915,12 +917,15 @@ def _select_best_candidate(scores, candidates) -> int:
 def calculate_tree_statistics(
     tree: object,
     species_tree: object,
+    lookup=None,
 ) -> tuple:
     """Compute candidate-tree statistics including RF.
 
     Args:
         tree (object): Candidate rooted tree.
         species_tree (object): Species tree used for GD and overlap metrics.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree``, shared by
+            all candidates of one gene tree (same results without it).
 
     Returns:
         tuple: (deep, var, GD, species_overlap, gd_consistency, RF) summary statistics.
@@ -974,18 +979,19 @@ def calculate_tree_statistics(
     else:
         deep = max(_mapped_topo_depth(up_clade), _mapped_topo_depth(down_clade))
 
-    species_overlap, GD, gd_consistency = calculate_species_overlap_gd_num(tree, species_tree)
+    species_overlap, GD, gd_consistency = calculate_species_overlap_gd_num(tree, species_tree, lookup)
 
     rf_val = calculate_species_cluster_rf(tree, species_tree)
     return deep, var, GD, species_overlap, gd_consistency, rf_val
 
 
-def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) -> tuple:
+def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object, lookup=None) -> tuple:
     """Compute species overlap ratio and GD count from duplication nodes.
 
     Args:
         gene_tree (object): Gene tree to analyze.
         species_tree (object): Species tree for duplication detection.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree`` (same results without it).
 
     Returns:
         float: Overlap ratio between the two child clades of the largest GD node.
@@ -995,30 +1001,37 @@ def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) ->
     Assumptions:
         Duplication detection is performed by ``find_dup_node``.
     """
+    if lookup is None or lookup.tree is not species_tree:
+        lookup = SpeciesTreeLookup(species_tree)
     # Reconcile the tree being scored: rerooted candidates are copies of the
     # starting tree and would otherwise carry its is_gd/map labels, which are
     # wrong for every clade between the old and the new root.
-    annotate_gene_tree(gene_tree, species_tree)
-    dup_nodes = find_dup_node(gene_tree, species_tree, support_scale_mode="auto")
+    annotate_gene_tree(gene_tree, species_tree, lookup)
+    dup_nodes = find_dup_node(gene_tree, species_tree, support_scale_mode="auto", lookup=lookup)
     if not dup_nodes:
         return 0.0, 0, 0.0
-    largest_tree = max(dup_nodes, key=lambda node: len(node.get_leaves()))
+    # species and leaf counts below every node, from one post-order pass
+    species_of = species_sets_by_node(gene_tree)
+    n_leaves = {}
+    for node in gene_tree.traverse("postorder"):
+        n_leaves[node] = sum(n_leaves[child] for child in node.children) if node.children else 1
+    largest_tree = max(dup_nodes, key=n_leaves.__getitem__)
     up_clade = largest_tree.children[1]
     down_clade = largest_tree.children[0]
-    species_list_a = get_species_list(up_clade)
-    species_list_b = get_species_list(down_clade)
+    species_a = species_of[up_clade]
+    species_b = species_of[down_clade]
 
-    union_len = len(set(species_list_a) | set(species_list_b))
+    union_len = len(species_a | species_b)
     if union_len == 0:
         return 0.0, len(dup_nodes), 0.0
 
-    overlap_ratio = len(set(species_list_a) & set(species_list_b)) / union_len
+    overlap_ratio = len(species_a & species_b) / union_len
     gd_consistency_vals = []
     for dup_node in dup_nodes:
         if len(dup_node.children) < 2:
             continue
-        left_species = set(get_species_list(dup_node.children[0]))
-        right_species = set(get_species_list(dup_node.children[1]))
+        left_species = species_of[dup_node.children[0]]
+        right_species = species_of[dup_node.children[1]]
         if not left_species or not right_species:
             continue
         size_symmetry = min(len(left_species), len(right_species)) / max(
@@ -1215,8 +1228,10 @@ def root_one_tree(
     # 3. Canonical starting tree (independent of the input's root),
     #    depth annotation & basal filtering
     renamed_species_tree = numbered_species_tree(renamed_species_tree)
+    # species-tree lookups shared by every candidate of this tree (the species tree is not changed below)
+    lookup = SpeciesTreeLookup(renamed_species_tree)
     Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
-    Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
+    Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree, lookup)
 
     root_mode = ROOT_MODE_ALIASES.get(root_mode, root_mode)
     current_gene_species = set(get_species_list(Phylo_t2))
@@ -1240,6 +1255,7 @@ def root_one_tree(
         deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
             tree=best_tree,
             species_tree=renamed_species_tree,
+            lookup=lookup,
         )
         rename_output_tre(
             best_tree,
@@ -1278,7 +1294,7 @@ def root_one_tree(
         outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
     else:
         outgroup_root_list = []
-    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
+    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto", lookup=lookup)
     gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
     # A tree without branch lengths (ete3 reads every length as 1): TipDev, MinVar
     # and BLV would measure node counts, which places the root badly, so the
@@ -1337,6 +1353,7 @@ def root_one_tree(
         deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
             tree=tree,
             species_tree=renamed_species_tree,
+            lookup=lookup,
         )
         temp_stats.append({
             "Tree": tree_key,
