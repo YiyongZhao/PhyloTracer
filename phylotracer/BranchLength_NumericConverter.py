@@ -14,19 +14,20 @@ logger = logging.getLogger(__name__)
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
-from phylotracer import read_tree, strip_lengths_if_source_has_none
+from phylotracer import newick_format_for_source, read_tree, strip_lengths_if_source_has_none
 
 # =========================
 # Low-Level Tree Utilities
 # =========================
 
 
-def trans_branch_length(phylo_tree: object, decimal_places: int = 10) -> str:
+def trans_branch_length(phylo_tree: object, decimal_places: int = 10, fmt: int = 0) -> str:
     """Convert a phylogenetic tree to a Newick string with formatted branch lengths.
 
     Args:
         phylo_tree (object): Phylogenetic tree object that provides a ``write`` method.
         decimal_places (int): Number of decimal places for branch lengths.
+        fmt (int): ete3 Newick format (0: with supports; 5: without supports).
 
     Returns:
         str: Newick string representation of the tree with formatted branch lengths.
@@ -45,12 +46,28 @@ def trans_branch_length(phylo_tree: object, decimal_places: int = 10) -> str:
         raise AttributeError("phylo_tree must have a 'write' method.")
     try:
         tree_str = phylo_tree.write(
-            format=0,
+            format=fmt,
             dist_formatter="%.{}f".format(decimal_places),
         )
     except Exception as exc:
         raise RuntimeError(f"Failed to convert tree to Newick string: {exc}")
     return tree_str
+
+
+def count_lengths_written_as_zero(phylo_tree: object, decimal_places: int) -> tuple:
+    """Count non-zero branch lengths that become zero with ``decimal_places`` decimals.
+
+    The converter always writes fixed-point decimals, so a length such as
+    ``1e-05`` is written as ``0.0000`` with 4 decimals. The root branch is not
+    written in Newick format 0 and is not counted.
+
+    Returns:
+        tuple: (number of such branches, smallest absolute non-zero length among them or None).
+    """
+    formatter = "%.{}f".format(decimal_places)
+    lengths = [abs(node.dist) for node in phylo_tree.traverse()
+               if not node.is_root() and node.dist and float(formatter % node.dist) == 0]
+    return len(lengths), (min(lengths) if lengths else None)
 
 
 def write_tree_to_newick(tree_str: str, tree_id: str, dir_path: str) -> None:
@@ -127,10 +144,18 @@ def branch_length_numeric_converter_main(
         try:
             pbar.set_description(f"Processing {tree_id}")
             tree = read_tree(tree_path)
-            if decimal_places is None:
-                tree_str = trans_branch_length(tree)
-            else:
-                tree_str = trans_branch_length(tree, decimal_places)
+            # a tree without support values is written without them (ete3
+            # would write its default support 1 on every internal node)
+            fmt = newick_format_for_source(tree_path, 0)
+            places = 10 if decimal_places is None else decimal_places
+            n_zero, smallest = count_lengths_written_as_zero(tree, places)
+            if n_zero:
+                # the numbers are written as asked; the warning names what is lost
+                logger.warning(
+                    "%s: %d non-zero branch length(s) are written as 0 with %d decimal places "
+                    "(smallest such length %.3g); use a larger --decimal_place to keep them.",
+                    tree_id, n_zero, places, smallest)
+            tree_str = trans_branch_length(tree, places, fmt=fmt)
             write_tree_to_newick(strip_lengths_if_source_has_none(tree_str, tree_path), tree_id, dir_path)
         except Exception as exc:
             record_skipped_tree(tree_id, tree_path, "BranchLength_NumericConverter", describe_exception(exc))

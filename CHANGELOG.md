@@ -139,6 +139,32 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **TreeTopology_Summarizer lists multi-copy and one-species trees in `skipped_trees.tsv`** (smoke test
+  2026-12-12). A multi-copy tree gave only a log warning and a tree with one species was dropped without
+  any message, so `skipped_trees.tsv` did not account for all trees left out of the counts. They are now
+  listed with the new expected categories `not_single_copy` and `single_species` (with a reason and the
+  usual warning). The summaries themselves do not change.
+- **BranchLength_NumericConverter: README corrected; warning for lengths written as 0** (smoke test
+  2026-12-12). The README said the converter preserved the input notation (decimal or scientific); it
+  always writes fixed-point decimals with `--decimal_place` digits, and scientific notation is
+  converted. The README now says so. The numbers are unchanged, but a non-zero length that becomes 0 at
+  the chosen precision (`1e-05` with 4 decimals -> `0.0000`) now gives a warning naming the tree and
+  the number of such branches.
+- **Format tools no longer invent support values** (smoke test 2026-12-12). For a tree without any
+  support value, ete3 holds its default support 1.0 on every internal node; `PhyloSupport_Scaler` wrote
+  it as `100`, and `BranchLength_NumericConverter` and `PhyloTree_CollapseExpand` as `1`. The absence of
+  supports is now decided from the input Newick text (no numeric internal label, including fields of
+  `SH/UFBoot` labels; new helpers `source_has_no_supports` and `newick_format_for_source`), and such
+  trees are written without supports, with a warning from the Scaler and CollapseExpand. Trees that
+  have supports are written exactly as before.
+- **Support equal to a cutoff now passes it** (smoke test 2026-12-12, `5_revision/24_untested_modules_smoke`).
+  A 0-1 support was converted to percent by a floating-point multiplication (0.29 * 100 =
+  28.999999999999996), so it was read as below the equal integer cutoff: `PhyloTree_CollapseExpand
+  --support_value 29` collapsed nodes with support 0.29 (5 of 200 random trees at 29, 6 of 200 at 57), and
+  the same comparison is used by `GD_Detector --gd_support/--subclade_support`, GD_Loss_Tracker,
+  Phylo_Rooter, OrthoFilter_Mono, HaploFinder and Tree_Visualizer. `get_node_support_percent` and
+  `normalize_support_threshold` now round both sides to 9 decimals. Only 0-1 supports exactly equal to
+  a cutoff change; the bundled examples do not change.
 - OrthoFilter_Mono refuses a `--input_taxa` file with empty lineage labels and lists them. Before, all such
   genes became one pseudo-lineage ("nan"): on the OneKP data 82 species without an order label formed one
   "lineage" that held 55 % of the tips removed in the published Fig. 3e run.
@@ -360,6 +386,11 @@ modules give different (corrected) results; see Changed and Fixed.
   log space. The helper is not called by the current zone scanner, so no output changes.
 
 ### Notes
+- README "Limits and conventions": truth-based numbers from the smoke tests of 2026-12-12
+  (`5_revision/24_untested_modules_smoke`) for OrthoFilter_LB (injection recall and clean-tip removals),
+  GD_Detector placement by level of incomplete lineage sorting (46-82 % on the true branch), the
+  Ortho_Retriever synteny filter (whole groups only; the default 0.2 barely changes precision) and the
+  support labels written by the format tools (6 significant digits; first value of `SH-aLRT/UFBoot`).
 - Bundled outputs under `example_data/*/` were regenerated with this version
   (they were already out of date in 1.0: the 1.0 code did not reproduce 65 of
   them). `hyde_gene_matrices_unified.csv` (3 MB) is not bundled. Files written

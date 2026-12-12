@@ -62,8 +62,10 @@ species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tr
 The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
 ``species_not_in_species_tree``, ``unrooted_gene_tree``,
-``polytomy_in_gene_tree`` and ``no_branch_lengths`` (OrthoFilter_LB, a tree
-without branch lengths) are expected problems of the input. The category
+``polytomy_in_gene_tree``, ``no_branch_lengths`` (OrthoFilter_LB, a tree
+without branch lengths), ``not_single_copy`` (TreeTopology_Summarizer, more than
+one gene of a species) and ``single_species`` (TreeTopology_Summarizer, a tree
+with one species) are expected problems of the input. The category
 ``unexpected_error`` is a tree whose processing raised an error that PhyloTracer
 does not expect, most likely a bug or an input case it does not handle. Such a
 tree is skipped and the other trees are processed and written as before, but

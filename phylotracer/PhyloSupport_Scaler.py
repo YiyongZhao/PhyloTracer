@@ -17,6 +17,7 @@ from phylotracer import (
     infer_support_scale,
     read_tree,
     serialize_tree_by_input_branch_length_style,
+    source_has_no_supports,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 from phylotracer.input_checks import describe_exception, record_skipped_tree
@@ -121,11 +122,17 @@ def support_scaler_main(tree_dict: dict, scale: str = "100") -> None:
         try:
             pbar.set_description(f"Processing {tree_id}")
             tree = read_tree(tree_path)
-            scaled_tree = scale_support(tree, scale)
+            if source_has_no_supports(tree_path):
+                # nothing to scale; ete3's default 1.0 would become 100
+                logger.warning("%s: the tree has no support values; it is written without supports.", tree_id)
+                scaled_tree = tree
+            else:
+                scaled_tree = scale_support(tree, scale)
             tree_str = serialize_tree_by_input_branch_length_style(
                 scaled_tree,
                 source_tree_path=tree_path,
                 fmt=0,
+                omit_supports_if_source_has_none=True,
             )
             write_tree_to_newick(tree_str, tree_id, dir_path)
         except Exception as exc:

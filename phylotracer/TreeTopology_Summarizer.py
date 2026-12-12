@@ -625,8 +625,11 @@ def statistical_main(
     Assumptions
     -----------
     Input trees are single-copy after species-only simplification. Topologies
-    are compared as rooted trees: a single-copy tree whose root has more than
-    two children is skipped and recorded in ``skipped_trees.tsv``.
+    are compared as rooted trees. Trees that cannot be summarized are skipped
+    and recorded in ``skipped_trees.tsv`` (with a warning): a tree with one
+    species (category ``single_species``), a tree with more than one gene of a
+    species (``not_single_copy``) and a single-copy tree whose root has more
+    than two children (``unrooted_gene_tree``).
     """
     trees_with_ids = []
     for k, v in tre_dic.items():
@@ -635,12 +638,23 @@ def statistical_main(
         t1.sort_descendants()
 
         t2 = get_only_sps_tree(t1)
-        if len(get_species_set(t2)) == 1:
+        species = get_species_set(t2)
+        # Both cases were skipped before with at most a log line; they are now
+        # listed in skipped_trees.tsv like every other skipped tree (smoke test
+        # 2026-12-12, 5_revision/24_untested_modules_smoke).
+        if len(species) == 1:
+            record_skipped_tree(
+                k, v, "TreeTopology_Summarizer",
+                f"the tree holds one species only ({len(t2)} gene(s)); a topology needs at least two species",
+                category="single_species",
+            )
             continue
-        if len(get_species_set(t2)) != len(t2):
-            logger.warning(
-                "Skipping tree %s: not single-copy (found %d copies for %d species)",
-                k, len(t2), len(get_species_set(t2))
+        if len(species) != len(t2):
+            record_skipped_tree(
+                k, v, "TreeTopology_Summarizer",
+                f"not single-copy: {len(t2)} genes for {len(species)} species; "
+                "TreeTopology_Summarizer needs one gene per species",
+                category="not_single_copy",
             )
             continue
         if len(t2.children) > 2:
