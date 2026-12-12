@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -56,6 +57,7 @@ EXPECTED_SKIP_CATEGORIES = (
     "species_not_in_species_tree",  # reconciling commands
     "unrooted_gene_tree",           # root with more than two children where a rooted tree is needed
     "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
+    "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
 )
 SKIP_ERRORS_OPTION = "--skip_trees_with_errors"
 
@@ -369,6 +371,28 @@ def load_species_tree(path: str, option: str = "--input_sps_tree"):
         ) from exc
 
 
+_RESERVED_SPECIES_NAME = re.compile(r"^S\d+$")
+
+
+def check_species_names_not_reserved(tree, path: str, command: str) -> None:
+    """Refuse species named ``S<number>`` for commands that number the species tree.
+
+    These commands name the internal nodes of the species tree ``S0``, ``S1``, ...
+    and look nodes up by name, so a species called ``S3`` is confused with an
+    internal node: GD_Detector failed with 'Node not found' and GD_Loss_Tracker
+    silently lost GD events.
+    """
+    clashes = sorted((n for n in tree.get_leaf_names() if _RESERVED_SPECIES_NAME.match(n)),
+                     key=lambda n: int(n[1:]))
+    if clashes:
+        raise InputError(
+            f"--input_sps_tree: {path}: species named {', '.join(clashes[:10])}"
+            f"{' ...' if len(clashes) > 10 else ''} have the form S<number>, which {command} uses "
+            "for the internal nodes of the species tree. Rename these species (in the species "
+            "tree and in --input_imap) and run again."
+        )
+
+
 def check_species_tree(tree, path: str, command: str, require_bifurcating: bool = True) -> None:
     """Validate a species tree.
 
@@ -592,6 +616,8 @@ def preflight(args) -> PreflightReport:
             needs_bifurcating = False
         species_tree = load_species_tree(species_tree_path)
         check_species_tree(species_tree, species_tree_path, command, require_bifurcating=needs_bifurcating)
+        if reconciles:
+            check_species_names_not_reserved(species_tree, species_tree_path, command)
         if needs_bifurcating and gene_to_species is not None:
             species_tree_species = set(species_tree.get_leaf_names())
             imap_species = set(gene_to_species.values())

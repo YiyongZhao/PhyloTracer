@@ -13,12 +13,13 @@ logger = logging.getLogger(__name__)
 
 from tqdm import tqdm
 
-from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
+    infer_support_scale,
     read_tree,
     serialize_tree_by_input_branch_length_style,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
+from phylotracer.input_checks import describe_exception, record_skipped_tree
 
 # =========================
 # Low-Level Tree Utilities
@@ -48,14 +49,16 @@ def scale_support(phylo_tree: object, scale: str = "100") -> object:
     if not hasattr(phylo_tree, "traverse"):
         raise AttributeError("phylo_tree must have a 'traverse' method.")
     try:
-        max_support = max(getattr(node, "support", 0) for node in phylo_tree.traverse())
+        # same rule as every other command: non-root internal nodes only (leaves
+        # carry ete3's default 1.0, and a root label is not a branch support)
+        source_scale = infer_support_scale(phylo_tree)
     except Exception as exc:
         raise RuntimeError(f"Failed to get support values: {exc}")
 
     if isinstance(scale, str) and scale.replace(".", "", 1).isdigit():  # accept decimal strings like "0.5"
         scale = int(scale)
 
-    if max_support <= 1 + 1e-9:  # epsilon guard for floating-point drift
+    if source_scale == 1.0:
         if scale == 100:
             for node in phylo_tree.traverse():
                 if hasattr(node, "support"):

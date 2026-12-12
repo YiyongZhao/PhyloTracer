@@ -34,6 +34,7 @@ from phylotracer import (
     num_tre_node,
     rename_input_tre,
     serialize_tree_by_input_branch_length_style,
+    source_has_no_branch_lengths,
     stable_color_for_label,
 )
 from phylotracer.BranchLength_NumericConverter import (
@@ -422,6 +423,15 @@ def prune_main_LB(
     for tree_id, tree_path in pbar:
         try:
             pbar.set_description(f"Processing {tree_id}")
+            if source_has_no_branch_lengths(tree_path):
+                # ete3 would read every branch as length 1, so RRBR/SRBR would
+                # measure node depth, not branch length
+                record_skipped_tree(
+                    tree_id, tree_path, "OrthoFilter_LB",
+                    "the tree has no branch lengths; RRBR and SRBR need them",
+                    category="no_branch_lengths",
+                )
+                continue
             tree = read_tree(tree_path)
             tree.ladderize()
             tree.resolve_polytomy(recursive=True)

@@ -92,8 +92,9 @@ def collapse_expand_main(
     Args:
         tree_dict (dict): Mapping from tree identifiers to Newick file paths.
         support_value (int): Minimum support threshold for retaining internal nodes.
-        revert (bool): If True, resolves polytomies and sorts descendants after
-            collapsing nodes.
+        revert (bool): If True, resolves polytomies (arbitrary binary order,
+            inserted branches with length 0 and support 0) and sorts descendants
+            after collapsing nodes. This does not restore the input tree.
 
     Raises:
         ValueError: If ``tree_dict`` is not a dictionary.

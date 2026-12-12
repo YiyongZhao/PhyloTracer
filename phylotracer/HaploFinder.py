@@ -28,7 +28,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from math import exp, lgamma, log
+from math import exp, fsum, lgamma, log
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib
@@ -1165,7 +1165,10 @@ def collect_speciation_pairs(
             if _supported(pair_node, pair_support, scale):
                 gene_a = new_named_gene2gene_dic[gene1]
                 gene_b = new_named_gene2gene_dic[gene2]
-                token = f"{gene2}-r"
+                # One row per ortholog pair (not per species_b gene), so that
+                # every paralog of either species keeps its ortholog and the
+                # output does not depend on which species is species_a.
+                token = f"S:{gene1}-{gene2}"
                 if token not in written_results:
                     processed_lines.append(f"{gene_a}\t{gene_b}\tred\n")
                     written_results.add(token)
@@ -1413,20 +1416,15 @@ def _binomial_p_value(blue_count: int, total: int, background_blue_rate: float) 
     p = background_blue_rate
     k = blue_count
 
-    log_pmf_k = (
-        lgamma(total + 1)
-        - lgamma(k + 1)
-        - lgamma(total - k + 1)
-        + k * log(p)
-        + (total - k) * log(1 - p)
-    )
-    pmf = exp(log_pmf_k)
-    tail = pmf
-
-    for j in range(k, total):
-        pmf *= ((total - j) / (j + 1)) * (p / (1 - p))
-        tail += pmf
-
+    # log-sum-exp over j = k..total: starting a recurrence at P(X = k) gave a
+    # tail of 0 when that term underflows (k far below total * p, true tail ~1)
+    log_terms = [
+        lgamma(total + 1) - lgamma(j + 1) - lgamma(total - j + 1)
+        + j * log(p) + (total - j) * log(1 - p)
+        for j in range(k, total + 1)
+    ]
+    peak = max(log_terms)
+    tail = exp(peak) * fsum(exp(t - peak) for t in log_terms)
     return max(0.0, min(1.0, tail))
 
 
@@ -1838,8 +1836,6 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 continue  # degenerate node; skip silently
 
             gd_clade1, gd_clade2 = dup_node.get_children()
-            tips1 = set(gd_clade1.get_leaf_names())
-            tips2 = set(gd_clade2.get_leaf_names())
             sp_set1 = get_species_set(gd_clade1)
             sp_set2 = get_species_set(gd_clade2)
 
@@ -1857,21 +1853,16 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
             gene_pairs = get_ortholog_pairs_by_species(
                 dup_node, rename_sp1, rename_sp2
             )
+            # get_ortholog_pairs_by_species pairs genes across the two GD
+            # children only, so every duplication pair is a cross-copy (blue)
+            # pair; a same-copy (red) duplication pair cannot occur here.
             for gene1, gene2 in gene_pairs:
-                item_set = {gene1, gene2}
                 gene_a = new_named_gene2gene_dic[gene1]
                 gene_b = new_named_gene2gene_dic[gene2]
-                if item_set <= tips1 or item_set <= tips2:
-                    color, suffix, source = "red", "r", "D_same"
-                else:
-                    color, suffix, source = "blue", "b", "D_cross"
-                    # record which clade ARD is in for direction inference
-                    ard_in_tips1 = gene_a in tips1 or gene_b in tips1
-                    # ARD reference determines the A-like clade
-                token = f"{gene1}-{gene2}-{suffix}"
+                token = f"D:{gene1}-{gene2}"
                 if token not in written_results:
-                    processed_lines.append(f"{gene_a}\t{gene_b}\t{color}\t.\n")
-                    pair_source_dict[(gene_a, gene_b, color)] = source
+                    processed_lines.append(f"{gene_a}\t{gene_b}\tblue\t.\n")
+                    pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
                     written_results.add(token)
 
         # --- inline subgenome assignment (same S-node sister-clade logic) ---

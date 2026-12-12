@@ -375,8 +375,9 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
             "the first value is used as node support.", src, multi)
     if named:
         logging.warning(
-            "%s: %d internal nodes carry non-numeric names; support values are not "
-            "available for them and are treated as missing.", src, named)
+            "%s: %d internal nodes carry non-numeric names; they have no support value and "
+            "count as fully supported (ete3 default 1.0), so support cutoffs keep them.",
+            src, named)
 
 
 def read_tree(tree_path: str) -> Tree:

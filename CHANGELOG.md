@@ -256,6 +256,62 @@ modules give different (corrected) results; see Changed and Fixed.
   bundled 30-species example 4 of 243 GD events change: four ancestral `2_1`
   assignments move to the nodes where each copy was actually lost (`P2_1` total
   295 -> 299); `P2_0`, `P1_0` and all accumulate counts are unchanged.
+- **HaploFinder writes every speciation ortholog pair** (audit round 2). Red pairs were
+  de-duplicated by the species_b gene alone, so of several species_a paralogs only the first in
+  tree order kept its ortholog, and swapping `--species_a`/`--species_b` changed the output.
+  Bundled example 17: 490 -> 501 pairs (11 red ortholog pairs added, other rows unchanged).
+- **OrthoFilter_Mono `--method purity`: `--max_remove_fraction` caps the whole tree** (audit
+  round 2). The cap was recomputed in every pruning round and for every target clade and lineage,
+  so a tree could lose more tips than the fraction allows (33 tips, fraction 0.05: 2 removed, cap 1).
+  At most max(int(fraction x tips), 1) tips are now removed per tree over all rounds; the
+  per-lineage cap is kept. Purity pruning can only remove fewer tips than before; where the cap
+  binds it no longer equals the 1.0 code. The default `--method nested` and example 07 are unchanged.
+- **GD_Detector `gd_type_<mode>.tsv` columns documented** (audit round 2). `GD_ratio` is GD / NUM,
+  GD events per mapped gene-tree clade (nested clades with the same mapping count once), not the
+  share of clades with a duplication; it exceeds 100 % when duplications are nested at one node.
+  The values are unchanged.
+- **Hybrid_Tracer `--outgroup_species` requires `--mrca_node`** (audit round 2). Without
+  `--mrca_node` the option was ignored (logged at INFO only); it now stops with exit 2. The option
+  is now documented.
+- **Hybrid_Tracer significance filter documented** (audit round 2). `hyde_filtered_out.txt` uses
+  P < 0.05 / m with m the triples of the same HyDe run (one GD node, `--split_groups` batch and
+  outgroup species), so the Bonferroni correction is per run and depends on `--split_groups`; the
+  filter itself is unchanged.
+- **OrthoFilter_LB skips trees without branch lengths** (audit round 2). ete3 reads missing
+  lengths as 1, so RRBR and SRBR measured node depth and could remove the deepest tips of a
+  cladogram. Such trees are now listed in `skipped_trees.tsv` with the new expected category
+  `no_branch_lengths`; trees with lengths are filtered as before.
+- **Phylo_Rooter warns about cladograms and polytomies** (audit round 2). For trees without
+  branch lengths BLV and the MAD/MinVar candidates use node counts; polytomies are resolved
+  arbitrarily for scoring and in the written trees (inserted splits: support 0, length 0). The run
+  now logs how many trees are affected, and README/docs describe both cases. Rooting is unchanged.
+- **PhyloTree_CollapseExpand `--revert` documented as it behaves** (audit round 2). It resolves
+  each polytomy after collapsing into an arbitrary binary order (inserted branches: length 0,
+  support 0) and does not restore the input tree; help, README and docs said "revert"/"back to
+  binary form". Behaviour unchanged.
+- **GD_Loss_Visualizer reads `gd_loss_events.tsv` when the node summary is missing** (audit
+  round 2). Counts are rebuilt from the events table of the same Tracker run (parsimony: one loss
+  per tree, GD, node and type; accumulate: affected species), terminal branches included; on the
+  bundled example they equal `gd_loss_node_summary.tsv` in both modes. The `GD loss pattern`
+  fallback (internal nodes only, with a warning) is used only when both files are missing.
+- **PhyloSupport_Scaler infers the input scale like every other command** (audit round 2). It used
+  the maximum support over all nodes, root included, so a 0-1 tree whose root carries a label
+  above 1 was taken as 0-100 and not scaled; it now uses `infer_support_scale` (non-root internal
+  nodes only). Other trees are scaled as before.
+- **Warning for internal nodes with non-numeric names corrected** (audit round 2). It said their
+  supports are "treated as missing"; they keep ete3's default 1.0 and count as fully supported,
+  so support cutoffs keep them. Wording only.
+- **Species named `S<number>` are refused by the reconciling commands** (audit round 2). These
+  commands name the species tree's internal nodes `S0`, `S1`, ... and look them up by name: with
+  species `S1`-`S4`, GD_Detector skipped the tree ('Node not found') and GD_Loss_Tracker reported
+  one of two GD events. Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
+  Hybrid_Tracer, HaploFinder and Tree_Visualizer now stop with exit 2 and name the species.
+- **Hand-checked tests for HaploFinder conversion zones** (audit round 2). Eight colour
+  sequences pin the scanner rule (island of at least three pairs flanked on both sides; a shared
+  flank counts for both islands). Test only.
+- **HaploFinder binomial tail no longer underflows to 0** (audit round 2). `_binomial_p_value`
+  returned 0 for P(X >= k) when k lies far below n * p (true value ~1); it now sums the tail in
+  log space. The helper is not called by the current zone scanner, so no output changes.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

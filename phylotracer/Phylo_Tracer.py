@@ -175,7 +175,7 @@ subparsers = parser.add_subparsers(dest='command', help='Available subcommands')
 PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpand', help='Collapse low-support branches or restore resolved binary trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap')
 PhyloTree_CollapseExpand_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloTree_CollapseExpand_parser.add_argument('--support_value', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Node support cutoff in percent used for collapsing internal branches (default=50).\nSupports are read on each tree\'s own scale (0-1 or 0-100); a value strictly between 0 and 1 is read as a fraction (0.5 = 50).')
-PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, expand previously collapsed comb structures back to binary form, default = False')
+PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False')
 PhyloTree_CollapseExpand_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # PhyloSupport_Scaler command
@@ -252,7 +252,7 @@ OrthoFilter_Mono_parser.add_argument('--method', choices=['nested', 'purity'], d
 OrthoFilter_Mono_parser.add_argument('--support_cutoff', metavar='FLOAT', type=bounded_float(0.0, 100.0), default=70.0, help='nested only: minimum support (0-100) of the split that nests a gene, default = 70')
 OrthoFilter_Mono_parser.add_argument('--remove_clusters', action='store_true', help='nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False')
 OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.95, help='purity only: target purity for dominant lineage, default = 0.95')
-OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips allowed to be removed, default = 0.5')
+OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip), default = 0.5')
 OrthoFilter_Mono_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='If set, export before/after pruning visualization PDFs, default = False')
 OrthoFilter_Mono_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
@@ -382,7 +382,7 @@ Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST
 Hybrid_Tracer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Hybrid_Tracer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Hybrid_Tracer_parser.add_argument('--mrca_node', metavar='SP1,SP2', action='append', default=None, help='Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.')
-Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', default=None, help='Explicit outgroup species to use for outgroup-gene selection. When used with --mrca_node, Hybrid_Tracer will only use genes from this species.')
+Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', default=None, help='Outgroup species for the GD node chosen with --mrca_node: only genes of this species are used as outgroup genes. Requires --mrca_node.')
 Hybrid_Tracer_parser.add_argument('--split_groups', type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -948,6 +948,13 @@ def handle_hybrid_tracer(cli_args):
         num_sptree(sptree)
         target_node_name = None
         requested_outgroup_species = cli_args.outgroup_species.strip() if cli_args.outgroup_species else None
+        if requested_outgroup_species and not cli_args.mrca_node:
+            # one outgroup species cannot lie outside every GD node, so the option only
+            # applies to the node chosen with --mrca_node; without it it would be ignored
+            raise InputError(
+                "--outgroup_species needs --mrca_node: the outgroup is used only for the "
+                "GD node selected with --mrca_node SpeciesA,SpeciesB"
+            )
         if cli_args.mrca_node:
             for pair_str in cli_args.mrca_node:
                 if ',' not in pair_str:
@@ -979,12 +986,7 @@ def handle_hybrid_tracer(cli_args):
                     requested_outgroup_species,
                 )
         else:
-            logger.info("No valid --mrca_node provided, processing all gd.")
-            if requested_outgroup_species:
-                logger.info(
-                    "Explicit outgroup species requested without --mrca_node (ignored): %s",
-                    requested_outgroup_species,
-                )
+            logger.info("No --mrca_node provided, processing all GD nodes.")
 
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         seq_path_dic = read_and_return_dict(cli_args.input_Seq_GF_list)

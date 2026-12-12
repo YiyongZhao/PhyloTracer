@@ -15,14 +15,14 @@ Recommended workflow order for tree-processing modules is root-first:
 ---------------------------
 
 Description:
-    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. It can also revert this `comb` structure to a fully resolved binary tree, allowing dynamic topology adjustments.
+    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. With ``--revert`` the comb is then resolved into an arbitrary binary tree (inserted branches: length 0, support 0); this is not the original tree.
 
 Required Parameters:
     - ``--input_GF_list``   File containing paths to gene tree files, one per line.
 
 Optional Parameters:
     - ``--support_value``   Support cutoff in percent; nodes below it are collapsed (default is 50). Supports are read on each tree's own scale (0-1 or 0-100), a value strictly between 0 and 1 is a fraction, and the collapsed branch length is added to each child so root-to-tip distances are unchanged.
-    - ``--revert``          Revert the 'comb' structure to a fully resolved binary tree.
+    - ``--revert``          After collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). Does not restore the original topology or supports.
     - ``--output_dir``      Output directory (default: current working directory).
 
 Output:
@@ -128,6 +128,13 @@ Output:
                                 Tree, score, deep (OD), var (BLV), GD, species_overlap (SO),
                                 gd_consistency (GDC), RF (species-cluster distance).
 
+Caveats:
+    Trees without branch lengths: ete3 reads every branch as length 1, so BLV and
+    the MAD/MinVar candidates measure node counts, not branch lengths. Polytomies
+    left in the rooted tree are resolved arbitrarily before scoring and in the
+    written tree (inserted splits: support 0, length 0). A warning gives the number
+    of trees of each kind.
+
 Example:
     .. code-block:: bash
 
@@ -226,7 +233,7 @@ Required Parameters:
 
 Optional Parameters:
     - ``--purity_cutoff``           Target purity for dominant lineage (default is 0.95).
-    - ``--max_remove_fraction``     Maximum fraction of tips allowed to be removed (default is 0.5).
+    - ``--max_remove_fraction``     (``--method purity`` only) Maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip; default is 0.5).
     - ``--visual``                  Visualize results before and after filtering.
     - ``--output_dir``              Output directory (default: current working directory).
 
@@ -367,7 +374,10 @@ GD types:
 
 Output:
     - ``gd_result_relaxed.txt`` (or ``gd_result_strict.txt``)  Tab-delimited GD event table.
-    - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD type assignment table.
+    - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD counts per species-tree node:
+      ``GD`` (GD events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same
+      mapping count once), ``GD_ratio`` (GD / NUM, GD events per mapped clade; can exceed 100 % when
+      duplications are nested) and the counts of each GD type.
     - ``numed_sptree.nwk``                                       Numbered species tree for use with GD_Visualizer.
 
 Example:
@@ -445,7 +455,9 @@ Output:
       ``accumulate/`` folders so each PDF stays next to the exact
       ``gd_loss.csv`` and ``gd_loss_node_summary.tsv`` used to render it.
     - Node-loss counts are read from ``gd_loss_node_summary.tsv`` in the same
-      folder as ``gd_loss.csv``. Without it, parsimony counts fall back to the
+      folder as ``gd_loss.csv``. Without it they are rebuilt from
+      ``gd_loss_events.tsv`` of the same run (same counts, terminal branches
+      included). Without both, parsimony counts fall back to the
       ``GD loss pattern`` column, which lists internal nodes only, so losses on
       terminal branches are not drawn (a warning is logged).
 
@@ -500,12 +512,16 @@ Required Parameters:
 
 Optional Parameters:
     - ``--mrca_node``           Restrict Hybrid_Tracer to the MRCA of two species. Format: ``SpeciesA,SpeciesB`` (comma-separated, no space).
+    - ``--outgroup_species``    Outgroup species for the GD node chosen with ``--mrca_node``; only its genes are used as outgroup genes. Requires ``--mrca_node`` (exit 2 without it).
     - ``--split_groups``        Number of partitions for HYDE batch processing (default is 1).
     - ``--output_dir``          Output directory (default: current working directory).
 
 Output:
     - ``hyde_out.txt``            Full HyDe output table with columns: P1, Hybrid, P2, Zscore, Pvalue, Gamma, and site-pattern counts (AAAA, AAAB, AABA, AABB, AABC, ABAA, ABAB, ABAC, ABBA, BAAA, ABBC, CABC, BACA, BCAA, ABCD).
-    - ``hyde_filtered_out.txt``   Filtered HyDe results (significant tests only).
+    - ``hyde_filtered_out.txt``   Tests with P < 0.05 / m, |Z| not the sentinel 99999.9 and 0 < gamma < 1,
+      where m is the number of triples in the same HyDe run (one GD node, ``--split_groups`` batch and
+      outgroup species): a Bonferroni correction per HyDe run, not across runs. ``hyde_out.txt`` keeps
+      all raw P-values for another correction.
 
 Example:
     .. code-block:: bash

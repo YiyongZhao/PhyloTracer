@@ -65,7 +65,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 
 1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, MAD, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
 2. **SpeciesCluster_Distance** (called `MulRF_Distance` in earlier versions; the old name still works as a deprecated alias): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
-3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally re-expand these collapsed topologies back to binary form for sensitivity analyses.
+3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally resolve the polytomies again into an arbitrary binary order (`--revert`; this is not the input tree).
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
 5. **BranchLength_NumericConverter:** Standardizes branch-length representation to user-defined decimal precision while preserving the original notation style (decimal or scientific).
 6. **OrthoFilter_LB:** Removes abnormally long branches that may cause phylogenetic artifacts (e.g., long-branch attraction). Each tip is evaluated by two ratios: one measuring deviation from the tree-wide average (RRBR), the other measuring asymmetry relative to its sister lineage (SRBR). Users can require both or either to exceed the cutoff before removal.
@@ -288,11 +288,12 @@ Most modules generate task-specific outputs in either the current working direct
 - a gene of a listed gene tree is not in the gene-to-species map (every command that reads a gene-tree list and a map, `Ortho_Retriever` included). All trees are checked first; the message names the number of affected trees, the first 10 trees and genes, and a file in the temporary directory that lists every tree and gene. PhyloTracer never guesses a species from a gene name. With `--skip_trees_with_unmapped_genes` these trees are skipped instead, listed in `skipped_trees.tsv`, and a warning at the start and at the end of the run gives their number;
 - the species tree cannot be read, names a species twice, or shares no species with the map;
 - the species tree is not strictly bifurcating (a polytomy, a root with three children, a node with one child) and the command reconciles gene trees with it: `Phylo_Rooter`, `OrthoFilter_Mono`, `GD_Detector`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `HaploFinder`, and `Tree_Visualizer --visual_gd`. Resolve or root the species tree first. `SpeciesCluster_Distance` and the other visualizers accept polytomies;
+- a species is named `S` followed by a number (`S1`, `S12`) and the command is one of those listed above (`Tree_Visualizer` with or without `--visual_gd`): these commands name the internal nodes of the species tree `S0`, `S1`, ... and would confuse the two. Rename such species;
 - an option value cannot be used (for example `--weights` that do not sum to 1, `--mode 2` without `--input_sps_tree`, a `--gd_node` species that is not in the species tree).
 
 **Skipped trees.** A problem of a single gene tree does not stop the run. The tree is skipped, the other trees are processed, and the tree is listed in `skipped_trees.tsv` in the output directory (columns `tree_id`, `tree_path`, `stage`, `category`, `reason`). The file is written by every run that takes a gene-tree list and holds only the header when nothing was skipped. The run ends with one summary line, for example `Skipped trees: 2 of 40 listed gene trees were skipped (tree_file_missing: 1, unrooted_gene_tree: 1); reasons are in ...` (or `Skipped trees: 0 of 40 listed gene trees.`), and `run_info.json` holds the same counts (`n_trees_skipped_by_category`). A tree is skipped when its file is missing, empty or not Newick, when a gene appears twice, when one of its species is not in the species tree (commands that reconcile with the species tree), when the command cannot use it (for example an unrooted tree in `GD_Detector`), when an error occurs while it is processed, and, only with `--skip_trees_with_unmapped_genes`, when a gene is not in the gene-to-species map. One exception keeps earlier behaviour: `HaploFinder` warns about species that are not in the species tree and keeps the trees. Lines starting with `#` in the gene-tree list are ignored.
 
-The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree` and `polytomy_in_gene_tree` are expected problems of the input. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `SpeciesCluster_Distance`, `MulRF_Distance`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
+The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree`, `polytomy_in_gene_tree` and `no_branch_lengths` (OrthoFilter_LB, a tree without branch lengths) are expected problems of the input. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `SpeciesCluster_Distance`, `MulRF_Distance`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
 
 **Exit codes.**
 
@@ -397,6 +398,7 @@ Optional parameters:
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
+Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates measure node counts, not branch lengths (a warning gives the number of such trees). Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
 ### SpeciesCluster_Distance
 ```
 Description:
@@ -447,12 +449,12 @@ Output columns (species_cluster_distance.tsv):
 ### PhyloTree_CollapseExpand
 ```
 Description:
-    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. It can also revert this `comb` structure to a fully resolved binary tree, allowing dynamic topology adjustments
+    To transform a phylogenetic tree in Newick format into a 'comb' structure based on a predefined support value threshold. With `--revert` the comb is then resolved into an arbitrary binary tree (inserted branches: length 0, support 0); this is not the original tree
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --support_value         Support cutoff in percent; internal branches with support BELOW it are collapsed (default = 50). Supports are read on each tree's own scale (0-1 or 0-100, decided once per tree), and a value strictly between 0 and 1 is read as a fraction (0.5 = 50). The collapsed branch length is added to each child branch, so root-to-tip distances are unchanged.
 Optional parameters:
-    --revert                If set, expand previously collapsed comb structures back to binary form, default = False
+    --revert                If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap
@@ -609,8 +611,13 @@ $$
 * **Formula:**
   
 $$
-\text{max remove}=\max\left(\text{max remove fraction}\times\text{N}\_{\text{dominant tips}},1\right)
+\text{max remove}=\max\left(\lfloor\text{max remove fraction}\times\text{N}\_{\text{dominant tips}}\rfloor,1\right)
 $$
+
+The same fraction also caps the whole tree: over all pruning rounds, target clades and lineages,
+at most $\max(\lfloor\text{max remove fraction}\times\text{N}\_{\text{tree tips}}\rfloor,1)$ tips are removed
+(N counted before pruning). Before 1.1.0 the lineage cap was recomputed on the pruned tree in every round,
+so the total could exceed the fraction.
 
 ```
 Description:
@@ -625,7 +632,7 @@ Optional parameters:
     --support_cutoff        nested only: minimum support (0-100) of the split that nests a gene, default = 70
     --remove_clusters       nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False
     --purity_cutoff         purity only: target purity for dominant lineage, default = 0.95
-    --max_remove_fraction   purity only: maximum fraction of tips allowed to be removed, default = 0.5
+    --max_remove_fraction   purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all rounds (at least one tip), default = 0.5
     --visual                If set, export before/after pruning visualization PDFs, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
@@ -708,6 +715,15 @@ Optional parameters:
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1
+Output columns of gd_type_<mode>.tsv (one row per internal species-tree node):
+    Newick_label            Species-tree node (S# in numed_sptree.nwk)
+    GD                      Number of GD events mapped to the node, over all gene trees
+    NUM                     Number of gene-tree clades mapped to the node; a chain of nested clades with the
+                            same mapping (for example a clade and the duplication inside it) counts once
+    GD_ratio                GD / NUM as a percentage: GD events per mapped clade, not the share of clades
+                            with a GD. It can exceed 100 % when duplications are nested at one node
+                            (two successive duplications in one clade give GD 2, NUM 1, GD_ratio 200 %).
+    AABB, AXBB, AABX, Complex   GD events of each type at the node
 ```
 ### GD_Visualizer
 ```
@@ -770,8 +786,10 @@ Example data layout:
     PDF plus the exact `gd_loss.csv`, `gd_loss_node_summary.tsv`, and
     `numed_sptree.nwk` files used for that mode.
     Keep `gd_loss_node_summary.tsv` next to `gd_loss.csv`: node-loss counts are read from it.
-    Without it, parsimony counts come from the `GD loss pattern` column, which lists internal
-    nodes only, so losses on terminal branches are not drawn (a warning is logged).
+    Without it they are rebuilt from `gd_loss_events.tsv` of the same run (same counts, terminal
+    branches included). Without both, parsimony counts come from the `GD loss pattern` column,
+    which lists internal nodes only, so losses on terminal branches are not drawn (a warning is
+    logged).
 ### Ortho_Retriever
 ```
 Description:
@@ -803,6 +821,7 @@ Required parameters:
 Node selection uses fixed thresholds: at least 10 classified GD events and an AXBB + AABX fraction of at least 0.1 (not configurable).
 Optional parameters:
     --mrca_node             Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.
+    --outgroup_species      Outgroup species for the GD node chosen with --mrca_node: only genes of this species are used as outgroup genes. Requires --mrca_node (without it the run stops with exit 2).
     --split_groups          Number of partitions for HYDE batch processing, default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
@@ -811,6 +830,7 @@ Usage:
 Hybrid_Tracer keeps one outgroup species per HyDe matrix. For a GD node, candidate outgroup species are searched on the sister branch in topological-distance order; GD events are then grouped by the first candidate species that has a valid outgroup gene, and each outgroup-specific group is analyzed separately.
 
 Outputs include `hyde_out.txt`, `hyde_filtered_out.txt`, and a run summary file `hyde_summary.txt`. The HyDe tables include an `Outgroup` column indicating which outgroup species was used for each tested batch.
+`hyde_filtered_out.txt` keeps the triples with P < 0.05 / m, |Z| different from HyDe's sentinel 99999.9 and 0 < gamma < 1, where m is the number of triples tested in the same HyDe run (one matrix: one GD node, one `--split_groups` batch and one outgroup species). The Bonferroni correction is therefore per HyDe run, not across all runs, and changing `--split_groups` can change which tests pass. `hyde_out.txt` keeps every test with its raw P-value, so another correction (for example across all tests, or Benjamini-Hochberg) can be applied to it.
 
 **Simulation test of Hybrid_Tracer (2026-12-10).** In a pre-registered simulation test (7 scenarios, 10 replicates each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer made a call (a row of `hyde_filtered_out.txt` naming one of the two tested species as a hybrid of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs, introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived gene sets, not evidence of hybrid origin on its own. Hybrid_Tracer has changed since that commit only in one import for Python 3.9.
 ```

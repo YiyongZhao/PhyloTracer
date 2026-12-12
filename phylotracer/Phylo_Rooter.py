@@ -30,6 +30,7 @@ from phylotracer import (
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
+    source_has_no_branch_lengths,
 )
 from phylotracer.input_checks import (
     describe_exception,
@@ -1027,6 +1028,42 @@ def root_one_tree(
     return record
 
 
+def _warn_input_caveats(tree_dict: dict) -> tuple:
+    """Warn about trees whose scores rest on unit lengths or arbitrary resolutions.
+
+    Returns ``(no_length_ids, polytomy_ids)``. A polytomy is a non-root node with
+    more than two children, or a root with more than three (a root trifurcation
+    is the usual unrooted form). Unreadable trees are left to the per-tree skip.
+    """
+    no_lengths, polytomies = [], []
+    for tree_id, tree_path in tree_dict.items():
+        if source_has_no_branch_lengths(tree_path):
+            no_lengths.append(tree_id)
+        try:
+            tree = read_phylo_tree(tree_path)
+        except Exception:
+            continue
+        if any(
+            len(node.children) > (3 if node.is_root() else 2)
+            for node in tree.traverse()
+            if not node.is_leaf()
+        ):
+            polytomies.append(tree_id)
+    if no_lengths:
+        logger.warning(
+            "%d gene tree(s) have no branch lengths (first: %s): BLV and the MAD/MinVar "
+            "candidates use node counts (ete3 length 1), not branch lengths.",
+            len(no_lengths), ", ".join(no_lengths[:5]),
+        )
+    if polytomies:
+        logger.warning(
+            "%d gene tree(s) contain polytomies (first: %s): they are resolved arbitrarily "
+            "for scoring and in the written trees (inserted splits: support 0, length 0).",
+            len(polytomies), ", ".join(polytomies[:5]),
+        )
+    return no_lengths, polytomies
+
+
 _ROOTING_CONTEXT: dict = {}
 
 
@@ -1138,6 +1175,8 @@ def root_main(
         stage1_weights.get("RF", 0.0),
     )
 
+
+    _warn_input_caveats(tree_dict)
 
     try:
         results = map_ordered(

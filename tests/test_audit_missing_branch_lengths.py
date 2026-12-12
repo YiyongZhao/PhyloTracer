@@ -5,6 +5,9 @@ branch of a Newick tree without lengths the default length 1.0, and every
 command that writes trees wrote that value (``:1``; after collapsing, merged
 edges ``:2``). A cladogram thus came back as a tree with unit branch lengths
 that no inference program produced. Zero lengths are real values and stay.
+
+OrthoFilter_LB needs branch lengths: since audit round 2 it skips a tree without
+any length (skipped_trees.tsv, category no_branch_lengths) instead of writing it.
 """
 
 import os
@@ -47,15 +50,21 @@ def _run(tmp_path, command):
         for name in files:
             if name in ("NL.nwk", "ZL.nwk"):
                 found[name[:2]] = open(os.path.join(root, name)).read().strip()
-    assert set(found) == {"NL", "ZL"}
+    if command == "OrthoFilter_LB":
+        skipped = (out / "skipped_trees.tsv").read_text().splitlines()[1:]
+        assert len(skipped) == 1 and skipped[0].startswith("NL\t") and "\tno_branch_lengths\t" in skipped[0]
+        assert set(found) == {"ZL"}
+    else:
+        assert set(found) == {"NL", "ZL"}
     return found
 
 
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_missing_lengths_stay_missing_and_zero_lengths_stay_zero(tmp_path, command):
     out = _run(tmp_path, command)
-    assert not LENGTH.search(out["NL"]), out["NL"]
-    assert sorted(re.findall(r"[A-D]_\d", out["NL"])) == ["A_1", "A_2", "B_1", "B_2", "C_1", "D_1"]
+    if "NL" in out:
+        assert not LENGTH.search(out["NL"]), out["NL"]
+        assert sorted(re.findall(r"[A-D]_\d", out["NL"])) == ["A_1", "A_2", "B_1", "B_2", "C_1", "D_1"]
     # negative control: the tree with lengths keeps them, zeros included
     lengths = [float(x[1:]) for x in LENGTH.findall(out["ZL"])]
     assert lengths and 0.0 in lengths and 0.4 in lengths
