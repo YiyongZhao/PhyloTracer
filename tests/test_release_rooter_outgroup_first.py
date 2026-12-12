@@ -37,13 +37,13 @@ def test_clean_outgroup_is_used_and_recorded(tmp_path):
     write_inputs(tmp_path, {"SPLIT": CLEAN, "CLEAN": CLEAN_OUT, "NOE": NO_E}, species_tree=SPECIES)
     out = _run(tmp_path, None, "outgroup_first", "og")
     basis = _basis(out)
-    assert basis == {"SPLIT": "outgroup_candidates", "CLEAN": "outgroup", "NOE": "outgroup"}
+    assert basis == {"SPLIT": "outgroup_rule", "CLEAN": "outgroup", "NOE": "outgroup"}
     assert ["E_1", "E_2"] in _root_sides(out / "CLEAN.nwk")
     assert ["C_1", "D_1"] in _root_sides(out / "NOE.nwk")
     with open(out / "stat_matrix.csv") as fh:
         rows = list(csv.DictReader(fh))
     assert {r["Tree"].rsplit("_", 1)[0]: r["root_basis"] for r in rows} == {
-        "SPLIT": "outgroup_candidates", "CLEAN": "outgroup", "NOE": "outgroup"}
+        "SPLIT": "outgroup_rule", "CLEAN": "outgroup", "NOE": "outgroup"}
 
 
 def test_score_is_the_deprecated_name_of_composite(tmp_path):

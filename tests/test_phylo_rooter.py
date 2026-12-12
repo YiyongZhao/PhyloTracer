@@ -198,8 +198,10 @@ def test_step2_single_copy_outgroup_wins_over_a_duplication_root(tmp_path):
 
 
 @pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
-@pytest.mark.parametrize("mode, expected", [("outgroup_first", {"outgroup"}), ("composite", None)])
-def test_step2_without_a_clean_branch_only_outgroup_candidates_compete(tmp_path, monkeypatch, mode, expected):
+@pytest.mark.parametrize("mode, expected", [("outgroup_first", "outgroup_rule"), ("composite", None)])
+def test_step2_without_a_clean_branch_no_gd_or_statistical_root_competes(tmp_path, monkeypatch, mode, expected):
+    """outgroup_first: the outgroup rule (step 4) roots the tree, no six-criterion scoring;
+    composite: outgroup, GD and statistical candidates are scored together, as before."""
     import phylotracer.Phylo_Rooter as PR
     seen = []
     original = PR._select_best_candidate
@@ -214,13 +216,12 @@ def test_step2_without_a_clean_branch_only_outgroup_candidates_compete(tmp_path,
     weights = {"deep": .3, "var": .1, "GD": .3, "species_overlap": .1, "gd_consistency": .1, "RF": .1}
     record = PR.root_one_tree("T", str(tmp_path / "T.nwk"), names, names, Tree(_SP10), weights,
                               str(tmp_path), root_mode=mode)
-    assert len(seen) == 1
     if expected is None:          # composite: outgroup, GD and statistical candidates together
-        assert len(seen[0]) > 1 and "outgroup" in seen[0]
+        assert len(seen) == 1 and len(seen[0]) > 1 and "outgroup" in seen[0]
         assert "root_basis" not in record
     else:
-        assert seen[0] == expected
-        assert record["root_basis"] == "outgroup_candidates"
+        assert seen == []
+        assert record["root_basis"] == expected
 
 
 # ---- step 3: outgroup layers, --outgroup FILE, second-layer consistency ----
@@ -326,3 +327,71 @@ def test_step3_conflict_rule_on_duplications():
     t = Tree("(O1_1,((O2_1,(A_1,B_1)),(A_2,B_2)));")
     assert outgroup_layer_conflict(t, o1, o2) == 1
     assert outgroup_layer_conflict(Tree("(O1_1,(A_1,B_1));"), o1, None) == "NA"
+
+
+# ---- step 4: outgroup rule (S_IO/S_AD on OrthoFinder's candidate branches) ----
+
+def _rule_root(nwk, species_tree, outgroup):
+    from phylotracer.Phylo_Rooter import outgroup_rule_root, _materialize_root_candidate
+    t = Tree(nwk)
+    res = outgroup_rule_root(t, set(outgroup), Tree(species_tree))
+    rooted = _materialize_root_candidate(t, res["candidate"])
+    return sorted(sorted(c.get_leaf_names()) for c in rooted.children), res
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step4_old_duplication_roots_between_the_two_paralog_clades(tmp_path):
+    """((O1a,(A1,B1)),(O1b,(A2,B2))): the outgroup duplicated before the outgroup split."""
+    tree = "((O_1:1,(A_1:1,B_1:1):1):1,(O_2:1,(A_2:1,B_2:1):1):1);"
+    sides, res = _rule_root(tree, "((A,B),O);", {"O"})
+    assert sides == [["A_1", "B_1", "O_1"], ["A_2", "B_2", "O_2"]]
+    assert res["n_tied"] == 1
+    out = _rooter(tmp_path, {"DUP": tree}, "((A,B),O);", "outgroup_first", "og")
+    assert ["A_1", "B_1", "O_1"] in _root_sides(out / "DUP.nwk")
+    assert "\toutgroup_rule\t" in (out / "root_basis.tsv").read_text()
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step4_ingroup_gene_next_to_the_outgroup_clade_stays_with_the_ingroup():
+    """An ingroup gene placed just outside the outgroup clade: the clean branch separates the outgroup
+    from all ingroup genes (acceptance case 2 as revised by the user on 2026-12-12)."""
+    from phylotracer.Phylo_Rooter import _clean_outgroup_candidate
+    t = Tree("(((O_1,O_2),A_2),(A_1,(B_1,C_1)));")
+    assert _clean_outgroup_candidate(t, {"O"}).leaf_names == ("O_1", "O_2")
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step4_ingroup_gene_inside_the_outgroup_clade_is_read_as_a_duplication():
+    """An ingroup gene nested inside the outgroup clade: the rule takes it as a duplication older than the
+    outgroup split (2D+L 3) rather than a misplaced gene (2D+L 7); decided by the user on 2026-12-12
+    (SimPhy, 20 such trees: correct root 0.50 with this rule, 0.05 for S_IO/S_AD over all branches)."""
+    sides, res = _rule_root("((O_1,(O_2,A_2)),(A_1,(B_1,C_1)));", "(O,(A,(B,C)));", {"O"})
+    assert ["A_2", "O_2"] in sides
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step4_ties_go_to_the_lower_duplication_loss_cost_then_to_leaf_names(monkeypatch):
+    import phylotracer.Phylo_Rooter as PR
+    from phylotracer.Phylo_Rooter import _duplication_loss_cost
+    nwk, sp = "((O_1,(O_2,(O_3,A_2))),(A_1,(B_1,C_1)));", "(O,(A,(B,C)));"
+    sides, res = _rule_root(nwk, sp, {"O"})
+    assert res["n_tied"] == 2 and res["gap"] == 0
+    # both tied roots cost 6 (2D+L), so the sorted leaf names decide
+    assert _duplication_loss_cost(Tree("((O_2,(O_3,A_2)),(O_1,(A_1,(B_1,C_1))));"), Tree(sp)) == 6
+    assert _duplication_loss_cost(Tree("((O_3,A_2),(O_1,(O_2,(A_1,(B_1,C_1)))));"), Tree(sp)) == 6
+    assert ["A_2", "O_2", "O_3"] in sides
+    # a lower cost wins over the leaf names
+    monkeypatch.setattr(PR, "_duplication_loss_cost",
+                        lambda rooted, spt: 1 if ["A_2", "O_3"] in [sorted(c.get_leaf_names()) for c in rooted.children] else 9)
+    sides, res = _rule_root(nwk, sp, {"O"})
+    assert ["A_2", "O_3"] in sides
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step4_score_is_max_of_s_ad_and_s_io():
+    from phylotracer.Phylo_Rooter import _sio_sad_score
+    # perfect outgroup/ingroup split, 1 outgroup and 3 ingroup species
+    assert _sio_sad_score(1, 0, 0, 3, 1, 3) == pytest.approx(1.0)
+    # duplication with every species on both sides
+    assert _sio_sad_score(1, 3, 1, 3, 1, 3) == pytest.approx(1.0)
+    assert _sio_sad_score(1, 1, 0, 3, 1, 3) == pytest.approx(2 / 3)

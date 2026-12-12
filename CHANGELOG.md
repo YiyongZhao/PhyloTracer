@@ -28,6 +28,15 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter: OrthoFinder outgroup rule for trees without a clean outgroup branch** (rooter step 4,
+  2026-12-12). Under `outgroup_first` the earlier outgroup candidates (every outgroup gene, every pair MRCA, the full
+  MRCA, ranked by the six-criterion score) are replaced by `outgroup_rule_root`: S_IO/S_AD (Emms & Kelly 2019) on
+  the candidate branches of OrthoFinder 2.3.8, applied regardless of the input orientation, ties by 2D+L, then leaf
+  names; re-implemented from a description, no OrthoFinder (GPL-3) code. `root_basis` = `outgroup_rule`. SimPhy
+  benchmark (known roots): trees with an outgroup duplication older than the outgroup split 0.37 -> 0.72 correct.
+  Same root and tie count as the benchmark prototype on all 887 benchmark trees without a clean branch. Example 01:
+  the 7 trees without a clean outgroup branch get a new root, with lower (6) or equal (1) 2D+L cost. `composite`
+  keeps the earlier candidates.
 - **Phylo_Rooter: outgroup layers, `--outgroup FILE` and a second-layer check** (rooter step 3, 2026-12-12).
   `get_outgroup_layers` returns the outgroup layers of a family, outermost first; `get_dynamic_basal_set` is its
   first layer (identical to before on every species subset of four test species trees). `--outgroup FILE` roots
@@ -37,12 +46,11 @@ modules give different (corrected) results; see Changed and Fixed.
   `outgroup_conflict` = 1, mostly a duplicate copy without the single second-layer species). The example no longer
   ships `run_info.json` and `skipped_trees.tsv`, which the previous commit added by mistake.
 - **Phylo_Rooter: `--root_mode {outgroup_first, composite}`; trees without a clean outgroup branch are rooted
-  among the outgroup candidates** (rooter step 2, 2026-12-12). `composite` is the six-criterion score over outgroup,
+  without duplication-node and statistical candidates** (rooter step 2, 2026-12-12). `composite` is the six-criterion score over outgroup,
   duplication-node and statistical candidates (the earlier behaviour); `score` is still accepted as its former name,
   with a warning. Under `outgroup_first` (default) a tree with no branch separating exactly the outgroup genes is now
-  scored over its outgroup candidates only (`root_basis` = `outgroup_candidates`); duplication-node and statistical
-  candidates are used only when a tree has no outgroup candidate. Example 01: 7 of 100 trees lack a clean outgroup
-  branch; 4 of them get a different root.
+  rooted on an outgroup candidate (step 4 replaced the candidate enumeration by the outgroup rule); duplication-node
+  and statistical candidates are used only when a tree has no outgroup candidate.
 - **Phylo_Rooter: TipDev instead of MAD** (rooter step 1, 2026-12-12). The statistical candidate
   ranked by the mean absolute deviation of root-to-tip distances from their median was labelled
   MAD, but it is not the minimal ancestor deviation rooting of Tria et al. 2017; helper and label

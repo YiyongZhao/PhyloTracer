@@ -600,6 +600,148 @@ def _clean_outgroup_candidate(tree: object, basal_species_set: set):
     return None
 
 
+# ---------------------------------------------------------------------------
+# Outgroup rule for trees without a clean outgroup branch (rooter step 4)
+# ---------------------------------------------------------------------------
+# Re-implemented in PhyloTracer from a written description of the behaviour of
+# OrthoFinder 2.3.8 (Emms & Kelly 2019, Genome Biol. 20:238; S_IO and S_AD as
+# defined there). No OrthoFinder code is used. The candidate rule is applied
+# without regard to the orientation of the input tree ("R1"): on the SimPhy
+# benchmark of 2026-12-12 it recovered 0.72 of known roots in trees with an
+# outgroup duplication older than the outgroup split, against 0.37 for the
+# earlier outgroup-candidate enumeration and 0.58 for S_IO/S_AD over all branches.
+
+def _sio_sad_score(a1, a2, b1, b2, n1, n2) -> float:
+    """max(S_AD, S_IO) of one branch.
+
+    ``a1``/``a2``: outgroup / ingroup species on one side of the branch,
+    ``b1``/``b2`` on the other side, ``n1``/``n2``: species in the outgroup and
+    ingroup clades of the species tree. S_AD (``f_dup``) scores the branch as a
+    duplication older than the outgroup split, the two S_IO terms as the split
+    between outgroup and ingroup in either orientation.
+    """
+    norm = 1.0 / (n1 * n1 * n2 * n2)
+    f_dup = a1 * a2 * b1 * b2 * norm
+    f_a = a1 * (n2 - a2) * (n1 - b1) * b2 * norm
+    f_b = (n1 - a1) * a2 * b1 * (n2 - b2) * norm
+    return max(f_dup, f_a, f_b)
+
+
+def _duplication_loss_cost(rooted_tree: object, species_tree: object) -> int:
+    """2 x duplications + losses of the LCA reconciliation of a rooted gene tree."""
+    species_leaf = {leaf.name: leaf for leaf in species_tree.get_leaves()}
+    depth = {}
+    for node in species_tree.traverse("preorder"):
+        depth[node] = 0 if node.is_root() else depth[node.up] + 1
+    mapped = {}
+    for node in rooted_tree.traverse("postorder"):
+        if node.is_leaf():
+            mapped[node] = species_leaf[_leaf_species(node.name)]
+        else:
+            targets = [mapped[child] for child in node.children]
+            mapped[node] = targets[0] if len(set(targets)) == 1 else species_tree.get_common_ancestor(targets)
+    duplications = losses = 0
+    for node in rooted_tree.traverse():
+        if node.is_leaf():
+            continue
+        is_dup = any(mapped[child] is mapped[node] for child in node.children)
+        duplications += is_dup
+        for child in node.children:
+            losses += depth[mapped[child]] - depth[mapped[node]] - (0 if is_dup else 1)
+    return 2 * duplications + losses
+
+
+def _split_candidate(tree: object, split: frozenset) -> _RootCandidate:
+    """Candidate for the branch separating ``split`` from the other leaves."""
+    content = tree.get_cached_content(store_attr="name")
+    leaves = frozenset(tree.get_leaf_names())
+    for side in (split, leaves - split):
+        for node in tree.traverse("preorder"):
+            if not node.is_root() and frozenset(content[node]) == side:
+                return _candidate_from_leaf_names("outgroup", sorted(side))
+    raise ValueError("split is not a branch of the tree")
+
+
+def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object):
+    """Root of a gene tree with no branch that separates exactly the outgroup genes.
+
+    Genes are labelled outgroup (species in ``outgroup_species``) or ingroup.
+    At every node of the unrooted tree with three sides: if one side holds only
+    outgroup genes, one only ingroup genes and the third both, the branch to the
+    mixed side is a candidate; if two or more sides hold both, the branch to
+    each of them is a candidate. Each candidate gets max(S_AD, S_IO)
+    (``_sio_sad_score``), with the outgroup and ingroup clade sizes of the
+    species tree (the ingroup clade is the species-tree clade of all species of
+    the tree and of ``outgroup_species``, less the outgroup). The highest score
+    wins; tied candidates are ordered by the duplication + loss cost (2D+L) of
+    the LCA reconciliation, then by their sorted leaf names. Nodes of degree
+    other than three give no candidate.
+
+    Returns ``None`` when there is no candidate, else a dict with ``candidate``,
+    ``score``, ``n_tied`` (candidates within 1e-12 of the best score) and
+    ``gap`` (best score minus the second-best candidate score: 0 for a tie,
+    ``nan`` with a single candidate).
+    """
+    leaves = tree.get_leaf_names()
+    if len(leaves) < 3:
+        return None
+    species_of = {name: _leaf_species(name) for name in leaves}
+    outgroup = set(outgroup_species)
+    species_names = set(species_tree.get_leaf_names())
+    spanned = sorted((set(species_of.values()) | outgroup) & species_names)
+    if len(spanned) < 2:
+        return None
+    clade = species_tree.get_common_ancestor(spanned)
+    ingroup = set(clade.get_leaf_names()) - outgroup
+    n1, n2 = float(len(outgroup)), float(len(ingroup))
+    if not n1 or not n2:
+        return None
+
+    all_leaves = frozenset(leaves)
+    first = min(leaves)
+
+    def canonical(side):
+        return frozenset(all_leaves - side) if first in side else frozenset(side)
+
+    work = tree.copy()
+    work.set_outgroup(work & first)       # every other internal node now has three sides
+    content = work.get_cached_content(store_attr="name")
+    scores = {}
+    for node in work.traverse("preorder"):
+        if node.is_leaf() or node.is_root() or len(node.children) != 2:
+            continue
+        sides = [frozenset(content[child]) for child in node.children]
+        sides.append(all_leaves - frozenset(content[node]))
+        labels = [{species_of[name] in outgroup for name in side} for side in sides]
+        mixed = [side for side, lab in zip(sides, labels) if len(lab) == 2]
+        pure_out = any(lab == {True} for lab in labels)
+        pure_in = any(lab == {False} for lab in labels)
+        if not ((pure_out and pure_in and mixed) or len(mixed) >= 2):
+            continue
+        for side in mixed:
+            here = {species_of[name] for name in side}
+            there = {species_of[name] for name in all_leaves - side}
+            scores[canonical(side)] = _sio_sad_score(
+                len(here & outgroup), len(here & ingroup), len(there & outgroup), len(there & ingroup), n1, n2)
+    if not scores:
+        return None
+    best = max(scores.values())
+    tied = [split for split, value in scores.items() if value >= best - 1e-12]
+    ranked = sorted(scores.values(), reverse=True)
+    if len(tied) > 1:
+        def order(split):
+            candidate = _split_candidate(tree, split)
+            return (_duplication_loss_cost(_materialize_root_candidate(tree, candidate), species_tree), sorted(split))
+        tied.sort(key=order)
+    return {
+        "candidate": _split_candidate(tree, tied[0]),
+        "score": best,
+        "n_tied": len(tied),
+        "gap": max(ranked[0] - ranked[1], 0.0) if len(ranked) > 1 else float("nan"),
+    }
+
+
+
 ROOT_MODES = ("outgroup_first", "composite")
 # Former name of ``composite``, still accepted (with a warning).
 ROOT_MODE_ALIASES = {"score": "composite"}
@@ -977,12 +1119,15 @@ def root_one_tree(
 
     ``root_mode="outgroup_first"`` (default): if one branch separates exactly the
     genes of the outgroup species, the tree is rooted there without scoring
-    (``root_basis`` = ``outgroup``). Otherwise, when outgroup candidates exist,
-    only they are compared (``root_basis`` = ``outgroup_candidates``); GD and
-    statistical candidates are scored only for a tree without outgroup
-    candidates (``root_basis`` = ``score``). ``root_mode="composite"`` scores
-    outgroup, GD and statistical candidates together with the six criteria
-    (``score`` is its former name).
+    (``root_basis`` = ``outgroup``). Otherwise the outgroup rule
+    (``outgroup_rule_root``: S_IO/S_AD of Emms & Kelly 2019 on OrthoFinder's
+    candidate branches) chooses the root (``root_basis`` = ``outgroup_rule``);
+    only a tree for which the rule finds no candidate is rooted by the
+    six-criterion score over GD and statistical candidates (``root_basis`` =
+    ``score``). ``root_mode="composite"`` scores the earlier outgroup
+    candidates (every outgroup gene, every pair MRCA, the full MRCA), GD and
+    statistical candidates together with the six criteria (``score`` is its
+    former name).
 
     The outgroup is the first outgroup layer (``get_outgroup_layers``) or, with
     ``manual_outgroup`` (species of ``--outgroup``) present in the tree, those
@@ -1023,50 +1168,56 @@ def root_one_tree(
             "outgroup_source": outgroup["source"],
             "outgroup_conflict": outgroup_layer_conflict(rooted, outgroup["species"], outgroup["second"]),
         }
+    def _write_fixed_root(candidate, basis):
+        best_tree = _materialize_root_candidate(Phylo_t2, candidate)
+        best_tree.resolve_polytomy(recursive=True)
+        outgroup_fields = _outgroup_fields(best_tree)   # before the leaves are renamed back
+        deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
+            tree=best_tree,
+            species_tree=renamed_species_tree,
+        )
+        rename_output_tre(
+            best_tree,
+            new_name_to_gene,
+            tree_id,
+            dir_path,
+            source_tree_path=tree_path,
+        )
+        return {
+            "Tree": f"{tree_id}_1", "score": np.nan,
+            "deep": deep, "var": var, "GD": GD,
+            "species_overlap": species_overlap,
+            "gd_consistency": gd_consistency,
+            "RF": RF,
+            "root_basis": basis,
+            **outgroup_fields,
+        }
+
     if root_mode == "outgroup_first":
         clean = _clean_outgroup_candidate(Phylo_t2, dynamic_basal_set)
         if clean is not None:
-            best_tree = _materialize_root_candidate(Phylo_t2, clean)
-            best_tree.resolve_polytomy(recursive=True)
-            outgroup_fields = _outgroup_fields(best_tree)   # before the leaves are renamed back
-            deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
-                tree=best_tree,
-                species_tree=renamed_species_tree,
-            )
-            rename_output_tre(
-                best_tree,
-                new_name_to_gene,
-                tree_id,
-                dir_path,
-                source_tree_path=tree_path,
-            )
-            return {
-                "Tree": f"{tree_id}_1", "score": np.nan,
-                "deep": deep, "var": var, "GD": GD,
-                "species_overlap": species_overlap,
-                "gd_consistency": gd_consistency,
-                "RF": RF,
-                "root_basis": "outgroup",
-                **outgroup_fields,
-            }
+            return _write_fixed_root(clean, "outgroup")
+        ruled = outgroup_rule_root(Phylo_t2, dynamic_basal_set, renamed_species_tree)
+        if ruled is not None:
+            return _write_fixed_root(ruled["candidate"], "outgroup_rule")
 
-    outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
-
-    # outgroup_first: with outgroup candidates, compare only them (no GD or
-    # statistical candidate can win over the outgroup).
-    outgroup_only = root_mode == "outgroup_first" and bool(outgroup_root_list)
-    if outgroup_only:
-        gd_root_list = []
+    # composite: the earlier outgroup-candidate enumeration, scored with GD and
+    # statistical candidates. outgroup_first reaches this point only when the
+    # outgroup rule found no candidate; it then scores GD and statistical
+    # candidates alone.
+    if root_mode == "composite":
+        outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
     else:
-        gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
-        gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
+        outgroup_root_list = []
+    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
+    gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
     # A tree without branch lengths (ete3 reads every length as 1): TipDev, MinVar
     # and BLV would measure node counts, which places the root badly, so the
     # tree gets no TipDev/MinVar candidates and BLV is left out of its score
     # (design choice 2026-12-12; simulated S4 trees: outgroup-present recovery
     # 0.64 -> 0.99, the value reached with branch lengths).
     no_branch_lengths = source_has_no_branch_lengths(tree_path)
-    if no_branch_lengths or outgroup_only:
+    if no_branch_lengths:
         tipdev_root_list, minvar_root_list = [], []
     else:
         tipdev_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
@@ -1152,7 +1303,7 @@ def root_one_tree(
     record = best_row.to_dict()
     record.update(outgroup_fields)
     if root_mode == "outgroup_first":
-        record["root_basis"] = "outgroup_candidates" if outgroup_only else "score"
+        record["root_basis"] = "score"
     return record
 
 
@@ -1339,10 +1490,10 @@ def root_main(
                 for row in basis_rows:
                     handle.write("\t".join(str(x) for x in row) + "\n")
             counts = {b: sum(1 for row in basis_rows if row[1] == b)
-                      for b in ("outgroup", "outgroup_candidates", "score", "unscored", "skipped")}
+                      for b in ("outgroup", "outgroup_rule", "score", "unscored", "skipped")}
             logger.info(
-                "Root basis: outgroup %d, outgroup_candidates %d, score %d, unscored %d, skipped %d (root_basis.tsv)",
-                counts["outgroup"], counts["outgroup_candidates"], counts["score"], counts["unscored"], counts["skipped"],
+                "Root basis: outgroup %d, outgroup_rule %d, score %d, unscored %d, skipped %d (root_basis.tsv)",
+                counts["outgroup"], counts["outgroup_rule"], counts["score"], counts["unscored"], counts["skipped"],
             )
 
         if manual_outgroup:
