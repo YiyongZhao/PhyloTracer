@@ -28,6 +28,18 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **HaploFinder conversion-zone scan corrected; `Gene_conversion_zone` and `Gene_conversion_signal_run` in
+  `haplofinder_output.tsv` change.** Zones are reported as candidate conversion-like zones, not independently
+  validated. (1) Runs are scanned inside chains collinear on both genomes (consecutive pairs at most 50 genes apart
+  on each), not along species_a order only, where one zone could join species_b genes 81 Mb apart. (2) Run length is
+  counted in genes, min(distinct species_a genes, distinct species_b genes), not in pairs, so one gene with three
+  partners is no longer a run of three; `Gene_conversion_signal_run` now holds this gene count. (3) The minimum run
+  is the new option `--min_conv_run` (default 5 genes; previously a fixed 3 pairs). (4) A run at a chromosome end
+  needs background on the inner side only. (5) The logged zone numbers now match the table, and the logged total
+  pair count is no longer doubled. Peanut, against tracts from A/B diagnostic SNPs: 62 zones with zone precision
+  0.34 before, 13 zones with precision 1.00 (13/13) after; tracts of at least 10 genes found 6/10 before and after.
+  The default of 5 genes, the 50-gene gap and the chromosome-end rule were chosen on this same peanut data.
+  Example 17 has no zone before or after; only the header comment of `Gene_conversion_signal_run` changes.
 - **`MulRF_Distance` removed** (command, module `phylotracer.MulRF_Distance` and the old column names). It was a
   deprecated alias of `SpeciesCluster_Distance`: the value is a rooted species-cluster distance, not the MulRF
   distance. Use `PhyloTracer SpeciesCluster_Distance`; the numbers are the same, the columns are

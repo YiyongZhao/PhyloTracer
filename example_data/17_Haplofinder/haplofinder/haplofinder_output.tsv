@@ -2,7 +2,7 @@
 # species_a=arh  species_b=ard  total_pairs=501
 # Homeologous: corresponding homologs between different subgenomes in a polyploid.
 # Homeologous_exchange_direction: backward-compatible direction label; in polyploid mode it denotes inferred exchange between subgenomes, while in inter-species mode it is only a donor-to-recipient signal heuristic; . means not inferred.
-# Gene_conversion_signal_run: number of consecutive signal-colored pairs supporting the conversion zone.
+# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).
 # Columns:
 arh_gene	ard_gene	arh_chr	ard_chr	arh_start	arh_end	ard_start	ard_end	Raw_pair_color	Pair_color	Projection_type	Pair_type	Homeologous_exchange_direction	Gene_conversion_zone	Gene_conversion_chr_pair	Gene_conversion_signal_run	ard_subgenome
 arharahy.Tifrunner.gnm1.scaffold_301g00001	ardaradu.V14167.gnm1.Aradu.A06g00556	arahy.Tifrunner.gnm1.scaffold_301	chr06	13853	17787	5909733	5916368	blue	blue	.	Paralogs	.	.	.	.	.
