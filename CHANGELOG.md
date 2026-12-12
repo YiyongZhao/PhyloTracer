@@ -253,6 +253,10 @@ modules give different (corrected) results; see Changed and Fixed.
   At most max(int(fraction x tips), 1) tips are now removed per tree over all rounds; the
   per-lineage cap is kept. Purity pruning can only remove fewer tips than before; where the cap
   binds it no longer equals the 1.0 code. The default `--method nested` and example 07 are unchanged.
+- **GD_Detector `gd_type_<mode>.tsv` columns documented** (audit round 2). `GD_ratio` is GD / NUM,
+  GD events per mapped gene-tree clade (nested clades with the same mapping count once), not the
+  share of clades with a duplication; it exceeds 100 % when duplications are nested at one node.
+  The values are unchanged.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

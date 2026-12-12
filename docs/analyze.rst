@@ -367,7 +367,10 @@ GD types:
 
 Output:
     - ``gd_result_relaxed.txt`` (or ``gd_result_strict.txt``)  Tab-delimited GD event table.
-    - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD type assignment table.
+    - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD counts per species-tree node:
+      ``GD`` (GD events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same
+      mapping count once), ``GD_ratio`` (GD / NUM, GD events per mapped clade; can exceed 100 % when
+      duplications are nested) and the counts of each GD type.
     - ``numed_sptree.nwk``                                       Numbered species tree for use with GD_Visualizer.
 
 Example:

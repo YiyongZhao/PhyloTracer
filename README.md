@@ -713,6 +713,15 @@ Optional parameters:
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1
+Output columns of gd_type_<mode>.tsv (one row per internal species-tree node):
+    Newick_label            Species-tree node (S# in numed_sptree.nwk)
+    GD                      Number of GD events mapped to the node, over all gene trees
+    NUM                     Number of gene-tree clades mapped to the node; a chain of nested clades with the
+                            same mapping (for example a clade and the duplication inside it) counts once
+    GD_ratio                GD / NUM as a percentage: GD events per mapped clade, not the share of clades
+                            with a GD. It can exceed 100 % when duplications are nested at one node
+                            (two successive duplications in one clade give GD 2, NUM 1, GD_ratio 200 %).
+    AABB, AXBB, AABX, Complex   GD events of each type at the node
 ```
 ### GD_Visualizer
 ```
