@@ -386,6 +386,11 @@ modules give different (corrected) results; see Changed and Fixed.
   log space. The helper is not called by the current zone scanner, so no output changes.
 
 ### Notes
+- README "Limits and conventions": truth-based numbers from the smoke tests of 2026-12-12
+  (`5_revision/24_untested_modules_smoke`) for OrthoFilter_LB (injection recall and clean-tip removals),
+  GD_Detector placement by level of incomplete lineage sorting (46-82 % on the true branch), the
+  Ortho_Retriever synteny filter (whole groups only; the default 0.2 barely changes precision) and the
+  support labels written by the format tools (6 significant digits; first value of `SH-aLRT/UFBoot`).
 - Bundled outputs under `example_data/*/` were regenerated with this version
   (they were already out of date in 1.0: the 1.0 code did not reproduce 65 of
   them). `hyde_gene_matrices_unified.csv` (3 MB) is not bundled. Files written
