@@ -1,11 +1,10 @@
 """
-Optional ILS check for GD types (GD_Detector) and per-species loss states
-(GD_Loss_Tracker), switched on with ``--ils_check``.
+Optional ILS check for GD types (GD_Detector ``--ils_check``).
 
 Incomplete lineage sorting between the two copies of a duplication can put both
 copies of a species into one GD child, or move genes of the duplicated clade
 just outside the GD node. The default rules then report a single-copy lineage
-(AXBB / AABX) or a lost copy (2_1 / 2_0) although both copies survive. The
+(AXBB / AABX) although both copies survive. The
 check reads only the gene tree and adds a second label next to the default one;
 it never changes the default columns.
 
@@ -25,14 +24,10 @@ fewer than two copies is counted as carrying both copies when one of its
 species has two or more genes under ``d``; a lineage that is still single-copy
 but has genes of its species outside ``d`` gives ``uncertain``.
 
-Loss state of species ``s``: retained copies = 2 - lost copies of the default
-state. When ``s`` has more genes under ``d`` than retained copies, retained
-copies are raised to that number (at most 2); when only genes outside ``d``
-contradict the default state, the state is ``uncertain``.
-
 Tested against simulations with known retention (5_revision/39_gd_type_and_loss_ils):
 small-scale duplications inside one lineage are read as retained copies, so the
-check can under-call losses and over-call AABB when such duplications are frequent.
+check can over-call AABB when such duplications are frequent. A loss variant
+was tested and not added: it was no better than counting genes per species.
 """
 
 from collections import Counter
@@ -112,32 +107,3 @@ def classify_gd_ils_checked(clade, raw_model, lineage_a, lineage_b, accepted_nod
     if corrected:
         return _type_from_levels(*levels), "second_copy_in_gd_clade", corrected
     return _type_from_levels(*levels), NO_NOTE, []
-
-
-def ils_checked_loss_state(loss_type, species, dup_node, accepted_nodes, context=None):
-    """ILS-checked copy state (``2_2`` / ``2_1`` / ``2_0`` / ``uncertain`` / NA) of one species.
-
-    ``context`` may hold ``(inner, in_count, env_count)`` precomputed for the node.
-    Returns ``(state, note)``.
-    """
-    if loss_type not in _LOST:
-        return loss_type, NO_NOTE
-    if context is None:
-        inner, envelope = ils_context(dup_node, accepted_nodes)
-        context = (inner, Counter(get_species_list(dup_node)), Counter(get_species_list(envelope)))
-    inner, in_count, env_count = context
-    if inner:
-        return ILS_UNCERTAIN, "nested_same_level"
-    retained = 2 - _LOST[loss_type]
-    n_in, n_env = in_count[species], env_count[species]
-    if retained < min(n_in, 2):
-        return _STATE[min(2, max(retained, n_in))], "second_copy_in_gd_clade"
-    if retained < min(n_env, 2):
-        return ILS_UNCERTAIN, "genes_outside_gd_clade"
-    return loss_type, NO_NOTE
-
-
-def loss_context(dup_node, accepted_nodes):
-    """Precompute ``(inner, in_count, env_count)`` for ``ils_checked_loss_state``."""
-    inner, envelope = ils_context(dup_node, accepted_nodes)
-    return inner, Counter(get_species_list(dup_node)), Counter(get_species_list(envelope))

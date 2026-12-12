@@ -31,7 +31,6 @@ from phylotracer import (
     parse_loss_path,
     parse_node_number,
 )
-from phylotracer.gd_ils_check import ils_checked_loss_state, loss_context
 
 # ======================================================
 # Constants
@@ -542,7 +541,6 @@ def get_path_str_with_count_num_lst(
     dup_species_proportion: float = 0,
     dup_species_num: int = 2,
     deepvar: int = 1,
-    ils_check: bool = False,
 ):
     """
     Process duplication nodes and record gene pairs and loss paths.
@@ -641,7 +639,6 @@ def get_path_str_with_count_num_lst(
             right_map.setdefault(species, []).append(gene_name)
 
         clade_species = set(max_clade2sp.get_leaf_names())
-        ils_context = loss_context(dup_node, dup_nodes) if ils_check else None
         seen_species = set()
         seen_keys = set()
         gd_counter = {LOSS_TYPE_2_2: 0, LOSS_TYPE_2_1: 0, LOSS_TYPE_2_0: 0, "missing_data": 0}
@@ -703,13 +700,6 @@ def get_path_str_with_count_num_lst(
             else:
                 major_loss_class = LOSS_TYPE_NA
 
-            ils_fields = {}
-            if ils_check:
-                ils_state, ils_note = ils_checked_loss_state(
-                    loss_type, species_voucher, dup_node, dup_nodes, context=ils_context
-                )
-                ils_fields = {"loss_type_ils_checked": ils_state, "ils_check_note": ils_note}
-
             if loss_type in gd_counter:
                 gd_counter[loss_type] += 1
             elif major_loss_class == "missing_data":
@@ -742,7 +732,6 @@ def get_path_str_with_count_num_lst(
                     ),
                     "retained_copy_path": format_retained_copy_path(presence_steps),
                     "path_node_order": get_path_node_order(pretty_path),
-                    **ils_fields,
                 }
             )
 
@@ -853,7 +842,6 @@ def get_path_str_num_dic(
     dup_species_proportion: float = 0,
     dup_species_num: int = 2,
     deepvar: int = 1,
-    ils_check: bool = False,
 ):
     """
     Aggregate loss-path statistics with optional filtering constraints.
@@ -928,7 +916,6 @@ def get_path_str_num_dic(
                 dup_species_proportion=dup_species_proportion,
                 dup_species_num=dup_species_num,
                 deepvar=deepvar,
-                ils_check=ils_check,
             )
         except Exception as exc:
             record_skipped_tree(tre_id, tre_path, "GD_Loss_Tracker", describe_exception(exc))
@@ -1150,10 +1137,6 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             # "no": the species has no gene anywhere in this family, so its loss is inferred from absence
             "Species in family": "no" if str(rec.get("loss_confidence", "")).startswith("unobserved_in_family") else "yes",
         }
-        if "loss_type_ils_checked" in rec:
-            # --ils_check only (gd_ils_check); absent otherwise, so the default table is unchanged
-            output_row["Species loss type (ILS check)"] = rec["loss_type_ils_checked"]
-            output_row["ILS check note"] = rec.get("ils_check_note", "-")
         for col in all_path_columns:
             output_row[col] = step_map.get(col, LOSS_TYPE_NA)
         output_row["GD loss path"] = loss_path

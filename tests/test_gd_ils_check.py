@@ -1,4 +1,4 @@
-"""--ils_check of GD_Detector and GD_Loss_Tracker (gd_ils_check; 5_revision/39_gd_type_and_loss_ils).
+"""--ils_check of GD_Detector (gd_ils_check; 5_revision/39_gd_type_and_loss_ils).
 
 Expected labels are derived by hand from the rule in the module docstring, not from the code.
 Species tree ((A1,A2),(B1,B2)): lineage A = (A1,A2), lineage B = (B1,B2).
@@ -14,12 +14,7 @@ from ete3 import PhyloTree
 
 from phylotracer import annotate_gene_tree, num_sptree, num_tre_node
 from phylotracer.GD_Detector import _raw_model, classify_gd_relaxed
-from phylotracer.GD_Loss_Tracker import classify_species_copy_state
-from phylotracer.gd_ils_check import (
-    classify_gd_ils_checked,
-    ils_checked_loss_state,
-    loss_context,
-)
+from phylotracer.gd_ils_check import classify_gd_ils_checked
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SP = "((A1,A2),(B1,B2));"
@@ -93,35 +88,6 @@ def test_inner_duplication_of_the_same_level_is_uncertain():
     assert _type(gt, sp, inner, [gt, inner])[:2] == ("uncertain", "nested_same_level")
 
 
-def _loss(gt, sp, node, accepted, species):
-    mapped = sp & node.map
-    loss_type = classify_species_copy_state(species, node, mapped, {lf.name.split("_")[0] for lf in gt})[0]
-    return loss_type, ils_checked_loss_state(loss_type, species, node, accepted, context=loss_context(node, accepted))
-
-
-def test_loss_state_both_genes_in_one_child_is_no_loss():
-    gt, sp = _tree("((A1_1,(B1_1,B1_2)),(A1_2,A2_1));")
-    assert _loss(gt, sp, gt, [gt], "B1") == ("2_1", ("2_2", "second_copy_in_gd_clade"))
-    assert _loss(gt, sp, gt, [gt], "A2") == ("2_1", ("2_1", "-"))      # one gene: one copy lost
-    assert _loss(gt, sp, gt, [gt], "B2") == ("2_0", ("2_0", "-"))      # absent from the family
-
-
-def test_loss_state_genes_outside_the_gd_node_is_uncertain():
-    gt, sp = _tree("(((A1_1,B1_1),(A1_2,A2_1)),B2_1);")
-    gd = _node(gt, ["A1_1", "A2_1"])
-    assert _loss(gt, sp, gd, [gd], "B2") == ("2_0", ("uncertain", "genes_outside_gd_clade"))
-
-
-def test_loss_state_na_passes_through():
-    assert ils_checked_loss_state("NA", "B1", None, [], context=(False, {}, {})) == ("NA", "-")
-
-
-# ---------------------------------------------------------------- CLI: opt-in columns only
-
-GENE = "((A1_1:1,(B1_1:1,B1_2:1)100:1)100:1,(A1_2:1,A2_1:1)100:1);"
-IMAP = "A1_1\tA1\nA1_2\tA1\nA2_1\tA2\nB1_1\tB1\nB1_2\tB1\nB2_1\tB2\n"
-
-
 def _run(tmp_path, command, *extra):
     (tmp_path / "t.nwk").write_text(GENE + "\n")
     (tmp_path / "gf.tsv").write_text(f"F1\t{tmp_path / 't.nwk'}\n")
@@ -158,17 +124,3 @@ def test_gd_detector_ils_check_needs_relaxed_mode(tmp_path):
     assert p.returncode != 0 and "--ils_check" in p.stderr
 
 
-def test_gd_loss_tracker_columns_only_with_the_option(tmp_path):
-    p, out = _run(tmp_path, "GD_Loss_Tracker")
-    assert p.returncode == 0, p.stderr[-2000:]
-    plain = pd.read_csv(out / "gd_loss.csv", dtype=str)
-    assert "Species loss type (ILS check)" not in plain.columns
-    p, out2 = _run(tmp_path, "GD_Loss_Tracker", "--ils_check")
-    assert p.returncode == 0, p.stderr[-2000:]
-    checked = pd.read_csv(out2 / "gd_loss.csv", dtype=str)
-    assert checked.drop(columns=["Species loss type (ILS check)", "ILS check note"]).equals(plain)
-    top = checked[checked["GD burst node"] != "B1"]          # the root GD (B1_1,B1_2 is a B1-level GD)
-    row = dict(zip(top["Species"], top["Species loss type (ILS check)"]))
-    assert row == {"A1": "2_2", "A2": "2_1", "B1": "2_2", "B2": "2_0"}
-    for name in ("gd_loss_events.tsv", "gd_loss_node_summary.tsv"):
-        assert (out / name).read_text() == (out2 / name).read_text()

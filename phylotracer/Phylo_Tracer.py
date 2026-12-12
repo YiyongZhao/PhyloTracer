@@ -355,7 +355,6 @@ GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
 GD_Loss_Tracker_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
 GD_Loss_Tracker_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1.\nUse the same five detection values as GD_Detector so both outputs describe the same events\n(join them on Tree ID + GD node).')
-GD_Loss_Tracker_parser.add_argument('--ils_check', action='store_true', default=False, help='Add the columns "Species loss type (ILS check)" and "ILS check note" to gd_loss.csv (default: off).\nA species with more genes under the GD node than retained copies is given that many copies (at most 2); a species whose genes lie just outside\nthe GD node is uncertain, and so is every species of a GD nested in another GD of the same level.\nTested on simulated WGDs with incomplete lineage sorting; it then agrees with plain per-species gene counts. Other columns and tables are unchanged.')
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
@@ -887,7 +886,6 @@ def handle_gd_loss_tracker(cli_args):
             dup_species_proportion=cli_args.dup_species_proportion,
             dup_species_num=cli_args.dup_species_num,
             deepvar=cli_args.deepvar,
-            ils_check=cli_args.ils_check,
         )
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(
