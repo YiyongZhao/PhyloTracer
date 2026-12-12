@@ -102,14 +102,16 @@ All 400 runs finished with exit code 0 except 7 Phylo_Rooter runs stopped at the
 | OrthoFilter_LB | 1 | 2 min | 368 MB |
 | OrthoFilter_Mono | 1 | 72 s | 412 MB |
 | TreeTopology_Summarizer | 1 | 57 s | 352 MB |
-| Tree_Comparator (mode1) | 1 | 51 s | 295 MB |
+| Tree_Comparator species_rf (mode1)* | 1 | 51 s | 295 MB |
 | GD_Detector | 8 | 48 s | 363 MB |
 | PhyloTree_CollapseExpand | 1 | 46 s | 216 MB |
 | PhyloSupport_Scaler | 1 | 39 s | 197 MB |
 | BranchLength_NumericConverter | 1 | 38 s | 196 MB |
-| Tree_Comparator (mode2) | 1 | 32 s | 295 MB |
+| Tree_Comparator species_rf (mode2)* | 1 | 32 s | 295 MB |
 | GD_Visualizer | 1 | 16 s | 1.38 GB |
 | GD_Loss_Visualizer | 1 | 12 s | 2.05 GB |
+
+\* Measured at 9658f57c as `SpeciesCluster_Distance` (renamed `Tree_Comparator`; `results.tsv` keeps the old name).
 
 ### Phylo_Rooter: 1 vs 8 threads (wall time)
 
@@ -132,6 +134,6 @@ All 400 runs finished with exit code 0 except 7 Phylo_Rooter runs stopped at the
 
 ## Columns of results.tsv
 
-`command`, `variant` (Tree_Comparator mode), `n_trees`, `tips` (per tree),
+`command` (`SpeciesCluster_Distance` = `Tree_Comparator --metric species_rf`, measured under its old name), `variant` (its mode), `n_trees`, `tips` (per tree),
 `n_species`, `threads`, `wall_s`, `max_rss_mb`, `exit_code`, `status` (ok / failed /
 timeout), `cpus` (taskset list), `load1_before`, `load1_after`.

@@ -51,7 +51,7 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
 ```
 
 The reference outputs are `tree_comparator_mode1.tsv` and `tree_comparator_mode2.tsv`
-(default `--metric species_rf`).
+(default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
 ### 03-17. Remaining Modules
 
