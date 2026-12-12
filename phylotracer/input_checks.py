@@ -110,6 +110,7 @@ SINGLE_FILE_OPTIONS = (
     ("--species_b_lens", "species_b_lens"),
     ("--visual_chr_a", "visual_chr_a"),
     ("--visual_chr_b", "visual_chr_b"),
+    ("--outgroup", "outgroup"),
 )
 
 
@@ -182,6 +183,18 @@ def extend_skipped_trees(rows) -> None:
         _SKIPPED.append(tuple(str(x) for x in row))
 
 
+def take_skipped_trees_since(start: int) -> list[tuple[str, str, str, str, str]]:
+    """Remove and return the rows recorded after the first ``start`` rows.
+
+    A per-tree task run by ``phylotracer.parallel`` hands its rows back to the
+    main process this way, which adds them with ``extend_skipped_trees`` in
+    input order (in a single process the rows are taken out and put back).
+    """
+    rows = _SKIPPED[start:]
+    del _SKIPPED[start:]
+    return rows
+
+
 def write_skipped_trees(path: str) -> int:
     """Write the skipped-tree table (header only when nothing was skipped)."""
     with open(path, "w", encoding="utf-8") as handle:
@@ -236,38 +249,179 @@ def check_input_files(args) -> None:
         raise InputError(f"--input_synteny_blocks: file or directory not found: {synteny}")
 
 
+def split_columns(line: str, path_column: bool = False) -> list[str]:
+    """Fields of one line of a column file, stripped.
+
+    Columns are separated by a tab; trailing empty tab fields beyond the second
+    are dropped. A line without a tab is split on white space (for a path
+    column only at the first white space, so paths may contain blanks).
+    """
+    if "\t" in line:
+        fields = line.split("\t")
+        while len(fields) > 2 and not fields[-1].strip():
+            fields.pop()
+    elif path_column:
+        fields = line.split(None, 1)
+    else:
+        fields = line.split()
+    return [f.strip() for f in fields]
+
+
+def column_count_error(option: str, path: str, line_no: int, line: str, what: str, fields) -> InputError | None:
+    """The error for a line that does not hold exactly two non-empty columns, or None."""
+    shown = repr(line[:80])
+    if len(fields) < 2:
+        return InputError(f"{option}: {path}, line {line_no}: expected two tab-separated columns ({what}), "
+                          f"found {shown}")
+    if len(fields) > 2:
+        hint = "" if "\t" in line else (
+            "; a line without a tab is split at white space, so a name that contains spaces needs a tab "
+            "between the two columns")
+        return InputError(f"{option}: {path}, line {line_no}: expected two columns ({what}), found "
+                          f"{len(fields)}: {shown}{hint}")
+    if not fields[0] or not fields[1]:
+        which = "first" if not fields[0] else "second"
+        return InputError(f"{option}: {path}, line {line_no}: expected two tab-separated columns ({what}); "
+                          f"the {which} column is empty: {shown}")
+    return None
+
+
 def read_two_columns(path: str, option: str, what: str, path_column: bool = False,
-                     skip_comments: bool = False) -> list[tuple[int, str, str]]:
+                     skip_comments: bool = False, skip_first_line: bool = False) -> list[tuple[int, str, str]]:
     """Read a two-column table as ``(line_number, key, value)`` triples.
 
     Blank lines are ignored, and with ``skip_comments`` lines starting with
-    ``#`` as well. Columns are separated by a tab; a line without a tab is split
-    on white space (for a path column only at the first white space, so paths
-    may contain blanks).
+    ``#`` as well (``skip_first_line``: a header line). Columns are split by
+    :func:`split_columns`. A line with fewer or more than two columns, or with
+    an empty column, stops the run (:class:`InputError` naming file and line),
+    and so does a file without any entry.
     """
     check_readable_file(path, option)
     entries = []
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
+            if skip_first_line and line_no == 1:
+                continue
             if not line.strip() or (skip_comments and line.lstrip().startswith("#")):
                 continue
-            if "\t" in line:
-                fields = line.split("\t")
-            elif path_column:
-                fields = line.split(None, 1)
-            else:
-                fields = line.split()
-            fields = [f.strip() for f in fields]
-            if len(fields) < 2 or not fields[0] or not fields[1]:
-                raise InputError(
-                    f"{option}: {path}, line {line_no}: expected two tab-separated columns "
-                    f"({what}), found {line[:80]!r}"
-                )
+            fields = split_columns(line, path_column)
+            error = column_count_error(option, path, line_no, line, what, fields)
+            if error is not None:
+                raise error
             entries.append((line_no, fields[0], fields[1]))
     if not entries:
         raise InputError(f"{option}: {path} has no entries ({what})")
     return entries
+
+
+def read_two_column_map(path: str, option: str, what: str, key_name: str, value_name: str,
+                        skip_first_line: bool = False) -> dict[str, str]:
+    """Key to value map of a two-column file (see :func:`read_two_columns`).
+
+    A key listed twice with different values stops the run (both lines are
+    named); a repeated identical line is ignored.
+    """
+    mapping, first_line = {}, {}
+    for line_no, key, value in read_two_columns(path, option, what, skip_first_line=skip_first_line):
+        if key in mapping:
+            if mapping[key] != value:
+                raise InputError(
+                    f"{option}: {path}: {key_name} '{key}' has {value_name} '{mapping[key]}' on line "
+                    f"{first_line[key]} and '{value}' on line {line_no}"
+                )
+            continue
+        mapping[key] = value
+        first_line[key] = line_no
+    return mapping
+
+
+def check_matrix_columns(path: str, sep: str, option: str = "--heatmap_matrix") -> None:
+    """Every row of a delimited matrix has as many fields as the header (or one more: unnamed index column).
+
+    Blank lines are ignored. A row with another number of fields stops the run
+    (file and line named); pandas would fill short rows with missing values and
+    stop with a traceback on long rows.
+    """
+    check_readable_file(path, option)
+    name = "tab" if sep == "\t" else repr(sep)
+    expected = None
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line_no, raw in enumerate(handle, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip():
+                continue
+            count = len(line.split(sep))
+            if expected is None:
+                header = count
+                expected = (header, header + 1)
+                continue
+            if count not in expected:
+                raise InputError(
+                    f"{option}: {path}, line {line_no}: {count} {name}-separated fields, but the header has "
+                    f"{header}; every row needs the gene ID and one value per column"
+                )
+            expected = (count,)
+
+
+def check_heatmap_matrix(df, path: str, option: str = "--heatmap_matrix") -> None:
+    """A heat-map matrix needs data rows and one row per gene (row index = gene ID)."""
+    if df is None or len(df.index) == 0:
+        raise InputError(f"{option}: {path} has no data rows (genes as rows, first column = gene ID)")
+    duplicated = df.index[df.index.duplicated()]
+    if len(duplicated):
+        gene = duplicated[0]
+        rows = [i + 2 for i, name in enumerate(df.index) if name == gene]  # line 1 is the header
+        raise InputError(
+            f"{option}: {path}: gene '{gene}' has more than one row (lines {', '.join(map(str, rows[:5]))}); "
+            f"{len(set(duplicated))} gene(s) are repeated. Give each gene one row."
+        )
+
+
+GENE_CATEGORY_HEADER_KEYS = {"gene", "geneid", "gene_id", "id"}
+
+
+def read_gene_categories(path: str, option: str = "--gene_categories") -> tuple[dict[str, str], str | None]:
+    """Gene to category map of one ``--gene_categories`` file and its optional header label.
+
+    The first line is a header when its first column is gene / geneid / gene_id /
+    id (any case) and it has a second column; that column is the layer title.
+    Every other line must hold exactly two non-empty columns, and a gene listed
+    twice must have the same category.
+    """
+    check_readable_file(path, option)
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        first_line = handle.readline().rstrip("\r\n").strip()
+    first_fields = split_columns(first_line)
+    has_header = len(first_fields) >= 2 and first_fields[0].strip().lower() in GENE_CATEGORY_HEADER_KEYS
+    mapping = read_two_column_map(path, option, "gene_id<TAB>category", "gene", "category",
+                                  skip_first_line=has_header)
+    return mapping, (first_fields[1].strip() if has_header else None)
+
+
+def read_name_list(path: str, option: str, what: str) -> list[str]:
+    """Names listed one per line (blank lines and lines starting with ``#`` are ignored).
+
+    A name may contain spaces; a line with a tab holds more than one column and
+    stops the run (file and line are named), and so does a list without names.
+    """
+    check_readable_file(path, option)
+    names = []
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line_no, raw in enumerate(handle, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            fields = [f.strip() for f in line.split("\t") if f.strip()]
+            if len(fields) != 1:
+                raise InputError(
+                    f"{option}: {path}, line {line_no}: expected one {what} per line, found "
+                    f"{len(fields)} tab-separated columns: {line[:80]!r}"
+                )
+            names.append(fields[0])
+    if not names:
+        raise InputError(f"{option}: no {what} listed in {path}")
+    return names
 
 
 def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, str]:
@@ -285,7 +439,9 @@ def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, s
             line = raw.rstrip("\r\n")
             if not line.strip():
                 continue
-            fields = [f.strip() for f in (line.split("\t") if "\t" in line else line.split())]
+            fields = split_columns(line)
+            if len(fields) > 2:
+                raise column_count_error(option, path, line_no, line, "gene_id<TAB>lineage", fields)
             gene = fields[0]
             label = fields[1] if len(fields) > 1 else ""
             if not label:

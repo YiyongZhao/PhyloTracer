@@ -34,8 +34,35 @@ modules give different (corrected) results; see Changed and Fixed.
   per loss event with the lost copy (A/B/AB), the retained copy, affected
   species, affected species absent from the family, and the retained copy's
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
+- **`--threads N` for more per-tree commands**: PhyloTree_CollapseExpand, PhyloSupport_Scaler,
+  BranchLength_NumericConverter, OrthoFilter_LB, OrthoFilter_Mono, GD_Loss_Tracker and Tree_Visualizer
+  (default 1), with the worker helper of Phylo_Rooter / GD_Detector. Every output file is byte-identical for
+  any `N` (GD_Loss_Tracker numbers GDs per tree in the workers and continues the numbering in input order;
+  a failed tree is listed in `skipped_trees.tsv` as in one process). Figures (Tree_Visualizer,
+  OrthoFilter_* `--visual`) draw the same pages; PDF bytes differ between any two runs (creation time).
+  Tree_Visualizer starts its workers with "spawn" because Qt cannot be used in a forked copy of a process
+  that has drawn already. TreeTopology_Summarizer stays single-process: its cost is the all-against-all
+  grouping and the PDF merge, not the per-tree reading. GD_Loss_Tracker warnings now name the GD by its
+  gene-tree node (`gd node=N12`) instead of the run-wide GD number.
 
 ### Changed
+- **GD_Visualizer and GD_Loss_Visualizer take `--output_dir`** like every other command (default
+  `gd_visualizer/` and `gd_loss_visualizer/`; fixed file names `gd_visualizer.pdf` and
+  `gd_loss_visualizer.pdf`; `run_info.json` inside the folder). Before, the figure went to the working
+  directory as `<gd_result_basename>.pdf` and `gd_loss_pie_visualizer.PDF`. `--output FILE` still works as a
+  deprecated alias (warning; side files `<FILE>.run_info.json` as before); giving both options is an error.
+- **Stricter checks of user label and mapping files** (exit code 2, file and line named, before any output):
+  a line with more than two columns in `--input_imap`, `--input_GF_list`, `--input_Seq_GF_list` or
+  `--input_taxa` is refused (before, extra columns were dropped silently; a line without a tab is split at white
+  space, so `gene Homo sapiens` would have mapped the gene to `Homo`; a trailing tab is still accepted).
+  Tree_Visualizer `--gene_categories`: empty file, empty category, wrong column count and a gene with two
+  different categories are refused (before, short lines were skipped and the last category won);
+  `--heatmap_matrix`: no data rows, a row whose number of fields differs from the header (before: short
+  rows filled with missing values, long rows a traceback) or a gene with two rows are refused, before anything
+  is drawn.
+  Ortho_Retriever `--input_gene_length`: wrong column count, non-numeric length (now with the line) and a gene
+  with two different lengths are refused. Phylo_Rooter `--outgroup`: an empty file or a line with a tab is
+  refused (one species per line; names may contain spaces).
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`

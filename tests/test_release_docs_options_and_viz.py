@@ -52,11 +52,10 @@ def test_every_option_used_in_the_documents_exists():
     assert unknown == []
 
 
-def test_one_file_commands_take_output_and_all_others_take_output_dir():
-    one_file = {c for c, o in OPTIONS.items() if "--output" in o}
-    assert one_file == {"GD_Visualizer", "GD_Loss_Visualizer"}
-    assert all("--output_dir" not in OPTIONS[c] for c in one_file)
-    assert all("--output_dir" in o for c, o in OPTIONS.items() if c not in one_file)
+def test_every_command_takes_output_dir_and_output_is_only_a_deprecated_alias():
+    assert all("--output_dir" in o for o in OPTIONS.values())
+    # GD_Visualizer and GD_Loss_Visualizer keep --output (one file) as a deprecated alias
+    assert {c for c, o in OPTIONS.items() if "--output" in o} == {"GD_Visualizer", "GD_Loss_Visualizer"}
 
 
 @pytest.mark.parametrize("args", [["Tree_Visualizer", "--help"], ["Hybrid_Visualizer", "--hyde_out", "x", "--input_sps_tree", "y"],

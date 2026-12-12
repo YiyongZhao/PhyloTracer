@@ -34,11 +34,8 @@ except ImportError:
     PdfWriter = None
 from tqdm import tqdm
 
-from phylotracer.input_checks import (
-    describe_exception,
-    record_skipped_tree,
-    remove_partial_outputs,
-)
+from phylotracer.input_checks import extend_skipped_trees
+from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_tree,
     get_node_support_percent,
@@ -1074,6 +1071,7 @@ def prune_main_Mono(
     method: str = "nested",
     support_cutoff: float = 70.0,
     remove_clusters: bool = False,
+    threads: int = 1,
 ) -> None:
     """Run the monophyly filter (``method`` "nested", the default, or the legacy "purity").
 
@@ -1089,6 +1087,8 @@ def prune_main_Mono(
         method (str): "nested" (per-gene nesting rule) or "purity" (legacy dominant-lineage purity).
         support_cutoff (float): nested rule only; minimum support (0-100) of the split that nests a gene.
         remove_clusters (bool): nested rule only; also remove nested clades of two or more genes.
+        threads (int): Number of worker processes; the output files are
+            byte-identical for any value.
 
     Returns:
         None
@@ -1126,88 +1126,129 @@ def prune_main_Mono(
             os.makedirs(d, exist_ok=True)
 
 
+    # Each tree is filtered and written on its own; skipped trees are listed in
+    # input order, so the output does not depend on ``threads``.
+    context = {
+        "taxa_dic": taxa_dic,
+        "species_tree": species_tree,
+        "purity_cutoff": purity_cutoff,
+        "max_remove_fraction": max_remove_fraction,
+        "new_named_gene2gene_dic": new_named_gene2gene_dic,
+        "gene2new_named_gene_dic": gene2new_named_gene_dic,
+        "visual": visual,
+        "method": method,
+        "support_cutoff": support_cutoff,
+        "remove_clusters": remove_clusters,
+        "color_dic": color_dic,
+        "expected_pairs": expected_pairs,
+        "out_tree_dir": out_tree_dir,
+        "out_delete_gene_dir": out_delete_gene_dir,
+        "out_visual_dir": out_visual_dir,
+    }
     pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")
-    for tre_ID, tre_path in tre_dic.items():
-        try:
-            pbar.set_description(f"Processing {tre_ID}")
-            t0 = read_tree(tre_path)
-            t0.ladderize()
-            t0.resolve_polytomy(recursive=True)
-            t0.sort_descendants("support")
-
-            t = rename_input_tre(t0, gene2new_named_gene_dic)
-            num_tre_node(t)
-            rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
-            with open(os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"), "w") as log:
-                if method == "nested":
-                    log.write(NESTED_LOG_HEADER)
-                else:
-                    log.write(
-                        "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
-                        "dominant_target_count\tdominant_total_count\tdominant_purity\t"
-                        "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
-                        "phylo_distance\talien_coverage\t"
-                        "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
-                    )
-
-                if visual:
-                    set_style(t, color_dic, new_named_gene2gene_dic)
-                    generate_pdf(tre_ID, t, "before")
-
-                if method == "nested":
-                    t1 = prune_nested_genes(
-                        Phylo_t=t,
-                        taxa_dic=taxa_dic,
-                        new_named_gene2gene_dic=new_named_gene2gene_dic,
-                        support_cutoff=support_cutoff,
-                        remove_clusters=remove_clusters,
-                        expected_pairs=expected_pairs,
-                        log_handle=log,
-                        tre_ID=tre_ID,
-                    )
-                else:
-                    t1 = prune_all_clades(
-                        Phylo_t=t,
-                        species_tree=species_tree,
-                        taxa_dic=taxa_dic,
-                        new_named_gene2gene_dic=new_named_gene2gene_dic,
-                        final_purity=purity_cutoff,
-                        max_remove_fraction=max_remove_fraction,
-                        log_handle=log,
-                        tre_ID=tre_ID,
-                        dominant_purity=0.9,
-                        min_tips_per_clade=2,
-                    )
-
-                if visual:
-                    generate_pdf(tre_ID, t1, "after")
-                    merge_pdfs_side_by_side(
-                        f"{tre_ID}_before.pdf",
-                        f"{tre_ID}_after.pdf",
-                        os.path.join(out_visual_dir, f"{tre_ID}.pdf"),
-                    )
-                    os.remove(f"{tre_ID}_before.pdf")
-                    os.remove(f"{tre_ID}_after.pdf")
-
-                t2 = rename_output_tre(t1, new_named_gene2gene_dic)
-                tree_str = serialize_tree_by_input_branch_length_style(
-                    t2,
-                    source_tree_path=tre_path,
-                    fmt=0,
-                )
-                write_tree_to_newick(tree_str, tre_ID, out_tree_dir)
-        except Exception as exc:
-            # one unusable tree must not stop the batch
-            record_skipped_tree(tre_ID, tre_path, "OrthoFilter_Mono", describe_exception(exc))
-            remove_partial_outputs(
-                os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"),
-                os.path.join(out_tree_dir, f"{tre_ID}.nwk"),
-                f"{tre_ID}_before.pdf",
-                f"{tre_ID}_after.pdf",
-            )
+    results = map_ordered(
+        _mono_tree_task,
+        list(tre_dic.items()),
+        threads=threads,
+        initializer=set_worker_context,
+        initargs=(__name__, context),
+    )
+    for tre_ID, rows in results:
+        extend_skipped_trees(rows)
+        pbar.set_description(f"Processed {tre_ID}")
         pbar.update(1)
     pbar.close()
 
+
+def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> None:
+    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF."""
+    method = context["method"]
+    visual = context["visual"]
+    taxa_dic = context["taxa_dic"]
+    new_named_gene2gene_dic = context["new_named_gene2gene_dic"]
+    t0 = read_tree(tre_path)
+    t0.ladderize()
+    t0.resolve_polytomy(recursive=True)
+    t0.sort_descendants("support")
+
+    t = rename_input_tre(t0, context["gene2new_named_gene_dic"])
+    num_tre_node(t)
+    rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
+    with open(os.path.join(context["out_delete_gene_dir"], f"{tre_ID}.delete_gene.tsv"), "w") as log:
+        if method == "nested":
+            log.write(NESTED_LOG_HEADER)
+        else:
+            log.write(
+                "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
+                "dominant_target_count\tdominant_total_count\tdominant_purity\t"
+                "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
+                "phylo_distance\talien_coverage\t"
+                "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
+            )
+
+        if visual:
+            set_style(t, context["color_dic"], new_named_gene2gene_dic)
+            generate_pdf(tre_ID, t, "before")
+
+        if method == "nested":
+            t1 = prune_nested_genes(
+                Phylo_t=t,
+                taxa_dic=taxa_dic,
+                new_named_gene2gene_dic=new_named_gene2gene_dic,
+                support_cutoff=context["support_cutoff"],
+                remove_clusters=context["remove_clusters"],
+                expected_pairs=context["expected_pairs"],
+                log_handle=log,
+                tre_ID=tre_ID,
+            )
+        else:
+            t1 = prune_all_clades(
+                Phylo_t=t,
+                species_tree=context["species_tree"],
+                taxa_dic=taxa_dic,
+                new_named_gene2gene_dic=new_named_gene2gene_dic,
+                final_purity=context["purity_cutoff"],
+                max_remove_fraction=context["max_remove_fraction"],
+                log_handle=log,
+                tre_ID=tre_ID,
+                dominant_purity=0.9,
+                min_tips_per_clade=2,
+            )
+
+        if visual:
+            generate_pdf(tre_ID, t1, "after")
+            merge_pdfs_side_by_side(
+                f"{tre_ID}_before.pdf",
+                f"{tre_ID}_after.pdf",
+                os.path.join(context["out_visual_dir"], f"{tre_ID}.pdf"),
+            )
+            os.remove(f"{tre_ID}_before.pdf")
+            os.remove(f"{tre_ID}_after.pdf")
+
+        t2 = rename_output_tre(t1, new_named_gene2gene_dic)
+        tree_str = serialize_tree_by_input_branch_length_style(
+            t2,
+            source_tree_path=tre_path,
+            fmt=0,
+        )
+        write_tree_to_newick(tree_str, tre_ID, context["out_tree_dir"])
+
+
+def _mono_tree_task(item):
+    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    tre_ID, tre_path = item
+    context = worker_context(__name__)
+    _, rows = run_one_tree(
+        lambda: prune_one_tree_Mono(tre_ID, tre_path, context),
+        tre_ID, tre_path, "OrthoFilter_Mono",
+        cleanup=(
+            os.path.join(context["out_delete_gene_dir"], f"{tre_ID}.delete_gene.tsv"),
+            os.path.join(context["out_tree_dir"], f"{tre_ID}.nwk"),
+            f"{tre_ID}_before.pdf",
+            f"{tre_ID}_after.pdf",
+        ),
+    )
+    return tre_ID, rows
 
 # --------------------------
 # 6. CLI Entry Point

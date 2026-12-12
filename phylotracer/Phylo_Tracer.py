@@ -47,7 +47,12 @@ from phylotracer.input_checks import (
     unexpected_errors,
     write_skipped_trees,
 
+    check_heatmap_matrix,
+    check_matrix_columns,
+    read_gene_categories,
     read_gene_to_lineage,
+    read_name_list,
+    read_two_columns,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
@@ -176,18 +181,21 @@ PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpan
 PhyloTree_CollapseExpand_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloTree_CollapseExpand_parser.add_argument('--support_value', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Node support cutoff in percent used for collapsing internal branches (default=50).\nSupports are read on each tree\'s own scale (0-1 or 0-100); a value strictly between 0 and 1 is read as a fraction (0.5 = 50).')
 PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False')
+PhyloTree_CollapseExpand_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 PhyloTree_CollapseExpand_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # PhyloSupport_Scaler command
 PhyloSupport_Scaler_parser = subparsers.add_parser('PhyloSupport_Scaler', help='Rescale branch support values for all gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloSupport_Scaler --input_GF_list GF_ID2path.imap --scale_to 100')
 PhyloSupport_Scaler_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloSupport_Scaler_parser.add_argument('--scale_to', metavar='1|100', choices=['1', '100'], required=True, help='Target support scale: "1" for [0,1], "100" for [0,100]')
+PhyloSupport_Scaler_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 PhyloSupport_Scaler_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # BranchLength_NumericConverter command
 BranchLength_NumericConverter_parser = subparsers.add_parser('BranchLength_NumericConverter', help='Standardize branch-length precision for all gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer BranchLength_NumericConverter --input_GF_list GF_ID2path.imap')
 BranchLength_NumericConverter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 BranchLength_NumericConverter_parser.add_argument('--decimal_place', metavar='INT', type=bounded_int(0), default=10, help='Number of decimal places to keep for branch lengths, default = 10')
+BranchLength_NumericConverter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 BranchLength_NumericConverter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Phylo_Rooter command
@@ -239,6 +247,7 @@ OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounde
 OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
 OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
+OrthoFilter_LB_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_LB_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # OrthoFilter_Mono command
@@ -253,6 +262,7 @@ OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bo
 OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip), default = 0.5')
 OrthoFilter_Mono_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='If set, export before/after pruning visualization PDFs, default = False')
+OrthoFilter_Mono_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_Mono_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # TreeTopology_Summarizer command
@@ -288,6 +298,7 @@ Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector; range: 0-1), default = 0')
 Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd and by the species-tree family map, default = 2')
 Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector), default = 1')
+Tree_Visualizer_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for drawing the gene trees, default = 1. Each tree is drawn into its own file')
 Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Detector command
@@ -313,7 +324,8 @@ GD_Visualizer_parser = subparsers.add_parser(
 GD_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk); the run stops with an error if a GD level of --gd_result is not a node of this tree')
 GD_Visualizer_parser.add_argument('--gd_result', metavar='GD_RESULT', required=True, help='GD result table produced by GD_Detector')
 GD_Visualizer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-GD_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Output PDF path, default = <gd_result_basename>.pdf')
+GD_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory; the figure is written as gd_visualizer.pdf. default: gd_visualizer/ in the current working directory')
+GD_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Deprecated, use --output_dir. Write the figure to this PDF path instead (run_info.json is then <PDF>.run_info.json); cannot be combined with --output_dir')
 
 # GD_Loss_Tracker command
 GD_Loss_Tracker_parser = subparsers.add_parser(
@@ -354,13 +366,15 @@ GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
 GD_Loss_Tracker_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
 GD_Loss_Tracker_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1.\nUse the same five detection values as GD_Detector so both outputs describe the same events\n(join them on Tree ID + GD node).')
+GD_Loss_Tracker_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
 GD_Loss_Visualizer_parser = subparsers.add_parser('GD_Loss_Visualizer', help='Visualize GD-loss tracker results on species tree topology', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer GD_Loss_Visualizer --input_sps_tree numed_sptree.nwk --gd_loss_result gd_loss.csv')
 GD_Loss_Visualizer_parser.add_argument('--gd_loss_result', metavar='GD_LOSS_RESULT', required=True, help='CSV table generated by GD_Loss_Tracker (gd_loss.csv). When present, the neighboring gd_loss_node_summary.tsv is also used to recover mode-specific node-loss counts.')
 GD_Loss_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Numbered species tree file in Newick format (required for species tree layout)')
-GD_Loss_Visualizer_parser.add_argument('--output', metavar='PDF', default='gd_loss_pie_visualizer.PDF', help='Output PDF path, default = gd_loss_pie_visualizer.PDF')
+GD_Loss_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory; the figure is written as gd_loss_visualizer.pdf. default: gd_loss_visualizer/ in the current working directory')
+GD_Loss_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Deprecated, use --output_dir. Write the figure to this PDF path instead (run_info.json is then <PDF>.run_info.json); cannot be combined with --output_dir')
 
 # Ortho_Retriever command
 Ortho_Retriever_parser = subparsers.add_parser('Ortho_Retriever', help='Retrieve ortholog sets from rooted gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Ortho_Retriever --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_gene_length gene2length.imap')
@@ -456,6 +470,21 @@ _parser = parser
 CURRENT_COMMAND = None
 
 
+# GD_Visualizer and GD_Loss_Visualizer took one output file (--output) before
+# 1.1.0. They now take --output_dir like every other command and write these
+# fixed file names; --output is kept as a deprecated alias so that old scripts
+# still run (with a warning).
+FIGURE_FILE_NAMES = {
+    "GD_Visualizer": "gd_visualizer.pdf",
+    "GD_Loss_Visualizer": "gd_loss_visualizer.pdf",
+}
+
+
+def _figure_path(cli_args, command: str) -> str:
+    """The deprecated --output path, else the fixed file name in the output directory (the working directory)."""
+    return getattr(cli_args, "output", None) or os.path.join(os.getcwd(), FIGURE_FILE_NAMES[command])
+
+
 def format_time(seconds):
     days = seconds // (24 * 3600)
     hours = (seconds % (24 * 3600)) // 3600
@@ -481,7 +510,8 @@ def handle_phylo_tree_collapse_expand(cli_args):
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         output_dir = getattr(cli_args, 'output_dir', None)
-        collapse_expand_main(tre_dic, cli_args.support_value, revert=cli_args.revert, output_dir=output_dir)
+        collapse_expand_main(tre_dic, cli_args.support_value, revert=cli_args.revert, output_dir=output_dir,
+                             threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for PhyloTree_CollapseExpand command are missing.")
@@ -491,7 +521,7 @@ def handle_phylo_support_scaler(cli_args):
     if cli_args.input_GF_list and cli_args.scale_to:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        support_scaler_main(tre_dic, cli_args.scale_to)
+        support_scaler_main(tre_dic, cli_args.scale_to, threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for PhyloSupport_Scaler command are missing.")
@@ -501,7 +531,7 @@ def handle_branch_length_numeric_converter(cli_args):
     if cli_args.input_GF_list:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        branch_length_numeric_converter_main(tre_dic, cli_args.decimal_place)
+        branch_length_numeric_converter_main(tre_dic, cli_args.decimal_place, threads=getattr(cli_args, 'threads', 1))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for BranchLength_NumericConverter command are missing.")
@@ -532,9 +562,7 @@ def handle_phylo_rooter(cli_args):
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         manual_outgroup = None
         if cli_args.outgroup:
-            names = [line.strip() for line in open(cli_args.outgroup) if line.strip() and not line.startswith("#")]
-            if not names:
-                raise InputError("--outgroup: no species listed in " + cli_args.outgroup)
+            names = read_name_list(cli_args.outgroup, "--outgroup", "species")
             # species in --input_imap are renamed in the species tree; others keep their name
             ids = {n: taxa2voucher_dic.get(n, n) for n in names}
             missing = sorted(n for n, i in ids.items() if not renamed_sptree.search_nodes(name=i))
@@ -601,6 +629,7 @@ def handle_ortho_filter_lb(cli_args):
             srbr_cutoff,
             cli_args.lb_mode,
             visual=cli_args.visual,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -643,6 +672,7 @@ def handle_ortho_filter_mono(cli_args):
             method=cli_args.method,
             support_cutoff=cli_args.support_cutoff,
             remove_clusters=cli_args.remove_clusters,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -667,36 +697,10 @@ def handle_tree_visualizer(cli_args):
         Supported format:
         - No header: gene_id<TAB>category
         - With header: gene_id<TAB>HeaderName  (first row)
+        Lines that do not hold exactly two non-empty columns, and a gene with
+        two different categories, stop the run (``read_gene_categories``).
         """
-        header_label = None
-        with open(file_path, "r", encoding="utf-8") as fh:
-            first_line = fh.readline().strip()
-
-        first_fields = first_line.split("\t") if "\t" in first_line else first_line.split()
-        has_header = (
-            len(first_fields) >= 2
-            and first_fields[0].strip().lower() in {"gene", "geneid", "gene_id", "id"}
-        )
-        if has_header:
-            header_label = first_fields[1].strip()
-            try:
-                df = pd.read_csv(file_path, sep="\t", header=None, skiprows=1, dtype=str)
-                if 1 not in df.columns:
-                    df = pd.read_csv(
-                        file_path,
-                        sep=r"\s+",
-                        header=None,
-                        skiprows=1,
-                        dtype=str,
-                        engine="python",
-                    )
-                category_map = df.set_index(0)[1].to_dict()
-            except Exception:
-                # Fallback to legacy robust parser if parsing fails.
-                category_map = read_and_return_dict(file_path)
-        else:
-            category_map = read_and_return_dict(file_path)
-
+        category_map, header_label = read_gene_categories(file_path)
         if not header_label:
             header_label = os.path.splitext(os.path.basename(file_path))[0]
         return category_map, header_label
@@ -713,10 +717,28 @@ def handle_tree_visualizer(cli_args):
                 species_category_list.append(category_map)
                 category_headers.append(header_label)
 
+        # the heat-map matrix is read and checked before anything is drawn
+        df = None
+        if cli_args.heatmap_matrix:
+            file_extension = os.path.splitext(cli_args.heatmap_matrix)[1].lower()
+            if file_extension in ('.xlsx', '.xls'):
+                df = pd.read_excel(cli_args.heatmap_matrix, index_col=0)
+            elif file_extension == '.csv':
+                check_matrix_columns(cli_args.heatmap_matrix, ',')
+                df = pd.read_csv(cli_args.heatmap_matrix, index_col=0)
+            elif file_extension in ('.txt', '.tsv'):
+                check_matrix_columns(cli_args.heatmap_matrix, '\t')
+                df = pd.read_csv(cli_args.heatmap_matrix, sep='\t', index_col=0)
+            else:
+                raise InputError(
+                    f"--heatmap_matrix: unsupported file type {file_extension!r} ({cli_args.heatmap_matrix}); "
+                    "use .txt/.tsv (tab-delimited, recommended), .csv, .xls or .xlsx."
+                )
+            check_heatmap_matrix(df, cli_args.heatmap_matrix)
+
         gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         gene2fam = None
-        df = None
         sptree1 = None
 
         if cli_args.input_sps_tree:
@@ -747,20 +769,6 @@ def handle_tree_visualizer(cli_args):
                 deepvar=cli_args.deepvar,
             )
 
-        if cli_args.heatmap_matrix:
-            file_extension = os.path.splitext(cli_args.heatmap_matrix)[1].lower()
-            if file_extension in ('.xlsx', '.xls'):
-                df = pd.read_excel(cli_args.heatmap_matrix, index_col=0)
-            elif file_extension == '.csv':
-                df = pd.read_csv(cli_args.heatmap_matrix, index_col=0)
-            elif file_extension in ('.txt', '.tsv'):
-                df = pd.read_csv(cli_args.heatmap_matrix, sep='\t', index_col=0)
-            else:
-                raise InputError(
-                    f"--heatmap_matrix: unsupported file type {file_extension!r} ({cli_args.heatmap_matrix}); "
-                    "use .txt/.tsv (tab-delimited, recommended), .csv, .xls or .xlsx."
-                )
-
         view_main(
             tre_dic,
             sptree1,
@@ -779,6 +787,7 @@ def handle_tree_visualizer(cli_args):
             dup_species_num=cli_args.dup_species_num,
             dup_species_proportion=cli_args.dup_species_proportion,
             deepvar=cli_args.deepvar,
+            threads=getattr(cli_args, 'threads', 1),
         )
         report_execution_time(start_time)
     else:
@@ -829,7 +838,7 @@ def handle_gd_visualizer(cli_args):
         start_time = time.time()
         sptree = read_tree(cli_args.input_sps_tree)
         taxa = read_and_return_dict(cli_args.input_imap)
-        gd_visualizer_main(sptree, cli_args.gd_result, taxa, output_file=cli_args.output)
+        gd_visualizer_main(sptree, cli_args.gd_result, taxa, output_file=_figure_path(cli_args, "GD_Visualizer"))
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for GD_Visualizer command are missing.")
@@ -882,6 +891,7 @@ def handle_gd_loss_tracker(cli_args):
             dup_species_proportion=cli_args.dup_species_proportion,
             dup_species_num=cli_args.dup_species_num,
             deepvar=cli_args.deepvar,
+            threads=getattr(cli_args, 'threads', 1),
         )
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(
@@ -908,7 +918,7 @@ def handle_gd_loss_visualizer(cli_args):
         visualizer_sptree(
             cli_args.gd_loss_result,
             sptree,
-            output_file=cli_args.output,
+            output_file=_figure_path(cli_args, "GD_Loss_Visualizer"),
         )
         report_execution_time(start_time)
     else:
@@ -916,15 +926,27 @@ def handle_gd_loss_visualizer(cli_args):
 
 
 def _read_gene_lengths(path):
-    """Gene to length map; mapping files are read as text, lengths must be numbers."""
-    lengths = {}
-    for gene, value in read_and_return_dict(path).items():
+    """Gene to length map; mapping files are read as text, lengths must be numbers.
+
+    Every line holds exactly two non-empty columns; a gene listed twice must
+    have the same length (``read_two_columns``; file and line are named).
+    """
+    option = "--input_gene_length"
+    lengths, first_line = {}, {}
+    for line_no, gene, value in read_two_columns(path, option, "gene_id<TAB>gene_length"):
         try:
-            lengths[gene] = float(value)
+            length = float(value)
         except ValueError:
             raise InputError(
-                f"--input_gene_length: {path}: length of gene '{gene}' is not a number: {value!r}"
+                f"{option}: {path}, line {line_no}: length of gene '{gene}' is not a number: {value!r}"
             ) from None
+        if gene in lengths and lengths[gene] != length:
+            raise InputError(
+                f"{option}: {path}: gene '{gene}' has length {lengths[gene]:g} on line {first_line[gene]} "
+                f"and {length:g} on line {line_no}"
+            )
+        lengths.setdefault(gene, length)
+        first_line.setdefault(gene, line_no)
     return lengths
 
 
@@ -1226,9 +1248,10 @@ def _normalize_input_paths(args):
         args.input_Seq_GF_list = _rewrite_mapping_file_with_abs_paths(args.input_Seq_GF_list)
         temp_files_to_cleanup.append(args.input_Seq_GF_list)
 
-    # Output directory: if not provided, use command-specific default.
+    # Output directory: if not provided, use command-specific default (not with
+    # the deprecated --output FILE of GD_Visualizer / GD_Loss_Visualizer).
     if hasattr(args, "output_dir"):
-        if not args.output_dir:
+        if not args.output_dir and not getattr(args, "output", None):
             args.output_dir = DEFAULT_OUTPUT_DIRS.get(args.command, None)
         if args.output_dir:
             args.output_dir = os.path.abspath(args.output_dir)
@@ -1276,6 +1299,15 @@ def main():
     args = _parser.parse_args()
     if args.command == "Ortho_Retriever" and not args.input_synteny_blocks and args.synteny_threshold is not None:
         _parser.error("Ortho_Retriever --synteny_threshold requires --input_synteny_blocks")
+    if args.command in FIGURE_FILE_NAMES and args.output:
+        if args.output_dir:
+            _parser.error(
+                f"{args.command}: --output is the deprecated form of --output_dir; give one of them, not both"
+            )
+        logging.getLogger(f"phylotracer.{args.command}").warning(
+            "--output is deprecated and will be removed in a future version; use --output_dir DIR "
+            "(the figure is then DIR/%s). This run writes %s.", FIGURE_FILE_NAMES[args.command], args.output,
+        )
     if _needs_tree_rendering(args) and not _tree_rendering_available():
         what = f"{args.command} --visual" if args.command.startswith("OrthoFilter_") else args.command
         _parser.error(f"{what}: {TREE_RENDERING_ADVICE}")
@@ -1301,12 +1333,13 @@ def main():
 def _side_file_path(args, name: str) -> str:
     """Where a per-run side file (``skipped_trees.tsv``) goes.
 
-    Commands with ``--output_dir`` run inside that directory. Commands that
-    write one file given by ``--output`` get ``<output>.<name>`` next to it, so
-    two runs in one directory do not overwrite each other's side files.
+    Commands with ``--output_dir`` run inside that directory. A run given the
+    deprecated ``--output FILE`` (GD_Visualizer, GD_Loss_Visualizer) gets
+    ``<output>.<name>`` next to that file, as before 1.1.0, so two runs in one
+    directory do not overwrite each other's side files.
     """
     output_file = getattr(args, "output", None)
-    if not hasattr(args, "output_dir") and output_file:
+    if not getattr(args, "output_dir", None) and output_file:
         return f"{output_file}.{name}"
     return os.path.join(os.getcwd(), name)
 

@@ -7,6 +7,8 @@ multi-category tip labeling for publication-quality figures.
 """
 from __future__ import annotations
 
+import logging
+import multiprocessing
 import os
 import re
 import shutil
@@ -35,6 +37,7 @@ from phylotracer import (
     get_species_list,
     stable_color_for_label,
 )
+from phylotracer.parallel import map_ordered, set_worker_context, worker_context
 
 
 # ======================================================
@@ -1254,6 +1257,7 @@ def view_main(
     dup_species_num: int = 2,
     dup_species_proportion: float = 0,
     deepvar: int = 1,
+    threads: int = 1,
 ):
     """
     Render annotated gene trees with categorical tip markings.
@@ -1282,6 +1286,9 @@ def view_main(
         DataFrame with heatmap values to render.
     visual : bool, optional
         Whether to display duplication events.
+    threads : int, optional
+        Number of worker processes (started with "spawn"); every tree is
+        drawn into its own file, so the files do not depend on this value.
 
     Returns
     -------
@@ -1307,47 +1314,104 @@ def view_main(
     gene_color_dict = None
     if gene2fam is not None:
         gene_color_dict = get_color_dict(gene2fam)
-    pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")
-    for tre_ID, tre_path in tre_dic.items():
-        pbar.set_description(f"Processing {tre_ID}")
-        Phylo_t0 = read_phylo_tree(tre_path)
-        Phylo_t0 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
-        Phylo_t1, ts = get_treestyle(
-            Phylo_t0,
-            tree_style,
-            tre_ID,
-            visual,
-            species_tree=sptree,
+    context = {
+        "sptree": sptree,
+        "gene2new_named_gene_dic": gene2new_named_gene_dic,
+        "voucher2taxa_dic": voucher2taxa_dic,
+        "new_named_gene2gene_dic": new_named_gene2gene_dic,
+        "color_dicts": color_dicts,
+        "sps_color_dict": sps_color_dict,
+        "gene_color_dict": gene_color_dict,
+        "tree_style": tree_style,
+        "keep_branch": keep_branch,
+        "category_headers": category_headers,
+        "df": df,
+        "visual": visual,
+        "gd_options": dict(
             gd_support=gd_support,
             subclade_support=subclade_support,
             dup_species_num=dup_species_num,
             dup_species_proportion=dup_species_proportion,
             deepvar=deepvar,
-        )
-        Phylo_t1.ladderize()
-        Phylo_t1.resolve_polytomy(recursive=True)
-        Phylo_t1.sort_descendants("support")
-        if str(keep_branch) != "1":
-            Phylo_t1.convert_to_ultrametric(tree_length=1)
-            ts.draw_guiding_lines = True
-
-        tips_mark(
-            Phylo_t1,
-            voucher2taxa_dic,
-            color_dicts,
-            sps_color_dict,
-            tre_ID,
-            ts,
-            new_named_gene2gene_dic,
-            dir_path,
-            gene_color_dict,
-            df,
-            keep_branch=keep_branch,
-            category_headers=category_headers,
-        )
+        ),
+        "dir_path": dir_path,
+        "logging": _logging_setup(),
+    }
+    # Every tree is drawn into its own PDF. Worker processes are started with
+    # "spawn", not "fork": the drawing library (Qt) cannot be used in a forked
+    # copy of a process that has drawn already (the species-tree family map).
+    pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")
+    results = map_ordered(
+        _view_tree_task,
+        list(tre_dic.items()),
+        threads=threads,
+        initializer=_init_view_worker,
+        initargs=(context,),
+        mp_context=multiprocessing.get_context("spawn"),
+    )
+    for tre_ID in results:
+        pbar.set_description(f"Processed {tre_ID}")
         pbar.update(1)
     pbar.close()
 
+
+def _logging_setup():
+    """Level and format of the root logger, for worker processes started with "spawn"."""
+    root = logging.getLogger()
+    formatter = root.handlers[0].formatter if root.handlers else None
+    return (root.level, getattr(formatter, "_fmt", None), getattr(formatter, "datefmt", None))
+
+
+def _init_view_worker(context):
+    """Store the shared values; a spawned worker also gets the logging set-up of the main process."""
+    level, fmt, datefmt = context["logging"]
+    root = logging.getLogger()
+    if fmt and not root.handlers:
+        logging.basicConfig(level=level, format=fmt, datefmt=datefmt)
+    set_worker_context(__name__, context)
+
+
+def view_one_tree(tre_ID, tre_path, context):
+    """Draw one gene tree into ``<dir_path>/<tre_ID>.pdf``."""
+    Phylo_t0 = read_phylo_tree(tre_path)
+    Phylo_t0 = rename_input_tre(Phylo_t0, context["gene2new_named_gene_dic"])
+    Phylo_t1, ts = get_treestyle(
+        Phylo_t0,
+        context["tree_style"],
+        tre_ID,
+        context["visual"],
+        species_tree=context["sptree"],
+        **context["gd_options"],
+    )
+    Phylo_t1.ladderize()
+    Phylo_t1.resolve_polytomy(recursive=True)
+    Phylo_t1.sort_descendants("support")
+    keep_branch = context["keep_branch"]
+    if str(keep_branch) != "1":
+        Phylo_t1.convert_to_ultrametric(tree_length=1)
+        ts.draw_guiding_lines = True
+
+    tips_mark(
+        Phylo_t1,
+        context["voucher2taxa_dic"],
+        context["color_dicts"],
+        context["sps_color_dict"],
+        tre_ID,
+        ts,
+        context["new_named_gene2gene_dic"],
+        context["dir_path"],
+        context["gene_color_dict"],
+        context["df"],
+        keep_branch=keep_branch,
+        category_headers=context["category_headers"],
+    )
+
+
+def _view_tree_task(item):
+    """One tree in a worker process. An error stops the command, as in one process."""
+    tre_ID, tre_path = item
+    view_one_tree(tre_ID, tre_path, worker_context(__name__))
+    return tre_ID
 
 def mark_gene_to_sptree_main(
     tre_dic,
