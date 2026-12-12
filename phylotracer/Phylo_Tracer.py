@@ -69,7 +69,7 @@ from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_nod
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
 from phylotracer.OrthoFilter_LB import prune_main_LB
 from phylotracer.OrthoFilter_Mono import prune_main_Mono
-from phylotracer.SpeciesCluster_Distance import species_cluster_distance_main
+from phylotracer.Tree_Comparator import METRICS as TREE_COMPARATOR_METRICS, tree_comparator_main
 from phylotracer.Phylo_Rooter import root_main
 from phylotracer.PhyloSupport_Scaler import support_scaler_main
 from phylotracer.PhyloTree_CollapseExpand import collapse_expand_main
@@ -200,35 +200,35 @@ Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'scor
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
-# SpeciesCluster_Distance command
-SPECIES_CLUSTER_DISTANCE_HELP = (
-    'Compute a normalized species-cluster distance (rooted, Robinson-Foulds type) in mode1 (gene-gene) or '
-    'mode2 (gene-species): the number of species clusters (sets of species below an internal node, '
-    'restricted to the shared species) found in only one of the two trees, divided by the number of '
-    'clusters in both; clusters of copies of one species are not counted. This is not the MulRF distance.'
+# Tree_Comparator command
+TREE_COMPARATOR_HELP = 'Topological distance between gene trees (mode 1) or between gene trees and the species tree (mode 2)'
+TREE_COMPARATOR_DESCRIPTION = (
+    'Topological distance between gene trees (mode 1: all pairs of the list) or between every gene tree and '
+    'the species tree (mode 2). --metric species_rf (default): rooted species-cluster distance; every internal '
+    'node gives the set of species below it, restricted to the shared species (copies of a species count once); '
+    'the distance is the number of such clusters found in only one of the two trees. It is not the MulRF '
+    'distance. --metric mulrf: every gene copy is a leaf; RF for two single-copy trees, MulRF (Chaudhary et al. '
+    '2013) for a multi-copy against a single-copy tree (mode 2: against the species tree), and the edge-side '
+    'multiset distance (a lower bound of the multi-labelled-tree RF) for two multi-copy trees; unrooted unless '
+    '--rooted. MulRF is above 0 for a duplication even without any conflict (see copy_structure_term). Every pair '
+    'gets a row: no shared species gives NA; a maximum of 0 gives a normalized distance of NA.'
 )
-
-
-def _add_species_cluster_distance_parser(name, default_output, help_text):
-    kwargs = {'help': help_text} if help_text else {}
-    distance_parser = subparsers.add_parser(
-        name,
-        description=SPECIES_CLUSTER_DISTANCE_HELP,
-        formatter_class=CustomHelpFormatter,
-        epilog=f'Example:\n  PhyloTracer {name} --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap',
-        **kwargs,
-    )
-    distance_parser.add_argument('--mode', choices=['1', '2'], required=True, help='Comparison mode: 1=Gene Tree vs Gene Tree, 2=Gene Tree vs Species Tree')
-    distance_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
-    distance_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-    distance_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=False, help='Species tree file in Newick format (required when --mode 2)')
-    distance_parser.add_argument('--output', metavar='TSV', default=default_output, help=f'Output TSV filename, default = {default_output}')
-    return distance_parser
-
-
-SpeciesCluster_Distance_parser = _add_species_cluster_distance_parser(
-    'SpeciesCluster_Distance', 'species_cluster_distance.tsv', SPECIES_CLUSTER_DISTANCE_HELP,
+Tree_Comparator_parser = subparsers.add_parser(
+    'Tree_Comparator',
+    allow_abbrev=False,  # the removed --output must not silently mean --output_dir
+    help=TREE_COMPARATOR_HELP,
+    description=TREE_COMPARATOR_DESCRIPTION,
+    formatter_class=CustomHelpFormatter,
+    epilog='Example:\n  PhyloTracer Tree_Comparator --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap',
 )
+Tree_Comparator_parser.add_argument('--mode', choices=['1', '2'], required=True, help='Comparison mode: 1=Gene Tree vs Gene Tree (all pairs), 2=Gene Tree vs Species Tree')
+Tree_Comparator_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
+Tree_Comparator_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
+Tree_Comparator_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=False, help='Species tree file in Newick format (required when --mode 2)')
+Tree_Comparator_parser.add_argument('--metric', choices=list(TREE_COMPARATOR_METRICS), default='species_rf', help='Distance: species_rf (default) = rooted species-cluster distance (copies of a species count once); mulrf = RF / MulRF / edge-side multiset distance on gene copies')
+Tree_Comparator_parser.add_argument('--rooted', action='store_true', help='mulrf: compare rooted clusters instead of unrooted splits (default unrooted). species_rf is always rooted')
+Tree_Comparator_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes, default = 1. The output file is byte-identical for any value')
+Tree_Comparator_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory (files tree_comparator_mode1.tsv / tree_comparator_mode2.tsv). default: tree_comparator/ in the current working directory')
 
 # OrthoFilter_LB command
 OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove long-branch outliers from gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5')
@@ -418,7 +418,7 @@ haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_in
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
-    'Phylo_Rooter', 'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
+    'Phylo_Rooter', 'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
     'Hybrid_Tracer', 'HaploFinder',
 )
@@ -436,7 +436,7 @@ for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
 # this option is given. Only commands that isolate the work of each tree.
 COMMANDS_ISOLATING_TREE_ERRORS = (
     'PhyloTree_CollapseExpand', 'PhyloSupport_Scaler', 'BranchLength_NumericConverter', 'Phylo_Rooter',
-    'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
+    'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
     'GD_Loss_Tracker',
 )
 for _command_name in COMMANDS_ISOLATING_TREE_ERRORS:
@@ -543,7 +543,7 @@ def handle_phylo_rooter(cli_args):
         raise InputError("Required arguments for Phylo_Rooter command are missing.")
 
 
-def handle_species_cluster_distance(cli_args):
+def handle_tree_comparator(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.mode:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
@@ -551,12 +551,15 @@ def handle_species_cluster_distance(cli_args):
         if cli_args.mode == '2' and not cli_args.input_sps_tree:
             raise InputError("--mode 2 requires --input_sps_tree.")
 
-        species_cluster_distance_main(
+        tree_comparator_main(
             tre_dic=tre_dic,
             species_tree_path=cli_args.input_sps_tree,
             gene2sp_map_path=cli_args.input_imap,
             mode=cli_args.mode,
-            output_file=cli_args.output,
+            metric=cli_args.metric,
+            rooted=cli_args.rooted,
+            threads=cli_args.threads,
+            output_dir=os.getcwd(),
         )
         report_execution_time(start_time)
     else:
@@ -1064,14 +1067,14 @@ def handle_haplofinder(cli_args):
 
 
 def print_cli_usage():
-    print("Usage: python PhyloTracer.py  [-h]  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, SpeciesCluster_Distance, TreeTopology_Summarizer, Tree_Visualizer}")
+    print("Usage: python PhyloTracer.py  [-h]  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}")
     print()
     print("Optional arguments:")
     print('  -h, --help            show this help message and exit')
     print('  --version             show the PhyloTracer version and exit')
     print()
     print('Available programs:')
-    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, SpeciesCluster_Distance, TreeTopology_Summarizer, Tree_Visualizer}')
+    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}')
 
 
 COMMAND_HANDLERS = {
@@ -1079,7 +1082,7 @@ COMMAND_HANDLERS = {
     'PhyloSupport_Scaler': handle_phylo_support_scaler,
     'BranchLength_NumericConverter': handle_branch_length_numeric_converter,
     'Phylo_Rooter': handle_phylo_rooter,
-    'SpeciesCluster_Distance': handle_species_cluster_distance,
+    'Tree_Comparator': handle_tree_comparator,
     'OrthoFilter_LB': handle_ortho_filter_lb,
     'OrthoFilter_Mono': handle_ortho_filter_mono,
     'TreeTopology_Summarizer': handle_tree_topology_summarizer,
@@ -1099,7 +1102,7 @@ DEFAULT_OUTPUT_DIRS = {
     "PhyloSupport_Scaler": "support_scaler_tree",
     "BranchLength_NumericConverter": "converter_tree",
     "Phylo_Rooter": "rooted_trees",
-    "SpeciesCluster_Distance": "species_cluster_distance",
+    "Tree_Comparator": "tree_comparator",
     "OrthoFilter_LB": "orthofilter_lb",
     "OrthoFilter_Mono": "orthofilter_mono",
     "TreeTopology_Summarizer": "tree_topology_summarizer",

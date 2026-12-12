@@ -69,8 +69,8 @@ def test_gd_detector_runs_with_documented_defaults_and_labelled_species_tree(tmp
 def test_mulrf_mode2_accepts_species_tree_with_internal_labels(tmp_path):
     _family_files(tmp_path, {"GF1": "((A_1,B_1),(C_1,D_1));"})
     (tmp_path / "sp.nwk").write_text("((A,B)n1,(C,D)n2);\n")
-    p = _cli(tmp_path, "SpeciesCluster_Distance", "--mode", "2", "--input_GF_list", "gf.txt", "--input_imap", "imap",
-             "--input_sps_tree", "sp.nwk", "--output", str(tmp_path / "d.tsv"))
+    p = _cli(tmp_path, "Tree_Comparator", "--mode", "2", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+             "--input_sps_tree", "sp.nwk", "--output_dir", str(tmp_path / "d"))
     assert p.returncode == 0, p.stderr[-1500:]
 
 

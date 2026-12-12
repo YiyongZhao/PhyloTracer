@@ -31,24 +31,27 @@ python -m phylotracer.Phylo_Tracer Phylo_Rooter \
   --input_sps_tree example_data/01_Phylo_Rooter/sptree.nwk
 ```
 
-### 02. `SpeciesCluster_Distance` (earlier name: `MulRF_Distance`; the folder keeps the old name)
+### 02. `Tree_Comparator` (earlier names: `SpeciesCluster_Distance`, `MulRF_Distance`)
 
 ```bash
-python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
+python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --mode 1 \
-  --input_GF_list example_data/02_SpeciesCluster_Distance/GF_ID2path.imap \
-  --input_imap example_data/02_SpeciesCluster_Distance/gene2sps.imap \
-  --output example_data/02_SpeciesCluster_Distance/species_cluster_distance_mode1.tsv
+  --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
+  --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
+  --output_dir example_data/02_Tree_Comparator
 ```
 
 ```bash
-python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
+python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --mode 2 \
-  --input_GF_list example_data/02_SpeciesCluster_Distance/GF_ID2path.imap \
-  --input_imap example_data/02_SpeciesCluster_Distance/gene2sps.imap \
-  --input_sps_tree example_data/02_SpeciesCluster_Distance/sptree.nwk \
-  --output example_data/02_SpeciesCluster_Distance/species_cluster_distance_mode2.tsv
+  --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
+  --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
+  --input_sps_tree example_data/02_Tree_Comparator/sptree.nwk \
+  --output_dir example_data/02_Tree_Comparator
 ```
+
+The reference outputs are `tree_comparator_mode1.tsv` and `tree_comparator_mode2.tsv`
+(default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
 ### 03-17. Remaining Modules
 

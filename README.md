@@ -64,7 +64,7 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
 
 1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, MAD, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
-2. **SpeciesCluster_Distance** (called `MulRF_Distance` in earlier versions; the old name still works as a deprecated alias): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
+2. **Tree_Comparator** (called `SpeciesCluster_Distance`, and before that `MulRF_Distance`, in earlier versions): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree), for single-copy and multi-copy gene families. `--metric species_rf` (default) compares species sets (copies of a species count once); `--metric mulrf` compares the gene copies (RF, MulRF, or an edge-side multiset distance for two multi-copy trees) and, against the species tree, splits MulRF into species-level conflict and a duplication (copy-structure) term.
 3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally resolve the polytomies again into an arbitrary binary order (`--revert`; this is not the input tree).
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
 5. **BranchLength_NumericConverter:** Writes every branch length as a plain fixed-point decimal with a user-defined number of decimal places; scientific notation is converted.
@@ -275,7 +275,7 @@ Most modules generate task-specific outputs in either the current working direct
 ---
 ## Input checks, skipped trees, exit codes and run records
 
-**Output options.** A command that writes one file takes `--output FILE` (SpeciesCluster_Distance, GD_Visualizer, GD_Loss_Visualizer); its `skipped_trees.tsv` is written next to that file as `<FILE>.skipped_trees.tsv`. Every other command writes several files and takes `--output_dir DIR` (default: a command-specific folder in the current directory).
+**Output options.** A command that writes one file takes `--output FILE` (GD_Visualizer, GD_Loss_Visualizer); its `skipped_trees.tsv` is written next to that file as `<FILE>.skipped_trees.tsv`. Every other command writes several files and takes `--output_dir DIR` (default: a command-specific folder in the current directory).
 
 **Version.** `PhyloTracer --version` prints one line, for example `PhyloTracer 1.1.0`.
 
@@ -287,13 +287,13 @@ Most modules generate task-specific outputs in either the current working direct
 - a gene is mapped to two different species;
 - a gene of a listed gene tree is not in the gene-to-species map (every command that reads a gene-tree list and a map, `Ortho_Retriever` included). All trees are checked first; the message names the number of affected trees, the first 10 trees and genes, and a file in the temporary directory that lists every tree and gene. PhyloTracer never guesses a species from a gene name. With `--skip_trees_with_unmapped_genes` these trees are skipped instead, listed in `skipped_trees.tsv`, and a warning at the start and at the end of the run gives their number;
 - the species tree cannot be read, names a species twice, or shares no species with the map;
-- the species tree is not strictly bifurcating (a polytomy, a root with three children, a node with one child) and the command reconciles gene trees with it: `Phylo_Rooter`, `OrthoFilter_Mono`, `GD_Detector`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `HaploFinder`, and `Tree_Visualizer --visual_gd`. Resolve or root the species tree first. `SpeciesCluster_Distance` and the other visualizers accept polytomies;
+- the species tree is not strictly bifurcating (a polytomy, a root with three children, a node with one child) and the command reconciles gene trees with it: `Phylo_Rooter`, `OrthoFilter_Mono`, `GD_Detector`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `HaploFinder`, and `Tree_Visualizer --visual_gd`. Resolve or root the species tree first. `Tree_Comparator` and the other visualizers accept polytomies;
 - a species is named `S` followed by a number (`S1`, `S12`) and the command is one of those listed above (`Tree_Visualizer` with or without `--visual_gd`): these commands name the internal nodes of the species tree `S0`, `S1`, ... and would confuse the two. Rename such species;
 - an option value cannot be used (for example `--weights` that do not sum to 1, `--mode 2` without `--input_sps_tree`, a `--gd_node` species that is not in the species tree).
 
 **Skipped trees.** A problem of a single gene tree does not stop the run. The tree is skipped, the other trees are processed, and the tree is listed in `skipped_trees.tsv` in the output directory (columns `tree_id`, `tree_path`, `stage`, `category`, `reason`). The file is written by every run that takes a gene-tree list and holds only the header when nothing was skipped. The run ends with one summary line, for example `Skipped trees: 2 of 40 listed gene trees were skipped (tree_file_missing: 1, unrooted_gene_tree: 1); reasons are in ...` (or `Skipped trees: 0 of 40 listed gene trees.`), and `run_info.json` holds the same counts (`n_trees_skipped_by_category`). A tree is skipped when its file is missing, empty or not Newick, when a gene appears twice, when one of its species is not in the species tree (commands that reconcile with the species tree), when the command cannot use it (for example an unrooted tree in `GD_Detector`), when an error occurs while it is processed, and, only with `--skip_trees_with_unmapped_genes`, when a gene is not in the gene-to-species map. One exception keeps earlier behaviour: `HaploFinder` warns about species that are not in the species tree and keeps the trees. Lines starting with `#` in the gene-tree list are ignored.
 
-The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree`, `polytomy_in_gene_tree`, `no_branch_lengths` (OrthoFilter_LB, a tree without branch lengths), `not_single_copy` (TreeTopology_Summarizer, more than one gene of a species) and `single_species` (TreeTopology_Summarizer, a tree with one species) are expected problems of the input. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `SpeciesCluster_Distance`, `MulRF_Distance`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
+The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree`, `polytomy_in_gene_tree`, `no_branch_lengths` (OrthoFilter_LB, a tree without branch lengths), `not_single_copy` (TreeTopology_Summarizer, more than one gene of a species) and `single_species` (TreeTopology_Summarizer, a tree with one species) are expected problems of the input. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `Tree_Comparator`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
 
 **Exit codes.**
 
@@ -303,9 +303,9 @@ The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_le
 | 1 | The run failed, none of the listed gene trees could be processed, or a tree failed with an unexpected error (category `unexpected_error`; the other outputs are written) and `--skip_trees_with_errors` was not given. |
 | 2 | An input or an option was refused. Nothing was written. |
 
-**Run record.** Every run that passes the input checks writes `run_info.json` into its output directory (`<output file>.run_info.json` for `SpeciesCluster_Distance`, which writes one output file): PhyloTracer version, git commit of the source tree if it is a git checkout, the full command line, working and output directory, start and end time, status and exit code, number of listed and skipped trees (also per category), Python version, platform, versions of the installed dependencies, and the SHA-256 of every input file, including every file named in a gene-tree or alignment list. Keep this file with the results. A second run into the same output directory replaces it.
+**Run record.** Every run that passes the input checks writes `run_info.json` into its output directory (`<output file>.run_info.json` for the commands that write one file given by `--output`): PhyloTracer version, git commit of the source tree if it is a git checkout, the full command line, working and output directory, start and end time, status and exit code, number of listed and skipped trees (also per category), Python version, platform, versions of the installed dependencies, and the SHA-256 of every input file, including every file named in a gene-tree or alignment list. Keep this file with the results. A second run into the same output directory replaces it.
 
-**Several processes.** `Phylo_Rooter` and `GD_Detector` accept `--threads N`. Each gene tree is processed independently and the results are collected in the order of the gene-tree list, so all output files are byte-identical for any `N`. The other commands run in one process.
+**Several processes.** `Phylo_Rooter`, `GD_Detector` and `Tree_Comparator` accept `--threads N`. Each gene tree (Tree_Comparator: each row of tree pairs) is processed independently and the results are collected in the order of the gene-tree list, so all output files are byte-identical for any `N`. The other commands run in one process.
 
 **Row order.** Text outputs do not depend on `PYTHONHASHSEED`: the same input gives the same bytes.
 
@@ -325,7 +325,7 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **Relative topology groups are an assignment, not topology frequencies.** `TreeTopology_Summarizer` forms the groups of `relative_topology.txt` greedily. Trees are taken in a fixed order: more species first, then the topology string, then the tree ID. The first unassigned tree is the seed of a group; every unassigned tree that has the same rooted topology as the seed on the species they share (Robinson-Foulds distance 0) joins the group, and the seed is the representative shown. The groups therefore do not depend on the order of the gene-tree list (in earlier versions they did, and a group's representative could disagree with most of its members). On trees that all contain the same species the groups are the absolute topologies of `absolute_topology.txt`. When trees cover different species, a partial tree that agrees with several seeds joins the first of them in this order, so group sizes are a deterministic but arbitrary assignment of partial trees; do not report them as support for a topology. Topologies are compared as rooted trees: a single-copy tree whose root has more than two children is skipped and listed in `skipped_trees.tsv`. Only single-copy trees are summarized: a tree with more than one gene of a species (`not_single_copy`) or with one species only (`single_species`) is skipped and listed there as well, so the counts cover the listed trees minus those in `skipped_trees.tsv`.
 
-**The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
+**The rooting metric RF and `Tree_Comparator --metric species_rf`** are a rooted species-cluster distance, not the MulRF distance; `--metric mulrf` gives MulRF (see `Tree_Comparator` below).
 
 **Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Outgroup-first mode" in the rooting section. `--root_mode score` restores the earlier behaviour.
 
@@ -364,7 +364,7 @@ All six metrics are normalized to [0, 1] (higher = better) via direction-aware m
 | `GD` | Gene Duplication count | lower = better | Parsimony: fewer inferred GD events |
 | `SO` | Species Overlap (largest GD node) | higher = better | High overlap indicates true duplications, not artefacts |
 | `GDC` | GD Consistency | higher = better | Mean (size_symmetry × Jaccard) across GD nodes |
-| `RF` | Normalized species-cluster distance to the species tree (see `SpeciesCluster_Distance`; called "MulRF" in earlier versions, but it is not the MulRF distance) | lower = better | Topological concordance with species tree |
+| `RF` | Normalized species-cluster distance to the species tree (see `Tree_Comparator`; called "MulRF" in earlier versions, but it is not the MulRF distance) | lower = better | Topological concordance with species tree |
 
 **3. Composite scoring**
 
@@ -401,53 +401,87 @@ Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
 Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no MAD/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
-### SpeciesCluster_Distance
+### Tree_Comparator
 ```
 Description:
-    Computes a species-cluster distance between gene trees, or between gene trees and a species tree.
-    What is computed: both trees are read as rooted. Every internal node except the root gives the set of
-    species below it (all copies of a species count once; only species present in both trees are kept).
-    Sets with more than one and fewer than all shared species are the "species clusters" of a tree.
-    The distance is the number of clusters found in only one of the two trees; the normalized distance
-    divides it by the number of clusters in both trees (0 = same clusters, 1 = none in common).
-    It is a rooted Robinson-Foulds type distance on species sets. It is NOT the MulRF distance.
-    Note: this is a topology-distance metric, not a sequence or genetic distance.
-    Earlier versions called this command MulRF_Distance. `PhyloTracer MulRF_Distance` still runs as a
-    deprecated alias: it logs a warning and writes the old column names (mulrf_distance,
-    maximum_possible_mulrf_distance, normalized_mulrf_distance) with the same numbers.
+    Topological distance between gene trees (mode 1: every pair of the list) or between every gene tree
+    and the species tree (mode 2). The algorithm is chosen with --metric:
+      species_rf (default)  rooted species-cluster distance. Every internal node except the root gives the
+                            set of species below it (all copies of a species count once; only the species
+                            present in both trees are kept). Sets with more than one and fewer than all shared
+                            species are the "species clusters"; the distance is the number of clusters found
+                            in only one of the two trees. It is NOT the MulRF distance.
+      mulrf                 every gene copy is a leaf. RF for two single-copy trees; MulRF (Chaudhary,
+                            Burleigh & Fernandez-Baca 2013) for a multi-copy tree against a single-copy tree
+                            (mode 2: always against the species tree); for two multi-copy trees the edge-side
+                            multiset distance. Unrooted unless --rooted.
+    Note: these are topology distances, not sequence or genetic distances.
+    Earlier versions called this command SpeciesCluster_Distance (and before that MulRF_Distance);
+    both names are removed. --metric species_rf gives the same numbers.
     Supported modes:
-      Mode 1 — Gene Tree vs Gene Tree: pairwise within one GF list (self-comparisons excluded)
+      Mode 1 — Gene Tree vs Gene Tree: all pairs of one GF list (self-comparisons excluded)
       Mode 2 — Gene Tree vs Species Tree
     Practical uses:
-      1) Quantify gene-tree/species-tree conflict intensity
-         (higher distance = stronger discordance or more complex evolutionary history)
-      2) Compare evolutionary pattern similarity among gene families for clustering/filtering
-      3) Used internally by Phylo_Rooter (metric RF) to prefer roots with lower conflict
+      1) Quantify gene-tree/species-tree conflict (higher distance = stronger discordance or more
+         complex history; with mulrf also more duplications, see copy_structure_term)
+      2) Compare topologies of gene families for clustering/filtering
+      3) species_rf is used internally by Phylo_Rooter (metric RF) to prefer roots with lower conflict
 Required parameters:
     --mode                  Comparison mode: 1=Gene Tree vs Gene Tree, 2=Gene Tree vs Species Tree
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:
-    --input_sps_tree        Species tree file in Newick format (required when --mode 2)
-    --output                Output TSV filename, default = species_cluster_distance.tsv
+    --input_sps_tree        Species tree file in Newick format (required when --mode 2; polytomies allowed)
+    --metric                species_rf (default) or mulrf
+    --rooted                mulrf: compare rooted clusters instead of unrooted splits; species_rf is always rooted
+    --threads               Number of worker processes, default = 1; the output is byte-identical for any value
+    --output_dir            Output directory, default = tree_comparator/ (files tree_comparator_mode1.tsv, tree_comparator_mode2.tsv)
 Usage:
-    PhyloTracer SpeciesCluster_Distance --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
-Output columns (species_cluster_distance.tsv):
-    tre_id_1                           Tree ID from GF1
-    tre_id_2                           Tree ID from GF2
-    gene_tree_1_leaf_count             Leaf count of tree 1
-    gene_tree_2_leaf_count             Leaf count of tree 2
-    gene_tree_1_species_count          Species count represented in tree 1
-    gene_tree_2_species_count          Species count represented in tree 2
-    shared_species_count               Number of shared species between the two trees
-    species_cluster_distance                    Number of species clusters found in only one of the two trees
-    maximum_possible_species_cluster_distance   Number of species clusters in both trees together
-    normalized_species_cluster_distance         species_cluster_distance / maximum_possible_species_cluster_distance
+    PhyloTracer Tree_Comparator --mode 1 --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
+    PhyloTracer Tree_Comparator --mode 2 --metric mulrf --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
+Output columns, both metrics (tree_comparator_mode1.tsv; mode 2 has tre_id and gene_tree_* instead):
+    tre_id_1, tre_id_2                 Tree IDs (mode 2: tre_id)
+    metric                             species_rf or mulrf
+    rooted                             true / false (species_rf: always true)
+    gene_tree_1_leaf_count             Leaves of tree 1 (before restriction to the shared species); also tree 2
+    gene_tree_1_species_count          Species in tree 1; also tree 2
+    shared_species_count               Species in both trees (mode 2: in the gene tree and the species tree)
+    distance                           Distance (integer)
+    maximum_distance                   Number of clusters (species_rf, rooted mulrf) or nontrivial splits
+                                       (unrooted mulrf) of both trees together, after restriction
+    normalized_distance                distance / maximum_distance, 6 decimals
+Then for --metric species_rf:
     shared_species_cluster_count            Species clusters found in both trees
-    gene_tree_1_only_species_cluster_count  Species clusters found only in tree 1
-    gene_tree_2_only_species_cluster_count  Species clusters found only in tree 2
-    (the deprecated command MulRF_Distance writes these three columns under their 1.0 names *_bipartition_count)
+    gene_tree_1_only_species_cluster_count  Species clusters found only in tree 1 (mode 2: gene_tree_only_...)
+    gene_tree_2_only_species_cluster_count  Species clusters found only in tree 2 (mode 1 only)
+Then for --metric mulrf, mode 1:
+    pair_type                          single/single, MUL/single, single/MUL or MUL/MUL (after restriction)
+    distance_definition                RF, MulRF, edge_side_multiset (unrooted MUL/MUL) or cluster_multiset (rooted MUL/MUL)
+    gene_tree_1_multicopy_species_count, gene_tree_2_multicopy_species_count
+                                       Shared species with more than one copy in that tree
+    gene_tree_1_split_count, gene_tree_2_split_count
+                                       Nontrivial splits (rooted: non-root clusters) after restriction and extension
+    shared_split_count                 Splits (clusters) found in both trees; NA for unrooted MUL/MUL rows
+    shared_side_count                  Unrooted: edge sides found in both trees (distance = split counts - this)
+mulrf, mode 2:
+    pruned_gene_count                  Genes of species that are not in the species tree (removed)
+    multicopy_species_count            Species with more than one copy in the gene tree
+    pair_type, distance_definition     MUL/single (MulRF) or single/single (RF)
+    gene_tree_split_count              Nontrivial splits (rooted: non-root clusters) of the gene tree
+    extended_species_tree_split_count  The same for the species tree restricted and extended by copy stars
+    shared_split_count                 Splits (clusters) found in both
+    species_level_rf                   RF between the species tree and the gene tree reduced to one leaf per species
+    copy_structure_term                distance - species_level_rf; depends on the gene tree only
 ```
+**What `species_rf` measures.** Agreement of the *species sets* below the nodes of the two trees. Copies are invisible: a duplicated subtree `((A,B),(A,B))` gives the cluster {A,B} twice and agrees with a species tree that has {A,B}. Use it to ask whether the species groupings of a gene tree conflict with the species tree, whatever the duplications.
+
+**What `mulrf` measures.** Topology on the gene copies. Both trees are first restricted to the shared species; a species with one copy in one tree and k > 1 copies in the other is replaced, in the first tree, by a star of k copies (the MulRF extension). Edge sides (unrooted) or clusters (`--rooted`) are then compared as multisets of species-count vectors. For two single-copy trees this is the Robinson-Foulds distance; for a multi-copy tree against a single-copy tree it is MulRF (equal to MulRFScorer on 153 test cases); for two multi-copy trees it is the edge-side multiset distance, a polynomial lower bound of the Robinson-Foulds distance between multi-labelled trees (that exact distance is NP-hard). The edge-side multiset distance is symmetric and 0 for identical trees but can be 0 for two different multi-copy trees, and after restriction to shared species the triangle inequality does not hold in general; do not call it a metric. There is no published rooted MulRF; the rooted variant is checked against hand cases and an explicit construction only.
+
+**Caveat: MulRF counts duplications, not only conflict.** A gene tree that agrees perfectly with the species tree but has one duplication still has MulRF > 0, because the duplication creates splits with copies of one species on both sides, which the extended species tree does not have. Example: species tree `(((A,B),C),D)`, gene tree `((((A1,B1),(A2,B2)),C1),D1)`: MulRF 4 of 6 (normalized 0.67), species_rf 0. Mode 2 therefore splits MulRF into `species_level_rf` (conflict of the species groupings, here 0) and `copy_structure_term` (here 4), which depends on the gene tree only (FastMulRFS, Molloy & Warnow 2020, Lemma 13). A copy placed in a wrong clade raises both terms: gene tree `((((A1,B1),(A2,C1)),B2),D1)` gives MulRF 6 of 6 = 1 + 5 (species_rf 1 of 5). A resolved clade of copies of one species also costs one split each (`((((A1,A2),A3),B1),(C1,D1))` against `((A,B),(C,D))`: 1 of 5).
+
+**Comparing values across pairs.** `normalized_distance` divides by the number of clusters or splits of the two restricted trees, so it lies between 0 (same) and 1 (none shared). In simulations of single-copy rooted trees it was comparable between pairs of different size once roughly 50 or more species are shared; with 10-20 shared species a single change moves it in large steps (5_revision/25_tree_comparator_normalization). Report `shared_species_count` with the value. A chance-corrected version was tested and is not provided: the expected normalized distance of two random trees is already above 0.96 from 10 species. MulRF normalization was not tested; it also contains the copy-structure term.
+
+**Rows and NA values.** Every pair (mode 1) and every gene tree (mode 2) gets a row; there is no filter on the number of shared species. No shared species: `distance`, `maximum_distance` and `normalized_distance` are NA and `shared_species_count` is 0. Shared species but no common cluster or split: `distance` = `maximum_distance` and `normalized_distance` = 1. `maximum_distance` 0 (too few shared species or copies for any cluster or split, for example one shared species, or fewer than four shared leaves for unrooted splits): `normalized_distance` is NA, not 0. A tree that fails with an unexpected error gives NA rows and is listed in `skipped_trees.tsv`. Mode 2 rows are sorted by distance (NA last), mode 1 rows follow the order of the gene-tree list.
 ### PhyloTree_CollapseExpand
 ```
 Description:

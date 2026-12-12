@@ -86,11 +86,11 @@ CASES = {
     "OrthoFilter_Mono": (("--input_taxa", "taxa", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
                           "--output_dir", "out"),
                          "OrthoFilter_Mono", "num_tre_node", "out/pruned_tree/GF1.nwk"),
-    "SpeciesCluster_Distance": (("--mode", "1", "--input_imap", "imap", "--output", "dist.tsv"),
-                                "SpeciesCluster_Distance", "_precompute_gene_tree_features", "dist.tsv"),
-    "SpeciesCluster_Distance_mode2": (("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
-                                       "--output", "dist.tsv"),
-                                      "SpeciesCluster_Distance", "compute_species_cluster_distance", "dist.tsv"),
+    "Tree_Comparator": (("--mode", "1", "--input_imap", "imap", "--output_dir", "out"),
+                        "Tree_Comparator", "_precompute_gene_tree_features", "out/tree_comparator_mode1.tsv"),
+    "Tree_Comparator_mode2": (("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
+                               "--output_dir", "out"),
+                              "Tree_Comparator", "compute_species_cluster_distance", "out/tree_comparator_mode2.tsv"),
 }
 
 
@@ -107,12 +107,12 @@ def test_unexpected_error_in_one_tree_gives_exit_code_1_unless_accepted(tmp_path
     extra = ["--skip_trees_with_errors"] if accept else []
     code = run_main(monkeypatch, tmp_path, command, "--input_GF_list", "gf.txt", *options, *extra)
     assert code == (0 if accept else 1)
-    side = tmp_path / ("dist.tsv.skipped_trees.tsv" if "Distance" in name else "out/skipped_trees.tsv")
+    side = tmp_path / "out/skipped_trees.tsv"
     rows = skipped_rows(side)
     assert [(r["tree_id"], r["stage"], r["category"], r["reason"]) for r in rows] == [
         ("GF2", command, "unexpected_error", "RuntimeError: planted failure")]
     assert (tmp_path / output).exists(), "the other trees are still processed and written"
-    info = json.loads((tmp_path / ("dist.tsv.run_info.json" if "Distance" in name else "out/run_info.json")).read_text())
+    info = json.loads((tmp_path / "out/run_info.json").read_text())
     assert info["n_trees_skipped_by_category"] == {"unexpected_error": 1}
     assert info["status"] == ("finished" if accept else "failed")
     if not accept:

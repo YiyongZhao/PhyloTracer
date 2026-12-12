@@ -51,7 +51,7 @@ def test_deepvar_is_not_described_as_a_variance():
 def test_new_behaviour_is_documented(tmp_path):
     readme = _text("README.md")
     for word in ("skipped_trees.tsv", "run_info.json", "--version", "--threads", "Exit codes",
-                 "SpeciesCluster_Distance", "single_copy_lineage", "Complementary loss"):
+                 "Tree_Comparator", "single_copy_lineage", "Complementary loss"):
         assert word in readme, word
     assert "run_behaviour.rst" in _text("docs", "index.rst")
     for command in ("Phylo_Rooter", "GD_Detector"):

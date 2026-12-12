@@ -54,7 +54,7 @@ def test_every_option_used_in_the_documents_exists():
 
 def test_one_file_commands_take_output_and_all_others_take_output_dir():
     one_file = {c for c, o in OPTIONS.items() if "--output" in o}
-    assert one_file == {"SpeciesCluster_Distance", "GD_Visualizer", "GD_Loss_Visualizer"}
+    assert one_file == {"GD_Visualizer", "GD_Loss_Visualizer"}
     assert all("--output_dir" not in OPTIONS[c] for c in one_file)
     assert all("--output_dir" in o for c, o in OPTIONS.items() if c not in one_file)
 

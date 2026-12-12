@@ -10,6 +10,14 @@ keep their names and order except where inserted as noted below. Several
 modules give different (corrected) results; see Changed and Fixed.
 
 ### Added
+- **`Tree_Comparator --metric mulrf`**: distances on gene copies. RF for two single-copy trees, MulRF
+  (Chaudhary et al. 2013) for a multi-copy tree against a single-copy tree or the species tree (mode 2), and
+  the edge-side multiset distance (a polynomial lower bound of the multi-labelled-tree RF) for two multi-copy
+  trees; unrooted by default, `--rooted` for clusters. Mode 2 reports `species_level_rf` and
+  `copy_structure_term` (MulRF = conflict of the species groupings + a term that depends on the gene tree only;
+  a duplication without conflict gives MulRF > 0). Genes of species absent from the species tree are pruned
+  (`pruned_gene_count`). Checked against MulRFScorer (153 cases), ete3 RF, an explicit MulRF construction and
+  brute-force MUL-tree RF.
 - **GD_Detector `GD_clades` and `GD_clade_ratio`** in `gd_type_<mode>.tsv` (after `GD_ratio`): the
   number and share of mapped gene-tree clades that hold at least one duplication (at most 100 %; the
   measure used to place WGDs, e.g. MAPS). `GD_ratio` keeps its meaning (GD events per clade). Example 10:
@@ -28,6 +36,17 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
+  `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
+  the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`
+  (default `tree_comparator/`) with the files `tree_comparator_mode1.tsv` / `tree_comparator_mode2.tsv`;
+  `skipped_trees.tsv` and `run_info.json` go into that directory. Columns: one core schema for every metric
+  (`metric`, `rooted`, leaf/species counts, `shared_species_count` (now also in mode 2), `distance`,
+  `maximum_distance`, `normalized_distance`), then metric-specific columns; `species_cluster_distance`,
+  `maximum_possible_species_cluster_distance` and `normalized_species_cluster_distance` are now `distance`,
+  `maximum_distance`, `normalized_distance`. New `--threads` (byte-identical output). NA rule: every pair gets a
+  row; no shared species gives NA; a maximum of 0 now gives a normalized distance of NA (was 0.0); one shared
+  species gives distance 0 and maximum 0 (was NA).
 - **HaploFinder conversion-zone scan corrected; `Gene_conversion_zone` and `Gene_conversion_signal_run` in
   `haplofinder_output.tsv` change.** Zones are reported as candidate conversion-like zones, not independently
   validated. (1) Runs are scanned inside chains collinear on both genomes (consecutive pairs at most 50 genes apart

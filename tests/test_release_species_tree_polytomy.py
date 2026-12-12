@@ -70,15 +70,15 @@ def test_orthofilter_mono_refuses_a_polytomous_species_tree(tmp_path):
 
 def test_distance_mode2_accepts_a_polytomous_species_tree(tmp_path):
     write_inputs(tmp_path, {"GF1": TREE_GD}, species_tree=SPECIES_TREE_POLYTOMY)
-    p = cli(tmp_path, "SpeciesCluster_Distance", "--mode", "2", "--input_GF_list", "gf.txt", "--input_imap", "imap",
-            "--input_sps_tree", "sp.nwk", "--output", tmp_path / "d.tsv")
+    p = cli(tmp_path, "Tree_Comparator", "--mode", "2", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--output_dir", tmp_path / "d")
     assert p.returncode == 0, p.stderr[-1500:]
-    assert len((tmp_path / "d.tsv").read_text().splitlines()) == 2
+    assert len((tmp_path / "d" / "tree_comparator_mode2.tsv").read_text().splitlines()) == 2
 
 
 def test_check_species_tree_unit_cases():
     check_species_tree(PhyloTree(SPECIES_TREE), "sp.nwk", "GD_Detector")
-    check_species_tree(PhyloTree(SPECIES_TREE_POLYTOMY), "sp.nwk", "SpeciesCluster_Distance", require_bifurcating=False)
+    check_species_tree(PhyloTree(SPECIES_TREE_POLYTOMY), "sp.nwk", "Tree_Comparator", require_bifurcating=False)
     with pytest.raises(InputError, match="more than once"):
         check_species_tree(PhyloTree("((A,B),(A,C));"), "sp.nwk", "GD_Detector")
     with pytest.raises(InputError, match="single child"):

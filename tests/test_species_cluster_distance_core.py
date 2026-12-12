@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ete3 import Tree
 
-from phylotracer.SpeciesCluster_Distance import (
+from phylotracer.Tree_Comparator import (
     compute_species_cluster_distance,
     compute_species_cluster_distance_between_gene_trees,
 )

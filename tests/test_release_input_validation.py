@@ -343,10 +343,10 @@ def test_rooter_weights_that_do_not_sum_to_one_are_refused(tmp_path):
 
 def test_distance_mode_2_without_species_tree_is_refused(tmp_path):
     write_inputs(tmp_path, {"GF1": TREE_GD})
-    p = cli(tmp_path, "SpeciesCluster_Distance", "--input_GF_list", "gf.txt", "--input_imap", "imap",
-            "--mode", "2", "--output", "distance.tsv")
+    p = cli(tmp_path, "Tree_Comparator", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--mode", "2", "--output_dir", "distance")
     assert_refused(p, tmp_path, "--mode 2 requires --input_sps_tree")
-    assert not list(tmp_path.glob("distance.tsv*")), "a refused run must not leave output files"
+    assert not (tmp_path / "distance").exists(), "a refused run must not leave output files"
 
 
 def test_loss_tracker_gd_node_with_an_unknown_species_is_refused(tmp_path):

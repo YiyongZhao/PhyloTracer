@@ -35,9 +35,9 @@ COMMANDS = {
                          "--output_dir", "out"),
     "TreeTopology_Summarizer": ("--input_imap", "imap", "--visual_top", "1", "--output_dir", "out"),
     "Tree_Visualizer": ("--input_imap", "imap", "--output_dir", "out"),
-    "SpeciesCluster_Distance": ("--mode", "1", "--input_imap", "imap", "--output", "dist.tsv"),
-    "SpeciesCluster_Distance_mode2": ("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
-                                      "--output", "dist.tsv"),
+    "Tree_Comparator": ("--mode", "1", "--input_imap", "imap", "--output_dir", "out"),
+    "Tree_Comparator_mode2": ("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
+                              "--output_dir", "out"),
     "Ortho_Retriever": ("--input_imap", "imap", "--input_gene_length", "len", "--output_dir", "out"),
     "Hybrid_Tracer": ("--input_Seq_GF_list", "aln.txt", "--input_sps_tree", "sp.nwk", "--input_imap", "imap",
                       "--output_dir", "out"),
@@ -96,7 +96,7 @@ def test_option_skips_and_records_the_trees_with_a_warning(tmp_path, name):
     _inputs(tmp_path, {"GF1": TREE_UNMAPPED, "GF2": TREE_OK})
     p = _run(tmp_path, name, "--skip_trees_with_unmapped_genes")
     assert p.returncode == 0 and no_traceback(p), (p.returncode, p.stderr[-2000:])
-    side = (tmp_path / "dist.tsv.skipped_trees.tsv") if "Distance" in name else (tmp_path / "out" / "skipped_trees.tsv")
+    side = tmp_path / "out" / "skipped_trees.tsv"
     rows = skipped_rows(side)
     assert [r["tree_id"] for r in rows] == ["GF1"]
     assert rows[0]["stage"] == "input_check"
@@ -104,11 +104,12 @@ def test_option_skips_and_records_the_trees_with_a_warning(tmp_path, name):
     # warned at the start (pre-flight) and at the end of the run
     assert "1 of 2 gene trees contain 1 gene(s) that are not in --input_imap" in p.stderr
     assert "1 gene trees were SKIPPED because they contain 1 gene(s)" in p.stderr
-    info_path = (tmp_path / "dist.tsv.run_info.json") if "Distance" in name else (tmp_path / "out" / "run_info.json")
+    info_path = tmp_path / "out" / "run_info.json"
     info = json.loads(info_path.read_text())
     assert (info["n_trees_listed"], info["n_trees_skipped"]) == (2, 1)
-    if "Distance" in name:
-        assert "GF1" not in (tmp_path / "dist.tsv").read_text()
+    if name.startswith("Tree_Comparator"):
+        mode = "2" if name.endswith("mode2") else "1"
+        assert "GF1" not in (tmp_path / "out" / f"tree_comparator_mode{mode}.tsv").read_text()
 
 
 @pytest.mark.parametrize("command", ["Hybrid_Tracer", "HaploFinder"])
@@ -159,7 +160,7 @@ def test_many_affected_trees_are_counted_and_all_listed_in_the_file(tmp_path):
 def test_the_distance_module_never_guesses_a_species_from_a_gene_name():
     from ete3 import Tree
 
-    from phylotracer.SpeciesCluster_Distance import build_species_map
+    from phylotracer.Tree_Comparator import build_species_map
 
     tree = Tree("((A_1,B_1),(C_1,D_9));")
     full = {"A_1": "A", "B_1": "B", "C_1": "C", "D_9": "D"}

@@ -38,7 +38,7 @@ from phylotracer.input_checks import (
     remove_partial_outputs,
 )
 from phylotracer.parallel import map_ordered
-from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance
+from phylotracer.Tree_Comparator import compute_species_cluster_distance
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
 # --------------------------
@@ -761,7 +761,7 @@ def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) ->
 def calculate_species_cluster_rf(gene_tree: PhyloTree, species_tree: PhyloTree, unrooted: bool = True) -> float:
     """Normalized species-cluster distance to the species tree (the ``RF`` metric).
 
-    Reuses ``phylotracer.SpeciesCluster_Distance.compute_species_cluster_distance``.
+    Reuses ``phylotracer.Tree_Comparator.compute_species_cluster_distance``.
     Earlier versions called this value "MulRF"; it is a rooted species-cluster
     distance, not the MulRF distance.
     """

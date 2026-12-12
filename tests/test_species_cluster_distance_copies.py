@@ -1,4 +1,4 @@
-"""Species-cluster distance (SpeciesCluster_Distance) must not count gene copies of one
+"""Species-cluster distance (Tree_Comparator) must not count gene copies of one
 species as topological conflict.
 
 Background (review 2026-12-05, A7/A15): a node grouping copies of a single
@@ -14,7 +14,7 @@ import random
 import pytest
 from ete3 import Tree
 
-from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance, compute_species_cluster_distance_between_gene_trees
+from phylotracer.Tree_Comparator import compute_species_cluster_distance, compute_species_cluster_distance_between_gene_trees
 
 SP = Tree("((A,B),(C,D));")
 
