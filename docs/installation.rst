@@ -5,7 +5,7 @@
 Installation
 ============
 
-PhyloTracer requires **Python 3.12** (the only supported version), ete3, HyDe, pandas, numpy, tqdm, pypdf, matplotlib, and pyqt5.
+PhyloTracer requires **Python 3.12** (the only supported version), ete3, HyDe, pandas, numpy, scipy, seaborn, biopython, pillow, tqdm, pypdf and matplotlib; PyQt5 is optional and needed only by the commands that draw trees (``pip install "PhyloTracer[viz]"``).
 
 .. warning::
 
@@ -83,8 +83,7 @@ The commands below take you through every step to accomplish this:
     conda env create -f environment.yml
     conda activate PhyloTracer
 
-    # Alternatively, a convenient one-click installation by using pip
-    chmod +x install_packages.sh
+    # Alternatively, with pip into an existing Python 3.12 (includes PyQt5)
     bash install_packages.sh
 
 Docker
@@ -94,7 +93,7 @@ PhyloTracer is also available as a Docker image for fully reproducible environme
 
 .. code:: bash
 
-    # Build the image
+    # Build the image (base image and package versions are pinned: environment.lock.yml)
     docker build -t phylotracer .
 
     # Run PhyloTracer

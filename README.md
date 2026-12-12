@@ -179,6 +179,7 @@ export QT_QPA_PLATFORM=offscreen
 > pip install PhyloTracer
 > export QT_QPA_PLATFORM=offscreen  # Required for headless/server environments
 > ```
+> Without conda, `pip install "PhyloTracer[viz]"` installs PyQt5 from PyPI. PyQt5 is needed only by the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer, Hybrid_Visualizer, and OrthoFilter_LB / OrthoFilter_Mono with `--visual`); without it these commands stop at once with this advice, and all other commands work.
 
 ### Required dependencies:
 
@@ -194,7 +195,7 @@ export QT_QPA_PLATFORM=offscreen
   * biopython
   * pypdf>=3.0.0
   * pillow
-  * pyqt5 (for visualization modules)
+  * pyqt5 (optional: `pip install "PhyloTracer[viz]"`; only for the commands that draw trees)
   * phyde>=1.0.2 (HyDe Python interface)
     
 Note: PhyloTracer uses basic analysis and visualization functions from [ete3](https://etetoolkit.org/) and evaluates admixture-compatible triplets with [HyDe](https://github.com/pblischak/HyDe).
@@ -273,6 +274,8 @@ Most modules generate task-specific outputs in either the current working direct
 
 ---
 ## Input checks, skipped trees, exit codes and run records
+
+**Output options.** A command that writes one file takes `--output FILE` (SpeciesCluster_Distance, GD_Visualizer, GD_Loss_Visualizer); its `skipped_trees.tsv` is written next to that file as `<FILE>.skipped_trees.tsv`. Every other command writes several files and takes `--output_dir DIR` (default: a command-specific folder in the current directory).
 
 **Version.** `PhyloTracer --version` prints one line, for example `PhyloTracer 1.1.0`.
 

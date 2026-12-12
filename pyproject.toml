@@ -40,6 +40,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# only the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer,
+# Hybrid_Visualizer, OrthoFilter_* --visual) need PyQt5; the CLI says so when it is missing
+viz = [
+    "PyQt5>=5.15,<6",
+]
 dev = [
     "pytest",
     "pytest-cov",

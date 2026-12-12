@@ -27,6 +27,21 @@ modules give different (corrected) results; see Changed and Fixed.
 - **Python 3.12 only** (was 3.9–3.12). 3.13 and later cannot import ete3 (the `cgi` module was removed);
   3.9 and 3.10 have reached end of life. One supported version keeps testing and support simple; the
   conda environment and Docker image provide it.
+- **PyQt5 is optional** (`pip install "PhyloTracer[viz]"`). The commands that draw trees
+  (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer, Hybrid_Visualizer, OrthoFilter_LB/Mono `--visual`)
+  now stop at once with installation advice when PyQt5 is missing. Before, a pip installation (which never
+  installed PyQt5) failed with `TypeError: 'NoneType' object is not callable`, and OrthoFilter_LB `--visual`
+  skipped every tree as an unexpected error.
+- **Docker image**: base image pinned to `continuumio/miniconda3:26.7.1-1`; packages pinned in the new
+  `environment.lock.yml` (the versions the tests ran with); `libgl1-mesa-glx`, which current Debian no
+  longer has, replaced by `libgl1`.
+- **install_packages.sh**: one copy (the stale copy inside the package, which installed `pypdf4` and no
+  HyDe, was removed); it now checks for Python 3.12 and installs this checkout with `.[viz]`.
+- **Output options documented**: `--output FILE` for the three commands that write one file,
+  `--output_dir DIR` for all others (README, "Input checks ..."). A test now checks that every option
+  used in README, docs and example scripts exists.
+- **example_data/run_command.ipynb / .html removed**: the notebook used seven options that no longer
+  exist and pre-1.0 paths; `example_data/run_all_examples.sh` is the maintained example runner.
 - **Running a module directly** (`python -m phylotracer.<Module>` or `python phylotracer/<Module>.py`) is now
   the same as `PhyloTracer <Module>`: the 14 modules' own argument parsers are gone, so a direct run gets the
   input checks, `skipped_trees.tsv`, `run_info.json` and exit codes, and takes the documented options.

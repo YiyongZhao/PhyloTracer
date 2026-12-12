@@ -1212,6 +1212,28 @@ def _normalize_input_paths(args):
     return temp_files_to_cleanup
 
 
+# Commands that draw trees with ete3's TreeStyle; ete3 needs PyQt5 for that.
+TREE_RENDERING_COMMANDS = ("Tree_Visualizer", "GD_Visualizer", "GD_Loss_Visualizer", "Hybrid_Visualizer")
+TREE_RENDERING_ADVICE = (
+    'it draws trees with ete3, which needs PyQt5. Install it with  pip install "PhyloTracer[viz]"  '
+    "or  conda install -c conda-forge pyqt=5  (on a server without a display also set QT_QPA_PLATFORM=offscreen)"
+)
+
+
+def _needs_tree_rendering(args) -> bool:
+    if args.command in TREE_RENDERING_COMMANDS:
+        return True
+    return args.command in ("OrthoFilter_LB", "OrthoFilter_Mono") and bool(getattr(args, "visual", False))
+
+
+def _tree_rendering_available() -> bool:
+    try:
+        from ete3 import TreeStyle  # noqa: F401  (ete3 defines it only when PyQt5 can be imported)
+    except ImportError:
+        return False
+    return True
+
+
 def main():
     global CURRENT_COMMAND
     if sys.version_info.major == 2:
@@ -1230,6 +1252,9 @@ def main():
     args = _parser.parse_args()
     if args.command == "Ortho_Retriever" and not args.input_synteny_blocks and args.synteny_threshold is not None:
         _parser.error("Ortho_Retriever --synteny_threshold requires --input_synteny_blocks")
+    if _needs_tree_rendering(args) and not _tree_rendering_available():
+        what = f"{args.command} --visual" if args.command.startswith("OrthoFilter_") else args.command
+        _parser.error(f"{what}: {TREE_RENDERING_ADVICE}")
     if args.command == "HaploFinder":
         has_hybrid = bool(args.hyb_sps)
         has_parents = bool(args.parental_sps)

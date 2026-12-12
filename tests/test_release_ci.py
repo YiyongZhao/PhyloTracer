@@ -58,7 +58,7 @@ def test_workflow_is_valid_yaml():
     yaml = pytest.importorskip("yaml")
     with open(WORKFLOW, encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
-    assert set(data["jobs"]) == {"lint", "test", "examples", "package"}
+    assert set(data["jobs"]) == {"lint", "test", "examples", "package", "docker"}
     for name, job in data["jobs"].items():
         assert job["runs-on"] == "ubuntu-latest" and job["steps"], name
         for step in job["steps"]:
