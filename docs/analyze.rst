@@ -520,10 +520,12 @@ Optional Parameters:
 
 Output:
     - ``hyde_out.txt``            Full HyDe output table with columns: P1, Hybrid, P2, Zscore, Pvalue, Gamma, and site-pattern counts (AAAA, AAAB, AABA, AABB, AABC, ABAA, ABAB, ABAC, ABBA, BAAA, ABBC, CABC, BACA, BCAA, ABCD).
-    - ``hyde_filtered_out.txt``   Tests with P < 0.05 / m, |Z| not the sentinel 99999.9 and 0 < gamma < 1,
-      where m is the number of triples in the same HyDe run (one GD node, ``--split_groups`` batch and
-      outgroup species): a Bonferroni correction per HyDe run, not across runs. ``hyde_out.txt`` keeps
-      all raw P-values for another correction.
+    - ``hyde_filtered_out.txt``   Tests rejected by the Benjamini-Hochberg procedure at a false discovery
+      rate of 0.05 over all tests of the run (every GD node, ``--split_groups`` batch and outgroup species
+      together), with |Z| not the sentinel 99999.9 and 0 < gamma < 1. The correction does not depend on
+      the number of ``--split_groups`` batches (earlier versions: P < 0.05 / triples of the same HyDe run,
+      a Bonferroni correction per HyDe run). ``hyde_out.txt`` keeps all raw P-values for another
+      correction.
 
 Example:
     .. code-block:: bash

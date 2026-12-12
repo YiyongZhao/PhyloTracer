@@ -28,6 +28,13 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Hybrid_Tracer significance filter: Benjamini-Hochberg over the whole run** (design choice
+  2026-12-12). `hyde_filtered_out.txt` keeps the tests rejected at FDR 0.05 over all tests of the run
+  (every GD node, `--split_groups` batch and outgroup species), with the same |Z| and gamma checks;
+  before, P < 0.05 / triples of the same HyDe run, so the filter depended on `--split_groups`. On
+  the raw outputs of the 70-replicate simulation test: calls in 17/50 replicates without and
+  17/20 with an allopolyploid origin (per-run Bonferroni 22/50 and 17/20). `hyde_summary.txt`
+  gains a `hyde_filter` row naming the filter. Example 15: the filtered table is unchanged.
 - **OrthoFilter_Mono decides per gene by default** (`--method nested`). The purity rule examined a lineage
   only at purity >= 0.9 and stopped at `--purity_cutoff` 0.95, so one misplaced gene was removed only when
   its host lineage had 9-18 genes (injection test: 0 of 4,500 in small simulated lineages, 53 % on the example).
@@ -311,8 +318,8 @@ modules give different (corrected) results; see Changed and Fixed.
   only by older versions (HaploFinder `color_label.txt`, `gd_pairs_dotplot.*`,
   `gene_conversion*.txt`; GD_Loss_Visualizer `gd_loss_pie_visualizer.png`) were
   removed.
-- Hybrid_Visualizer cannot recompute Hybrid_Tracer's per-matrix Bonferroni
-  threshold from `hyde_out.txt`; drawing that file still shows non-significant
+- Hybrid_Visualizer does not recompute Hybrid_Tracer's significance filter
+  (Benjamini-Hochberg over the run) from `hyde_out.txt`; drawing that file still shows non-significant
   records (a warning is logged). Use `hyde_filtered_out.txt`.
 - HaploFinder: with no speciation (red) pairs the projection is never confident
   (previously duplication pairs alone could make it confident).

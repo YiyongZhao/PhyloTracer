@@ -5,6 +5,7 @@ gd_events_total	348
 gd_events_skipped_no_outgroup	0
 hyde_triples_tested	3
 hyde_triples_filtered	1
+hyde_filter	Benjamini-Hochberg FDR q=0.05 over all tests of the run
 
 node	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples
 S14	47	0	0	0
