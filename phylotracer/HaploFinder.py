@@ -1547,6 +1547,15 @@ def _gene_ranks(dict_gff: dict) -> Dict[str, int]:
     return ranks
 
 
+def _chromosome_last_rank(ranks: Dict[str, int], dict_gff: dict) -> Dict[str, int]:
+    last: Dict[str, int] = {}
+    for gene, rank in ranks.items():
+        chrom = dict_gff[gene][0]
+        if rank > last.get(chrom, -1):
+            last[chrom] = rank
+    return last
+
+
 def collinear_chains(points: list, max_gap: int = CONV_MAX_GAP_GENES) -> List[list]:
     """Split the pairs of one chromosome pair into collinear chains.
 
@@ -1589,6 +1598,7 @@ def find_conversion_zones_with_ids_to_file(
     projection_map: dict = None,
     min_run: int = 5,
     max_gap: int = CONV_MAX_GAP_GENES,
+    terminal_zones: bool = True,
 ) -> list:
     """Scan for candidate conversion-like zones (not independently validated).
 
@@ -1598,19 +1608,26 @@ def find_conversion_zones_with_ids_to_file(
     of consecutive signal-colour pairs whose length, counted as
     min(distinct species_a genes, distinct species_b genes), is at least
     ``min_run`` (``--min_conv_run``), with at least one background-colour pair
-    of the same chain immediately before AND after it. Background/signal
+    of the same chain immediately before AND after it; at a chromosome end
+    (the run ends its chain and that chain end lies within ``max_gap`` genes
+    of the first or last gene of the species_b chromosome) background on the
+    other side suffices, provided the chain runs away from that chromosome
+    end (``terminal_zones``). Background/signal
     colours: red/blue on a primary projection (speciation pairs expected),
     blue/red on a homeologous one; without a projection, from the mode and
     chromosome numbers as before. No significance test is made. A zone record
-    lists the signal pairs plus the flanking background pair on each side.
+    lists the signal pairs plus the flanking background pair on each side
+    that has one.
 
-    Blind spots: a run that reaches a chain end (a chromosome end or a break
-    in collinearity) has background on one side only and is not reported; only the
+    Blind spots: a run that reaches a chain end away from a chromosome end
+    (a break in collinearity) has background on one side only and is not
+    reported; a run covering a whole chain is not reported; only the
     chromosome pairs passed in are scanned; regions without gene pairs cannot
     be seen.
     """
     ranks_a = _gene_ranks(dict_gff1)
     ranks_b = _gene_ranks(dict_gff2)
+    last_b = _chromosome_last_rank(ranks_b, dict_gff2) if terminal_zones else {}
 
     def _colours(chrom1: str, chrom2: str):
         chr_b_num = _normalize_chr_num(chrom2)
@@ -1669,7 +1686,17 @@ def find_conversion_zones_with_ids_to_file(
                 left_bg = left is not None and left[0] == bg_color
                 right_bg = right is not None and right[0] == bg_color
                 if not (left_bg and right_bg):
-                    continue
+                    if not terminal_zones or not (left_bg or right_bg):
+                        continue
+                    if left is not None and not left_bg or right is not None and not right_bg:
+                        continue
+                    open_rb = points[chain[0] if left is None else chain[-1]][1]
+                    other_rb = points[chain[-1] if left is None else chain[0]][1]
+                    end_rb = 0 if open_rb <= last_b[chrom2] - open_rb else last_b[chrom2]
+                    # the open chain end must lie near a species_b chromosome end, and
+                    # the chain must run away from that end
+                    if abs(open_rb - end_rb) > max_gap or abs(other_rb - end_rb) <= abs(open_rb - end_rb):
+                        continue
                 sig_pairs = [indexed_pairs[i][1:] for i in members]
                 run_len = _run_length(sig_pairs)
                 if run_len < min_run:
