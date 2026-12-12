@@ -285,6 +285,9 @@ modules give different (corrected) results; see Changed and Fixed.
   the maximum support over all nodes, root included, so a 0-1 tree whose root carries a label
   above 1 was taken as 0-100 and not scaled; it now uses `infer_support_scale` (non-root internal
   nodes only). Other trees are scaled as before.
+- **Warning for internal nodes with non-numeric names corrected** (audit round 2). It said their
+  supports are "treated as missing"; they keep ete3's default 1.0 and count as fully supported,
+  so support cutoffs keep them. Wording only.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
