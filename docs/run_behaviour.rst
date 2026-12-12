@@ -33,6 +33,10 @@ option, the file and the line:
   ``GD_Loss_Tracker``, ``Hybrid_Tracer``, ``HaploFinder``, ``Tree_Visualizer
   --visual_gd``). ``SpeciesCluster_Distance`` and the other visualizers accept
   polytomies;
+- a species is named ``S`` followed by a number (``S1``, ``S12``) and the command
+  is one of those listed above (``Tree_Visualizer`` with or without
+  ``--visual_gd``): they name the internal nodes of the species tree ``S0``,
+  ``S1``, ... and would confuse the two. Rename such species;
 - an option value cannot be used (for example ``--weights`` that do not sum to 1).
 
 Skipped trees

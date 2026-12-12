@@ -288,6 +288,11 @@ modules give different (corrected) results; see Changed and Fixed.
 - **Warning for internal nodes with non-numeric names corrected** (audit round 2). It said their
   supports are "treated as missing"; they keep ete3's default 1.0 and count as fully supported,
   so support cutoffs keep them. Wording only.
+- **Species named `S<number>` are refused by the reconciling commands** (audit round 2). These
+  commands name the species tree's internal nodes `S0`, `S1`, ... and look them up by name: with
+  species `S1`-`S4`, GD_Detector skipped the tree ('Node not found') and GD_Loss_Tracker reported
+  one of two GD events. Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
+  Hybrid_Tracer, HaploFinder and Tree_Visualizer now stop with exit 2 and name the species.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
