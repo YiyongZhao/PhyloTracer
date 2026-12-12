@@ -320,7 +320,7 @@ class TestConversionZoneIndexing:
                 gff_b[gene_b] = [target_chr, str(idx + 1), str(idx + 1), "+", "."]
 
         records = find_conversion_zones_with_ids_to_file(
-            data, gff_a, gff_b, mode="intra", chrs_per_subgenome=10
+            data, gff_a, gff_b, mode="intra", chrs_per_subgenome=10, min_run=3
         )
 
         by_zone = {}

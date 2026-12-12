@@ -413,6 +413,7 @@ haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, hel
 # --- gene conversion detection (refactored) ---
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
+haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
 # Genes missing from --input_imap: every command that reads a gene-tree list and
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
@@ -1036,6 +1037,7 @@ def handle_haplofinder(cli_args):
         cli_args.visual_chr_a, cli_args.visual_chr_b, size,
         min_pairs=cli_args.min_conv_pairs,
         min_shared_pairs=cli_args.min_shared_pairs,
+        min_conv_run=cli_args.min_conv_run,
         pair_source_dict=pair_source_dict,
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
