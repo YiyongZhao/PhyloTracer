@@ -28,6 +28,9 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Hybrid_Tracer: `get_dynamic_basal_set_for_gd` calls `Phylo_Rooter.get_outgroup_layers`** (rooter step 7,
+  2026-12-12) instead of keeping its own copy of the walk; same result on every species subset of four test
+  species trees. No module calls the function at present.
 - **Phylo_Rooter: `stat_matrix.csv` has one row per input tree and records how each root was chosen** (rooter
   step 5, 2026-12-12). New columns `root_method`, `outgroup_type`, `outgroup_species`, `outgroup_layer`,
   `outgroup_conflict`, `score_gap`, `ambiguous` (1 = tied best score) in both modes; they replace the `root_basis`

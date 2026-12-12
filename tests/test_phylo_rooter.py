@@ -457,3 +457,19 @@ def test_step5_outgroup_type_absent_and_species_names():
     from phylotracer.Phylo_Rooter import _outgroup_type
     assert _outgroup_type(Tree("((A_1,B_1),(C_1,D_1));"), {"O"}) == ("absent", "NA")
     assert _outgroup_type(Tree("((O_1,B_1),(C_1,D_1));"), {"O"}, {"O": "Outgroupia"}) == ("single_copy", "Outgroupia")
+
+
+# ---- step 7: Hybrid_Tracer uses the Phylo_Rooter outgroup layers ----
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step7_hybrid_tracer_basal_set_is_the_first_outgroup_layer_and_unchanged():
+    import itertools
+    from phylotracer.Hybrid_Tracer import get_dynamic_basal_set_for_gd
+    for nwk in ("(((A,B),O2),O1);", "(O1,(O2,(((A,B),(C,D)),((E,F),(G,H)))));", "((A,B,C),(D,(E,F)));",
+                "((((A,B),C),D),((E,F),(G,(H,I))));"):
+        sp = Tree(nwk)
+        names = sp.get_leaf_names()
+        for k in range(0, len(names) + 1):
+            for sub in itertools.combinations(names, k):
+                sub = set(sub)
+                assert get_dynamic_basal_set_for_gd(sub, sp) == _old_dynamic_basal_set(sub, sp)
