@@ -521,6 +521,7 @@ def select_alien_tips_for_removal(
     target_clade: str,
     final_purity: float,
     max_remove_fraction: float,
+    max_remove_total=None,
 ) -> set:
     """Select alien tips for removal based on ranked combined scores.
 
@@ -531,6 +532,8 @@ def select_alien_tips_for_removal(
         target_clade (str): Target clade label.
         final_purity (float): Target purity for the dominant lineage after pruning.
         max_remove_fraction (float): Maximum fraction of tips removable from the lineage.
+        max_remove_total (int, optional): Tips the tree may still lose (the
+            per-tree cap minus the tips already removed); None means no tree cap.
 
     Returns:
         set: Leaf names selected for removal.
@@ -541,6 +544,8 @@ def select_alien_tips_for_removal(
     target_count, total_count = count_clade_leaves(dominant_root, leaf_to_clade, target_clade)
     alien_count = total_count - target_count
     max_remove = max(int(max_remove_fraction * total_count), 1)
+    if max_remove_total is not None:
+        max_remove = min(max_remove, max_remove_total)
     alien_clade_counts = Counter(
         leaf_to_clade.get(leaf.name, "")
         for leaf in dominant_root.iter_leaves()
@@ -620,6 +625,12 @@ def prune_all_clades(
 ) -> object:
     t = Phylo_t.copy()
     species_depths = compute_species_tree_depths(species_tree)
+    # --max_remove_fraction also caps the whole tree: at most
+    # max(int(fraction * original tips), 1) tips over all rounds, target
+    # clades and lineages. Without it the per-lineage cap was recomputed on the
+    # pruned tree in every round and the total could exceed the fraction.
+    tree_cap = max(int(max_remove_fraction * len(t.get_leaf_names())), 1)
+    removed_total = 0
 
     # Iterative pruning: after each round, recompute dominant lineages and
     # candidate scores on the updated tree until no additional tips are removed.
@@ -634,6 +645,9 @@ def prune_all_clades(
 
         round_remove = set()
         for target_clade in present_clades:
+            remaining = max(tree_cap - removed_total - len(round_remove), 0)
+            if remaining == 0:
+                break
             remove_set = prune_one_clade_in_tree(
                 t=t,
                 species_tree=species_tree,
@@ -649,6 +663,7 @@ def prune_all_clades(
                 max_remove_fraction=max_remove_fraction,
                 log_handle=log_handle,
                 tre_ID=tre_ID,
+                remove_budget=remaining,
             )
             round_remove.update(remove_set)
 
@@ -660,6 +675,7 @@ def prune_all_clades(
             import logging
             logging.warning("All tips marked for removal; skipping prune to avoid ETE3 crash")
             break
+        removed_total += len(round_remove)
         t.prune(keep, preserve_branch_length=True)
 
     return t
@@ -679,6 +695,7 @@ def prune_one_clade_in_tree(
     max_remove_fraction: float,
     log_handle,
     tre_ID: str,
+    remove_budget=None,
 ) -> set:
     def to_original_gene_name(leaf_name: str) -> str:
         clade, gene_id = parse_leaf_components(leaf_name)
@@ -726,6 +743,10 @@ def prune_one_clade_in_tree(
             target_clade,
             final_purity,
             max_remove_fraction,
+            max_remove_total=(
+                None if remove_budget is None
+                else max(remove_budget - len(removal_set), 0)
+            ),
         )
 
         dominant_target_count, dominant_total_count = count_clade_leaves(

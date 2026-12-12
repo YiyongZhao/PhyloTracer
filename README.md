@@ -609,8 +609,13 @@ $$
 * **Formula:**
   
 $$
-\text{max remove}=\max\left(\text{max remove fraction}\times\text{N}\_{\text{dominant tips}},1\right)
+\text{max remove}=\max\left(\lfloor\text{max remove fraction}\times\text{N}\_{\text{dominant tips}}\rfloor,1\right)
 $$
+
+The same fraction also caps the whole tree: over all pruning rounds, target clades and lineages,
+at most $\max(\lfloor\text{max remove fraction}\times\text{N}\_{\text{tree tips}}\rfloor,1)$ tips are removed
+(N counted before pruning). Before 1.1.0 the lineage cap was recomputed on the pruned tree in every round,
+so the total could exceed the fraction.
 
 ```
 Description:
@@ -625,7 +630,7 @@ Optional parameters:
     --support_cutoff        nested only: minimum support (0-100) of the split that nests a gene, default = 70
     --remove_clusters       nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False
     --purity_cutoff         purity only: target purity for dominant lineage, default = 0.95
-    --max_remove_fraction   purity only: maximum fraction of tips allowed to be removed, default = 0.5
+    --max_remove_fraction   purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all rounds (at least one tip), default = 0.5
     --visual                If set, export before/after pruning visualization PDFs, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:

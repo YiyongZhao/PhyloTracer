@@ -226,7 +226,7 @@ Required Parameters:
 
 Optional Parameters:
     - ``--purity_cutoff``           Target purity for dominant lineage (default is 0.95).
-    - ``--max_remove_fraction``     Maximum fraction of tips allowed to be removed (default is 0.5).
+    - ``--max_remove_fraction``     (``--method purity`` only) Maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip; default is 0.5).
     - ``--visual``                  Visualize results before and after filtering.
     - ``--output_dir``              Output directory (default: current working directory).
 

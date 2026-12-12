@@ -247,6 +247,12 @@ modules give different (corrected) results; see Changed and Fixed.
   de-duplicated by the species_b gene alone, so of several species_a paralogs only the first in
   tree order kept its ortholog, and swapping `--species_a`/`--species_b` changed the output.
   Bundled example 17: 490 -> 501 pairs (11 red ortholog pairs added, other rows unchanged).
+- **OrthoFilter_Mono `--method purity`: `--max_remove_fraction` caps the whole tree** (audit
+  round 2). The cap was recomputed in every pruning round and for every target clade and lineage,
+  so a tree could lose more tips than the fraction allows (33 tips, fraction 0.05: 2 removed, cap 1).
+  At most max(int(fraction x tips), 1) tips are now removed per tree over all rounds; the
+  per-lineage cap is kept. Purity pruning can only remove fewer tips than before; where the cap
+  binds it no longer equals the 1.0 code. The default `--method nested` and example 07 are unchanged.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
