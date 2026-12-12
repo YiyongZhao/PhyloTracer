@@ -428,13 +428,28 @@ def test_homolog_pair_map(tmp_path):
         read_homolog_pair_map(str(tmp_path / "empty.tsv"))
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (API only, the map is not a command-line option): a pair line 'chr1<TAB>chr2' is taken "
-    "for a header and dropped, so chromosome chr1 can never be paired with chr2"))
+# Fixed 2026-12-12 (was a strict xfail; API only): a pair line 'chr1<TAB>chr2' was taken for a header and dropped.
 def test_homolog_pair_map_keeps_a_chr1_chr2_pair(tmp_path):
     path = tmp_path / "map.tsv"
     path.write_text("chr1\tchr2\nchr3\tchr4\n")
     assert read_homolog_pair_map(str(path)) == [("chr1", "chr2"), ("chr3", "chr4")]
+
+
+def test_homolog_pair_map_header_rule(tmp_path):
+    path = tmp_path / "map.tsv"
+    # a header is recognised only on the first non-comment line, and only with a known header text
+    path.write_text("# comment\nChrom_A\tChrom_B\nA01\tB01\n")
+    assert read_homolog_pair_map(str(path)) == [("A01", "B01")]
+    path.write_text("A01\tB01\nchr_a\tchr_b\n")       # not first: a pair (and not in the lens -> error)
+    assert read_homolog_pair_map(str(path)) == [("A01", "B01"), ("chr_a", "chr_b")]
+    with pytest.raises(ValueError, match="chr_a .*not present in donor lens"):
+        read_homolog_pair_map(str(path), [["A01", 1]], [["B01", 1]])
+    for first in ("chr1\tchr2", "chrom1\tchrom2", "chrA\tchrB"):
+        path.write_text(first + "\n")
+        assert read_homolog_pair_map(str(path)) == [tuple(first.split("\t"))]
+    # header-like names that are real chromosomes of the lens lists are data
+    path.write_text("chr_a\tchr_b\n")
+    assert read_homolog_pair_map(str(path), [["chr_a", 1]], [["chr_b", 1]]) == [("chr_a", "chr_b")]
 
 
 def test_hybrid_subgenome_by_nearest_parent():

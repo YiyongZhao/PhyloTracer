@@ -1358,6 +1358,12 @@ def infer_homolog_pairs_from_collinearity(
     return homolog_pairs
 
 
+#: Header lines accepted by ``read_homolog_pair_map`` (first line only, case-insensitive).
+HOMOLOG_PAIR_MAP_HEADERS = frozenset({
+    ("chr_a", "chr_b"), ("chrom_a", "chrom_b"), ("chromosome_a", "chromosome_b"),
+})
+
+
 def read_homolog_pair_map(
     map_path: str,
     lens_1: list = None,
@@ -1369,12 +1375,17 @@ def read_homolog_pair_map(
 
         chr_a    chr_b
 
-    Blank lines and comment lines starting with ``#`` are ignored. A header
-    line using labels such as ``chr_a`` / ``chr_b`` is also ignored.
+    Blank lines and comment lines starting with ``#`` are ignored. Header
+    rule: only the first other line can be a header, and only when its two
+    columns are, ignoring case, ``chr_a``/``chr_b``, ``chrom_a``/``chrom_b`` or
+    ``chromosome_a``/``chromosome_b`` (and, when lens lists are given, the two
+    names are not chromosomes of them). Every other line is a pair; earlier
+    versions also dropped lines such as ``chr1<TAB>chr2`` as headers.
     """
     valid_a = {row[0] for row in lens_1} if lens_1 else None
     valid_b = {row[0] for row in lens_2} if lens_2 else None
     homolog_pairs: List[Tuple[str, str]] = []
+    first_line = True
 
     with open(map_path, encoding="utf-8") as handle:
         for line_no, raw in enumerate(handle, start=1):
@@ -1389,10 +1400,13 @@ def read_homolog_pair_map(
                     f"Invalid chromosome-pair line {line_no} in {map_path}: {raw.rstrip()}"
                 )
             chr_a, chr_b = parts[0].strip(), parts[1].strip()
-            lower_a, lower_b = chr_a.lower(), chr_b.lower()
-            if lower_a in {"chr_a", "chr1", "chrom_a", "chrom1"} and lower_b in {
-                "chr_b", "chr2", "chrom_b", "chrom2"
-            }:
+            is_first, first_line = first_line, False
+            if (
+                is_first
+                and (chr_a.lower(), chr_b.lower()) in HOMOLOG_PAIR_MAP_HEADERS
+                and not (valid_a is not None and chr_a in valid_a)
+                and not (valid_b is not None and chr_b in valid_b)
+            ):
                 continue
             if valid_a is not None and chr_a not in valid_a:
                 raise ValueError(
