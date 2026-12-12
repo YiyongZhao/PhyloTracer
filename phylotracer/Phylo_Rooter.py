@@ -34,8 +34,10 @@ from phylotracer import (
 )
 from phylotracer.input_checks import (
     describe_exception,
+    PREFLIGHT_STAGE,
     record_skipped_tree,
     remove_partial_outputs,
+    skipped_trees,
 )
 from phylotracer.parallel import map_ordered
 from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance
@@ -742,6 +744,34 @@ def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object
 
 
 
+STAT_MATRIX_ROOT_COLUMNS = ["root_method", "outgroup_type", "outgroup_species", "outgroup_layer",
+                            "outgroup_conflict", "score_gap", "ambiguous"]
+
+
+def _outgroup_type(tree: object, outgroup_species: set, species_names=None) -> tuple:
+    """``(outgroup_type, outgroup_species)`` of an unrooted gene tree.
+
+    ``outgroup_type``: ``single_copy`` (one outgroup gene), ``monophyletic_multi``
+    (several outgroup genes on one side of a branch), ``non_monophyletic``
+    (several outgroup genes, no such branch) or ``absent`` (no outgroup gene,
+    or no ingroup gene). ``outgroup_species``: the outgroup species of the
+    tree, ``;``-separated, named through ``species_names`` when given.
+    """
+    leaves = tree.get_leaf_names()
+    present = sorted({_leaf_species(name) for name in leaves} & set(outgroup_species))
+    n_out = sum(1 for name in leaves if _leaf_species(name) in outgroup_species)
+    if n_out == 0 or n_out == len(leaves):
+        kind = "absent"
+    elif n_out == 1:
+        kind = "single_copy"
+    elif _clean_outgroup_candidate(tree, outgroup_species) is not None:
+        kind = "monophyletic_multi"
+    else:
+        kind = "non_monophyletic"
+    names = sorted((species_names or {}).get(sp, sp) for sp in present)
+    return kind, ";".join(names) if names else "NA"
+
+
 ROOT_MODES = ("outgroup_first", "composite")
 # Former name of ``composite``, still accepted (with a warning).
 ROOT_MODE_ALIASES = {"score": "composite"}
@@ -1111,11 +1141,20 @@ def root_one_tree(
     dir_path: str,
     root_mode: str = "outgroup_first",
     manual_outgroup=None,
+    species_names=None,
 ):
-    """Root one gene tree, write ``<tree_id>.nwk`` and return its statistics row.
+    """Root one gene tree, write ``<tree_id>.nwk`` and return its ``stat_matrix.csv`` row.
 
-    Returns ``None`` for trees written without scoring (one species, at most
-    three genes, or no root candidate).
+    Every tree gets a row; ``root_method`` says how its root was chosen:
+    ``outgroup`` (clean outgroup branch), ``outgroup_rule`` (S_IO/S_AD rule),
+    ``composite`` (six-criterion score, composite mode), ``composite_fallback``
+    (six-criterion score in outgroup_first mode when the rule has no
+    candidate), ``midpoint_skipped`` (one species or at most three genes;
+    written midpoint-rooted) or ``no_candidate`` (written as read). The row
+    also holds ``outgroup_type``, ``outgroup_species`` (names via
+    ``species_names``, renamed ID -> species), ``outgroup_layer``,
+    ``outgroup_conflict``, ``score_gap`` (best minus second-best candidate
+    score; 0 for a tie) and ``ambiguous`` (1 when the best score is tied).
 
     ``root_mode="outgroup_first"`` (default): if one branch separates exactly the
     genes of the outgroup species, the tree is rooted there without scoring
@@ -1150,7 +1189,7 @@ def root_one_tree(
             dir_path,
             source_tree_path=tree_path,
         )
-        return None
+        return {"Tree": f"{tree_id}_1", "root_method": "midpoint_skipped"}
 
     # 3. Canonical starting tree (independent of the input's root),
     #    depth annotation & basal filtering
@@ -1162,13 +1201,17 @@ def root_one_tree(
     outgroup = resolve_outgroup(current_gene_species, renamed_species_tree, manual_outgroup)
     dynamic_basal_set = outgroup["species"]
 
+    outgroup_type, outgroup_species = _outgroup_type(Phylo_t2, dynamic_basal_set, species_names)
+
     def _outgroup_fields(rooted):
         return {
+            "outgroup_type": outgroup_type,
+            "outgroup_species": outgroup_species,
             "outgroup_layer": outgroup["layer"],
             "outgroup_source": outgroup["source"],
             "outgroup_conflict": outgroup_layer_conflict(rooted, outgroup["species"], outgroup["second"]),
         }
-    def _write_fixed_root(candidate, basis):
+    def _write_fixed_root(candidate, basis, score_gap="NA", ambiguous=0):
         best_tree = _materialize_root_candidate(Phylo_t2, candidate)
         best_tree.resolve_polytomy(recursive=True)
         outgroup_fields = _outgroup_fields(best_tree)   # before the leaves are renamed back
@@ -1190,7 +1233,10 @@ def root_one_tree(
             "gd_consistency": gd_consistency,
             "RF": RF,
             "root_basis": basis,
+            "root_method": basis,
             **outgroup_fields,
+            "score_gap": score_gap,
+            "ambiguous": ambiguous,
         }
 
     if root_mode == "outgroup_first":
@@ -1199,7 +1245,8 @@ def root_one_tree(
             return _write_fixed_root(clean, "outgroup")
         ruled = outgroup_rule_root(Phylo_t2, dynamic_basal_set, renamed_species_tree)
         if ruled is not None:
-            return _write_fixed_root(ruled["candidate"], "outgroup_rule")
+            gap = "NA" if np.isnan(ruled["gap"]) else ruled["gap"]
+            return _write_fixed_root(ruled["candidate"], "outgroup_rule", gap, int(ruled["n_tied"] > 1))
 
     # composite: the earlier outgroup-candidate enumeration, scored with GD and
     # statistical candidates. outgroup_first reaches this point only when the
@@ -1253,7 +1300,7 @@ def root_one_tree(
             dir_path,
             source_tree_path=tree_path,
         )
-        return None
+        return {"Tree": f"{tree_id}_1", "root_method": "no_candidate", **_outgroup_fields(Phylo_t2)}
 
     # ==========================================
     # Single-stage scoring: compute all metrics including RF
@@ -1302,6 +1349,11 @@ def root_one_tree(
 
     record = best_row.to_dict()
     record.update(outgroup_fields)
+    finite = sorted((float(x) for x in current_df["score"] if not np.isnan(x)), reverse=True)
+    tied = sum(1 for x in finite if x >= finite[0] - _SCORE_TIE_TOLERANCE) if finite else 0
+    record["ambiguous"] = int(tied > 1)
+    record["score_gap"] = 0.0 if tied > 1 else (finite[0] - finite[1] if len(finite) > 1 else "NA")
+    record["root_method"] = "composite" if root_mode == "composite" else "composite_fallback"
     if root_mode == "outgroup_first":
         record["root_basis"] = "score"
     return record
@@ -1348,7 +1400,7 @@ _ROOTING_CONTEXT: dict = {}
 
 
 def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path,
-                         root_mode="outgroup_first", manual_outgroup=None):
+                         root_mode="outgroup_first", manual_outgroup=None, species_names=None):
     """Store what every tree needs; runs once per worker process."""
     _ROOTING_CONTEXT.clear()
     _ROOTING_CONTEXT.update(
@@ -1359,6 +1411,7 @@ def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tre
         dir_path=dir_path,
         root_mode=root_mode,
         manual_outgroup=manual_outgroup,
+        species_names=species_names,
     )
 
 
@@ -1377,6 +1430,7 @@ def _root_tree_task(item):
             context["dir_path"],
             context.get("root_mode", "outgroup_first"),
             manual_outgroup=context.get("manual_outgroup"),
+            species_names=context.get("species_names"),
         )
     except Exception as exc:
         # one unusable tree must not stop the batch
@@ -1394,6 +1448,7 @@ def root_main(
     threads: int = 1,
     root_mode: str = "outgroup_first",
     manual_outgroup=None,
+    species_names=None,
 ) -> None:
     """Root gene trees and select optimal candidates using staged scoring.
 
@@ -1415,6 +1470,9 @@ def root_main(
         manual_outgroup (set, optional): outgroup species (renamed IDs) from
             ``--outgroup``; a tree without any of them uses its dynamic
             outgroup layer.
+        species_names (dict, optional): renamed species ID -> species name,
+            for the ``outgroup_species`` column of ``stat_matrix.csv``, which
+            has exactly one row per input tree.
 
     Returns:
         None
@@ -1468,21 +1526,29 @@ def root_main(
             threads=threads,
             initializer=_init_rooting_worker,
             initargs=(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path, root_mode,
-                      manual_outgroup),
+                      manual_outgroup, species_names),
         )
         basis_rows = []
         for tree_id, tree_path, record, skip_reason in results:
             pbar.set_description(f"Processed {tree_id}")
             if skip_reason is not None:
                 record_skipped_tree(tree_id, tree_path, "Phylo_Rooter", skip_reason)
+                stat_matrix.append({"Tree": f"{tree_id}_1", "root_method": "not_rooted"})
                 basis_rows.append((tree_id, "skipped", "NA", "NA", "NA"))
-            elif record is not None:
-                stat_matrix.append(record)
-                basis_rows.append((tree_id, record.get("root_basis", "score"), record.get("outgroup_layer", "NA"),
-                                   record.get("outgroup_source", "NA"), record.get("outgroup_conflict", "NA")))
             else:
-                basis_rows.append((tree_id, "unscored", "NA", "NA", "NA"))
+                stat_matrix.append(record)
+                basis = record.get("root_basis") or (
+                    "unscored" if record["root_method"] in ("midpoint_skipped", "no_candidate") else "score")
+                basis_rows.append((tree_id, basis, record.get("outgroup_layer", "NA"),
+                                   record.get("outgroup_source", "NA"), record.get("outgroup_conflict", "NA")))
             pbar.update(1)
+        # trees removed by the input check never reach this function; they still get one row each
+        listed = set(tree_dict)
+        for tree_id, *_rest in skipped_trees():
+            if _rest[1] == PREFLIGHT_STAGE and tree_id not in listed:
+                listed.add(tree_id)
+                stat_matrix.append({"Tree": f"{tree_id}_1", "root_method": "not_rooted"})
+                basis_rows.append((tree_id, "skipped", "NA", "NA", "NA"))
 
         if root_mode == "outgroup_first":
             with open(os.path.join(dir_path, "root_basis.tsv"), "w") as handle:
@@ -1503,13 +1569,20 @@ def root_main(
                                "on their own outgroup layer (outgroup_source = manual_absent).",
                                len(absent), ", ".join(absent[:5]))
         # Save report
+        # one row per input tree, sorted by tree ID
+        for row in stat_matrix:           # "NA" before the frame is built keeps 0/1 columns as integers
+            for column in STAT_MATRIX_ROOT_COLUMNS:
+                row.setdefault(column, "NA")
         stat_df = pd.DataFrame(stat_matrix)
         if not stat_df.empty:
             stat_df["tree_id"] = stat_df["Tree"].apply(lambda x: "_".join(x.split("_")[:-1]))
-            cols = ["Tree", "score", "deep", "var", "GD", "species_overlap", "gd_consistency", "RF"]
-            if root_mode == "outgroup_first":
-                cols.append("root_basis")
-            stat_df = stat_df.sort_values(by=["tree_id", "score"], ascending=[True, False])[cols]
+            score_cols = ["Tree", "score", "deep", "var", "GD", "species_overlap", "gd_consistency", "RF"]
+            stat_df = stat_df.sort_values(by="tree_id", kind="stable").reindex(columns=score_cols + STAT_MATRIX_ROOT_COLUMNS)
+            # rows without criteria (skipped trees) must not turn integer criteria into floats
+            for column in score_cols[1:]:
+                values = [row[column] for row in stat_matrix if column in row and not pd.isna(row[column])]
+                if values and all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in values):
+                    stat_df[column] = stat_df[column].astype("Int64")
             stat_df.to_csv(os.path.join(dir_path, "stat_matrix.csv"), index=False)  # save to dir_path not CWD
 
     finally:

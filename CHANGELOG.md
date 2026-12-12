@@ -28,6 +28,14 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter: `stat_matrix.csv` has one row per input tree and records how each root was chosen** (rooter
+  step 5, 2026-12-12). New columns `root_method`, `outgroup_type`, `outgroup_species`, `outgroup_layer`,
+  `outgroup_conflict`, `score_gap`, `ambiguous` (1 = tied best score) in both modes; they replace the `root_basis`
+  column of `stat_matrix.csv` (`root_basis.tsv` is unchanged). Trees that were midpoint-rooted without scoring,
+  written without a candidate, or skipped (also by the input check) now have a row; `root_basis.tsv` now also lists
+  trees removed by the input check (`skipped`). No ambiguity threshold option: only exact ties are flagged (in the
+  SimPhy benchmark no `score_gap` threshold separated wrong from right roots at <= 2 % error). Rooted trees unchanged
+  (example 01: 100/100; 2 of its trees are `ambiguous`).
 - **Phylo_Rooter: OrthoFinder outgroup rule for trees without a clean outgroup branch** (rooter step 4,
   2026-12-12). Under `outgroup_first` the earlier outgroup candidates (every outgroup gene, every pair MRCA, the full
   MRCA, ranked by the six-criterion score) are replaced by `outgroup_rule_root`: S_IO/S_AD (Emms & Kelly 2019) on

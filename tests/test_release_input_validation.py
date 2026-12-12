@@ -254,8 +254,15 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
     assert [(r["tree_id"], r["stage"], r["category"], r["reason"]) for r in rows] == [
         ("GF2", command, "unexpected_error", "RuntimeError: planted failure")
     ]
-    # the other two trees give exactly the output of a run without the failing tree
-    assert _text_outputs(with_failure / "out") == _text_outputs(reference / "out")
+    # the other two trees give exactly the output of a run without the failing tree; the Phylo_Rooter
+    # stat_matrix.csv has one row per input tree, the failing one as not_rooted (rooter step 5)
+    outputs = _text_outputs(with_failure / "out")
+    if command == "Phylo_Rooter":
+        lines = outputs["stat_matrix.csv"].decode().splitlines(True)
+        failed = [line for line in lines if line.startswith("GF2_1,")]
+        assert len(failed) == 1 and ",not_rooted," in failed[0]
+        outputs["stat_matrix.csv"] = "".join(line for line in lines if line not in failed).encode()
+    assert outputs == _text_outputs(reference / "out")
     assert len(_text_outputs(reference / "out")) >= 2
 
 

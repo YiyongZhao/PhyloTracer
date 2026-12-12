@@ -395,3 +395,65 @@ def test_step4_score_is_max_of_s_ad_and_s_io():
     # duplication with every species on both sides
     assert _sio_sad_score(1, 3, 1, 3, 1, 3) == pytest.approx(1.0)
     assert _sio_sad_score(1, 1, 0, 3, 1, 3) == pytest.approx(2 / 3)
+
+
+# ---- step 5: stat_matrix.csv, one row per input tree ----
+
+def _stat_rows(out):
+    import csv
+    with open(out / "stat_matrix.csv") as fh:
+        return {r["Tree"].rsplit("_", 1)[0]: r for r in csv.DictReader(fh)}
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step5_one_row_per_input_tree_with_root_columns(tmp_path):
+    from phylotracer.Phylo_Rooter import STAT_MATRIX_ROOT_COLUMNS
+    sp = "(O,(A,(B,C)));"
+    fams = {
+        "SINGLE": "((O_1:1,A_1:1):1,(B_1:1,C_1:1):1);",
+        "MONO": "((O_1:1,O_2:1):1,(A_1:1,(B_1:1,C_1:1):1):1);",
+        "DUPTIE": "((O_1:1,(O_2:1,(O_3:1,A_2:1):1):1):1,(A_1:1,(B_1:1,C_1:1):1):1);",
+        "TINY": "(A_1:1,B_1:1);",
+        "BROKEN": "((A_1:1,B_1:1):1,C_1:1);",
+    }
+    _write_inputs(tmp_path, fams, species_tree=sp)
+    (tmp_path / "BROKEN.nwk").write_text("((A_1:1,B_1:1" + chr(10))      # unreadable: skipped, still one row
+    p = _cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+             "--input_sps_tree", "sp.nwk", "--output_dir", "og")
+    assert p.returncode == 0, p.stderr[-1500:]
+    out = tmp_path / "og"
+    rows = _stat_rows(out)
+    assert sorted(rows) == sorted(fams)
+    header = (out / "stat_matrix.csv").read_text().splitlines()[0].split(",")
+    assert header[-len(STAT_MATRIX_ROOT_COLUMNS):] == STAT_MATRIX_ROOT_COLUMNS
+    got = {k: (r["root_method"], r["outgroup_type"], r["ambiguous"]) for k, r in rows.items()}
+    assert got == {
+        "SINGLE": ("outgroup", "single_copy", "0"),
+        "MONO": ("outgroup", "monophyletic_multi", "0"),
+        "DUPTIE": ("outgroup_rule", "non_monophyletic", "1"),
+        "TINY": ("midpoint_skipped", "NA", "NA"),
+        "BROKEN": ("not_rooted", "NA", "NA"),
+    }
+    assert float(rows["DUPTIE"]["score_gap"]) == 0.0
+    assert rows["SINGLE"]["score_gap"] == "NA"
+    assert rows["MONO"]["outgroup_species"] == "O" and rows["MONO"]["outgroup_layer"] == "1"
+    assert _basis_rows(out)["BROKEN"]["root_basis"] == "skipped"
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step5_score_gap_of_untied_rule_roots(tmp_path):
+    # one candidate branch: no second score, gap NA; SimPhy tree with several candidates: gap > 0
+    one = "((O_1:1,(A_1:1,B_1:1):1):1,(O_2:1,(A_2:1,B_2:1):1):1);"
+    rows = _stat_rows(_rooter(tmp_path, {"DUP": one}, "((A,B),O);", "outgroup_first", "one"))
+    assert (rows["DUP"]["root_method"], rows["DUP"]["ambiguous"], rows["DUP"]["score_gap"]) == ("outgroup_rule", "0", "NA")
+    several = "(B_1:1,(C_1:1,H_1:1):1,(G_1:1,(D_1:1,A_1:1):1):1);"
+    rows = _stat_rows(_rooter(tmp_path, {"S": several}, "(O1,(O2,(((A,B),(C,D)),((E,F),(G,H)))));", "outgroup_first", "sev"))
+    assert rows["S"]["root_method"] == "outgroup_rule" and rows["S"]["ambiguous"] == "0"
+    assert float(rows["S"]["score_gap"]) == pytest.approx(0.05859375)
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step5_outgroup_type_absent_and_species_names():
+    from phylotracer.Phylo_Rooter import _outgroup_type
+    assert _outgroup_type(Tree("((A_1,B_1),(C_1,D_1));"), {"O"}) == ("absent", "NA")
+    assert _outgroup_type(Tree("((O_1,B_1),(C_1,D_1));"), {"O"}, {"O": "Outgroupia"}) == ("single_copy", "Outgroupia")

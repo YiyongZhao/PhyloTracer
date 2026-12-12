@@ -550,6 +550,7 @@ def handle_phylo_rooter(cli_args):
             threads=cli_args.threads,
             root_mode=cli_args.root_mode,
             manual_outgroup=manual_outgroup,
+            species_names={v: k for k, v in taxa2voucher_dic.items()},
         )
         report_execution_time(start_time)
     else:

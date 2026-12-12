@@ -1,5 +1,5 @@
-"""Phylo_Rooter --root_mode outgroup_first: root on the outgroup branch when one exists; otherwise compare only
-the outgroup candidates (rooter step 2, 2026-12-12)."""
+"""Phylo_Rooter --root_mode outgroup_first: root on the outgroup branch when one exists; otherwise use
+the OrthoFinder outgroup rule (rooter steps 2 and 4, 2026-12-12)."""
 
 import csv
 
@@ -42,7 +42,7 @@ def test_clean_outgroup_is_used_and_recorded(tmp_path):
     assert ["C_1", "D_1"] in _root_sides(out / "NOE.nwk")
     with open(out / "stat_matrix.csv") as fh:
         rows = list(csv.DictReader(fh))
-    assert {r["Tree"].rsplit("_", 1)[0]: r["root_basis"] for r in rows} == {
+    assert {r["Tree"].rsplit("_", 1)[0]: r["root_method"] for r in rows} == {
         "SPLIT": "outgroup_rule", "CLEAN": "outgroup", "NOE": "outgroup"}
 
 
@@ -54,11 +54,13 @@ def test_score_is_the_deprecated_name_of_composite(tmp_path):
         assert (a / f"{name}.nwk").read_bytes() == (b / f"{name}.nwk").read_bytes()
 
 
-def test_composite_mode_writes_no_basis_file_and_no_extra_column(tmp_path):
+def test_composite_mode_writes_no_basis_file_and_records_composite(tmp_path):
     write_inputs(tmp_path, {"CLEAN": CLEAN_OUT, "SPLIT": CLEAN}, species_tree=SPECIES)
     out = _run(tmp_path, None, "composite", "co")
     assert not (out / "root_basis.tsv").exists()
     assert "root_basis" not in (out / "stat_matrix.csv").read_text().splitlines()[0]
+    with open(out / "stat_matrix.csv") as fh:
+        assert {r["root_method"] for r in csv.DictReader(fh)} == {"composite"}
 
 
 def test_outgroup_root_does_not_depend_on_where_the_input_was_rooted(tmp_path):
