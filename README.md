@@ -32,12 +32,12 @@
 ---
 # PhyloTracer
 
-An integrated phylogenomics toolkit designed for comprehensive post–gene-tree analysis, addressing systematic detection, quantification, and visualization of gene duplication, loss, hybridization, and subgenome fractionation signals from large-scale gene tree collections.
+An integrated phylogenomics toolkit designed for comprehensive post–gene-tree analysis, addressing systematic detection, quantification, and visualization of gene duplication, loss, hybridization-compatible (HyDe) signals, and subgenome fractionation from large-scale gene tree collections.
 
 ---
 ## What does PhyloTracer do?
 
-`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It employs a six-metric composite scoring framework for gene tree rooting, identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, screens hybridization-related signals via HyDe on GD-derived gene sets, and detects ancient recombination events on chromosomal synteny dotplots with subgenome-aware ortholog partitioning.
+`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It roots gene trees on the outgroup branch when one exists (otherwise with a six-metric composite score), identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, summarizes HyDe tests on GD-derived gene sets (descriptive; not evidence of hybrid origin on its own), and assigns genes of allopolyploids to subgenomes, with chromosomal synteny dotplots and candidate conversion-like zones (not independently validated).
 All 17 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
 
 ---
@@ -77,7 +77,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 12. **GD_Loss_Tracker:** Traces the two GD child lineages, exports numeric paths and mode-specific loss-transition counts, and supports GD-origin filtering with `--gd_node`. States 0/1/2 describe represented child lineages rather than individual gene counts. See the [English and Chinese guide](docs/gd_loss_tracker.rst).
 13. **GD_Loss_Visualizer:** Renders pie charts of copy-state distributions (2-2/2-1/2-0) at each species tree node for visual identification of lineage-specific gene loss patterns.
 14. **Ortho_Retriever:** Infers phylogenetically supported single-copy putative orthologs by recursively splitting paralogous clades from gene family trees, using gene length to resolve within-species paralog conflicts, optionally refining candidate ortholog sets with synteny block support, and optionally attaching strict sister-clade outgroup genes to the written trees.
-15. **Hybrid_Tracer:** Screens hybridization-related signals using genes derived from detected duplication events. For each duplication node, relevant sequences are extracted and tested with HyDe's phylogenetic-invariant framework to summarize admixture-compatible triplets. Supports node-focused or genome-wide analysis with batch processing.
+15. **Hybrid_Tracer:** Summarizes HyDe tests on genes derived from detected duplication events (descriptive screening, not a test of hybrid origin). For each duplication node, relevant sequences are extracted and tested with HyDe's phylogenetic-invariant framework to summarize admixture-compatible triplets. Supports node-focused or genome-wide analysis with batch processing.
 16. **Hybrid_Visualizer:** Displays admixture proportions (γ) and HyDe support summaries on the species tree in leaf-mode or node-mode heatmaps.
 17. **HaploFinder:** A unified pipeline that extracts GD-derived gene pairs from gene family trees, preserves raw gene-tree pair colors, renders chromosome-level synteny dotplots with projection-aware coloring, and reports candidate conversion-like zones (not independently validated). When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline via S-node sister-clade inference. Optional `--input_fasta` triggers FASTA partitioning of the hybrid proteome into per-subgenome files for downstream analysis of polyploid genome evolution.
 
@@ -87,7 +87,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 ## Features
 
 - **Multi-criterion rooting** (via `Phylo_Rooter`):  
-  Evaluates candidate roots from four strategies (outgroup, GD-node, MAD, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, RF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
+  Roots each tree on the branch that separates the outgroup genes from the rest when such a branch exists (default `--root_mode outgroup_first`); otherwise, or with `--root_mode score`, evaluates candidate roots from several strategies with a six-metric composite score (OD, BLV, GD, SO, GDC, RF) and configurable weights. In simulation the outgroup branch recovered the true root in 0.999-1.000 of identifiable trees; the score alone lost 12-14 % when the outgroup species was absent from a family.
 
 - **Topology statistics** (via `TreeTopology_Summarizer`):  
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
@@ -99,7 +99,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
   Traces post-duplication lineage states and 2→1 / 1→0 / 2→0 transitions, with target-species filtering and GD-origin selection through `--gd_node`.
 
 - **GD-informed hybridization screening** (via `Hybrid_Tracer`):  
-  Extracts duplication-derived gene sets, constructs node-partitioned concatenated alignments, and runs HyDe to summarize admixture-compatible triplets for downstream interpretation of hybridization or introgression. The output is a summary of HyDe output, not evidence of hybrid origin on its own: in a pre-registered simulation test it made calls in 22/50 replicates without allopolyploid origin and 17/20 with a true allopolyploid origin (see [Hybrid_Tracer](#hybrid_tracer)).
+  Extracts duplication-derived gene sets, constructs node-partitioned concatenated alignments, and runs HyDe to summarize admixture-compatible triplets for downstream interpretation of hybridization or introgression. The output is a summary of HyDe output, not evidence of hybrid origin on its own: in a pre-registered simulation test it made calls in 17/50 replicates without allopolyploid origin and 17/20 with a true allopolyploid origin (Benjamini-Hochberg filter; 22/50 with the earlier per-run Bonferroni filter) (see [Hybrid_Tracer](#hybrid_tracer)).
 
 - **Haplotype analysis & subgenome assignment** (via `HaploFinder`):  
   Extracts GD-derived gene pairs, preserves raw pair colors, projects them onto chromosomal synteny dotplots, and scans for candidate conversion-like zones (not independently validated). Inline subgenome assignment uses S-node sister-clade logic; optional FASTA partitioning outputs per-subgenome proteomes.
@@ -333,7 +333,7 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **Placement of duplications on the species tree is affected by incomplete lineage sorting and gene-tree error.** `GD_Detector` maps each duplication to the last common ancestor of the species below it. In simulations with known whole-genome duplications, many duplication nodes were mapped above or below the true event, as expected for this mapping when gene trees differ from the species tree. Counts per species-tree branch are therefore not counts of events on that branch; a truth-based error rate is not yet available.
 
-**The filters and ortholog extraction have no truth-based error rate yet.** `OrthoFilter_LB` and `OrthoFilter_Mono` remove tips by fixed rules (branch-length ratios; lineages nested inside another clade); inspect what was removed before downstream use. `Ortho_Retriever` has not yet been compared family by family with other ortholog-extraction methods.
+**The filters remove tips by fixed rules; inspect what was removed before downstream use.** `OrthoFilter_LB` (branch-length ratios) has no truth-based error rate yet. `OrthoFilter_Mono` (`--method nested`) removes a single misplaced gene whose sister and aunt subtrees belong to one other lineage; clusters of misplaced genes are reported but removed only with `--remove_clusters`. `Ortho_Retriever` was compared family by family with OrthoSNAP (`-o 4`) on simulated families: precision 0.978 vs 0.968, recall 0.675 vs 0.333 (5_revision/15_module_truth_smoke).
 
 ---
 ## Command line options
@@ -385,7 +385,7 @@ Use `outgroup_first` whenever such an outgroup branch can be expected. In the 30
 ### Phylo_Rooter
 ```
 Description:
-    Roots gene trees using a six-metric composite scoring framework (OD, BLV, GD, SO, GDC, RF) guided by the species tree.
+    Roots gene trees on the outgroup branch when one exists (default), otherwise with a six-metric composite score (OD, BLV, GD, SO, GDC, RF) guided by the species tree.
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
