@@ -46,6 +46,8 @@ from phylotracer.input_checks import (
     skipped_trees,
     unexpected_errors,
     write_skipped_trees,
+
+    read_gene_to_lineage,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
@@ -621,7 +623,7 @@ def handle_ortho_filter_mono(cli_args):
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        taxa_dic = read_and_return_dict(cli_args.input_taxa)
+        taxa_dic = read_gene_to_lineage(cli_args.input_taxa)
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         prune_main_Mono(

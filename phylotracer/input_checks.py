@@ -266,6 +266,46 @@ def read_two_columns(path: str, option: str, what: str, path_column: bool = Fals
     return entries
 
 
+def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, str]:
+    """Gene to lineage (taxon label) map for OrthoFilter_Mono.
+
+    Every listed gene needs a non-empty label. An empty label used to be read as a
+    missing value and turned into one pseudo-lineage ("nan") shared by all such genes,
+    which Mono then treated as a real lineage (5_revision/13_mono_manuscript_recompute).
+    Genes that are not listed at all stay unlabeled.
+    """
+    check_readable_file(path, option)
+    mapping, first_line, empty = {}, {}, []
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line_no, raw in enumerate(handle, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip():
+                continue
+            fields = [f.strip() for f in (line.split("\t") if "\t" in line else line.split())]
+            gene = fields[0]
+            label = fields[1] if len(fields) > 1 else ""
+            if not label:
+                empty.append((line_no, gene))
+                continue
+            if gene in mapping and mapping[gene] != label:
+                raise InputError(
+                    f"{option}: {path}: gene '{gene}' has lineage '{mapping[gene]}' on line "
+                    f"{first_line[gene]} and '{label}' on line {line_no}"
+                )
+            mapping.setdefault(gene, label)
+            first_line.setdefault(gene, line_no)
+    if empty:
+        shown = ", ".join(f"line {n} ({g})" for n, g in empty[:5])
+        more = f" and {len(empty) - 5} more" if len(empty) > 5 else ""
+        raise InputError(
+            f"{option}: {path}: {len(empty)} gene(s) have an empty lineage label: {shown}{more}. "
+            "Give each gene a label, or delete its line to leave the gene unlabeled."
+        )
+    if not mapping:
+        raise InputError(f"{option}: {path} has no entries (gene_id<TAB>lineage)")
+    return mapping
+
+
 def check_unique_ids(entries, path: str, option: str, what: str) -> None:
     """Each key may be listed once; the error names both lines."""
     first_line = {}

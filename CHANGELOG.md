@@ -93,6 +93,9 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- OrthoFilter_Mono refuses a `--input_taxa` file with empty lineage labels and lists them. Before, all such
+  genes became one pseudo-lineage ("nan"): on the OneKP data 82 species without an order label formed one
+  "lineage" that held 55 % of the tips removed in the published Fig. 3e run.
 - GD_Loss_Tracker: `Affected species absent from family` in `gd_loss_events.tsv` was always empty when
   `--include_unobserved_species` was set (it matched only the label used when the option is off).
 - **Mapping files are read as text** (single-agent audit, 2026-12-11). `read_and_return_dict`
