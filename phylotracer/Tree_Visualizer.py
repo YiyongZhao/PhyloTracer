@@ -14,7 +14,7 @@ import string
 
 import numpy as np
 import pandas as pd
-from ete3 import PhyloTree, Tree
+from ete3 import Tree
 try:
     from ete3 import NodeStyle, RectFace, TextFace, TreeStyle
 except ImportError:
@@ -27,10 +27,8 @@ from tqdm import tqdm
 from phylotracer import (
     annotate_gene_tree,
     find_dup_node,
-    gene_id_transfer,
     is_rooted,
     num_tre_node,
-    read_and_return_dict,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
@@ -1403,46 +1401,11 @@ def mark_gene_to_sptree_main(
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer Tree_Visualizer ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description="Tree visualization")
-    parser.add_argument("--input_GF_list", required=True, help="Gene family list file")
-    parser.add_argument("--input_imap", required=True, help="Imap file")
-    parser.add_argument("--input_sps_tree", default=None, help="Species tree file (optional)")
-    parser.add_argument("--gene_categories", nargs="*", default=[], help="Category mapping files (e.g. genus order)")
-    parser.add_argument("--tree_style", default="r", help="Tree style (r=rectangular, c=circular)")
-    parser.add_argument("--keep_branch", type=int, default=1, help="Whether to keep branch lengths (1=yes, 0=no)")
-    parser.add_argument("--gene2fam", default=None, help="Gene to family mapping file (optional)")
-    parser.add_argument("--visual", action="store_true", help="Enable visual output")
-    parser.add_argument("--gd_support", type=int, default=50, help="GD node support threshold")
-    parser.add_argument("--subclade_support", type=int, default=0, help="Subclade support threshold")
-    parser.add_argument("--dup_species_num", type=int, default=2, help="Minimum duplicated species count")
-    parser.add_argument("--dup_species_proportion", type=float, default=0, help="Duplicated species proportion threshold")
-    parser.add_argument("--deepvar", type=int, default=1, help="Maximum depth variance")
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    os.makedirs(os.path.join(os.getcwd(), "pdf_result"), exist_ok=True)
-    gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, _ = (
-        gene_id_transfer(args.input_imap)
-    )
-    gene2fam = read_and_return_dict(args.gene2fam) if args.gene2fam else None
-    gene_categories = [read_and_return_dict(f) for f in args.gene_categories]
-    tre_dic = read_and_return_dict(args.input_GF_list)
-    sptree = PhyloTree(args.input_sps_tree) if args.input_sps_tree else None
-    view_main(
-        tre_dic,
-        sptree,
-        gene2new_named_gene_dic,
-        voucher2taxa_dic,
-        gene_categories,
-        args.tree_style,
-        args.keep_branch,
-        new_named_gene2gene_dic,
-        gene2fam=gene2fam,
-        visual=args.visual,
-        gd_support=args.gd_support,
-        subclade_support=args.subclade_support,
-        dup_species_num=args.dup_species_num,
-        dup_species_proportion=args.dup_species_proportion,
-        deepvar=args.deepvar,
-    )
+    sys.argv = [sys.argv[0], "Tree_Visualizer"] + sys.argv[1:]
+    main()

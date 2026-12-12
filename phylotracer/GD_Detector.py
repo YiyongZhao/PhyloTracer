@@ -14,7 +14,6 @@ from collections import Counter
 logger = logging.getLogger(__name__)
 
 import pandas as pd
-from ete3 import PhyloTree
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
@@ -23,7 +22,6 @@ from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
     num_tre_node,
-    num_sptree,
     annotate_gene_tree,
     find_dup_node,
     get_node_support,
@@ -31,8 +29,6 @@ from phylotracer import (
     get_species_set,
     map_species_set_to_node,
     get_gene_pairs,
-    gene_id_transfer,
-    read_and_return_dict,
 )
 
 # ======================================================
@@ -476,37 +472,11 @@ def classify_gd_strict(clade: object, species_tree: object, deepvar: int):
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer GD_Detector ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description="Gene duplication detection")
-    parser.add_argument("--input_GF_list", required=True, help="Gene family list file")
-    parser.add_argument("--input_imap", required=True, help="Imap file")
-    parser.add_argument("--input_sps_tree", required=True, help="Species tree file")
-    parser.add_argument("--gd_support", type=int, default=50, help="Duplication support threshold")
-    parser.add_argument("--subclade_support", type=int, default=0, help="Subclade support threshold")
-    parser.add_argument("--dup_species_proportion", type=float, default=0, help="Duplicated species percentage threshold")
-    parser.add_argument("--dup_species_num", type=int, default=2, help="Duplicated species count threshold")
-    parser.add_argument("--deepvar", type=int, default=1, help="Maximum topology distance")
-    parser.add_argument("--gdtype_mode", default="relaxed", help="GD type mode (relaxed or strict)")
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    gene_to_new_name, new_name_to_gene, voucher_to_taxa, taxa_to_voucher = gene_id_transfer(args.input_imap)
-    species_tree = PhyloTree(args.input_sps_tree)
-    num_sptree(species_tree)
-    species_tree = rename_input_tre(species_tree, taxa_to_voucher)
-    tree_paths = read_and_return_dict(args.input_GF_list)
-    output_file = f"gd_result_{args.gdtype_mode}.txt"
-    write_gene_duplication_results(
-        output_file,
-        tree_paths,
-        args.gd_support,
-        args.subclade_support,
-        args.dup_species_proportion,
-        args.dup_species_num,
-        species_tree,
-        gene_to_new_name,
-        new_name_to_gene,
-        voucher_to_taxa,
-        args.deepvar,
-        gdtype_mode=args.gdtype_mode,
-    )
+    sys.argv = [sys.argv[0], "GD_Detector"] + sys.argv[1:]
+    main()

@@ -11,12 +11,10 @@ import shutil
 
 logger = logging.getLogger(__name__)
 
-from ete3 import Tree
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
-    read_and_return_dict,
     read_tree,
     serialize_tree_by_input_branch_length_style,
 )
@@ -134,22 +132,11 @@ def support_scaler_main(tree_dict: dict, scale: str = "100") -> None:
 
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer PhyloSupport_Scaler ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Scale support values of trees in batch mode.",
-    )
-    parser.add_argument(
-        "input_file",
-        help="Path to the tree list file.",
-    )
-    parser.add_argument(
-        "-s", "--scale",
-        type=int,
-        default=100,
-        help="Scale factor for support values (default: 100).",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    tre_dic = read_and_return_dict(args.input_file)
-    support_scaler_main(tre_dic, args.scale)
+    sys.argv = [sys.argv[0], "PhyloSupport_Scaler"] + sys.argv[1:]
+    main()

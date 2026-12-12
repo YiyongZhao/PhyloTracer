@@ -14,7 +14,6 @@ import shutil
 from collections import Counter
 
 import numpy as np
-from ete3 import PhyloTree, Tree
 try:
     from ete3 import NodeStyle, TextFace, TreeStyle
 except ImportError:
@@ -36,7 +35,6 @@ from phylotracer.input_checks import (
 from phylotracer import (
     read_tree,
     num_tre_node,
-    read_and_return_dict,
     rename_input_tre,
     serialize_tree_by_input_branch_length_style,
     stable_color_for_label,
@@ -988,36 +986,11 @@ def prune_main_Mono(
 # --------------------------
 
 if __name__ == "__main__":
-    import argparse
-    from phylotracer import gene_id_transfer, read_and_return_dict
+    # One interface: running this module directly is the same as `PhyloTracer OrthoFilter_Mono ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description="Mono-copy ortholog pruning filter")
-    parser.add_argument("--input_GF_list", required=True, help="Gene family list file")
-    parser.add_argument("--input_taxa", required=True, help="Taxa mapping file")
-    parser.add_argument("--input_sps_tree", required=True, help="Species tree file")
-    parser.add_argument("--input_imap", default=None, help="Imap file for gene ID transfer (optional)")
-    parser.add_argument("--purity_cutoff", type=float, default=0.95, help="Purity cutoff for clade assignment")
-    parser.add_argument("--max_remove_fraction", type=float, default=0.5, help="Maximum fraction of tips to remove")
-    parser.add_argument("--visual", action="store_true", help="Enable visual output")
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    taxa_dic = read_and_return_dict(args.input_taxa)
-    tre_dic = read_and_return_dict(args.input_GF_list)
-    species_tree = PhyloTree(args.input_sps_tree)
-
-    if args.input_imap:
-        gene2new_named_gene_dic, new_named_gene2gene_dic, _, _ = gene_id_transfer(args.input_imap)
-    else:
-        gene2new_named_gene_dic = {}
-        new_named_gene2gene_dic = {}
-
-    prune_main_Mono(
-        tre_dic,
-        taxa_dic,
-        species_tree=species_tree,
-        purity_cutoff=args.purity_cutoff,
-        max_remove_fraction=args.max_remove_fraction,
-        new_named_gene2gene_dic=new_named_gene2gene_dic,
-        gene2new_named_gene_dic=gene2new_named_gene_dic,
-        visual=args.visual,
-    )
+    sys.argv = [sys.argv[0], "OrthoFilter_Mono"] + sys.argv[1:]
+    main()

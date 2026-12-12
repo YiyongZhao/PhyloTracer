@@ -15,7 +15,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from ete3 import Tree
 try:
     from ete3 import NodeStyle, TextFace, TreeStyle
 except ImportError:
@@ -981,29 +980,11 @@ def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer Hybrid_Visualizer ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Visualize HyDe summary results on a species tree.",
-    )
-    parser.add_argument(
-        "species_tree_file",
-        help="Path to the species tree file (Newick format).",
-    )
-    parser.add_argument(
-        "hyde_output_file",
-        help="Path to the HyDe output file.",
-    )
-    parser.add_argument(
-        "--mode",
-        choices=["leaf", "node"],
-        default="leaf",
-        help="Visualization mode: 'leaf' for leaf-centered, 'node' for node-centered (default: leaf).",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    sptree = Tree(args.species_tree_file)
-    if args.mode == "leaf":
-        hyde_visual_leaf_main(args.hyde_output_file, sptree)
-    else:
-        hyde_visual_node_main(args.hyde_output_file, sptree)
+    sys.argv = [sys.argv[0], "Hybrid_Visualizer"] + sys.argv[1:]
+    main()

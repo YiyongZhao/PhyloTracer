@@ -27,6 +27,14 @@ modules give different (corrected) results; see Changed and Fixed.
 - **Python 3.12 only** (was 3.9–3.12). 3.13 and later cannot import ete3 (the `cgi` module was removed);
   3.9 and 3.10 have reached end of life. One supported version keeps testing and support simple; the
   conda environment and Docker image provide it.
+- **Running a module directly** (`python -m phylotracer.<Module>` or `python phylotracer/<Module>.py`) is now
+  the same as `PhyloTracer <Module>`: the 14 modules' own argument parsers are gone, so a direct run gets the
+  input checks, `skipped_trees.tsv`, `run_info.json` and exit codes, and takes the documented options.
+- **No silent drops**: Hybrid_Tracer logs duplication nodes it cannot type (left out of the HyDe gene
+  sets), GD_Loss_Visualizer logs GD events whose node is not in the species tree, and
+  SpeciesCluster_Distance mode 1 logs the number of failed tree pairs (their rows hold NA).
+- **HaploFinder example**: the species tree used `ARH`/`ARD`/`ARI` while the map and `--species_a/b`
+  use `arh`/`ard`/`ari`; the tree now uses the same case (output unchanged, input warning gone).
 - **SpeciesCluster_Distance columns** `*_bipartition_count` are now `*_species_cluster_count`
   (they count rooted species clusters, not bipartitions); the deprecated `MulRF_Distance` keeps the
   old names. Example folder `02_MulRF_Distance` renamed to `02_SpeciesCluster_Distance`.

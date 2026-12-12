@@ -15,7 +15,6 @@ from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer import (
-    read_and_return_dict,
     read_tree,
     serialize_tree_by_input_branch_length_style,
     infer_support_scale,
@@ -143,28 +142,11 @@ def collapse_expand_main(
 
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer PhyloTree_CollapseExpand ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Collapse or expand low-support nodes in trees.",
-    )
-    parser.add_argument(
-        "input_file",
-        help="Path to the tree list file.",
-    )
-    parser.add_argument(
-        "-s", "--support-value",
-        type=int,
-        default=50,
-        help="Minimum support threshold for retaining internal nodes (default: 50).",
-    )
-    parser.add_argument(
-        "--revert",
-        action="store_true",
-        default=False,
-        help="If set, resolve polytomies instead of collapsing nodes.",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    tre_dic = read_and_return_dict(args.input_file)
-    collapse_expand_main(tre_dic, args.support_value, args.revert)
+    sys.argv = [sys.argv[0], "PhyloTree_CollapseExpand"] + sys.argv[1:]
+    main()

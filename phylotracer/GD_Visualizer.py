@@ -24,10 +24,6 @@ except ImportError:
     TextFace = None
     TreeStyle = None
 
-from phylotracer import (
-    read_phylo_tree,
-    read_and_return_dict,
-)
 
 # ======================================================
 # Section 1: GD Result Parsing and Aggregation
@@ -306,26 +302,11 @@ def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer GD_Visualizer ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Visualize gene duplication events on a species tree.",
-    )
-    parser.add_argument(
-        "species_tree_file",
-        help="Path to the species tree file (Newick format).",
-    )
-    parser.add_argument(
-        "gd_result_file",
-        help="Path to the gene duplication result file.",
-    )
-    parser.add_argument(
-        "taxa_file",
-        help="Path to the taxa mapping file.",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    sptree = read_phylo_tree(args.species_tree_file)
-    taxa_data = read_and_return_dict(args.taxa_file)
-
-    gd_visualizer_main(sptree, args.gd_result_file, taxa_data)
+    sys.argv = [sys.argv[0], "GD_Visualizer"] + sys.argv[1:]
+    main()

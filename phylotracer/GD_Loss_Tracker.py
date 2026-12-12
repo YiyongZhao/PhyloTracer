@@ -22,17 +22,13 @@ from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
     get_species_set,
-    num_sptree,
-    read_and_return_dict,
     find_dup_node,
     get_node_support,
     infer_support_scale,
     num_tre_node,
     annotate_gene_tree,
-    gene_id_transfer,
     map_species_set_to_node,
     parse_loss_path,
-    is_internal_node,
     parse_node_number,
 )
 
@@ -1328,28 +1324,11 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description="GD Loss Tracker")
-    parser.add_argument("--sptree", required=True, help="Species tree path")
-    parser.add_argument("--gf", required=True, help="Gene family list path")
-    args = parser.parse_args()
-    out = "outfile"
-    sptree = PhyloTree(args.sptree)
-    num_sptree(sptree)
-    tre_dic = read_and_return_dict(args.gf)
+    # One interface: running this module directly is the same as `PhyloTracer GD_Loss_Tracker ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(
-        tre_dic
-    )
+    from phylotracer.Phylo_Tracer import main
 
-    os.makedirs(out, exist_ok=True)
-    sp_dic, path2_treeid_dic, filtered_records = get_path_str_num_dic(
-        tre_dic, sptree,
-        gene2new_named_gene_dic, new_named_gene2gene_dic,
-        voucher2taxa_dic, taxa2voucher_dic,
-    )
-    write_gd_loss_csv(filtered_records, "gd_loss.csv", "numed_sptree.nwk", node_count_mode="parsimony")
-    write_gd_loss_node_summary_tsv(filtered_records, "gd_loss_node_summary.tsv", node_count_mode="parsimony")
-    write_gd_loss_events_tsv(filtered_records, "gd_loss_events.tsv", node_count_mode="parsimony")
-
-    split_dicts = split_dict_by_first_last_char(sp_dic)
+    sys.argv = [sys.argv[0], "GD_Loss_Tracker"] + sys.argv[1:]
+    main()

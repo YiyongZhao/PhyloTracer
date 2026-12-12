@@ -10,7 +10,6 @@ import os
 import shutil
 from typing import Dict, Optional, TextIO
 
-from ete3 import Tree
 try:
     from ete3 import NodeStyle, TextFace, TreeStyle
 except ImportError:
@@ -31,10 +30,8 @@ from phylotracer.input_checks import (
 )
 from phylotracer import (
     read_tree,
-    gene_id_transfer,
     get_species_set,
     num_tre_node,
-    read_and_return_dict,
     rename_input_tre,
     serialize_tree_by_input_branch_length_style,
     stable_color_for_label,
@@ -488,32 +485,11 @@ def prune_main_LB(
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer OrthoFilter_LB ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description="Long-branch pruning filter")
-    parser.add_argument("--input_GF_list", required=True, help="Gene family list file")
-    parser.add_argument("--input_imap", required=True, help="Imap file")
-    parser.add_argument("--rrbr_cutoff", type=float, default=5, help="RRBR cutoff (root-relative branch ratio)")
-    parser.add_argument("--srbr_cutoff", type=float, default=2.5, help="SRBR cutoff (sister-relative branch ratio)")
-    parser.add_argument("--lb_mode", choices=["or", "and"], default="or", help="Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR")
-    parser.add_argument("--visual", action="store_true", help="Enable visual output")
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    tree_dict = read_and_return_dict(args.input_GF_list)
-    (
-        gene2renamed,
-        renamed2gene,
-        voucher2taxa,
-        taxa2voucher,
-    ) = gene_id_transfer(args.input_imap)
-
-    prune_main_LB(
-        tree_dict,
-        voucher2taxa,
-        gene2renamed,
-        renamed2gene,
-        rrbr_cutoff=args.rrbr_cutoff,
-        srbr_cutoff=args.srbr_cutoff,
-        lb_mode=args.lb_mode,
-        visual=args.visual,
-    )
+    sys.argv = [sys.argv[0], "OrthoFilter_LB"] + sys.argv[1:]
+    main()

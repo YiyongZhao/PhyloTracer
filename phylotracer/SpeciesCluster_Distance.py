@@ -387,6 +387,7 @@ def species_cluster_distance_main(
         logger.info("Species-cluster distance mode=1: total_expected_pairs=%d", total_pairs)
 
         precomputed: Dict[str, Optional[Dict[str, Any]]] = {}
+        failed_pairs = 0
         for idx, (tre_id, tree_path) in enumerate(items, start=1):
             try:
                 gt = read_tree(tree_path)
@@ -443,6 +444,7 @@ def species_cluster_distance_main(
                                 precomputed_2=pre2,
                             )
                         except Exception as e:
+                            failed_pairs += 1
                             logger.warning(
                                 "Species-cluster distance computation failed for pair (%s, %s): %s",
                                 tre_id_1,
@@ -474,6 +476,11 @@ def species_cluster_distance_main(
                             (processed_pairs / total_pairs * 100.0) if total_pairs > 0 else 100.0,
                         )
 
+        if failed_pairs:
+            logger.warning(
+                "Species-cluster distance mode=1: %d tree pair(s) failed; their rows hold NA (see the warnings above)",
+                failed_pairs,
+            )
         mean_distance = distance_sum / valid_pairs if valid_pairs else 0.0
         logger.info("Species-cluster distance summary: valid_pairs=%d, mean_distance=%.4f", valid_pairs, mean_distance)
         logger.info("Species-cluster distance results written to %s", output_file)

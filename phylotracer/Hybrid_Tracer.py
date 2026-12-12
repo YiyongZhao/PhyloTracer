@@ -340,6 +340,7 @@ def get_gd_count_dic_and_gd_type_dic(
     gd_num = 0
     gd_count_dic = {}
     gd_type_dic = {}
+    untyped = []
     for tre_id, tre_path in tre_dic.items():
         t = read_phylo_tree(tre_path)
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
@@ -354,7 +355,8 @@ def get_gd_count_dic_and_gd_type_dic(
                 continue
             try:
                 type_str = get_model(gd, rename_sptree)
-            except Exception:
+            except Exception as exc:
+                untyped.append((tre_id, gd.map, f"{type(exc).__name__}: {exc}"))
                 continue
             if gd.map in gd_count_dic:
                 gd_count_dic[gd.map].append((tre_id + "-" + str(gd_num), gd))
@@ -363,6 +365,13 @@ def get_gd_count_dic_and_gd_type_dic(
                 gd_count_dic[gd.map] = [(tre_id + "-" + str(gd_num), gd)]
                 gd_type_dic[gd.map] = [type_str]
             gd_num += 1
+    if untyped:
+        logger.warning(
+            "Hybrid_Tracer: %d duplication node(s) could not be typed and were left out of the HyDe gene sets; "
+            "first: %s",
+            len(untyped),
+            "; ".join(f"{t} at {m} ({e})" for t, m, e in untyped[:5]),
+        )
     return gd_count_dic, gd_type_dic
 
 

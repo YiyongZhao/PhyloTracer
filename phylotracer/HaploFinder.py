@@ -2188,59 +2188,11 @@ def get_chromosome_subgenome(chr_name: str, chrs_per_subgenome: int = 10) -> Opt
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
-    import logging
+    # One interface: running this module directly is the same as `PhyloTracer HaploFinder ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    from phylotracer.Phylo_Tracer import main
 
-    parser = argparse.ArgumentParser(
-        description="HaploFinder (refactored) — polyploid subgenome assignment "
-                    "and gene conversion detection"
-    )
-    parser.add_argument("gff1")
-    parser.add_argument("gff2")
-    parser.add_argument("lens1")
-    parser.add_argument("lens2")
-    parser.add_argument("spe1")
-    parser.add_argument("spe2")
-    parser.add_argument("gf")
-    parser.add_argument("imap")
-    parser.add_argument("target_chr1")
-    parser.add_argument("target_chr2")
-    parser.add_argument("size", type=float)
-    parser.add_argument("input_sps_tree")
-    parser.add_argument("--min_shared_pairs", type=int, default=5,
-                        help="Min gene pairs to infer a chromosome homolog pair")
-    parser.add_argument("--min_conv_pairs", type=int, default=10,
-                        help="Min gene pairs on a chr pair to test gene conversion")
-    parser.add_argument("--n_permutations", type=int, default=1000)
-    parser.add_argument("--p_threshold", type=float, default=0.05)
-    parser.add_argument("--projection_mode", type=str, default="auto",
-                        choices=["auto"],
-                        help="Projection interpretation mode. Currently auto: infer primary and homeologous chromosome projections from HaploFinder pair density.")
-    parser.add_argument("--homolog_pair_map", type=str, default=None,
-                        help="Optional TSV mapping donor chromosomes to expected homolog target chromosomes")
-    parser.add_argument("--chr_pair", type=str, default=None,
-                        help="Zoom to single chromosome pair: ChrA,ChrB")
-    args = parser.parse_args()
-
-    haplofinder_pairs, pair_source_dict, _arh_sub = process_gd_result(
-        args.gf, args.imap, args.input_sps_tree, args.spe1, args.spe2, 50, 50
-    )
-
-    generate_dotplot(
-        args.gff1, args.gff2, args.lens1, args.lens2,
-        haplofinder_pairs, args.spe1, args.spe2, "haplofinder_pairs",
-        args.target_chr1, args.target_chr2, args.size,
-        min_pairs=args.min_conv_pairs,
-        min_shared_pairs=args.min_shared_pairs,
-        n_permutations=args.n_permutations,
-        p_threshold=args.p_threshold,
-        pair_source_dict=pair_source_dict,
-        mode=args.projection_mode,
-        chr_pair=args.chr_pair,
-        homolog_pair_map=args.homolog_pair_map,
-    )
+    sys.argv = [sys.argv[0], "HaploFinder"] + sys.argv[1:]
+    main()

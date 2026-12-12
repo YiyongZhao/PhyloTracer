@@ -19,9 +19,7 @@ from pathlib import Path
 from phylotracer.input_checks import record_skipped_tree
 from phylotracer import (
     find_tre_dup,
-    gene_id_transfer,
     is_rooted,
-    read_and_return_dict,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
@@ -1089,27 +1087,11 @@ def split_main(
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer Ortho_Retriever ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Retrieve single-copy orthologs from gene family trees.",
-    )
-    parser.add_argument(
-        "imap_file",
-        help="Path to the imap file for gene ID transfer.",
-    )
-    parser.add_argument(
-        "length_file",
-        help="Path to the sequence length file.",
-    )
-    parser.add_argument(
-        "gene_family_file",
-        help="Path to the gene family list file.",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, _ = gene_id_transfer(args.imap_file)
-    len_dic = read_and_return_dict(args.length_file)
-    renamed_len_dic = rename_len_dic(len_dic, gene2new_named_gene_dic)
-    tre_dic = read_and_return_dict(args.gene_family_file)
-    split_main(tre_dic, gene2new_named_gene_dic, new_named_gene2gene_dic, renamed_len_dic)
+    sys.argv = [sys.argv[0], "Ortho_Retriever"] + sys.argv[1:]
+    main()

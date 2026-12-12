@@ -39,9 +39,7 @@ except ImportError:
     Transformation = None
 
 from phylotracer import (
-    gene_id_transfer,
     get_species_set,
-    read_and_return_dict,
     read_tree,
     rename_input_tre,
 )
@@ -669,17 +667,11 @@ def statistical_main(
 # ======================================================
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer TreeTopology_Summarizer ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description="Tree topology summarization")
-    parser.add_argument("--input_GF_list", required=True, help="Gene family list file")
-    parser.add_argument("--input_imap", required=True, help="Imap file")
-    parser.add_argument("--output", default="result", help="Output file prefix")
-    parser.add_argument("--top_n", type=int, default=10, help="Number of top topologies to report")
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    tre_dic = read_and_return_dict(args.input_GF_list)
-    gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, _ = (
-        gene_id_transfer(args.input_imap)
-    )
-    statistical_main(tre_dic, args.output, gene2new_named_gene_dic, voucher2taxa_dic, top_n=args.top_n)
+    sys.argv = [sys.argv[0], "TreeTopology_Summarizer"] + sys.argv[1:]
+    main()

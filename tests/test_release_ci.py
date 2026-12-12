@@ -136,11 +136,13 @@ def test_every_example_step_with_text_outputs_has_a_reference_entry():
             assert os.path.exists(os.path.join(REPO, "example_data", rel)), rel
 
 
-def test_ortho_retriever_standalone_entry_has_its_functions():
-    # found by the lint job: the __main__ block used two names that were not imported
-    from phylotracer import Ortho_Retriever
-
-    assert callable(Ortho_Retriever.gene_id_transfer) and callable(Ortho_Retriever.read_and_return_dict)
+def test_ortho_retriever_standalone_entry_forwards_to_the_cli():
+    # found by the lint job: the old __main__ block used two names that were not imported;
+    # since 1.1.0 every module's __main__ block only forwards to the PhyloTracer CLI
+    with open(os.path.join(REPO, "phylotracer", "Ortho_Retriever.py"), encoding="utf-8") as handle:
+        source = handle.read()
+    assert "from phylotracer.Phylo_Tracer import main" in source
+    assert "argparse" not in source.split("if __name__ ==")[-1]
 
 
 def test_six_is_declared_because_ete3_imports_it_without_declaring_it():

@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
-from phylotracer import read_tree, read_and_return_dict
+from phylotracer import read_tree
 
 # =========================
 # Low-Level Tree Utilities
@@ -139,22 +139,11 @@ def branch_length_numeric_converter_main(
 
 
 if __name__ == "__main__":
-    import argparse
+    # One interface: running this module directly is the same as `PhyloTracer BranchLength_NumericConverter ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(
-        description="Convert branch lengths of trees to fixed decimal precision.",
-    )
-    parser.add_argument(
-        "input_file",
-        help="Path to the tree list file.",
-    )
-    parser.add_argument(
-        "-d", "--decimal-places",
-        type=int,
-        default=10,
-        help="Number of decimal places for branch lengths (default: 10).",
-    )
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    tre_dic = read_and_return_dict(args.input_file)
-    branch_length_numeric_converter_main(tre_dic, args.decimal_places)
+    sys.argv = [sys.argv[0], "BranchLength_NumericConverter"] + sys.argv[1:]
+    main()

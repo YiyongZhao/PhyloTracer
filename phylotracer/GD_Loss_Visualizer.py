@@ -403,10 +403,12 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
             slot['loss_one_species'].add(species)
 
     parsimony_counts = defaultdict(lambda: {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
+    missing_levels = {}
     for event in event_rows.values():
         try:
             gd_node = sptree & event['level']
         except Exception:
+            missing_levels[event['level']] = missing_levels.get(event['level'], 0) + 1
             continue
         loss_two_cover = _get_maximal_cover_nodes(gd_node, event['loss_two_species'])
         covered_by_two = set()
@@ -421,6 +423,12 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
         for node_name in _get_maximal_cover_nodes(gd_node, residual_loss_one):
             parsimony_counts[node_name]['2_1'] += 1
             parsimony_counts[node_name]['total'] += 1
+    if missing_levels:
+        logger.warning(
+            "GD_Loss_Visualizer: %d GD event(s) name a node that is not in the species tree and were not counted: %s",
+            sum(missing_levels.values()),
+            ", ".join(f"{k} ({v})" for k, v in sorted(missing_levels.items())[:10]),
+        )
     return dict(parsimony_counts)
 
 
@@ -624,18 +632,12 @@ def visualizer_sptree(
     logger.info('Visualization saved to %s', output_file)
 
 
-if __name__ == '__main__':
-    import argparse
+if __name__ == "__main__":
+    # One interface: running this module directly is the same as `PhyloTracer GD_Loss_Visualizer ...`
+    # (input checks, skipped_trees.tsv, run_info.json and exit codes included).
+    import sys
 
-    parser = argparse.ArgumentParser(description='Visualize gene duplication losses on a species tree.')
-    parser.add_argument('loss_summary_file', help='Path to one GD loss summary file.')
-    parser.add_argument('species_tree_file', help='Path to the species tree file (Newick format).')
-    parser.add_argument('-o', '--output', default='gd_loss_pie_visualizer.PDF', help='Output PDF file path (default: gd_loss_pie_visualizer.PDF).')
-    args = parser.parse_args()
+    from phylotracer.Phylo_Tracer import main
 
-    sptree = load_visualizer_species_tree(args.loss_summary_file, args.species_tree_file)
-    visualizer_sptree(
-        args.loss_summary_file,
-        sptree,
-        output_file=args.output,
-    )
+    sys.argv = [sys.argv[0], "GD_Loss_Visualizer"] + sys.argv[1:]
+    main()
