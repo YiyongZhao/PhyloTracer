@@ -12,10 +12,9 @@ import logging
 import shutil
 
 import pytest
+from test_audit_gd_loss_cases import _run
 
 from phylotracer import GD_Loss_Visualizer as V
-
-from test_audit_gd_loss_cases import _run
 
 EXPECTED = {
     "parsimony": {"S0": {"2_0": 1, "2_1": 1, "1_0": 0}, "Y": {"2_0": 0, "2_1": 0, "1_0": 1}},
