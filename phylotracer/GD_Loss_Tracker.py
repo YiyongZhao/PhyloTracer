@@ -5,6 +5,7 @@ This module evaluates loss events following duplication nodes, summarizes
 loss paths, and generates tabular reports for downstream analyses.
 """
 
+import difflib
 import logging
 import re
 from typing import Optional
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 import pandas as pd
 from ete3 import PhyloTree
 
-from phylotracer.input_checks import extend_skipped_trees, record_skipped_tree
+from phylotracer.input_checks import InputError, extend_skipped_trees, record_skipped_tree
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_phylo_tree,
@@ -878,6 +879,28 @@ def get_path_str_num_dic(
     -----------
     Species tree and gene tree identifiers are mutually compatible.
     """
+    target_voucher_set = set()
+    if target_species_list:
+        # A misspelled name matched no voucher and gave empty tables with exit 0.
+        known = sorted(set(voucher2taxa_dic.values()))
+        unknown = [taxa for taxa in target_species_list if taxa not in known]
+        if unknown:
+            hints = []
+            for taxa in unknown:
+                close = difflib.get_close_matches(taxa, known, n=3)
+                hints.append(f"'{taxa}'" + (f" (closest: {', '.join(close)})" if close else ""))
+            raise InputError(
+                f"--target_species: species not in --input_imap: {'; '.join(hints)}. "
+                f"Species in --input_imap ({len(known)}): {', '.join(known)}"
+            )
+        for taxa in target_species_list:
+            vouchers = [k for k, v in voucher2taxa_dic.items() if v == taxa]
+            target_voucher_set.update(vouchers)
+        logger.info(
+            "[Filter] Loss endpoint restricted to: %s (vouchers: %s)",
+            target_species_list, sorted(target_voucher_set)
+        )
+
     renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
     path2_treeid_dic = {}
     path_str_num_dic = {}
@@ -926,16 +949,6 @@ def get_path_str_num_dic(
         all_records.extend(records)
         for p_str, g_id, g_node in path_info_list:
             all_path_info_list.append((p_str, g_id + offset, g_node, tre_id))
-
-    target_voucher_set = set()
-    if target_species_list:
-        for taxa in target_species_list:
-            vouchers = [k for k, v in voucher2taxa_dic.items() if v == taxa]
-            target_voucher_set.update(vouchers)
-        logger.info(
-            "[Filter] Loss endpoint restricted to: %s (vouchers: %s)",
-            target_species_list, sorted(target_voucher_set)
-        )
 
     if allowed_gd_species_sets:
         logger.info(

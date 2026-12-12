@@ -287,6 +287,18 @@ def group_relative_topologies(trees_with_ids: list[tuple]) -> dict:
 # ======================================================
 
 
+def topology_rank(item: tuple) -> tuple:
+    """Sort key of a ``(topology string, trees)`` item.
+
+    More trees first; ties: more species first, then the topology string (the
+    order of :func:`canonical_tree_order`). The txt tables (Topology_ID) and the
+    PDF panels (Topology i) use this one key, so their numbers agree and do not
+    depend on the order of the input gene-tree list.
+    """
+    topology = item[0]
+    return (-len(item[1]), -(topology.count(",") + 1), topology)
+
+
 def write_relative_summary_with_ids(
     outfile: str,
     dic: dict,
@@ -315,7 +327,7 @@ def write_relative_summary_with_ids(
     -----------
     Topology frequency is determined by list length per entry.
     """
-    sorted_dict = dict(sorted(dic.items(), key=lambda item: len(item[1]), reverse=True))
+    sorted_dict = dict(sorted(dic.items(), key=topology_rank))
 
     if top_n:
         output_pdf = f"merge_relative_top{top_n}.pdf"
@@ -379,13 +391,7 @@ def write_absolute_summary(
         else:
             topolo_dic[tree_str] = [(tree_id, tree)]
 
-    sorted_dict = dict(
-        sorted(
-            topolo_dic.items(),
-            key=lambda item: (len(item[1]), len(item[0])),
-            reverse=True,
-        )
-    )
+    sorted_dict = dict(sorted(topolo_dic.items(), key=topology_rank))
 
     if top_n:
         output_pdf = f"merge_absolutely_top{top_n}.pdf"
@@ -531,12 +537,8 @@ def visualize_top_trees(
         )
         return
 
-    # Enforce descending frequency order for visualization panels.
-    sorted_trees = sorted(
-        tree_count_dict.items(),
-        key=lambda item: (len(item[1]), item[0]),
-        reverse=True,
-    )[:top_n]
+    # The same order as the Topology_ID column of the txt tables.
+    sorted_trees = sorted(tree_count_dict.items(), key=topology_rank)[:top_n]
     temp_dir = tempfile.mkdtemp(prefix="temp_trees_")
     tree_panels_pdf = []
     for i, (tree_str, tree_group) in enumerate(sorted_trees):

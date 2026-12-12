@@ -29,6 +29,7 @@ from tqdm import tqdm
 from phylotracer import (
     get_species_list,
     get_species_set,
+    is_rooted,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
@@ -729,8 +730,12 @@ def root_one_tree(
     A tree for which the rule finds no candidate (for example when the
     outgroup genes sit at polytomies) is rooted on the branch with the fewest
     duplications x 2 + losses (``duplication_loss``,
-    ``_min_duplication_loss_root``). A tree of one species or at most three
-    genes is written midpoint-rooted (``midpoint_skipped``).
+    ``_min_duplication_loss_root``). A tree of at most three genes is rooted
+    on its outgroup when one branch separates the outgroup genes
+    (``outgroup``). A tree of one species, or of at most three genes without
+    such a branch, is not scored: a rooted input keeps its root
+    (``kept_input_root``), an unrooted one is midpoint-rooted
+    (``midpoint_skipped``).
 
     The outgroup is the first outgroup layer (``get_outgroup_layers``) or, with
     ``manual_outgroup`` (species of ``--outgroup``) present in the tree, those
@@ -749,17 +754,24 @@ def root_one_tree(
     Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
     Phylo_t2 = rename_input_tre(Phylo_t1, gene_to_new_name)
 
-    # 2. Handle simple cases
-    if len(get_species_set(Phylo_t2)) == 1 or len(get_species_list(Phylo_t2)) <= 3:
-        _canonical_child_order(Phylo_t2, new_name_to_gene)
+    # 2. Trees that are not scored: one species, or at most three genes without a clean outgroup branch
+    def _write_unscored(tree):
+        _canonical_child_order(tree, new_name_to_gene)
         rename_output_tre(
-            Phylo_t2,
+            tree,
             new_name_to_gene,
             tree_id,
             dir_path,
             source_tree_path=tree_path,
         )
-        return {"Tree": f"{tree_id}_1", "root_method": "midpoint_skipped"}
+        # root_tre_with_midpoint_outgroup keeps the root of a rooted input
+        method = "kept_input_root" if is_rooted(Phylo_t0) else "midpoint_skipped"
+        return {"Tree": f"{tree_id}_1", "root_method": method}
+
+    if len(get_species_set(Phylo_t2)) == 1:
+        return _write_unscored(Phylo_t2)
+    small = len(get_species_list(Phylo_t2)) <= 3
+    unscored_tree = Phylo_t2
 
     # 3. Canonical starting tree (independent of the input's root) and its outgroup
     Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
@@ -795,6 +807,11 @@ def root_one_tree(
         }
 
     clean = _clean_outgroup_candidate(Phylo_t2, dynamic_basal_set)
+    if small:
+        # 2-3 genes: root on the outgroup when present (the shortcut ignored it before)
+        if clean is not None:
+            return _write_root(clean, "outgroup")
+        return _write_unscored(unscored_tree)
     if clean is not None and (ebc_model is None or outgroup["layer"] in (1, "manual")):
         return _write_root(clean, "outgroup")
     if ebc_model is not None:

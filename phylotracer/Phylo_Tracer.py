@@ -877,6 +877,9 @@ def handle_gd_loss_tracker(cli_args):
                 if ',' not in pair_str:
                     raise InputError(f"--gd_node: '{pair_str}' is not of the form SpeciesA,SpeciesB.")
                 sp1, sp2 = [x.strip() for x in pair_str.split(',', 1)]
+                if sp1 == sp2:
+                    # ete3 returns the root as the "MRCA" of one species twice
+                    raise InputError(f"--gd_node: '{pair_str}' names one species twice; give two different species.")
                 try:
                     mrca_clade = sptree.get_common_ancestor(sp1, sp2)
                 except Exception as exc:
@@ -982,6 +985,10 @@ def handle_hybrid_tracer(cli_args):
                     logger.warning("Invalid mrca_node format '%s'. Skipping.", pair_str)
                     continue
                 sp1, sp2 = [x.strip() for x in pair_str.split(',', 1)]
+                if sp1 == sp2:
+                    # ete3 returns the root as the "MRCA" of one species twice
+                    logger.warning("mrca_node '%s' names one species twice. Skipping.", pair_str)
+                    continue
                 try:
                     mrca_clade = sptree.get_common_ancestor(sp1, sp2)
                     target_node_name = mrca_clade.name

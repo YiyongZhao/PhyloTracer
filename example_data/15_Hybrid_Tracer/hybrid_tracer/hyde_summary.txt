@@ -7,8 +7,8 @@ hyde_triples_tested	3
 hyde_triples_filtered	1
 hyde_filter	Benjamini-Hochberg FDR q=0.05 over all tests of the run
 
-node	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples
-S14	47	0	0	0
-S13	272	0	3	1
-S15	19	0	0	0
-S25	10	0	0	0
+node	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples	note
+S14	47	0	0	0	outgroup CEC: no column of the 47-event matrix has >= 7 of its 7 species; HyDe not run
+S13	272	0	3	1	-
+S15	19	0	0	0	outgroup CUC: no column of the 19-event matrix has >= 8 of its 8 species; HyDe not run
+S25	10	0	0	0	outgroup CER: no column of the 10-event matrix has >= 27 of its 27 species; HyDe not run

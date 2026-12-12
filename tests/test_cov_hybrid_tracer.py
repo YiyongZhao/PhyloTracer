@@ -187,9 +187,9 @@ def test_duplicate_and_sparse_columns_are_removed():
     clean = clean_matrix_by_dash_count(_matrix(), min_species_per_column=3)
     assert list(clean.columns) == ["col1", "col2"]
     assert list(clean["col2"]) == ["A_2", "-", "-", "D_2", "E_2"]
-    # more species required than rows: every column with one species or more is kept
-    loose = clean_matrix_by_dash_count(_matrix(), min_species_per_column=10)
-    assert list(loose.columns) == ["col1", "col2", "col3"]
+    # more species required than rows: the columns with every species present are kept
+    strict = clean_matrix_by_dash_count(_matrix(), min_species_per_column=10)
+    assert list(strict.columns) == ["col1"]
 
 
 def test_phylip_concatenation_pads_missing_genes_and_trims_gap_columns(tmp_path):
@@ -253,7 +253,7 @@ def test_summary_and_assignment_reports(tmp_path):
     assert lines[:7] == ["metric\tvalue", "gd_nodes_detected\t2", "gd_nodes_processed\t0",
                          "gd_events_total\t0", "gd_events_skipped_no_outgroup\t0",
                          "hyde_triples_tested\t7", "hyde_triples_filtered\t0"]
-    assert lines[-1] == "S3\t12\t0\t7\t1"
+    assert lines[-1] == "S3\t12\t0\t7\t1\t-"   # note column: '-' = nothing to report
 
     assignments = tmp_path / "a.tsv"
     write_event_assignment_report(str(assignments), [("S3", "F1-0", "F1", "used", "O", "O,P")])

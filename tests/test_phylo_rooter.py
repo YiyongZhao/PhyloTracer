@@ -419,7 +419,7 @@ def test_step5_one_row_per_input_tree_with_root_columns(tmp_path):
         "SINGLE": ("outgroup", "single_copy", "0"),
         "MONO": ("outgroup", "monophyletic_multi", "0"),
         "DUPTIE": ("outgroup_rule", "non_monophyletic", "1"),
-        "TINY": ("midpoint_skipped", "NA", "NA"),
+        "TINY": ("outgroup", "single_copy", "0"),    # 2 genes, outgroup A present (minor review fix 4)
         "BROKEN": ("not_rooted", "NA", "NA"),
     }
     assert float(rows["DUPTIE"]["score_gap"]) == 0.0
