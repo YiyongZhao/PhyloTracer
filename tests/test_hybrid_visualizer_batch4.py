@@ -31,9 +31,10 @@ def test_both_orientations_are_pooled_with_gamma_flipped(tmp_path):
     rows = [("ARD", "ARH", "ARI", 9.1, 1e-10, 0.30)] * 6 + [("ARI", "ARH", "ARD", 8.0, 1e-9, 0.70)]
     out = parse_hyde_out(_write(tmp_path, rows))
     summary = calculate_three_tup(out)
-    assert list(summary) == ["ARD-ARH-ARI"]
-    assert len(summary["ARD-ARH-ARI"]) == 7
-    assert all(float(r[4]) == pytest.approx(0.30) for r in summary["ARD-ARH-ARI"])
+    key = ("ARD", "ARH", "ARI")   # (P1, Hybrid, P2) tuple; was the string 'ARD-ARH-ARI' until 2026-12-12
+    assert list(summary) == [key]
+    assert len(summary[key]) == 7
+    assert all(float(r[4]) == pytest.approx(0.30) for r in summary[key])
 
 
 def test_sentinel_and_nan_records_are_skipped(tmp_path):

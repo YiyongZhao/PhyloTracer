@@ -112,15 +112,17 @@ def calculate_three_tup(hyde_out_lst):
     Returns
     -------
     dict
-        Mapping from triplet keys to lists of entries.
+        Mapping from triplet keys ``(P1, Hybrid, P2)`` (tuples) to lists of entries.
 
     Assumptions
     -----------
-    Each entry has at least three taxon identifiers.
+    Each entry has at least three taxon identifiers. Keys are tuples, not
+    joined strings, so species names may contain any character (a key such
+    as 'P1-Hybrid-P2' could not be split back when a name contains '-').
     """
     count_dic = defaultdict(list)
     for i in hyde_out_lst:
-        key = "-".join(i[:3])
+        key = tuple(i[:3])
         count_dic[key].append(i)
     return count_dic
 
@@ -141,15 +143,15 @@ def get_hybrid_dic(summary_dic):
 
     Assumptions
     -----------
-    Triplet keys are formatted as P1-Hybrid-P2.
+    Triplet keys are ``(P1, Hybrid, P2)`` tuples.
     """
     hybrid_dic = {}
     for k, v in summary_dic.items():
-        hybrid_tup = k.split("-")
-        if hybrid_tup[1] in hybrid_dic:
-            hybrid_dic[hybrid_tup[1]].append(k)
+        hybrid = k[1]
+        if hybrid in hybrid_dic:
+            hybrid_dic[hybrid].append(k)
         else:
-            hybrid_dic[hybrid_tup[1]] = [k]
+            hybrid_dic[hybrid] = [k]
     return hybrid_dic
 
 
@@ -392,8 +394,7 @@ def from_summary_get_hyb_to_date(summary_dic, a_hyb_to_three_tup_list, leafs):
     gamma_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
     pvalue_df = pd.DataFrame(index=leafs, columns=leafs, data=np.nan, dtype=float)
     for i in a_hyb_to_three_tup_list:
-        tup = i.split("-")
-        p1, hyb, p2 = tup
+        p1, hyb, p2 = i
         same_tups = summary_dic[i]
         num = len(same_tups)
         gamma = calculate_gamma(same_tups)
@@ -435,7 +436,7 @@ def pool_node_records(summary_dic, hyb_dic, node_species, leafs):
     cells = defaultdict(list)
     for hyb in node_species:
         for key in hyb_dic.get(hyb, []):
-            p1, _, p2 = key.split("-")
+            p1, _, p2 = key
             if p1 not in order or p2 not in order:
                 continue
             gammas = [float(r[4]) for r in summary_dic[key]]
@@ -651,8 +652,7 @@ def create_hot_map_leaf(summary_dic, a_hyb_to_three_tup_list, t, filename):
     pvalue_df = pd.DataFrame(index=sp, columns=sp, data=np.nan, dtype=float)
 
     for i in a_hyb_to_three_tup_list:
-        tup = i.split("-")
-        p1, hyb, p2 = tup
+        p1, hyb, p2 = i
         if p1 not in sp or p2 not in sp:
             logger.warning("%s or %s is not in sp.", p1, p2)
             continue
@@ -698,7 +698,7 @@ def create_hot_map_leaf(summary_dic, a_hyb_to_three_tup_list, t, filename):
     if nan_mask.all().all():
         hybrid_name = "unknown"
         if a_hyb_to_three_tup_list:
-            hybrid_name = a_hyb_to_three_tup_list[0].split("-")[1]
+            hybrid_name = a_hyb_to_three_tup_list[0][1]
         logger.warning("No valid HyDe summaries for hybrid %s; writing a placeholder panel.", hybrid_name)
         save_placeholder_heatmap(filename, f"No valid HyDe summaries for hybrid {hybrid_name}")
         return

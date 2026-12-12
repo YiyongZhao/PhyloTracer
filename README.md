@@ -671,16 +671,19 @@ Optional parameters:
                             HeaderName is used as the displayed column title (recommended: Family, Order, Clade; avoid spaces/special chars)
                             Meaning: each file is one categorical layer (family/order/clade)
                             Example files in 09_Tree_Visualizer: Family.imap, Order.imap, Clade.imap
-                            Note: for species-tree family-duplication mapping, the first file in --gene_categories is used as the family map
+                            Note: for species-tree family-duplication mapping, the first file in --gene_categories is used as the family map;
+                            a family is marked at a species-tree node only for a gene duplication (GD rule of GD_Detector, thresholds
+                            --gd_support ... --deepvar below) at which the family has genes in both GD child clades
     --input_sps_tree        Species tree file in Newick format
     --heatmap_matrix        Gene-associated numeric matrix file (recommended: .txt/.tsv tab-delimited; also supports .csv/.xls/.xlsx), genes as row index.
+                            Rows are matched to genes by exact ID; a gene that is not a row gets empty cells.
                             Values should be in the range [0, 100]; normalize your data before input if needed.
     --visual_gd             If set, overlay predicted GD nodes on gene-tree figures, default = False
-    --gd_support            Minimum support of a GD candidate node used by --visual_gd (range: 0-100), default = 50
-    --subclade_support      Minimum support required in GD child subclades used by --visual_gd (range: 0-100), default = 0
-    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd (range: 0-1), default = 0
-    --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2
-    --deepvar               Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1
+    --gd_support            Minimum support of a GD candidate node used by --visual_gd and the species-tree family map (range: 0-100), default = 50
+    --subclade_support      Minimum support required in GD child subclades used by --visual_gd and the species-tree family map (range: 0-100), default = 0
+    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and the species-tree family map (range: 0-1), default = 0
+    --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd and the species-tree family map, default = 2
+    --deepvar               Maximum depth difference used by --visual_gd and the species-tree family map (same meaning as in GD_Detector), default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Tree_Visualizer --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
@@ -735,7 +738,8 @@ Output columns of gd_type_<mode>.tsv (one row per internal species-tree node):
 Description:
     To visualize gene duplication detection results and integrate findings onto the species tree
 Required parameters:
-    --input_sps_tree        Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk)
+    --input_sps_tree        Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk).
+                            The run stops with an error if a GD level of --gd_result is not a node of this tree.
     --gd_result             GD result table produced by GD_Detector
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:
@@ -867,7 +871,7 @@ For each hybrid-species gene, the algorithm walks upward from the leaf to the ne
 - If the sister clade contains exactly **one** parental species tag and **no** other hybrid genes → assign the corresponding subgenome label (A, B, ...).
 - If the sister clade contains multiple parental tags or hybrid genes → the assignment is ambiguous; the gene is left unassigned.
 
-Labels are derived from the sorted order of `--parental_sps`: the first parental species maps to "A", the second to "B", etc. A gene receiving conflicting assignments across trees is flagged as "unknown".
+Labels follow the parental species names sorted as text (Python string order: case-sensitive, upper-case letters before lower-case), not the order in which they are given in `--parental_sps`: the name that sorts first gets "A", the second "B", etc. For example, `--parental_sps "ARI ARD"` and `--parental_sps "ARD ARI"` both give ARD = A and ARI = B. A gene receiving conflicting assignments across trees is flagged as "unknown".
 
 ```
 Description:
@@ -889,14 +893,18 @@ Optional parameters:
     --gd_support            Minimum support of GD nodes used for pair extraction (range: 0-100, default = 50)
     --pair_support          Minimum support of ortholog/speciation pair nodes (range: 0-100, default = 50)
     --parental_sps          Parental species names for subgenome assignment; space-separated, quoted string
-                            (e.g., "ARD ARI"). If provided, --hyb_sps must also be set.
+                            (e.g., "ARD ARI"). Subgenome labels A, B, ... follow the names sorted as text,
+                            not the order given (ARD = A, ARI = B). If provided, --hyb_sps must also be set.
     --hyb_sps               Hybrid species name for subgenome assignment (e.g., ARH).
                             If provided, --parental_sps must also be set.
     --input_fasta           Input FASTA file (.fa/.fasta). If provided, triggers FASTA partitioning
                             of the hybrid proteome into per-subgenome files using assignments
                             from haplofinder_output.tsv.
-    --visual_chr_a          Optional chromosome list file for species A visualization subset
-    --visual_chr_b          Optional chromosome list file for species B visualization subset
+    --visual_chr_a          Optional chromosome list file (one name per line): draw only these species A
+                            chromosomes in the dotplot. Plotting only: haplofinder_output.tsv and the other
+                            analysis outputs are the same with and without it. May be given alone
+                            (species B then shows all chromosomes).
+    --visual_chr_b          Same for species B; may be given without --visual_chr_a.
     --size                  Point size in dotplot rendering (positive float, default = 0.0005)
     --output_dir            Output directory. If provided, write results directly in DIR.
                             Default: command-specific subfolder in current working directory

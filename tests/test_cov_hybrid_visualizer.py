@@ -105,8 +105,11 @@ def test_unfiltered_table_name_gives_a_warning(tmp_path, caplog):
 
 def test_triples_are_grouped_by_key_and_by_hybrid(tmp_path):
     summary = calculate_three_tup(parse_hyde_out(_hyde(tmp_path)))
-    assert {k: len(v) for k, v in summary.items()} == {"A-B-C": 2, "A-C-D": 1, "A-D-B": 1, "Y-E-Z": 1}
-    assert get_hybrid_dic(summary) == {"B": ["A-B-C"], "C": ["A-C-D"], "D": ["A-D-B"], "E": ["Y-E-Z"]}
+    # keys are (P1, Hybrid, P2) tuples (were 'P1-Hybrid-P2' strings until 2026-12-12)
+    assert {k: len(v) for k, v in summary.items()} == {
+        ("A", "B", "C"): 2, ("A", "C", "D"): 1, ("A", "D", "B"): 1, ("Y", "E", "Z"): 1}
+    assert get_hybrid_dic(summary) == {"B": [("A", "B", "C")], "C": [("A", "C", "D")], "D": [("A", "D", "B")],
+                                       "E": [("Y", "E", "Z")]}
 
 
 def test_means_skip_nan_and_minus_infinity():
@@ -120,7 +123,7 @@ def test_means_skip_nan_and_minus_infinity():
 def test_hybrid_matrices_hold_count_mean_gamma_and_mean_p(tmp_path):
     summary = calculate_three_tup(parse_hyde_out(_hyde(tmp_path)))
     leaves = ["A", "B", "C", "D", "E"]
-    tup, gamma, pvalue = from_summary_get_hyb_to_date(summary, ["A-B-C"], leaves)
+    tup, gamma, pvalue = from_summary_get_hyb_to_date(summary, [("A", "B", "C")], leaves)
     assert tup.loc["A", "C"] == 2 and gamma.loc["A", "C"] == 0.35
     assert pvalue.loc["A", "C"] == pytest.approx(0.0015)
     assert int(tup.notna().sum().sum()) == 1
@@ -207,12 +210,9 @@ def test_command_draws_the_example(tmp_path, monkeypatch):
     assert math.isclose(height / width, 1.0, rel_tol=0.5)
 
 
+# Fixed 2026-12-12 (was a strict xfail): triple keys were '-'.join((P1, Hybrid, P2)) split on '-' again, so a
+# species name containing '-' raised ValueError. Keys are now tuples.
 @needs_qt
-@pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-    "BUG (found 2026-12-12): Hybrid_Visualizer builds triple keys with '-'.join((P1, Hybrid, P2)) and splits "
-    "them on '-' again (calculate_three_tup / get_hybrid_dic / create_hot_map_leaf / pool_node_records), so a "
-    "species name containing '-' gives 'ValueError: too many values to unpack' and the hybrid is misnamed; "
-    "nothing upstream refuses such names."))
 def test_species_names_with_hyphens(tmp_path, monkeypatch):
     """Species names are joined with '-' into triple keys; a hyphen inside a name must not break drawing."""
     (tmp_path / "sp.nwk").write_text("(((Ar-a:1,Ar-b:1):1,Ar-c:1):1,Ar-d:1);\n")
@@ -221,6 +221,25 @@ def test_species_names_with_hyphens(tmp_path, monkeypatch):
                "--output_dir", "out")
     assert code == 0
     assert sorted(p.name for p in (tmp_path / "out").glob("*.png")) == ["Ar-b.png"]
+
+
+def test_triples_whose_joined_names_coincide_stay_apart(tmp_path):
+    # ('A-B', 'C', 'D') and ('A', 'B-C', 'D') both join to 'A-B-C-D': they are different hypotheses
+    rows = [("O", "A-B", "C", "D", 3.0, 0.001, 0.3), ("O", "A", "B-C", "D", 3.0, 0.002, 0.6)]
+    summary = calculate_three_tup(parse_hyde_out(_hyde(tmp_path, rows=rows)))
+    assert {k: len(v) for k, v in summary.items()} == {("A-B", "C", "D"): 1, ("A", "B-C", "D"): 1}
+    assert get_hybrid_dic(summary) == {"C": [("A-B", "C", "D")], "B-C": [("A", "B-C", "D")]}
+    tup, gamma, _ = from_summary_get_hyb_to_date(summary, [("A", "B-C", "D")], ["A", "B-C", "D"])
+    assert tup.loc["A", "D"] == 1 and gamma.loc["A", "D"] == 0.6
+
+
+@needs_qt
+def test_hyphenated_names_in_node_mode(tmp_path, monkeypatch):
+    (tmp_path / "sp.nwk").write_text("(((Ar-a:1,Ar-b:1):1,Ar-c:1):1,(Ar-d:1,Ar-e:1):1);\n")
+    hyde = _hyde(tmp_path, rows=[("Ar-e", "Ar-d", "Ar-b", "Ar-a", 3.0, 0.001, 0.3)])
+    assert run(monkeypatch, tmp_path, "Hybrid_Visualizer", "--hyde_out", hyde, "--input_sps_tree", "sp.nwk",
+               "--node", "--output_dir", "out") == 0
+    assert sorted(p.name for p in (tmp_path / "out").glob("*.png")) == ["N0.png", "N1.png", "N2.png"]
 
 
 # ---------------------------------------------------------------- drawn content

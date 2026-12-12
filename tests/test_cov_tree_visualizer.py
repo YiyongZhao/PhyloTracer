@@ -199,13 +199,11 @@ def test_species_tree_family_map_titles_and_legend(tmp_path, monkeypatch):
     assert ("   ▐  F1", stable_color_for_label("F1")) in pairs and ("   ▐  F2", stable_color_for_label("F2")) in pairs
 
 
+# Fixed 2026-12-12 (was a strict xfail): the species-tree family map marked the MRCA of every pair of
+# same-family genes, so speciation nodes (and families without any duplication) were drawn as family
+# duplications. Families are now marked only at GD nodes (GD_Detector rule) where they have genes on
+# both sides.
 @needs_qt
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (found 2026-12-12): the species-tree family map (genefamily_map2_sptree.pdf, documented as "
-    "'species-tree family-duplication mapping') marks the MRCA of EVERY pair of same-family genes "
-    "(Tree_Visualizer.get_dup_family_dic), so speciation nodes are drawn as family duplications: a family "
-    "of two orthologs with no duplication gets a mark, and in T1 family F2 is marked at the root, which "
-    "is a speciation (Ee_1 versus the rest)."))
 def test_species_tree_family_map_marks_only_duplications(tmp_path, monkeypatch):
     # Family F1 has two orthologs and no duplication: no node may carry its code.
     (tmp_path / "single").mkdir()
@@ -222,12 +220,45 @@ def test_species_tree_family_map_marks_only_duplications(tmp_path, monkeypatch):
     assert codes.count("A") == 2 and codes.count("B") == 2
 
 
+def _family_codes(folder):
+    return [i["text"] for i in svg_texts(folder / "out" / "genefamily_map2_sptree.svg")]
+
+
 @needs_qt
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (found 2026-12-12): heat-map rows are matched to genes with re.search(row_id, gene) when the gene "
-    "is not a row of the matrix (Tree_Visualizer.tips_mark/add_heat_map_to_node), so gene Aa_10, absent "
-    "from the matrix, is drawn with the values of row Aa_1 (and IDs with regex characters such as '|' or "
-    "'.' match unrelated genes)."))
+def test_family_on_one_side_of_a_gd_only_is_not_marked(tmp_path, monkeypatch):
+    # GD at S(Aa,Bb): copy 1 (Aa_1,Bb_1) holds family F1 only, copy 2 (Aa_2,Bb_2) and Cc_1 family F2 only.
+    # Neither family was duplicated, so neither may be marked (the old rule marked F1 at the speciation
+    # node S(Aa,Bb) and F2 at the root).
+    _inputs(tmp_path, trees={"G": "(((Aa_1:1,Bb_1:1)90:1,(Aa_2:1,Bb_2:1)90:1)95:1,Cc_1:2);"}, heat={})
+    (tmp_path / "fam.tsv").write_text("gene_id\tFamily\nAa_1\tF1\nBb_1\tF1\nAa_2\tF2\nBb_2\tF2\nCc_1\tF2\n")
+    assert _draw(tmp_path, monkeypatch, "--input_sps_tree", "sp.nwk", categories=("fam.tsv",)) == 0
+    codes = _family_codes(tmp_path)
+    assert codes.count("A") == 0 and codes.count("B") == 0
+    assert "A F1" in codes and "B F2" in codes   # the legend still lists both families
+
+
+@needs_qt
+def test_family_map_uses_the_gd_support_threshold(tmp_path, monkeypatch):
+    # T1: GD1 has support 99, GD2 and GD3 95. With --gd_support 96 only GD1 is a GD: F1 and F2 once each.
+    _inputs(tmp_path)
+    assert _draw(tmp_path, monkeypatch, "--input_sps_tree", "sp.nwk", "--gd_support", "96",
+                 categories=("fam.tsv",)) == 0
+    codes = _family_codes(tmp_path)
+    assert codes.count("A") == 1 and codes.count("B") == 1
+
+
+def test_dup_family_dic_needs_genes_of_the_family_on_both_sides():
+    from phylotracer.Tree_Visualizer import get_dup_family_dic
+    t = Tree("((a1,b1)n1,(a2,c1)n2)n0;", format=1)
+    gene2fam = {"a1": "F1", "a2": "F1", "b1": "F2", "c1": "F3"}
+    names = {g: g for g in "a1 a2 b1 c1".split()}
+    assert get_dup_family_dic(t, gene2fam, names, dup_nodes=[t]) == {"F1": {"n0"}}
+    assert get_dup_family_dic(t, gene2fam, names, dup_nodes=[t & "n1"]) == {}
+
+
+# Fixed 2026-12-12 (was a strict xfail): heat-map rows were matched with re.search(row_id, gene), so gene
+# Aa_10, absent from the matrix, was drawn with the values of row Aa_1.
+@needs_qt
 def test_gene_missing_from_the_heat_map_is_drawn_empty(tmp_path, monkeypatch):
     _inputs(tmp_path, trees={"P": "((Aa_1:1,Aa_10:1)90:1,Bb_1:2);"}, heat={"Aa_1": ("95", "95")})
     assert _draw(tmp_path, monkeypatch, "--heatmap_matrix", "hm.txt", categories=()) == 0
@@ -237,6 +268,36 @@ def test_gene_missing_from_the_heat_map_is_drawn_empty(tmp_path, monkeypatch):
     assert cells["Aa_1"] == ["#d55623", "#d55623"]
     assert cells["Bb_1"] == ["#f5f5f5", "#f5f5f5"]
     assert cells["Aa_10"] == ["#f5f5f5", "#f5f5f5"]
+
+
+@needs_qt
+def test_heat_map_row_ids_are_not_regular_expressions(tmp_path, monkeypatch):
+    # row 'A._1' is not a gene of the tree; as a regex it matched Aa_1
+    _inputs(tmp_path, trees={"P": "((Aa_1:1,Bb_1:1)90:1,Cc_1:2);"}, heat={"A._1": ("95", "95"), "Cc_1": ("5", "5")})
+    assert _draw(tmp_path, monkeypatch, "--heatmap_matrix", "hm.txt", categories=()) == 0
+    rows = rows_by_label(svg_items(tmp_path / "out" / "P.svg"), {" Aa_1", " Bb_1", " Cc_1"})
+    cells = {g: [i["fill"] for i in rows[f" {g}"] if i["kind"] == "rect"] for g in ("Aa_1", "Bb_1", "Cc_1")}
+    assert cells == {"Aa_1": ["#f5f5f5", "#f5f5f5"], "Bb_1": ["#f5f5f5", "#f5f5f5"], "Cc_1": ["#006599", "#006599"]}
+
+
+@needs_qt
+def test_tip_family_column_uses_exact_gene_ids(tmp_path, monkeypatch):
+    # Aa_10 is not in the category file: it gets the empty white mark, not the family of Aa_1
+    _inputs(tmp_path, trees={"P": "((Aa_1:1,Aa_10:1)90:1,Bb_1:2);"}, heat={})
+    (tmp_path / "fam.tsv").write_text("gene_id\tFamily\nAa_1\tF1\nBb_1\tF2\n")
+    assert _draw(tmp_path, monkeypatch, categories=("fam.tsv",)) == 0
+    rows = rows_by_label(svg_items(tmp_path / "out" / "P.svg"), {" Aa_1", " Aa_10", " Bb_1"})
+    marks = {g: {(i["text"], i["fill"]) for i in rows[f" {g}"] if i["kind"] == "text" and "F" in i["text"]}
+             for g in ("Aa_1", "Aa_10", "Bb_1")}
+    assert marks["Aa_1"] == {("  ▐  F1", stable_color_for_label("F1"))}
+    assert marks["Bb_1"] == {("  ▐  F2", stable_color_for_label("F2"))}
+    assert marks["Aa_10"] == set()
+
+
+def test_family_match_is_exact_not_a_prefix_or_regex():
+    assert get_matched_value("Aa_10", {"Aa_1": "F1"}) == (None, None)
+    assert get_matched_value("Aa_1", {"A._1": "F1"}) == (None, None)
+    assert get_matched_value("Aa_1", {"Aa_1": "F1", "Aa_10": "F2"}) == ("Aa_1", "F1")
 
 
 @needs_qt

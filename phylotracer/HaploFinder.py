@@ -839,8 +839,19 @@ def generate_dotplot(
 ):
     """Generate dotplot and scan for candidate conversion-like zones.
 
-    If chr_pair is specified (format "ChrA,ChrB"), filter to that single
-    chromosome pair, increase dot size, and highlight conversion zones.
+    The analysis (mode detection, chromosome-pair projections, conversion-zone
+    scan and ``haplofinder_output.tsv``) always uses every chromosome of both
+    lens files and every pair. ``target_chr1`` / ``target_chr2``
+    (``--visual_chr_a`` / ``--visual_chr_b``) and ``chr_pair`` only choose what
+    is drawn: the analysis outputs are the same with and without them.
+
+    ``target_chr1`` / ``target_chr2`` are chromosome list files (one name per
+    line). Either may be given alone; the other species then shows all its
+    chromosomes.
+
+    If chr_pair is specified (format "ChrA,ChrB", API only), the dotplot shows
+    that single chromosome pair with larger dots and outlines the conversion
+    zones of that pair.
     """
     # Resolve chr_pair filter
     chr_a_filter = None
@@ -859,12 +870,23 @@ def generate_dotplot(
     gff_1, dict_gff1 = read_gff(gff1)
     gff_2, dict_gff2 = read_gff(gff2)
 
-    if target_chr1 and target_chr2:
-        lens_1 = read_lens(lens1, target_chr1)
-        lens_2 = read_lens(lens2, target_chr2)
-    else:
-        lens_1 = read_lens(lens1)
-        lens_2 = read_lens(lens2)
+    # Analysis: all chromosomes. Display: the --visual_chr_* subsets, if given.
+    lens_1 = read_lens(lens1)
+    lens_2 = read_lens(lens2)
+    plot_lens_1 = read_lens(lens1, target_chr1) if target_chr1 else lens_1
+    plot_lens_2 = read_lens(lens2, target_chr2) if target_chr2 else lens_2
+    if bool(target_chr1) != bool(target_chr2):
+        logger.info(
+            "Only %s was given: the dotplot shows the listed %s chromosomes against all %s chromosomes.",
+            "--visual_chr_a" if target_chr1 else "--visual_chr_b",
+            spe1 if target_chr1 else spe2,
+            spe2 if target_chr1 else spe1,
+        )
+    for option, subset, chr_file in (("--visual_chr_a", plot_lens_1, target_chr1),
+                                     ("--visual_chr_b", plot_lens_2, target_chr2)):
+        if chr_file and not subset:
+            logger.warning("%s %s: none of the listed chromosomes is in the lens file; "
+                           "that axis of the dotplot is empty.", option, chr_file)
 
     # Resolve mode: auto-detect from donor/receiver chromosome counts
     if mode == "auto":
@@ -879,35 +901,6 @@ def generate_dotplot(
         raw_pair_colors, dict_gff1, dict_gff2, lens_1, lens_2,
         min_shared_pairs=min_shared_pairs,
     )
-
-    # ── Zoom mode: filter to single chromosome pair ──
-    if chr_a_filter and chr_b_filter:
-        # Filter lens to target chromosomes only
-        lens_map1 = dict(lens_1)
-        lens_map2 = dict(lens_2)
-        if chr_a_filter in lens_map1 and chr_b_filter in lens_map2:
-            lens_1 = [[chr_a_filter, lens_map1[chr_a_filter]]]
-            lens_2 = [[chr_b_filter, lens_map2[chr_b_filter]]]
-        # Filter dict_gd
-        raw_pair_colors = {
-            k: v for k, v in raw_pair_colors.items()
-            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
-            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
-        }
-        interpreted_pair_colors = {
-            k: v for k, v in interpreted_pair_colors.items()
-            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
-            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
-        }
-        # Increase dot size for zoomed view
-        if size is None or size == 0.001:
-            size = 0.005
-        logger.info("Zoom filter: %d pairs on %s<->%s, dot_size=%.4f",
-                     len(interpreted_pair_colors), chr_a_filter, chr_b_filter, size or 0.005)
-
-    gl1, gl2 = 0.92, 0.92
-    step_1 = plot_chr1(lens_1, gl1, gl2, "", spe1)
-    step_2 = plot_chr2(lens_2, gl2, gl1, "", spe2)
 
     # Only confident projections are eligible for conversion-zone scanning.
     if homolog_pair_map:
@@ -972,21 +965,45 @@ def generate_dotplot(
             projection_map=projection_map,
         )
 
+    # ── Display only from here on ──
+    plot_pair_colors = interpreted_pair_colors
+    if chr_a_filter and chr_b_filter:
+        # Zoom mode: draw a single chromosome pair
+        lens_map1 = dict(lens_1)
+        lens_map2 = dict(lens_2)
+        if chr_a_filter in lens_map1 and chr_b_filter in lens_map2:
+            plot_lens_1 = [[chr_a_filter, lens_map1[chr_a_filter]]]
+            plot_lens_2 = [[chr_b_filter, lens_map2[chr_b_filter]]]
+        plot_pair_colors = {
+            k: v for k, v in interpreted_pair_colors.items()
+            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
+            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
+        }
+        # Increase dot size for zoomed view
+        if size is None or size == 0.001:
+            size = 0.005
+        logger.info("Zoom filter: %d pairs on %s<->%s, dot_size=%.4f",
+                    len(plot_pair_colors), chr_a_filter, chr_b_filter, size or 0.005)
+
+    gl1, gl2 = 0.92, 0.92
+    step_1 = plot_chr1(plot_lens_1, gl1, gl2, "", spe1)
+    step_2 = plot_chr2(plot_lens_2, gl2, gl1, "", spe2)
+
     # Cache gene locations to avoid redundant GFF traversals
-    gene_loc_1 = gene_location(gff_1, lens_1, step_1)
-    gene_loc_2 = gene_location(gff_2, lens_2, step_2)
+    gene_loc_1 = gene_location(gff_1, plot_lens_1, step_1)
+    gene_loc_2 = gene_location(gff_2, plot_lens_2, step_2)
 
     gc.collect()
     if size:
         plot_dot(
-            root, gene_loc_1, gene_loc_2, interpreted_pair_colors, size,
+            root, gene_loc_1, gene_loc_2, plot_pair_colors, size,
             dict_gff1, dict_gff2, mode, chrs_per_subgenome,
             homolog_pairs=homolog_pairs,
             projection_map=projection_map,
         )
     else:
         plot_dot(
-            root, gene_loc_1, gene_loc_2, interpreted_pair_colors,
+            root, gene_loc_1, gene_loc_2, plot_pair_colors,
             dict_gff1=dict_gff1, dict_gff2=dict_gff2, mode=mode,
             chrs_per_subgenome=chrs_per_subgenome,
             homolog_pairs=homolog_pairs,
@@ -1002,8 +1019,11 @@ def generate_dotplot(
             if rec["contig1"] != chr_a_filter or rec["contig2"] != chr_b_filter:
                 continue
             g1, g2 = rec["gene1"], rec["gene2"]
-            x = gene_loc_1.get(g1)
-            y = gene_loc_2.get(g2)
+            if g1 not in gene_loc_1 or g2 not in gene_loc_2:
+                continue
+            # Same transform as plot_dot: species B on x from 0.05, species A on y down from 0.95.
+            x = 0.05 + gene_loc_2[g2]
+            y = 0.95 - gene_loc_1[g1]
             if x is not None and y is not None:
                 zid = rec["zone_id"]
                 cur = zone_spans[zid]
@@ -1338,6 +1358,12 @@ def infer_homolog_pairs_from_collinearity(
     return homolog_pairs
 
 
+#: Header lines accepted by ``read_homolog_pair_map`` (first line only, case-insensitive).
+HOMOLOG_PAIR_MAP_HEADERS = frozenset({
+    ("chr_a", "chr_b"), ("chrom_a", "chrom_b"), ("chromosome_a", "chromosome_b"),
+})
+
+
 def read_homolog_pair_map(
     map_path: str,
     lens_1: list = None,
@@ -1349,12 +1375,17 @@ def read_homolog_pair_map(
 
         chr_a    chr_b
 
-    Blank lines and comment lines starting with ``#`` are ignored. A header
-    line using labels such as ``chr_a`` / ``chr_b`` is also ignored.
+    Blank lines and comment lines starting with ``#`` are ignored. Header
+    rule: only the first other line can be a header, and only when its two
+    columns are, ignoring case, ``chr_a``/``chr_b``, ``chrom_a``/``chrom_b`` or
+    ``chromosome_a``/``chromosome_b`` (and, when lens lists are given, the two
+    names are not chromosomes of them). Every other line is a pair; earlier
+    versions also dropped lines such as ``chr1<TAB>chr2`` as headers.
     """
     valid_a = {row[0] for row in lens_1} if lens_1 else None
     valid_b = {row[0] for row in lens_2} if lens_2 else None
     homolog_pairs: List[Tuple[str, str]] = []
+    first_line = True
 
     with open(map_path, encoding="utf-8") as handle:
         for line_no, raw in enumerate(handle, start=1):
@@ -1369,10 +1400,13 @@ def read_homolog_pair_map(
                     f"Invalid chromosome-pair line {line_no} in {map_path}: {raw.rstrip()}"
                 )
             chr_a, chr_b = parts[0].strip(), parts[1].strip()
-            lower_a, lower_b = chr_a.lower(), chr_b.lower()
-            if lower_a in {"chr_a", "chr1", "chrom_a", "chrom1"} and lower_b in {
-                "chr_b", "chr2", "chrom_b", "chrom2"
-            }:
+            is_first, first_line = first_line, False
+            if (
+                is_first
+                and (chr_a.lower(), chr_b.lower()) in HOMOLOG_PAIR_MAP_HEADERS
+                and not (valid_a is not None and chr_a in valid_a)
+                and not (valid_b is not None and chr_b in valid_b)
+            ):
                 continue
             if valid_a is not None and chr_a not in valid_a:
                 raise ValueError(
@@ -1749,6 +1783,10 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     When parental_sps and hyb_sps are provided, each species_b gene is
     assigned A/B via S-node sister-clade inference (same logic as split mode).
+    Labels follow the parental species names sorted as text, not the order of
+    ``parental_sps``: the name that sorts first is "A", the next "B", ...
+    (the voucher codes from ``gene_id_transfer`` sort in the same order as the
+    species names, so sorting the codes sorts the names).
     """
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
@@ -1966,7 +2004,9 @@ def assign_hybrid_subgenome(
 ) -> Dict[str, str]:
     """Assign each hybrid gene to a parental subgenome.
 
-    Each parental species tag maps to one stable label (A, B, C, ...). For each
+    Each parental species tag maps to one stable label (A, B, C, ...) in the
+    order of ``diploid_tags`` as given (this API function does not sort; the
+    command line, ``process_gd_result``, labels by sorted species name). For each
     hybrid gene, assignment is based on the closest parental gene in the gene
     tree topology rather than chromosome naming or tree-local copy numbering.
 

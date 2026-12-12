@@ -151,11 +151,8 @@ def test_dotplot_chromosome_subset_draws_only_the_listed_chromosomes(sim, monkey
     assert sorted(texts) == sorted(["chr01", "ARD", "chr01", "chr03", "ARH"])
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: --visual_chr_a/--visual_chr_b are documented as a visualization subset, but the "
-    "subset lens lists are also used for mode detection, projection inference and zone scanning: "
-    "chr01 & chr03 turns from 'homeologous' to 'ambiguous', the exchange directions and the "
-    "conversion zone disappear from haplofinder_output.tsv"))
+# Fixed 2026-12-12 (was a strict xfail): the --visual_chr_* subsets were also used for mode detection,
+# projection inference and zone scanning, so chr01 & chr03 turned 'ambiguous' and the zone disappeared.
 def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -165,9 +162,8 @@ def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     assert _table(d / "subset" / "haplofinder_output.tsv") == _table(d / "full" / "haplofinder_output.tsv")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: --visual_chr_a given without --visual_chr_b (or the reverse) is ignored without a "
-    "message: the dotplot shows every chromosome"))
+# Fixed 2026-12-12 (was a strict xfail): --visual_chr_a without --visual_chr_b (or the reverse) was ignored
+# without a message. A one-sided subset is now applied to that species; the other shows all chromosomes.
 def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, caplog):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -176,6 +172,53 @@ def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, ca
     reported = code != 0 or "visual_chr" in caplog.text
     applied = "chr02" not in texts[:2] and len(dots) == 40
     assert reported or applied
+
+
+def _analysis_files(folder):
+    """Every output except the two dotplot images and run_info.json (provenance: options, times), as bytes."""
+    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())
+            if p.is_file() and not p.name.endswith(("_dotplot.pdf", "_dotplot.png", "run_info.json"))}
+
+
+@pytest.mark.parametrize("subset", [("a", "b"), ("a",), ("b",)])
+def test_analysis_outputs_are_byte_identical_with_and_without_visual_chr(sim, monkeypatch, subset):
+    d, _ = sim
+    (d / "ca.txt").write_text("chr01\n")
+    (d / "cb.txt").write_text("chr03\n")
+    arh = [f"ARH_c{c}g{i:02d}" for c in (1, 2, 3, 4) for i in range(1, 21)]
+    write_fasta({g: "ACGT" * 3 for g in arh}, str(d / "arh.fa"))
+    common = ("--hyb_sps", "ARH", "--parental_sps", "ARD ARI", "--input_fasta", "arh.fa")
+    extra = []
+    for side in subset:
+        extra += [f"--visual_chr_{side}", f"c{side}.txt"]
+    assert _haplo(monkeypatch, d, "full", *common) == 0
+    assert _haplo(monkeypatch, d, "subset", *common, *extra) == 0
+    full, sub = _analysis_files(d / "full"), _analysis_files(d / "subset")
+    assert "haplofinder_output.tsv" in full and "split_assignment.tsv" in full
+    assert sorted(sub) == sorted(full)
+    for name in full:
+        assert sub[name] == full[name], name
+
+
+def test_one_sided_subset_draws_the_listed_chromosomes_against_all_of_the_other_species(sim, monkeypatch, caplog):
+    d, _ = sim
+    caplog.set_level("INFO")
+    (d / "cb.txt").write_text("chr03\n")
+    dots, texts = _spy_dots(monkeypatch)
+    assert _haplo(monkeypatch, d, "out", "--visual_chr_b", "cb.txt") == 0
+    # species A axis: both chromosomes; species B axis: chr03 only
+    assert sorted(texts) == sorted(["chr01", "chr02", "ARD", "chr03", "ARH"])
+    # 20 pairs ARD chr01 & ARH chr03, all drawn across the full width of the one-chromosome B axis
+    assert len(dots) == 20
+    assert {x for x, _, _, _ in dots} == {round(0.05 + i * 0.92 / 20, 9) for i in range(1, 21)}
+    assert "Only --visual_chr_b was given" in caplog.text
+
+
+def test_visual_chr_list_without_any_lens_chromosome_is_reported(sim, monkeypatch, caplog):
+    d, _ = sim
+    (d / "ca.txt").write_text("chrZZ\n")
+    assert _haplo(monkeypatch, d, "out", "--visual_chr_a", "ca.txt") == 0
+    assert "none of the listed chromosomes is in the lens file" in caplog.text
 
 
 @pytest.mark.parametrize("parents", ["ARD ARI", "ARI ARD"])
@@ -251,10 +294,8 @@ def test_zoom_mode_draws_only_the_chromosome_pair(sim, monkeypatch):
     png_shape(d / "zoom_dotplot.png")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (API only, chr_pair is not a command-line option): the zoom-mode conversion-zone "
-    "rectangle is placed at the raw gene offsets (x from species A, y from species B) while the "
-    "dots are drawn at (0.05 + offset_B, 0.95 - offset_A), so the rectangle does not enclose the zone"))
+# Fixed 2026-12-12 (was a strict xfail; API only): the zoom-mode zone rectangle was placed at the raw gene
+# offsets (x from species A, y from species B), not at the dot coordinates (0.05 + offset_B, 0.95 - offset_A).
 def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     d, _ = sim
     rects = []
@@ -282,6 +323,45 @@ def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     xs = [0.05 + _order(r["ARH_gene"])[1] * step for r in zone]
     ys = [0.95 - _order(r["ARD_gene"])[1] * step for r in zone]
     assert rect == pytest.approx((min(xs), min(ys), max(xs), max(ys)))
+
+
+def test_zoom_mode_rectangle_matches_the_drawn_zone_dots_and_the_table_is_unchanged(sim, monkeypatch):
+    """The rectangle is the bounding box of the zone's drawn dot centres; zoom does not change the table."""
+    d, _ = sim
+    dots, _ = _spy_dots(monkeypatch)
+    rects = []
+    original_add_patch = hf.plt.Axes.add_patch
+
+    def add_patch(ax, patch):
+        if isinstance(patch, hf.mpatches.Rectangle):
+            x, y = patch.get_xy()
+            rects.append((x, y, x + patch.get_width(), y + patch.get_height(), patch.get_edgecolor()))
+        return original_add_patch(ax, patch)
+
+    monkeypatch.setattr(hf.plt.Axes, "add_patch", add_patch)
+    pairs, sources, _ = hf.process_gd_result(str(d / "gf.txt"), str(d / "gene2sps.imap"), str(d / "sptree.nwk"),
+                                             "ARD", "ARH", 50, 50)
+    kwargs = dict(size=0.001, min_pairs=5, min_shared_pairs=3, pair_source_dict=sources)
+    (d / "zoom").mkdir()
+    (d / "full").mkdir()
+    hf.generate_dotplot(str(d / "ARD.gff"), str(d / "ARH.gff"), str(d / "ARD.lens"), str(d / "ARH.lens"), pairs,
+                        "ARD", "ARH", "zoom", output_dir=str(d / "zoom"), chr_pair="chr01,chr03", **kwargs)
+    zone_dots = []
+    zone = {(r["ARD_gene"], r["ARH_gene"]) for r in _table(d / "zoom" / "haplofinder_output.tsv")
+            if r["Gene_conversion_zone"] != "."}
+    step = 0.92 / 20
+    for a, b in zone:
+        centre = (round(0.05 + _order(b)[1] * step, 9), round(0.95 - _order(a)[1] * step, 9))
+        assert centre in {(x, y) for x, y, _, _ in dots}   # every zone pair is drawn at this centre
+        zone_dots.append(centre)
+    (rect,) = rects
+    xs, ys = [x for x, _ in zone_dots], [y for _, y in zone_dots]
+    assert rect[:4] == pytest.approx((min(xs), min(ys), max(xs), max(ys)))
+    assert all(0.05 <= v <= 0.97 for v in rect[:4])
+    # zoom is display only: the table equals the one written without zoom
+    hf.generate_dotplot(str(d / "ARD.gff"), str(d / "ARH.gff"), str(d / "ARD.lens"), str(d / "ARH.lens"), pairs,
+                        "ARD", "ARH", "full", output_dir=str(d / "full"), **kwargs)
+    assert (d / "zoom" / "haplofinder_output.tsv").read_bytes() == (d / "full" / "haplofinder_output.tsv").read_bytes()
 
 
 # ---------------------------------------------------------------- helpers by hand
@@ -348,13 +428,28 @@ def test_homolog_pair_map(tmp_path):
         read_homolog_pair_map(str(tmp_path / "empty.tsv"))
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (API only, the map is not a command-line option): a pair line 'chr1<TAB>chr2' is taken "
-    "for a header and dropped, so chromosome chr1 can never be paired with chr2"))
+# Fixed 2026-12-12 (was a strict xfail; API only): a pair line 'chr1<TAB>chr2' was taken for a header and dropped.
 def test_homolog_pair_map_keeps_a_chr1_chr2_pair(tmp_path):
     path = tmp_path / "map.tsv"
     path.write_text("chr1\tchr2\nchr3\tchr4\n")
     assert read_homolog_pair_map(str(path)) == [("chr1", "chr2"), ("chr3", "chr4")]
+
+
+def test_homolog_pair_map_header_rule(tmp_path):
+    path = tmp_path / "map.tsv"
+    # a header is recognised only on the first non-comment line, and only with a known header text
+    path.write_text("# comment\nChrom_A\tChrom_B\nA01\tB01\n")
+    assert read_homolog_pair_map(str(path)) == [("A01", "B01")]
+    path.write_text("A01\tB01\nchr_a\tchr_b\n")       # not first: a pair (and not in the lens -> error)
+    assert read_homolog_pair_map(str(path)) == [("A01", "B01"), ("chr_a", "chr_b")]
+    with pytest.raises(ValueError, match="chr_a .*not present in donor lens"):
+        read_homolog_pair_map(str(path), [["A01", 1]], [["B01", 1]])
+    for first in ("chr1\tchr2", "chrom1\tchrom2", "chrA\tchrB"):
+        path.write_text(first + "\n")
+        assert read_homolog_pair_map(str(path)) == [tuple(first.split("\t"))]
+    # header-like names that are real chromosomes of the lens lists are data
+    path.write_text("chr_a\tchr_b\n")
+    assert read_homolog_pair_map(str(path), [["chr_a", 1]], [["chr_b", 1]]) == [("chr_a", "chr_b")]
 
 
 def test_hybrid_subgenome_by_nearest_parent():
@@ -374,3 +469,17 @@ def test_split_from_the_table_when_no_assignments_are_given(tmp_path):
     assert rows == ["gene_id\tsubgenome\tchromosome", "h1\tA\tchr01", "h2\tB\tchr03"]
     assert set(read_fasta(str(tmp_path / "o" / "split_subgenome_A.fasta"))) == {"h1"}
     assert os.path.getsize(tmp_path / "o" / "split_subgenome_unknown.fasta") == 0
+
+
+def test_label_rule_is_stated_as_sorted_names_in_help_and_readme():
+    """A/B labels follow the sorted parental names (see the parametrized split test); the texts must say so."""
+    import argparse
+
+    from phylotracer.Phylo_Tracer import _parser
+
+    sub = next(a for a in _parser._actions if isinstance(a, argparse._SubParsersAction)).choices["HaploFinder"]
+    help_text = next(a.help for a in sub._actions if "--parental_sps" in a.option_strings)
+    assert "sorted as text, not the order given" in help_text
+    readme = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")).read()
+    assert "not the order in which they are given in `--parental_sps`" in readme
+    assert "the first parental species maps to" not in readme

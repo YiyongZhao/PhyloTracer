@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 
 from phylotracer.GD_Detector import normalize_model
+from phylotracer.input_checks import InputError
 import os
 from collections import defaultdict
 
@@ -267,6 +268,43 @@ def mark_sptree(
 # ======================================================
 
 
+def check_levels_in_species_tree(sptree, count_dic: dict, gd_result: str = "") -> None:
+    """Stop when GD levels of the table are not node names of the species tree.
+
+    GD_Detector names the internal nodes of the species tree S0, S1, ... in
+    postorder (``num_sptree``) and writes that tree to ``numed_sptree.nwk``;
+    the ``level`` column of its GD table uses these names. A GD whose level is
+    not a node of the species tree given here cannot be placed, and drawing
+    without it would silently show fewer events than the table holds. The
+    tree is not renumbered here: the numbering depends on the child order of
+    the Newick text, so renumbering another copy of the tree could put events
+    on the wrong nodes without any sign.
+
+    Raises
+    ------
+    InputError
+        If one or more levels of ``count_dic`` are not node names of ``sptree``.
+    """
+    node_names = {node.name for node in sptree.traverse()}
+    missing = sorted(level for level in count_dic if level not in node_names)
+    if not missing:
+        return
+    n_events = sum(sum(count_dic[level].values()) for level in missing)
+    unnamed = all(not node.name for node in sptree.traverse() if not node.is_leaf())
+    hint = (
+        "The species tree has no internal node names; use the numbered species tree that "
+        "GD_Detector writes with the GD table (numed_sptree.nwk)."
+        if unnamed else
+        "Use the numbered species tree that GD_Detector wrote together with this GD table "
+        "(numed_sptree.nwk)."
+    )
+    shown = ", ".join(missing[:20]) + (", ..." if len(missing) > 20 else "")
+    raise InputError(
+        f"--gd_result {gd_result}: {n_events} GD events at {len(missing)} levels are not nodes "
+        f"of --input_sps_tree ({shown}), so they cannot be drawn. {hint}"
+    )
+
+
 def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
     """
     Visualize gene duplication events on a species tree.
@@ -292,6 +330,7 @@ def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
     """
     gds = process_gd_result(gd_result)
     count_dic = get_count_dic(gds)
+    check_levels_in_species_tree(sptree, count_dic, gd_result)
     gd_base = os.path.splitext(os.path.basename(gd_result))[0]
     output_pdf = output_file if output_file else f"{gd_base}.pdf"
     mark_sptree(sptree, count_dic, taxa, output_pdf=output_pdf)
