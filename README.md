@@ -762,6 +762,9 @@ Example data layout:
     `example_data/13_GD_Loss_Visualizer/accumulate/` each contain the rendered
     PDF plus the exact `gd_loss.csv`, `gd_loss_node_summary.tsv`, and
     `numed_sptree.nwk` files used for that mode.
+    Keep `gd_loss_node_summary.tsv` next to `gd_loss.csv`: node-loss counts are read from it.
+    Without it, parsimony counts come from the `GD loss pattern` column, which lists internal
+    nodes only, so losses on terminal branches are not drawn (a warning is logged).
 ### Ortho_Retriever
 ```
 Description:

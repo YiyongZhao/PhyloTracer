@@ -444,6 +444,10 @@ Output:
     - Example outputs may be stored in paired ``parsimony/`` and
       ``accumulate/`` folders so each PDF stays next to the exact
       ``gd_loss.csv`` and ``gd_loss_node_summary.tsv`` used to render it.
+    - Node-loss counts are read from ``gd_loss_node_summary.tsv`` in the same
+      folder as ``gd_loss.csv``. Without it, parsimony counts fall back to the
+      ``GD loss pattern`` column, which lists internal nodes only, so losses on
+      terminal branches are not drawn (a warning is logged).
 
 Example:
     .. code-block:: bash

@@ -484,6 +484,16 @@ def visualizer_sptree(
         node_loss_counts, has_node_events = get_node_event_counts(filepath, visualizer_mode)
         if has_node_events:
             node_loss_source = filepath
+            if visualizer_mode == 'parsimony':
+                # 'GD loss pattern' lists internal nodes only, so losses on
+                # terminal branches cannot be recovered from gd_loss.csv alone.
+                logger.warning(
+                    "No gd_loss_node_summary.tsv next to %s: parsimony node-loss "
+                    "counts are taken from 'GD loss pattern', which lists internal "
+                    "nodes only; losses on terminal branches are not shown. Keep the "
+                    "node summary from the same GD_Loss_Tracker run next to the CSV.",
+                    filepath,
+                )
     else:
         has_node_events = True
 
