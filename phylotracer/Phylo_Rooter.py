@@ -530,7 +530,19 @@ def _clean_outgroup_candidate(tree: object, basal_species_set: set):
     return None
 
 
-ROOT_MODES = ("score", "outgroup_first")
+ROOT_MODES = ("outgroup_first", "composite")
+# Former name of ``composite``, still accepted (with a warning).
+ROOT_MODE_ALIASES = {"score": "composite"}
+
+
+def normalize_root_mode(root_mode: str) -> str:
+    """Return the canonical root mode; ``score`` is the deprecated name of ``composite``."""
+    if root_mode in ROOT_MODE_ALIASES:
+        logger.warning("--root_mode %s is deprecated; use %s (same behaviour).", root_mode, ROOT_MODE_ALIASES[root_mode])
+        return ROOT_MODE_ALIASES[root_mode]
+    if root_mode not in ROOT_MODES:
+        raise ValueError(f"root_mode must be one of {ROOT_MODES}, got {root_mode!r}")
+    return root_mode
 
 
 def _select_statistical_root_candidate_descriptors(
@@ -892,10 +904,14 @@ def root_one_tree(
     Returns ``None`` for trees written without scoring (one species, at most
     three genes, or no root candidate).
 
-    ``root_mode="outgroup_first"``: if one branch separates exactly the genes
-    of the outgroup species, the tree is rooted there without scoring
-    (``root_basis`` = ``outgroup``); otherwise the six-criterion score decides
-    (``root_basis`` = ``score``). This is the default. ``root_mode="score"`` always scores.
+    ``root_mode="outgroup_first"`` (default): if one branch separates exactly the
+    genes of the outgroup species, the tree is rooted there without scoring
+    (``root_basis`` = ``outgroup``). Otherwise, when outgroup candidates exist,
+    only they are compared (``root_basis`` = ``outgroup_candidates``); GD and
+    statistical candidates are scored only for a tree without outgroup
+    candidates (``root_basis`` = ``score``). ``root_mode="composite"`` scores
+    outgroup, GD and statistical candidates together with the six criteria
+    (``score`` is its former name).
     """
 
     # 1. Read and initial processing
@@ -919,6 +935,7 @@ def root_one_tree(
     Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
     Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
 
+    root_mode = ROOT_MODE_ALIASES.get(root_mode, root_mode)
     current_gene_species = set(get_species_list(Phylo_t2))
     dynamic_basal_set = get_dynamic_basal_set(current_gene_species, renamed_species_tree)
     if root_mode == "outgroup_first":
@@ -948,15 +965,21 @@ def root_one_tree(
 
     outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
 
-    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
-    gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
+    # outgroup_first: with outgroup candidates, compare only them (no GD or
+    # statistical candidate can win over the outgroup).
+    outgroup_only = root_mode == "outgroup_first" and bool(outgroup_root_list)
+    if outgroup_only:
+        gd_root_list = []
+    else:
+        gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
+        gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
     # A tree without branch lengths (ete3 reads every length as 1): TipDev, MinVar
     # and BLV would measure node counts, which places the root badly, so the
     # tree gets no TipDev/MinVar candidates and BLV is left out of its score
     # (design choice 2026-12-12; simulated S4 trees: outgroup-present recovery
     # 0.64 -> 0.99, the value reached with branch lengths).
     no_branch_lengths = source_has_no_branch_lengths(tree_path)
-    if no_branch_lengths:
+    if no_branch_lengths or outgroup_only:
         tipdev_root_list, minvar_root_list = [], []
     else:
         tipdev_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
@@ -1040,7 +1063,7 @@ def root_one_tree(
 
     record = best_row.to_dict()
     if root_mode == "outgroup_first":
-        record["root_basis"] = "score"
+        record["root_basis"] = "outgroup_candidates" if outgroup_only else "score"
     return record
 
 
@@ -1141,7 +1164,8 @@ def root_main(
         threads (int): Number of worker processes. Each tree is rooted
             independently and results are collected in input order, so the
             output does not depend on this value.
-        root_mode (str): ``"outgroup_first"`` (default) or ``"score"``; see
+        root_mode (str): ``"outgroup_first"`` (default) or ``"composite"``
+            (``"score"`` is accepted as its former name); see
             ``root_one_tree``. With ``"outgroup_first"`` the run also writes
             ``root_basis.tsv`` (one row per input tree) and a ``root_basis``
             column in ``stat_matrix.csv``.
@@ -1152,8 +1176,7 @@ def root_main(
     Assumptions:
         Input trees are readable Newick files and species labels are consistent.
     """
-    if root_mode not in ROOT_MODES:
-        raise ValueError(f"root_mode must be one of {ROOT_MODES}, got {root_mode!r}")
+    root_mode = normalize_root_mode(root_mode)
     cwd = os.getcwd()
     explicit_output_dir = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT", "0") == "1"
     default_dir = "rooted_trees"
@@ -1218,10 +1241,11 @@ def root_main(
                 handle.write("tree_id\troot_basis\n")
                 for tree_id, basis in basis_rows:
                     handle.write(f"{tree_id}\t{basis}\n")
-            counts = {b: sum(1 for _, x in basis_rows if x == b) for b in ("outgroup", "score", "unscored", "skipped")}
+            counts = {b: sum(1 for _, x in basis_rows if x == b)
+                      for b in ("outgroup", "outgroup_candidates", "score", "unscored", "skipped")}
             logger.info(
-                "Root basis: outgroup %d, score %d, unscored %d, skipped %d (root_basis.tsv)",
-                counts["outgroup"], counts["score"], counts["unscored"], counts["skipped"],
+                "Root basis: outgroup %d, outgroup_candidates %d, score %d, unscored %d, skipped %d (root_basis.tsv)",
+                counts["outgroup"], counts["outgroup_candidates"], counts["score"], counts["unscored"], counts["skipped"],
             )
 
         # Save report

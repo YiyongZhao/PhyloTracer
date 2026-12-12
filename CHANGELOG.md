@@ -28,6 +28,13 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter: `--root_mode {outgroup_first, composite}`; trees without a clean outgroup branch are rooted
+  among the outgroup candidates** (rooter step 2, 2026-12-12). `composite` is the six-criterion score over outgroup,
+  duplication-node and statistical candidates (the earlier behaviour); `score` is still accepted as its former name,
+  with a warning. Under `outgroup_first` (default) a tree with no branch separating exactly the outgroup genes is now
+  scored over its outgroup candidates only (`root_basis` = `outgroup_candidates`); duplication-node and statistical
+  candidates are used only when a tree has no outgroup candidate. Example 01: 7 of 100 trees lack a clean outgroup
+  branch; 4 of them get a different root.
 - **Phylo_Rooter: TipDev instead of MAD** (rooter step 1, 2026-12-12). The statistical candidate
   ranked by the mean absolute deviation of root-to-tip distances from their median was labelled
   MAD, but it is not the minimal ancestor deviation rooting of Tria et al. 2017; helper and label

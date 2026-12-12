@@ -154,3 +154,70 @@ class TestAnnotateMappedDepths:
         result = annotate_mapped_depths(gt, st)
         # Root maps to root of species tree => depth 0
         assert result.mapped_depth == 0
+
+
+# =============================================
+# Outgroup handling, user step list of 2026-12-12 (steps 2-5)
+# =============================================
+
+from _release_helpers import cli as _cli, write_inputs as _write_inputs  # noqa: E402
+
+_SP5 = "(((A,B),(C,D)),E);"
+# Single-copy outgroup E. The composite score roots this tree at the duplication node
+# above (A_1, B_1, B_2, C_1, C_2), i.e. on the branch with E_1 and D_1 on one side.
+_GD_WINS = ("((E_1:1.04,D_1:0.46):0.26,((C_1:0.09,(B_1:0.36,A_1:1.42):0.08):1.23,"
+            "(C_2:0.34,B_2:1.45):1.64):1.8);")
+_SP10 = "(O1,(O2,(((A,B),(C,D)),((E,F),(G,H)))));"
+# SimPhy family (rooter benchmark 2026-12-12, c2lowDL_highILS_s12_108): two O1 genes and no
+# branch that separates exactly them; the composite score picks a TipDev root.
+_O1_SPLIT = ("(O1_1_0:0.0129389100,((B_0_0:0.0069729300,(G_0_0:0.0020312000,(H_0_0:0.0018950600,"
+             "(E_0_0:0.0005872600,F_0_0:0.0008923900):0.0002687100):0.0000269200):0.0005116100):0.0033217700,"
+             "O1_0_0:0.0046469300):0.0017614300,(O2_0_0:0.0025610800,((C_0_0:0.0011298400,"
+             "D_0_0:0.0041844100):0.0081405000,A_0_0:0.0077069400):0.0018317200):0.0049927700);")
+
+
+def _rooter(tmp_path, trees, species, mode, out):
+    _write_inputs(tmp_path, trees, species_tree=species)
+    p = _cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+             "--input_sps_tree", "sp.nwk", "--root_mode", mode, "--output_dir", out)
+    assert p.returncode == 0, p.stderr[-1500:]
+    return tmp_path / out
+
+
+def _root_sides(path):
+    t = Tree(str(path))
+    return sorted(sorted(c.get_leaf_names()) for c in t.children)
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step2_single_copy_outgroup_wins_over_a_duplication_root(tmp_path):
+    comp = _rooter(tmp_path, {"T": _GD_WINS}, _SP5, "composite", "comp")
+    assert ["D_1", "E_1"] in _root_sides(comp / "T.nwk")
+    og = _rooter(tmp_path, {"T": _GD_WINS}, _SP5, "outgroup_first", "og")
+    assert ["E_1"] in _root_sides(og / "T.nwk")
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+@pytest.mark.parametrize("mode, expected", [("outgroup_first", {"outgroup"}), ("composite", None)])
+def test_step2_without_a_clean_branch_only_outgroup_candidates_compete(tmp_path, monkeypatch, mode, expected):
+    import phylotracer.Phylo_Rooter as PR
+    seen = []
+    original = PR._select_best_candidate
+
+    def spy(scores, candidates):
+        seen.append({c.method for c in candidates})
+        return original(scores, candidates)
+
+    monkeypatch.setattr(PR, "_select_best_candidate", spy)
+    (tmp_path / "T.nwk").write_text(_O1_SPLIT + chr(10))
+    names = {g: g for g in Tree(_O1_SPLIT).get_leaf_names()}
+    weights = {"deep": .3, "var": .1, "GD": .3, "species_overlap": .1, "gd_consistency": .1, "RF": .1}
+    record = PR.root_one_tree("T", str(tmp_path / "T.nwk"), names, names, Tree(_SP10), weights,
+                              str(tmp_path), root_mode=mode)
+    assert len(seen) == 1
+    if expected is None:          # composite: outgroup, GD and statistical candidates together
+        assert len(seen[0]) > 1 and "outgroup" in seen[0]
+        assert "root_basis" not in record
+    else:
+        assert seen[0] == expected
+        assert record["root_basis"] == "outgroup_candidates"
