@@ -7,7 +7,7 @@ duplication statistics, and selects optimal roots with RF-based refinement.
 """
 
 from dataclasses import dataclass
-from itertools import combinations
+from bisect import bisect_left
 import logging
 import os
 import shutil
@@ -20,17 +20,20 @@ from ete3 import PhyloTree, Tree
 from tqdm import tqdm
 
 from phylotracer import (
+    SpeciesTreeLookup,
     annotate_gene_tree,
     compute_tip_to_root_branch_length_variance,
     find_dup_node,
     get_species_list,
     get_species_set,
     map_species_set_to_node,
+    num_sptree,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
     source_has_no_branch_lengths,
+    species_sets_by_node,
 )
 from phylotracer.input_checks import (
     describe_exception,
@@ -40,7 +43,11 @@ from phylotracer.input_checks import (
     skipped_trees,
 )
 from phylotracer.parallel import map_ordered
-from phylotracer.Tree_Comparator import compute_species_cluster_distance
+from phylotracer.Tree_Comparator import (
+    compute_species_cluster_distance,
+    get_bipartitions_species_tree,
+    infer_species_from_name,
+)
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
 # --------------------------
@@ -80,6 +87,26 @@ def rename_output_tre(
     )
     write_tree_to_newick(tree_str, tree_id, output_dir)
     
+
+def numbered_species_tree(species_tree: object) -> object:
+    """Species tree whose internal nodes have unique names, for GD detection.
+
+    ``annotate_gene_tree`` stores the mapped species-tree node by name and
+    ``find_dup_node`` looks it up again with ``species_tree & name``. With
+    unnamed internal nodes (the usual Newick species tree) every internal map
+    is ``""`` and the lookup returns the root, so a duplication that maps
+    below the root fails the depth test and is not counted. GD_Detector,
+    GD_Loss_Tracker and Hybrid_Tracer therefore name the internal nodes S0,
+    S1, ... (``num_sptree``) first; this function does the same on a copy.
+    The tree is returned as it is when every node name is already unique and
+    non-empty, so names given by the user are never changed (they do not
+    appear in any Phylo_Rooter output).
+    """
+    names = [node.name for node in species_tree.traverse()]
+    if all(names) and len(set(names)) == len(names):
+        return species_tree
+    return num_sptree(species_tree.copy())
+
 
 def get_species_tree_basal_set(species_tree_obj: object) -> set:
     """Select a basal species set from the species tree.
@@ -366,16 +393,18 @@ def _reroot_by_node_set(base_tree: object, node_list: list) -> list:
     return rerooted
 
 
-def _root_to_tip_distances(tree: object) -> list:
+def _root_to_tip_distances(tree: object, clade: bool = False) -> list:
     """Root-to-tip distance of every leaf, in ``iter_leaves`` order.
 
     Gives exactly the floats of ``[tree.get_distance(leaf) for leaf in
     tree.iter_leaves()]``: ete3 starts at 0.0 and adds the branch lengths from
     the leaf upwards, and so does this loop. It only leaves out the search for
     the common ancestor that ete3 repeats for every leaf, which made candidate
-    selection quadratic in the number of leaves.
+    selection quadratic in the number of leaves. ``tree`` may be a clade
+    inside a larger tree only with ``clade=True`` (distances to the clade's
+    top node; ete3 gives the same for a clade).
     """
-    if tree.up is not None:  # not a root: keep the library call
+    if tree.up is not None and not clade:  # not a root: keep the library call
         return [tree.get_distance(leaf) for leaf in tree.iter_leaves()]
     distances = []
     for leaf in tree.iter_leaves():
@@ -456,9 +485,43 @@ def _candidate_from_leaf_names(method: str, leaf_names: list) -> _RootCandidate:
     return _RootCandidate(method=method, leaf_names=tuple(sorted(leaf_names)))
 
 
+_COPIED_CONTAINERS = (list, set, dict)
+
+
+def _light_copy(tree: object) -> object:
+    """Copy of an ete3 tree with the node attributes of ``tree.copy()``, without pickling.
+
+    Every node gets its own attribute dict, ``features`` set and child list;
+    other list, set and dict values are copied one level deep, all other
+    values (names, lengths, supports, mapped names, the species function) are
+    immutable or shared as ``tree.copy()`` shares them. About 4x faster than
+    the pickle round trip of ``tree.copy()`` for the many candidate roots.
+    """
+    def clone(node):
+        new = node.__class__.__new__(node.__class__)
+        attrs = {}
+        for key, value in node.__dict__.items():
+            attrs[key] = value.copy() if isinstance(value, _COPIED_CONTAINERS) else value
+        attrs["_children"] = []
+        attrs["_up"] = None
+        new.__dict__ = attrs
+        return new
+
+    root = clone(tree)
+    stack = [(tree, root)]
+    while stack:
+        source, target = stack.pop()
+        for child in source._children:
+            new_child = clone(child)
+            new_child._up = target
+            target._children.append(new_child)
+            stack.append((child, new_child))
+    return root
+
+
 def _materialize_root_candidate(base_tree: object, candidate: _RootCandidate) -> object:
     """Create a rerooted tree for a candidate descriptor."""
-    tree = base_tree.copy()
+    tree = _light_copy(base_tree)
     leaf_names = list(candidate.leaf_names)
     if len(leaf_names) == 1:
         target = tree & leaf_names[0]
@@ -469,23 +532,79 @@ def _materialize_root_candidate(base_tree: object, candidate: _RootCandidate) ->
     return tree
 
 
+class _SplitIndex:
+    """Root split of a candidate re-rooting of ``base_tree``, without copying the tree.
+
+    For a candidate whose leaves form a clade A of a tree with a two-child
+    root, ``_root_signature(_materialize_root_candidate(base, A))`` is the
+    split {A, all leaves - A}; for A = all leaves the tree is not re-rooted
+    and it is the base root split. ``key`` returns that split as a frozenset
+    of two frozensets, or ``None`` when the leaves are not a clade (the
+    caller then materializes the candidate). Only for trees accepted by
+    ``_plain_bifurcating``.
+    """
+
+    def __init__(self, base_tree: object):
+        preorder = list(base_tree.traverse("preorder"))
+        self.position = {}
+        for node in preorder:
+            if not node.children:
+                self.position[node.name] = len(self.position)
+        span = {}
+        for node in reversed(preorder):
+            if not node.children:
+                i = self.position[node.name]
+                span[node] = (i, i + 1)
+            else:
+                span[node] = (span[node.children[0]][0], span[node.children[-1]][1])
+        self.clade_spans = set(span.values())
+        self.all = frozenset(self.position)
+        a, b = base_tree.children
+        self.base = frozenset((frozenset(a.get_leaf_names()), frozenset(b.get_leaf_names())))
+
+    def key(self, leaf_names):
+        clade = frozenset(leaf_names)
+        if len(clade) == len(self.all):
+            return self.base if clade == self.all else None
+        positions = [self.position.get(name) for name in clade]
+        if not positions or None in positions:
+            return None
+        lo, hi = min(positions), max(positions) + 1
+        if hi - lo != len(positions) or (lo, hi) not in self.clade_spans:
+            return None
+        return frozenset((clade, self.all - clade))
+
+    @staticmethod
+    def as_split(signature: tuple) -> frozenset:
+        """``_root_signature`` of a materialized tree in the form returned by ``key``."""
+        return frozenset(frozenset(part) for part in signature)
+
+
 def _candidate_descriptors_by_node_set(
     base_tree: object,
     node_list: list,
     method: str,
 ) -> list:
     """Generate unique rerooting candidate descriptors from nodes."""
+    index = _SplitIndex(base_tree) if _plain_bifurcating(base_tree) else None
     candidates = []
     seen = set()
     for node in node_list:
         try:
             leaf_names = node.get_leaf_names()
-            tree = _materialize_root_candidate(
-                base_tree, _candidate_from_leaf_names(method, leaf_names)
-            )
-            if tree == tree.get_tree_root() and len(leaf_names) == len(base_tree):
-                continue
-            sig = _root_signature(tree)
+            sig = index.key(leaf_names) if index is not None else None
+            if sig is not None:
+                if len(leaf_names) == len(base_tree):
+                    continue
+            else:
+                tree = _materialize_root_candidate(
+                    base_tree, _candidate_from_leaf_names(method, leaf_names)
+                )
+                if tree == tree.get_tree_root() and len(leaf_names) == len(base_tree):
+                    continue
+                sig = _root_signature(tree)
+                if index is not None:
+                    sig = _SplitIndex.as_split(sig)
             if sig in seen:
                 continue
             seen.add(sig)
@@ -494,6 +613,49 @@ def _candidate_descriptors_by_node_set(
             logger.debug("Rerooting candidate failed for node (non-fatal): %s", exc)
             continue
     return candidates
+
+
+def _pairwise_mrca_leaf_sets(tree: object, leaves: list) -> list:
+    """Leaf names of the MRCA of every pair of ``leaves``, in order of first appearance.
+
+    Gives the clades that ``tree.get_common_ancestor([a, b])`` returns for the
+    pairs of ``itertools.combinations(leaves, 2)``, each clade once, in the
+    order in which that loop meets them first; ``leaves`` must be in the
+    tree's pre-order (``tree.get_leaves()`` order). For leaf i, the MRCAs with
+    the later leaves j are the ancestors of i that hold one of them outside
+    the branch leading to i; the first such j is found by bisection over the
+    pre-order positions, so there are O(k x depth) steps instead of k^2
+    common-ancestor searches (k = number of leaves).
+    """
+    preorder = list(tree.traverse("preorder"))
+    names, position = [], {}
+    for node in preorder:
+        if not node.children:
+            position[node] = len(names)
+            names.append(node.name)
+    span = {}
+    for node in reversed(preorder):
+        if not node.children:
+            span[node] = (position[node], position[node] + 1)
+        else:
+            span[node] = (span[node.children[0]][0], span[node.children[-1]][1])
+    leaf_positions = [position[leaf] for leaf in leaves]
+    if any(b <= a for a, b in zip(leaf_positions, leaf_positions[1:])):
+        raise ValueError("leaves must be in pre-order")
+    result = []
+    for index, leaf in enumerate(leaves):
+        row = []
+        child, ancestor = leaf, leaf.up
+        while ancestor is not None:
+            k = bisect_left(leaf_positions, span[child][1], lo=index + 1)
+            if k < len(leaf_positions) and leaf_positions[k] < span[ancestor][1]:
+                row.append((k, ancestor))
+            child, ancestor = ancestor, ancestor.up
+        row.sort(key=lambda item: item[0])
+        for _, ancestor in row:
+            start, end = span[ancestor]
+            result.append(names[start:end])
+    return result
 
 
 def _outgroup_candidate_descriptors(tree: object, basal_species_set: set) -> list:
@@ -544,20 +706,12 @@ def _outgroup_candidate_descriptors(tree: object, basal_species_set: set) -> lis
         candidates.append(_candidate_from_leaf_names("outgroup", [leaf.name]))
 
     if len(all_basal_leaves) >= 2:
-        for leaf1, leaf2 in combinations(all_basal_leaves, 2):
-            try:
-                pair_mrca = tree.get_common_ancestor([leaf1, leaf2])
-                mrca_leaves_signature = frozenset(pair_mrca.get_leaf_names())
-
-                if mrca_leaves_signature in added_topologies:
-                    continue
-                added_topologies.add(mrca_leaves_signature)
-
-                candidates.append(
-                    _candidate_from_leaf_names("outgroup", pair_mrca.get_leaf_names())
-                )
-            except Exception as exc:
-                logger.debug("Failed pairwise MRCA rooting (non-fatal): %s", exc)
+        for leaf_names in _pairwise_mrca_leaf_sets(tree, all_basal_leaves):
+            mrca_leaves_signature = frozenset(leaf_names)
+            if mrca_leaves_signature in added_topologies:
+                continue
+            added_topologies.add(mrca_leaves_signature)
+            candidates.append(_candidate_from_leaf_names("outgroup", leaf_names))
 
     try:
         basal_leaves_names = [leaf.name for leaf in all_basal_leaves]
@@ -791,11 +945,41 @@ def _select_statistical_root_candidate_descriptors(
     base_tree: object,
     max_candidates: int = 20,
 ) -> tuple:
-    """Select TipDev/MinVar descriptors without retaining all rerooted trees."""
+    """Select TipDev/MinVar descriptors without retaining all rerooted trees.
+
+    The root-to-tip distances of each re-rooting are rebuilt without copying
+    the tree (``_statistical_scores_without_copies``) when the tree allows it;
+    otherwise each re-rooted tree is materialized. Both give the same floats.
+    """
     internal_nodes = [n for n in base_tree.traverse() if (not n.is_leaf() and not n.is_root())]
     if not internal_nodes:
         return [], []
 
+    scored = _statistical_scores_without_copies(base_tree, internal_nodes)
+    if scored is None:
+        scored = _statistical_scores_by_copies(base_tree, internal_nodes)
+    if not scored:
+        return [], []
+
+    if max_candidates <= 0:
+        max_candidates = 1
+    keep_n = min(max_candidates, len(scored))
+
+    # Ties are broken by the candidate's leaf names, not by traversal order,
+    # so the selected set does not depend on how the input tree is written.
+    tipdev_candidates = [
+        _candidate_from_leaf_names("TipDev", item[3].leaf_names)
+        for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
+    ]
+    minvar_candidates = [
+        _candidate_from_leaf_names("MinVar", item[3].leaf_names)
+        for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
+    ]
+    return tipdev_candidates, minvar_candidates
+
+
+def _statistical_scores_by_copies(base_tree: object, internal_nodes: list) -> list:
+    """``(TipDev, variance, order, candidate)`` of every distinct re-rooting at an internal node."""
     scored = []
     seen = set()
     order = 0
@@ -823,25 +1007,123 @@ def _select_statistical_root_candidate_descriptors(
         except Exception as exc:
             logger.debug("Statistical rerooting candidate failed (non-fatal): %s", exc)
             continue
+    return scored
 
-    if not scored:
-        return [], []
 
-    if max_candidates <= 0:
-        max_candidates = 1
-    keep_n = min(max_candidates, len(scored))
+def _plain_bifurcating(tree: object) -> bool:
+    """Root with two children, no node with one child, unique leaf names (fast paths apply)."""
+    if len(tree.children) != 2:
+        return False
+    names = set()
+    for node in tree.traverse():
+        if len(node.children) == 1:
+            return False
+        if not node.children:
+            if node.name in names:
+                return False
+            names.add(node.name)
+    return True
 
-    # Ties are broken by the candidate's leaf names, not by traversal order,
-    # so the selected set does not depend on how the input tree is written.
-    tipdev_candidates = [
-        _candidate_from_leaf_names("TipDev", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
-    ]
-    minvar_candidates = [
-        _candidate_from_leaf_names("MinVar", item[3].leaf_names)
-        for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
-    ]
-    return tipdev_candidates, minvar_candidates
+
+def _statistical_scores_without_copies(base_tree: object, internal_nodes: list):
+    """``_statistical_scores_by_copies`` without materializing a re-rooted copy per node.
+
+    For a re-rooting at node X, ete3's ``set_outgroup`` keeps every branch
+    below the path X..old root, moves each path branch one step down, merges
+    the two old root branches and halves X's branch (or, when X is a child of
+    the root, splits the root edge in two). The root-to-tip distances of the
+    re-rooted tree are rebuilt here with the same float additions in the same
+    order (leaf upwards, as ``_root_to_tip_distances``) and listed in its
+    ``iter_leaves`` order, so TipDev and variance are bit-identical. Returns
+    ``None`` when the tree does not have a two-child root, has a one-child
+    node or repeated leaf names (the caller then materializes the copies).
+    """
+    root = base_tree
+    if not _plain_bifurcating(root):
+        return None
+    preorder = list(root.traverse("preorder"))
+    leaves = [node for node in preorder if not node.children]
+    names = [leaf.name for leaf in leaves]
+    position = {leaf: i for i, leaf in enumerate(leaves)}
+    span = {}
+    for node in reversed(preorder):
+        if not node.children:
+            i = position[node]
+            span[node] = (i, i + 1)
+        else:
+            span[node] = (span[node.children[0]][0], span[node.children[-1]][1])
+    depth = {root: 0}
+    for node in preorder[1:]:
+        depth[node] = depth[node.up] + 1
+    # prefix[i][j]: sum of the first j branch lengths from leaf i upwards, added one by one from 0.0
+    prefix = []
+    for leaf in leaves:
+        sums = [0.0]
+        total = 0.0
+        node = leaf
+        while node.up is not None:
+            total += node.dist
+            sums.append(total)
+            node = node.up
+        prefix.append(sums)
+    leaf_depth = [depth[leaf] for leaf in leaves]
+    all_names = frozenset(names)
+
+    def below(clade, lo, hi):
+        """distances of leaves lo..hi-1 up to (not including) the branch of ``clade``"""
+        d = depth[clade]
+        return [prefix[i][leaf_depth[i] - d] for i in range(lo, hi)]
+
+    def others(parent, child):
+        a, b = span[parent]
+        ca, cb = span[child]
+        return below(parent, a, ca) + below(parent, cb, b)
+
+    scored, seen, order = [], set(), 0
+    for x in internal_nodes:
+        a, b = span[x]
+        leaf_names = names[a:b]
+        candidate = _candidate_from_leaf_names("stat", leaf_names)
+        if len(candidate.leaf_names) == len(names):
+            continue
+        clade = frozenset(leaf_names)
+        signature = frozenset((clade, all_names - clade))
+        if signature in seen:
+            continue
+        seen.add(signature)
+        parent = x.up
+        if parent is root:
+            y = root.children[1] if root.children[0] is x else root.children[0]
+            half = (y.dist + x.dist) / 2
+            dist = np.concatenate([np.asarray(below(x, a, b)) + half,
+                                   np.asarray(below(y, *span[y])) + half])
+        else:
+            path = [parent]
+            while path[-1].up is not root:
+                path.append(path[-1].up)
+            k = len(path) - 1
+            top = path[k]
+            y = root.children[1] if root.children[0] is top else root.children[0]
+            half = (0 + x.dist) / 2
+            # accumulated distances, layout [Y | level k | level k-1 | ... | level 0]
+            seg_y = np.asarray(below(y, *span[y])) + (y.dist + top.dist)
+            lengths = [len(seg_y)]
+            acc = seg_y
+            for i in range(k, -1, -1):
+                level = np.asarray(others(path[i], path[i - 1] if i >= 1 else x))
+                acc = np.concatenate([acc, level]) if len(level) else acc
+                lengths.append(len(level))
+                if i >= 1:
+                    acc = acc + path[i - 1].dist
+            acc = acc + half
+            # re-rooted pre-order: X, level 0, level 1, ..., level k, Y
+            bounds = np.cumsum([0] + lengths)
+            pieces = [acc[bounds[j]:bounds[j + 1]] for j in range(len(lengths))]
+            dist = np.concatenate([np.asarray(below(x, a, b)) + half] + pieces[:0:-1] + [pieces[0]])
+        distances = dist.tolist()
+        scored.append((_meandev_of_distances(distances), _variance_of_distances(distances), order, candidate))
+        order += 1
+    return scored
 
 
 def _merge_unique_root_candidate_descriptors(
@@ -849,13 +1131,23 @@ def _merge_unique_root_candidate_descriptors(
     *candidate_groups: list,
 ) -> list:
     """Merge candidate descriptors and keep unique root-split signatures."""
+    index = _SplitIndex(base_tree) if _plain_bifurcating(base_tree) else None
     merged = []
     seen = set()
     for group in candidate_groups:
         for candidate in group:
+            sig = index.key(candidate.leaf_names) if index is not None else None
+            if sig is not None:
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                merged.append(candidate)
+                continue
             try:
                 tree = _materialize_root_candidate(base_tree, candidate)
                 sig = _root_signature(tree)
+                if index is not None:
+                    sig = _SplitIndex.as_split(sig)
             except Exception as exc:
                 logger.debug("Candidate descriptor materialization failed: %s", exc)
                 continue
@@ -894,12 +1186,15 @@ def _select_best_candidate(scores, candidates) -> int:
 def calculate_tree_statistics(
     tree: object,
     species_tree: object,
+    lookup=None,
 ) -> tuple:
     """Compute candidate-tree statistics including RF.
 
     Args:
         tree (object): Candidate rooted tree.
         species_tree (object): Species tree used for GD and overlap metrics.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree``, shared by
+            all candidates of one gene tree (same results without it).
 
     Returns:
         tuple: (deep, var, GD, species_overlap, gd_consistency, RF) summary statistics.
@@ -912,8 +1207,9 @@ def calculate_tree_statistics(
     up_clade = tree.children[1]
     down_clade = tree.children[0]
 
-    var_up = compute_tip_to_root_branch_length_variance(up_clade)
-    var_down = compute_tip_to_root_branch_length_variance(down_clade)
+    # = compute_tip_to_root_branch_length_variance(clade), without a common-ancestor search per leaf
+    var_up = _variance_of_distances(_root_to_tip_distances(up_clade, clade=True))
+    var_down = _variance_of_distances(_root_to_tip_distances(down_clade, clade=True))
     var = abs(var_up - var_down)
 
     def _mapped_topo_depth(clade: object) -> float:
@@ -953,18 +1249,19 @@ def calculate_tree_statistics(
     else:
         deep = max(_mapped_topo_depth(up_clade), _mapped_topo_depth(down_clade))
 
-    species_overlap, GD, gd_consistency = calculate_species_overlap_gd_num(tree, species_tree)
+    species_overlap, GD, gd_consistency = calculate_species_overlap_gd_num(tree, species_tree, lookup)
 
-    rf_val = calculate_species_cluster_rf(tree, species_tree)
+    rf_val = _species_cluster_rf(tree, species_tree, lookup)
     return deep, var, GD, species_overlap, gd_consistency, rf_val
 
 
-def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) -> tuple:
+def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object, lookup=None) -> tuple:
     """Compute species overlap ratio and GD count from duplication nodes.
 
     Args:
         gene_tree (object): Gene tree to analyze.
         species_tree (object): Species tree for duplication detection.
+        lookup: optional ``SpeciesTreeLookup`` of ``species_tree`` (same results without it).
 
     Returns:
         float: Overlap ratio between the two child clades of the largest GD node.
@@ -974,30 +1271,37 @@ def calculate_species_overlap_gd_num(gene_tree: object, species_tree: object) ->
     Assumptions:
         Duplication detection is performed by ``find_dup_node``.
     """
+    if lookup is None or lookup.tree is not species_tree:
+        lookup = SpeciesTreeLookup(species_tree)
     # Reconcile the tree being scored: rerooted candidates are copies of the
     # starting tree and would otherwise carry its is_gd/map labels, which are
     # wrong for every clade between the old and the new root.
-    annotate_gene_tree(gene_tree, species_tree)
-    dup_nodes = find_dup_node(gene_tree, species_tree, support_scale_mode="auto")
+    annotate_gene_tree(gene_tree, species_tree, lookup)
+    dup_nodes = find_dup_node(gene_tree, species_tree, support_scale_mode="auto", lookup=lookup)
     if not dup_nodes:
         return 0.0, 0, 0.0
-    largest_tree = max(dup_nodes, key=lambda node: len(node.get_leaves()))
+    # species and leaf counts below every node, from one post-order pass
+    species_of = species_sets_by_node(gene_tree)
+    n_leaves = {}
+    for node in gene_tree.traverse("postorder"):
+        n_leaves[node] = sum(n_leaves[child] for child in node.children) if node.children else 1
+    largest_tree = max(dup_nodes, key=n_leaves.__getitem__)
     up_clade = largest_tree.children[1]
     down_clade = largest_tree.children[0]
-    species_list_a = get_species_list(up_clade)
-    species_list_b = get_species_list(down_clade)
+    species_a = species_of[up_clade]
+    species_b = species_of[down_clade]
 
-    union_len = len(set(species_list_a) | set(species_list_b))
+    union_len = len(species_a | species_b)
     if union_len == 0:
         return 0.0, len(dup_nodes), 0.0
 
-    overlap_ratio = len(set(species_list_a) & set(species_list_b)) / union_len
+    overlap_ratio = len(species_a & species_b) / union_len
     gd_consistency_vals = []
     for dup_node in dup_nodes:
         if len(dup_node.children) < 2:
             continue
-        left_species = set(get_species_list(dup_node.children[0]))
-        right_species = set(get_species_list(dup_node.children[1]))
+        left_species = species_of[dup_node.children[0]]
+        right_species = species_of[dup_node.children[1]]
         if not left_species or not right_species:
             continue
         size_symmetry = min(len(left_species), len(right_species)) / max(
@@ -1038,6 +1342,56 @@ def calculate_species_cluster_rf(gene_tree: PhyloTree, species_tree: PhyloTree, 
 
 # deprecated name, kept for existing scripts
 calculate_mulrf_rf_distance = calculate_species_cluster_rf
+
+
+def _species_cluster_rf(gene_tree: object, species_tree: object, lookup=None) -> float:
+    """``calculate_species_cluster_rf`` with the species-tree side computed once per species set.
+
+    ``compute_species_cluster_distance`` copies and prunes the species tree
+    for every candidate and collects the leaves below every gene-tree node.
+    Here the species-tree clusters are kept per set of shared species (in
+    ``lookup.memo``) and the gene-tree clusters come from one post-order
+    union; the clusters, counts and the rounded value are the same.
+    """
+    if lookup is None or lookup.tree is not species_tree:
+        lookup = SpeciesTreeLookup(species_tree)
+    try:
+        species = {leaf.name: infer_species_from_name(leaf.name, "_", "last") for leaf in gene_tree.iter_leaves()}
+        leaf_names = lookup.memo.get("rf_leaf_names")
+        if leaf_names is None:
+            leaf_names = lookup.memo["rf_leaf_names"] = set(species_tree.get_leaf_names())
+        shared = frozenset(set(species.values()) & leaf_names)
+        if len(shared) < 2:
+            return 1.0
+        sp_bip = lookup.memo.get(("rf_bipartitions", shared))
+        if sp_bip is None:
+            pruned = species_tree.copy("newick")
+            keep = sorted(shared & set(pruned.get_leaf_names()))
+            if len(keep) < 2:
+                return 1.0
+            if len(keep) != len(pruned.get_leaf_names()):
+                pruned.prune(keep, preserve_branch_length=True)
+            sp_bip = lookup.memo[("rf_bipartitions", shared)] = get_bipartitions_species_tree(pruned, shared)
+        n_shared = len(shared)
+        gene_bip = set()
+        clusters = {}
+        empty = frozenset()
+        for node in gene_tree.traverse("postorder"):
+            if not node.children:
+                sp = species.get(node.name)
+                clusters[node] = frozenset((sp,)) if sp in shared else empty
+                continue
+            cluster = frozenset().union(*[clusters[child] for child in node.children])
+            clusters[node] = cluster
+            if node.up is not None and 1 < len(cluster) < n_shared:
+                gene_bip.add(cluster)
+        distance = len(gene_bip - sp_bip) + len(sp_bip - gene_bip)
+        max_rf = len(gene_bip) + len(sp_bip)
+        normalized = distance / max_rf if max_rf > 0 else 0.0
+        return float(round(normalized, 6))
+    except Exception as exc:
+        logger.debug("Species-cluster distance failed: %s", exc)
+        return 1.0
 
 
 # --------------------------
@@ -1193,8 +1547,11 @@ def root_one_tree(
 
     # 3. Canonical starting tree (independent of the input's root),
     #    depth annotation & basal filtering
+    renamed_species_tree = numbered_species_tree(renamed_species_tree)
+    # species-tree lookups shared by every candidate of this tree (the species tree is not changed below)
+    lookup = SpeciesTreeLookup(renamed_species_tree)
     Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
-    Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
+    Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree, lookup)
 
     root_mode = ROOT_MODE_ALIASES.get(root_mode, root_mode)
     current_gene_species = set(get_species_list(Phylo_t2))
@@ -1218,6 +1575,7 @@ def root_one_tree(
         deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
             tree=best_tree,
             species_tree=renamed_species_tree,
+            lookup=lookup,
         )
         rename_output_tre(
             best_tree,
@@ -1256,7 +1614,7 @@ def root_one_tree(
         outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
     else:
         outgroup_root_list = []
-    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
+    gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto", lookup=lookup)
     gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
     # A tree without branch lengths (ete3 reads every length as 1): TipDev, MinVar
     # and BLV would measure node counts, which places the root badly, so the
@@ -1315,6 +1673,7 @@ def root_one_tree(
         deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
             tree=tree,
             species_tree=renamed_species_tree,
+            lookup=lookup,
         )
         temp_stats.append({
             "Tree": tree_key,
@@ -1481,6 +1840,8 @@ def root_main(
         Input trees are readable Newick files and species labels are consistent.
     """
     root_mode = normalize_root_mode(root_mode)
+    # internal species-tree nodes need unique names for GD detection (a copy; the caller's tree is unchanged)
+    renamed_species_tree = numbered_species_tree(renamed_species_tree)
     cwd = os.getcwd()
     explicit_output_dir = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT", "0") == "1"
     default_dir = "rooted_trees"

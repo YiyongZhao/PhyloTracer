@@ -63,6 +63,16 @@ modules give different (corrected) results; see Changed and Fixed.
   Ortho_Retriever `--input_gene_length`: wrong column count, non-numeric length (now with the line) and a gene
   with two different lengths are refused. Phylo_Rooter `--outgroup`: an empty file or a line with a tab is
   refused (one species per line; names may contain spaces).
+- **Phylo_Rooter composite scoring about 8-10 times faster, same output** (2026-12-12). Species sets of
+  gene-tree nodes come from one post-order pass and species-tree lookups are memoized (`annotate_gene_tree`,
+  `find_dup_node`, optional `lookup=SpeciesTreeLookup(species_tree)`); outgroup-pair MRCAs by bisection;
+  TipDev/MinVar scores, candidate de-duplication, BLV and RF without a tree copy per candidate; a light tree
+  copy per candidate root. All outputs are byte-identical to the previous code on 200 simulated trees of
+  100-2,000 genes (`composite`, `outgroup_first` and the `composite_fallback` path, `--threads` 1 and 8),
+  and the six criteria of 12,160 candidate roots are identical. Per tree (one process): `composite` 500 genes
+  55 -> 8 s, 1,000 genes 108 -> 10 s, 2,000 genes 2,459 -> 323 s (median of 3); `composite_fallback`
+  2,000 genes 389 -> 33 s. A tree with many outgroup genes still scores every outgroup candidate (number of
+  candidates x tree size).
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`
@@ -229,6 +239,21 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Phylo_Rooter counted only duplications at the species-tree root** (2026-12-12). GD detection
+  stores the mapped species-tree node by name and looks it up by name; Phylo_Rooter passed the species
+  tree as read, so every internal node was named "" and every lookup returned the root. A duplication
+  mapped two or more levels below the root failed the depth test and was not counted (200-tip simulated
+  trees: 1-10 GDs instead of 19-29). Phylo_Rooter now names the internal nodes of a copy of the species
+  tree S0, S1, ... as GD_Detector does (`num_sptree`); names given in the species tree are not changed
+  (they appear in no Phylo_Rooter output). Affected: the GD, SO and GD_consistency criteria and the GD
+  candidate roots, i.e. the root in `--root_mode composite` and on the `composite_fallback` path, and the
+  `GD`, `species_overlap` and `gd_consistency` columns of `stat_matrix.csv` in every mode. Roots chosen
+  on the outgroup branch or by the outgroup rule do not change (example 01: 100 rooted trees identical;
+  `stat_matrix.csv` GD total 12 -> 242). SimPhy benchmark (4,436 trees, correct root): default
+  `outgroup_first` unchanged on every tree; `composite` 0.544 -> 0.528 (L input), 0.693 -> 0.662 (K),
+  0.557 -> 0.580 (LO1); scoring with no outgroup (`composite_fallback`) 0.316 -> 0.298 (L), 0.216 ->
+  0.181 (K), 0.295 -> 0.312 (LO1). GD_Detector, GD_Loss_Tracker, Hybrid_Tracer and Tree_Visualizer number
+  the species tree before GD detection; HaploFinder does not use the mapped node; they are unchanged.
 - **TreeTopology_Summarizer lists multi-copy and one-species trees in `skipped_trees.tsv`** (smoke test
   2026-12-12). A multi-copy tree gave only a log warning and a tree with one species was dropped without
   any message, so `skipped_trees.tsv` did not account for all trees left out of the counts. They are now
