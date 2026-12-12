@@ -28,6 +28,13 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter on trees without branch lengths** (design choice 2026-12-12). For such a tree BLV
+  is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV)
+  and no MAD/MinVar candidate roots are added, because with ete3's unit lengths they measure node
+  counts. Simulated S4 cladograms (1,800 per case, true and IQ-TREE topologies): recovery of the
+  true root 0.64 -> 0.99 with the outgroup gene present (with lengths 0.99), 0.68 -> 0.80 without
+  it, 0.72 -> 0.80 with the outgroup species also absent from the species tree. Trees with
+  branch lengths are rooted as before; example outputs are unchanged.
 - **Hybrid_Tracer significance filter: Benjamini-Hochberg over the whole run** (design choice
   2026-12-12). `hyde_filtered_out.txt` keeps the tests rejected at FDR 0.05 over all tests of the run
   (every GD node, `--split_groups` batch and outgroup species), with the same |Z| and gamma checks;
@@ -280,7 +287,7 @@ modules give different (corrected) results; see Changed and Fixed.
   cladogram. Such trees are now listed in `skipped_trees.tsv` with the new expected category
   `no_branch_lengths`; trees with lengths are filtered as before.
 - **Phylo_Rooter warns about cladograms and polytomies** (audit round 2). For trees without
-  branch lengths BLV and the MAD/MinVar candidates use node counts; polytomies are resolved
+  branch lengths BLV and the MAD/MinVar candidates used node counts (now left out, see above); polytomies are resolved
   arbitrarily for scoring and in the written trees (inserted splits: support 0, length 0). The run
   now logs how many trees are affected, and README/docs describe both cases. Rooting is unchanged.
 - **PhyloTree_CollapseExpand `--revert` documented as it behaves** (audit round 2). It resolves

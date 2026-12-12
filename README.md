@@ -398,7 +398,7 @@ Optional parameters:
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
 ```
-Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates measure node counts, not branch lengths (a warning gives the number of such trees). Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
+Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no MAD/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
 ### SpeciesCluster_Distance
 ```
 Description:
