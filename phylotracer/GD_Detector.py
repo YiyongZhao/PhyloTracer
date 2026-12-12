@@ -30,6 +30,7 @@ from phylotracer import (
     map_species_set_to_node,
     get_gene_pairs,
 )
+from phylotracer.gd_ils_check import classify_gd_ils_checked
 
 # ======================================================
 # Section 1: Duplication Detection and Reporting
@@ -50,6 +51,7 @@ def write_gene_duplication_results(
     max_topology_distance: int,
     gdtype_mode: str = "relaxed",
     threads: int = 1,
+    ils_check: bool = False,
 ) -> None:
     """
     Detect gene duplications and write detailed and summary outputs.
@@ -81,6 +83,9 @@ def write_gene_duplication_results(
     threads : int
         Number of worker processes. Trees are analysed independently and
         collected in input order; the output does not depend on this value.
+    ils_check : bool
+        Append the columns ``gd_type_ils_checked`` and ``ils_check_note``
+        (``gd_ils_check``); all other output is unchanged.
 
     Returns
     -------
@@ -111,7 +116,9 @@ def write_gene_duplication_results(
         fout.write(
             "#tree_ID\tgd_id\tgd_support\tgene1\tgene2\t"
             "level\tspecies\tGD_dup_sps\tdup_ratio\tgd_type\tcomment\t"
-            "gd_node\tsingle_copy_lineage\n"
+            "gd_node\tsingle_copy_lineage"
+            + ("\tgd_type_ils_checked\tils_check_note" if ils_check else "")
+            + "\n"
         )
 
         # One tree is analysed as a whole and only then added to the tables,
@@ -133,6 +140,7 @@ def write_gene_duplication_results(
                 duplicated_species_percentage_threshold,
                 max_topology_distance,
                 gdtype_mode,
+                ils_check,
             ),),
         )
         for tree_id, tree_path, result, failure in results:
@@ -240,6 +248,7 @@ def analyse_gene_tree(
     duplicated_species_percentage_threshold: float,
     max_topology_distance: int,
     gdtype_mode: str = "relaxed",
+    ils_check: bool = False,
 ) -> dict:
     """Detect and type the duplications of one gene tree.
 
@@ -333,6 +342,9 @@ def analyse_gene_tree(
             voucher_to_taxa.get(single_copy_lineage, single_copy_lineage)
             if single_copy_lineage else "NA"
         )
+        ils_tail = ""
+        if ils_check:
+            ils_tail = _ils_check_columns(clade, species_tree, dup_node_list, voucher_to_taxa)
 
         # Keep numerator/denominator consistent with the clade count
         # by excluding leaf-level mappings from GD ratio counting.
@@ -352,7 +364,7 @@ def analyse_gene_tree(
                 f"{level}\t{species}\t"
                 f"{dup_species_count}\t{dup_ratio * 100:.2f}%\t"
                 f"{gd_type_for_output}\t-\t"
-                f"{clade.name}\t{single_copy_label}"
+                f"{clade.name}\t{single_copy_label}{ils_tail}"
             )
         gd_events.append((level_key, gd_type_for_output, row_tails))
         gd_clade_tops[id(_chain_top(clade))] = level_key
@@ -368,6 +380,19 @@ def analyse_gene_tree(
 # ======================================================
 # Section 2: Model Classification Utilities
 # ======================================================
+
+
+def _ils_check_columns(clade, species_tree, dup_node_list, voucher_to_taxa) -> str:
+    """Tab-prefixed ``gd_type_ils_checked`` and ``ils_check_note`` cells of one GD.
+
+    The check is defined on the relaxed coverage code (``gd_ils_check``); the
+    note names the lineage(s) it refers to, e.g. ``second_copy_in_gd_clade:S3``.
+    """
+    raw, lineage_a, lineage_b = _raw_model(clade, species_tree)
+    label, note, lineages = classify_gd_ils_checked(clade, raw, lineage_a, lineage_b, dup_node_list)
+    if lineages:
+        note = note + ":" + ",".join(voucher_to_taxa.get(x, x) for x in lineages)
+    return f"\t{label}\t{note}"
 
 
 def normalize_model(raw_model: str) -> str:
