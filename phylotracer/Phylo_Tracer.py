@@ -723,6 +723,11 @@ def handle_tree_visualizer(cli_args):
                 gene2new_named_gene_dic,
                 new_named_gene2gene_dic,
                 voucher2taxa_dic,
+                gd_support=cli_args.gd_support,
+                subclade_support=cli_args.subclade_support,
+                dup_species_num=cli_args.dup_species_num,
+                dup_species_proportion=cli_args.dup_species_proportion,
+                deepvar=cli_args.deepvar,
             )
 
         if cli_args.heatmap_matrix:

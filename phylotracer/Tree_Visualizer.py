@@ -935,7 +935,12 @@ def find_combinations(my_list: list) -> list:
     return combinations
 
 
-def get_dup_family_dic(t: any, gene2fam: dict, new_named_gene2gene_dic: dict) -> dict:
+def get_dup_family_dic(
+    t: any,
+    gene2fam: dict,
+    new_named_gene2gene_dic: dict,
+    dup_nodes: list | None = None,
+) -> dict:
     """
     Identify duplication nodes for each gene family.
 
@@ -947,25 +952,40 @@ def get_dup_family_dic(t: any, gene2fam: dict, new_named_gene2gene_dic: dict) ->
         Mapping from gene identifiers to family labels.
     new_named_gene2gene_dic : dict
         Mapping from node names to gene identifiers.
+    dup_nodes : list, optional
+        Gene-duplication nodes of ``t`` (``find_dup_node``). A family is
+        assigned to a duplication node when it has genes in at least two
+        child clades of that node, i.e. the family itself was duplicated there.
+        Without ``dup_nodes`` (legacy behaviour, kept for the API only) every
+        common ancestor of two family members is returned, which includes
+        speciation nodes.
 
     Returns
     -------
     dict
         Mapping from family labels to sets of duplication node names.
-
-    Assumptions
-    -----------
-    Duplication nodes are identified by common ancestors of family members.
     """
     fam_node_dic = {}
     fam_dic = get_fam_dic(t, gene2fam, new_named_gene2gene_dic)
-    for k, v in fam_dic.items():
-        nodes = set()
-        com = find_combinations(v)
-        for i in com:
-            clade = t.get_common_ancestor(i)
-            nodes.add(clade.name)
-        fam_node_dic[k] = nodes
+    if dup_nodes is None:
+        for k, v in fam_dic.items():
+            nodes = set()
+            com = find_combinations(v)
+            for i in com:
+                clade = t.get_common_ancestor(i)
+                nodes.add(clade.name)
+            fam_node_dic[k] = nodes
+        return fam_node_dic
+
+    fam_of_leaf = {leaf: fam for fam, leaves in fam_dic.items() for leaf in leaves}
+    for node in dup_nodes:
+        child_families = [
+            {fam_of_leaf[leaf] for leaf in child.get_leaf_names() if leaf in fam_of_leaf}
+            for child in node.get_children()
+        ]
+        for fam in set().union(*child_families):
+            if sum(fam in fams for fams in child_families) >= 2:
+                fam_node_dic.setdefault(fam, set()).add(node.name)
     return fam_node_dic
 
 
@@ -975,32 +995,56 @@ def mapping_sptree(
     sp_node_dic: dict,
     gene2fam: dict,
     new_named_gene2gene_dic: dict,
+    gd_support: int = 50,
+    subclade_support: int = 0,
+    dup_species_num: int = 2,
+    dup_species_proportion: float = 0,
+    deepvar: int = 1,
 ) -> None:
     """
-    Map gene family duplication nodes onto a species tree.
+    Map gene family duplications onto a species tree.
+
+    Gene duplications are found with the GD rule used by GD_Detector and by
+    ``--visual_gd`` (``annotate_gene_tree`` + ``find_dup_node`` with the same
+    thresholds; an unrooted gene tree is midpoint-rooted first). A family is
+    marked at the species-tree node of a GD (the LCA of the GD clade's
+    species) when it has genes in both child clades of the GD. Speciation
+    nodes and families without a duplication are never marked.
 
     Parameters
     ----------
     t : any
-        Gene tree object.
+        Gene tree object (leaf names renamed to ``voucher_N``).
     sptree : any
-        Species tree object.
+        Species tree object (leaf names are vouchers).
     sp_node_dic : dict
-        Mapping from species tree node names to gene family sets.
+        Mapping from species tree node names to gene family sets (updated).
     gene2fam : dict
         Mapping from gene identifiers to family labels.
     new_named_gene2gene_dic : dict
         Mapping from node names to gene identifiers.
+    gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
+        GD thresholds, same meaning and defaults as for ``--visual_gd``.
 
     Returns
     -------
     None
-
-    Assumptions
-    -----------
-    Species sets can be extracted and matched to species tree nodes.
     """
-    fam_node_dic = get_dup_family_dic(t, gene2fam, new_named_gene2gene_dic)
+    if not is_rooted(t):
+        t = root_tre_with_midpoint_outgroup(t)
+    num_tre_node(t)
+    annotate_gene_tree(t, sptree)
+    dup_nodes = find_dup_node(
+        t,
+        sptree,
+        gd_support,
+        subclade_support,
+        dup_species_num,
+        dup_species_proportion,
+        deepvar,
+        support_scale_mode="auto",
+    )
+    fam_node_dic = get_dup_family_dic(t, gene2fam, new_named_gene2gene_dic, dup_nodes=dup_nodes)
     for k, v in fam_node_dic.items():
         for i in v:
             clade = t & i
@@ -1339,9 +1383,18 @@ def mark_gene_to_sptree_main(
     gene2new_named_gene_dic,
     new_named_gene2gene_dic,
     voucher2taxa_dic,
+    gd_support: int = 50,
+    subclade_support: int = 0,
+    dup_species_num: int = 2,
+    dup_species_proportion: float = 0,
+    deepvar: int = 1,
 ):
     """
     Render a species tree with mapped gene family annotations.
+
+    Each family is marked at the species-tree nodes of the gene duplications
+    (GD_Detector rule, thresholds as for ``--visual_gd``) at which the family
+    has genes in both GD child clades.
 
     Parameters
     ----------
@@ -1377,7 +1430,14 @@ def mark_gene_to_sptree_main(
         t = read_phylo_tree(v)
         num_tre_node(t)
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
-        mapping_sptree(t1, sptree, sp_node_dic, gene2fam, new_named_gene2gene_dic)
+        mapping_sptree(
+            t1, sptree, sp_node_dic, gene2fam, new_named_gene2gene_dic,
+            gd_support=gd_support,
+            subclade_support=subclade_support,
+            dup_species_num=dup_species_num,
+            dup_species_proportion=dup_species_proportion,
+            deepvar=deepvar,
+        )
 
     sp2 = rename_input_tre(sptree, voucher2taxa_dic)
 
