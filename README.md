@@ -326,7 +326,7 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
 
-**Phylo_Rooter: use `--root_mode outgroup_first` when an outgroup branch exists.** The default score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost; see "Outgroup-first mode" in the rooting section.
+**Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Outgroup-first mode" in the rooting section. `--root_mode score` restores the earlier behaviour.
 
 **HaploFinder assigns subgenomes from gene trees; with a chromosome-level assembly, chromosome position is more accurate.** In peanut (*Arachis hypogaea* Tifrunner), scored against 12.1 million A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), HaploFinder assigned 56 % of annotated genes, and 92.7 % of these correctly; assigning every gene by the subgenome of its chromosome gave 97.5 %, and on the genes HaploFinder assigned, 98.7 %. A rule that takes the diploid progenitor with the higher BLASTN identity gave 91.6 % on the same genes. HaploFinder is intended for polyploids without a chromosome-level assembly or with uncertain subgenome labels; agreement with chromosome labels is not a measure of its accuracy.
 
@@ -391,11 +391,11 @@ Required parameters:
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
     --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
-    --root_mode             score (default): choose every root by the six-metric score. outgroup_first: root on the branch that separates exactly the outgroup genes when one exists, score only the other trees; writes root_basis.tsv. Recommended; see "Outgroup-first mode" above
+    --root_mode             outgroup_first (default): root on the branch that separates exactly the outgroup genes when one exists, score only the other trees; writes root_basis.tsv. score: choose every root by the six-metric score (the only mode before 1.1.0); see "Outgroup-first mode" above
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
-    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
+    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
 ### SpeciesCluster_Distance
 ```
@@ -742,7 +742,7 @@ PhyloTracer GD_Loss_Tracker \
 - `--node_count_mode accumulate`: count every descendant-species path transition, including repeated ancestral steps. These counts are not independent biological loss events.
 - `--parsimony_min_support_ratio` (default `0.5`): affected fraction within the **candidate node's** descendant species. The current full-clade cover makes the fraction 1 for selected nodes; this is not gene-tree branch support.
 - `--parsimony_min_support_species` (default `2`): minimum affected species at an internal candidate node. Rejected clades are skipped, not re-expanded; terminal assignments are exempt. Both support options are ignored in accumulate mode.
-- `--include_unobserved_species`: include species absent from the entire family in terminal classification. By default `Species final loss type` is `NA` for them (internal reason `missing_data`). Numeric paths and GD detection do not change.
+- `--include_unobserved_species` (default on): species absent from the entire family are classified by GD-child presence like any other species, and `gd_loss.csv` marks them with `Species in family` = `no` (in `gd_loss_events.tsv` they are listed under `Affected species absent from family`). Their loss is inferred from absence: with incomplete genomes or transcriptomes, filter on that column or use `--no-include_unobserved_species`, which gives them `Species final loss type` `NA` (internal reason `missing_data`), the behaviour before 1.1.0. Numeric paths and GD detection do not change. In simulation without missing data the default found all true losses in cleanly resolved families, against 72.5 % with the option off.
 - `--gd_support`, `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`: GD detection thresholds, same meaning as in GD_Detector (defaults 50, 0, 0, 2, 1). Use the same values as in GD_Detector so that both outputs describe the same GD events; join the two tables on `Tree ID` + `GD node` (gene-tree node name), not on `GD ID`, which is a running number in each module.
 - `--output_dir DIR`: write directly in DIR; otherwise use the command-specific output folder.
 

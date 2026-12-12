@@ -112,7 +112,7 @@ class TestGDLossTrackerCLI:
         assert args.node_count_mode == "parsimony"
         assert args.parsimony_min_support_ratio == 0.5
         assert args.parsimony_min_support_species == 2
-        assert not args.include_unobserved_species
+        assert args.include_unobserved_species
 
     @pytest.mark.parametrize("option", ["--gd_node", "--mrca_node"])
     def test_gd_node_selection_reaches_tracker_handler(self, option, monkeypatch, tmp_path):

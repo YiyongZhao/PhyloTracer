@@ -242,9 +242,11 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
     gf = reference / "gf.txt"
     gf.write_text("".join(l for l in gf.read_text().splitlines(True) if not l.startswith("GF2\t")))
 
-    assert run_main(monkeypatch, reference, command, *COMMANDS[command], "--output_dir", "out") == 0
+    # the planted failure is in the scoring path; Phylo_Rooter's default roots clean-outgroup trees without scoring
+    mode = ["--root_mode", "score"] if command == "Phylo_Rooter" else []
+    assert run_main(monkeypatch, reference, command, *COMMANDS[command], *mode, "--output_dir", "out") == 0
     monkeypatch.setattr(module, function_name, _fail_on_five_leaves(getattr(module, function_name)))
-    extra = ["--skip_trees_with_errors"] if accept else []
+    extra = ["--skip_trees_with_errors"] + mode if accept else mode
     assert run_main(monkeypatch, with_failure, command, *COMMANDS[command], "--output_dir", "out", *extra) == (
         0 if accept else 1)
 

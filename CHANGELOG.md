@@ -24,6 +24,14 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter roots on the outgroup branch by default** (`--root_mode outgroup_first`; was `score`). In simulation
+  the score lost 12-14 % of identifiable roots when the outgroup species was absent from a family; `outgroup_first`
+  recovered 0.999-1.000 in every tested case (5_revision/15_module_truth_smoke). `--root_mode score` gives the old result.
+  Results of Phylo_Rooter change.
+- **GD_Loss_Tracker classifies species absent from the whole family by default** (`--include_unobserved_species`
+  now on; `--no-include_unobserved_species` gives the old NA). With the option off, 27.5 % of true losses in cleanly
+  resolved simulated families were not reported. `gd_loss.csv` gains the column `Species in family` (yes/no, after
+  `GD loss pattern by copy`) so that losses inferred from absence can be filtered. Results of GD_Loss_Tracker change.
 - **OrthoFilter_Mono decides per gene by default** (`--method nested`). The purity rule examined a lineage
   only at purity >= 0.9 and stopped at `--purity_cutoff` 0.95, so one misplaced gene was removed only when
   its host lineage had 9-18 genes (injection test: 0 of 4,500 in small simulated lineages, 53 % on the example).
@@ -85,6 +93,8 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- GD_Loss_Tracker: `Affected species absent from family` in `gd_loss_events.tsv` was always empty when
+  `--include_unobserved_species` was set (it matched only the label used when the option is off).
 - **Mapping files are read as text** (single-agent audit, 2026-12-11). `read_and_return_dict`
   let pandas guess types, so numeric IDs broke matching: gene IDs such as `001` became `1.0`,
   species given as taxon IDs (`3702`) became integers, family IDs lost leading zeros (`007` ->
