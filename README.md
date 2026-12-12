@@ -929,6 +929,12 @@ For each hybrid-species gene, the algorithm walks upward from the leaf to the ne
 
 Labels follow the parental species names sorted as text (Python string order: case-sensitive, upper-case letters before lower-case), not the order in which they are given in `--parental_sps`: the name that sorts first gets "A", the second "B", etc. For example, `--parental_sps "ARI ARD"` and `--parental_sps "ARD ARI"` both give ARD = A and ARI = B. A gene receiving conflicting assignments across trees is flagged as "unknown".
 
+**Microsynteny plot of one hybrid region (optional)**
+
+    PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens --micro_region chr10:1.0-1.5Mb --micro_parent2 ARI --micro_parent2_gff ARI.gff
+
+This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as grey boxes) and a `.tsv` listing every drawn link and how each parent region was chosen. A red link is a speciation (orthologous) pair and a blue link a pair across a gene duplication (paralogous), i.e. the raw gene-tree colour `Raw_pair_color`, not the projection colour of the dotplot. Unless `--micro_parent_region` / `--micro_parent2_region` is given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart on both genomes) on the parent chromosome with the most partners of the region's genes.
+
 ```
 Description:
     Unified pipeline for GD-pair extraction, projection-aware dotplot rendering, candidate conversion-like zone scan,

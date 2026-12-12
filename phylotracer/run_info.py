@@ -43,6 +43,7 @@ FILE_OPTIONS = (
     ("species_b_lens", "--species_b_lens"),
     ("visual_chr_a", "--visual_chr_a"),
     ("visual_chr_b", "--visual_chr_b"),
+    ("micro_parent2_gff", "--micro_parent2_gff"),
     ("input_synteny_blocks", "--input_synteny_blocks"),
 )
 # options that name a two-column list of files (argparse attribute of the user's file, option)

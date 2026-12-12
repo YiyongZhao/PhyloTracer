@@ -110,6 +110,7 @@ SINGLE_FILE_OPTIONS = (
     ("--species_b_lens", "species_b_lens"),
     ("--visual_chr_a", "visual_chr_a"),
     ("--visual_chr_b", "visual_chr_b"),
+    ("--micro_parent2_gff", "micro_parent2_gff"),
     ("--outgroup", "outgroup"),
 )
 
