@@ -34,6 +34,7 @@ __all__ = [
     "gene_id_transfer",
     "rename_input_tre",
     "read_tree",
+    "strip_lengths_if_source_has_none",
     "read_phylo_tree",
     "is_rooted",
     "root_tre_with_midpoint_outgroup",
@@ -161,10 +162,38 @@ def serialize_tree_by_input_branch_length_style(
     ``1e-06`` then switched the whole tree to ``%.0e`` (0.345678 -> 3e-01), and
     lengths computed during processing (halved root edges, merged paths) were
     cut to the input's number of decimals. ``source_tree_path`` and
-    ``precision`` are kept for call compatibility and no longer change values.
+    ``precision`` is kept for call compatibility and no longer changes values.
+
+    If ``source_tree_path`` names a Newick file without any branch length, the
+    output has none either: ete3 gives such branches its default length 1.0,
+    and writing it would invent lengths (zero lengths are kept).
     """
-    _ = (source_tree_path, precision)
-    return tree.write(format=fmt, dist_formatter="%.15g")
+    _ = precision
+    return strip_lengths_if_source_has_none(
+        tree.write(format=fmt, dist_formatter="%.15g"), source_tree_path
+    )
+
+
+_BRANCH_LENGTH_TOKEN = re.compile(r":\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def source_has_no_branch_lengths(source_tree_path: Optional[str]) -> bool:
+    """True if ``source_tree_path`` is a readable Newick file with no ``:length`` token."""
+    if not isinstance(source_tree_path, str) or not os.path.isfile(source_tree_path):
+        return False
+    try:
+        with open(source_tree_path, "r", encoding="utf-8", errors="replace") as handle:
+            raw = handle.read()
+    except OSError:
+        return False
+    return bool(raw.strip()) and _BRANCH_LENGTH_TOKEN.search(raw) is None
+
+
+def strip_lengths_if_source_has_none(tree_str: str, source_tree_path: Optional[str]) -> str:
+    """Remove the branch lengths ete3 filled in when the input tree had none."""
+    if source_has_no_branch_lengths(source_tree_path):
+        return _BRANCH_LENGTH_TOKEN.sub("", tree_str)
+    return tree_str
 
 
 def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]:
