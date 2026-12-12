@@ -36,6 +36,16 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter composite scoring about 8-10 times faster, same output** (2026-12-12). Species sets of
+  gene-tree nodes come from one post-order pass and species-tree lookups are memoized (`annotate_gene_tree`,
+  `find_dup_node`, optional `lookup=SpeciesTreeLookup(species_tree)`); outgroup-pair MRCAs by bisection;
+  TipDev/MinVar scores, candidate de-duplication, BLV and RF without a tree copy per candidate; a light tree
+  copy per candidate root. All outputs are byte-identical to the previous code on 200 simulated trees of
+  100-2,000 genes (`composite`, `outgroup_first` and the `composite_fallback` path, `--threads` 1 and 8),
+  and the six criteria of 12,160 candidate roots are identical. Per tree (one process): `composite` 500 genes
+  55 -> 8 s, 1,000 genes 108 -> 10 s, 2,000 genes 2,459 -> 323 s (median of 3); `composite_fallback`
+  2,000 genes 389 -> 33 s. A tree with many outgroup genes still scores every outgroup candidate (number of
+  candidates x tree size).
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`
