@@ -138,7 +138,8 @@ def test_auto_parent_region_reversed_chain_and_none():
     assert choose_parent_region(["H1"], pairs, par, hyb) is None
 
 
-def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with_conflicts=False):
+def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with_conflicts=False,
+        target_parents=("ARD", "ARI")):
     """gd_link_pairs on hand-written gene trees (species = leaf prefix)."""
     leaves = set()
     with open(tmp_path / "gf.txt", "w") as gf:
@@ -149,7 +150,8 @@ def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with
     (tmp_path / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(leaves)))
     (tmp_path / "sp.nwk").write_text("(((ARH,ARI),ARD),MED);\n")
     pairs, conflicts = gd_link_pairs(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
-                                     parent, "ARH", gd_support, 50, hybrid_genes=hybrid_genes)
+                                     parent, "ARH", gd_support, 50, hybrid_genes=hybrid_genes,
+                                     target_parents=target_parents)
     return (pairs, conflicts) if with_conflicts else pairs
 
 
@@ -207,6 +209,20 @@ def test_lineage_duplication_inside_the_subgenome_gd_keeps_the_subgenome_links(t
     assert _gd(tmp_path, tree, parent="ARD") == {
         ("ARD_1", "ARH_2"): "red", ("ARD_1", "ARH_1"): "blue", ("ARD_1", "ARH_3"): "blue",
     }
+
+
+def test_older_gd_outside_the_parents_clade_gives_no_colour(tmp_path):
+    """An old duplication shared with the outgroup MED, nested above two polyploidy GDs: pairs that meet
+    only at the old GD get no colour; pairs inside each polyploidy GD are red / blue as usual."""
+    copy1 = "(((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,MED_1:0.5)100:0.1"
+    copy2 = "(((ARD_2:0.1,ARH_3:0.1)100:0.1,(ARI_2:0.1,ARH_4:0.1)100:0.1)100:0.1,MED_2:0.5)100:0.1"
+    assert _gd(tmp_path, f"({copy1},{copy2});") == {
+        ("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue",
+        ("ARD_2", "ARH_3"): "red", ("ARD_2", "ARH_4"): "blue",
+    }
+    # the clade is the LCA of the hybrid and the target parents: with ARI alone it is (ARH, ARI), so the
+    # polyploidy GD (it also holds ARD) does not qualify
+    assert _gd(tmp_path, GD_TREE, parent="ARI", target_parents=("ARI",)) == {}
 
 
 def test_conflicts_across_trees_majority_and_order_independent(tmp_path):

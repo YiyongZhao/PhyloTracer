@@ -14,14 +14,18 @@ pairs from the same or opposite child clades of duplication nodes"):
 Per-pair rule (``classify_gd_pairs``), for a parent gene p and a hybrid gene h of one gene tree, with
 L = their lowest common ancestor and a *qualifying GD* = a duplication node found by HaploFinder's
 ``collect_duplication_nodes_legacy`` (node and both children supported at ``--gd_support``) whose two
-children BOTH contain the hybrid:
+children BOTH contain the hybrid and whose species all lie in the species-tree clade of the LCA of the
+hybrid and the target parents (species_a, ``--micro_parent2`` and ``--parental_sps`` if given), i.e. a GD
+that maps at or below that species-tree node. Older duplications shared with species outside that clade
+(for example earlier whole-genome duplications) do not qualify, so red/blue show the hybrid's own
+polyploidy GD:
 
 * blue if L is a qualifying GD (p and h in opposite child clades of it);
 * red if L is a speciation node supported at ``--pair_support`` that lies below a qualifying GD
   (p and h in the same child clade of it);
 * otherwise no colour: L is a duplication without the hybrid on both sides (for example a
-  parent-lineage duplication), an unsupported node, or a speciation node outside every qualifying
-  GD (for example a 1:1 family). Such pairs are grey if the synteny file pairs them.
+  parent-lineage duplication), an older duplication outside the parents' clade, an unsupported node,
+  or a speciation node outside every qualifying GD (for example a 1:1 family). Such pairs are grey if the synteny file pairs them.
 
 Nested GDs need no special rule: every pair is decided at its own LCA, so a parent-lineage
 duplication inside the subgenome GD leaves the subgenome links of the outer GD intact. A pair
@@ -160,16 +164,18 @@ def species_in_imap(imap_path: str) -> set:
     return names
 
 
-def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: int) -> list:
-    """Supported duplication nodes holding the parent whose two children both contain the hybrid."""
+def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: int, clade=None) -> list:
+    """Supported duplication nodes holding the parent whose two children both contain the hybrid and,
+    with ``clade`` (set of species codes), whose species all lie in that species-tree clade."""
     return [
         node for node in collect_duplication_nodes_legacy(tree, parent_code, hybrid_code, support_value=gd_support)
         if all(hybrid_code in get_species_set(child) for child in node.get_children())
+        and (clade is None or get_species_set(node) <= clade)
     ]
 
 
 def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int,
-                      pair_support: int) -> Dict[Tuple[str, str], str]:
+                      pair_support: int, clade=None) -> Dict[Tuple[str, str], str]:
     """(parent leaf, hybrid leaf) -> 'red' / 'blue' by the per-pair LCA rule (module docstring).
 
     ``tree``: renamed, annotated gene tree (as in ``process_gd_result``). Pairs without colour are
@@ -177,7 +183,7 @@ def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int,
     different children.
     """
     scale = infer_support_scale(tree)
-    qualifying = {id(node) for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support)}
+    qualifying = {id(node) for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support, clade)}
     duplications = set()
     for event in tree.get_descendant_evol_events():
         if event.etype == "D":
@@ -214,7 +220,7 @@ _LEAF_NAME = re.compile(r"[(,]\s*([^:(),;\s]+)")
 
 
 def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: int,
-                  pair_support: int = 50, hybrid_genes=None):
+                  pair_support: int = 50, hybrid_genes=None, target_parents=None):
     """Red/blue (parent gene, hybrid gene) pairs from all gene trees of ``gf``.
 
     Returns ``(pairs, conflicts)``: pairs = {(parent gene, hybrid gene): 'red' | 'blue'};
@@ -222,11 +228,14 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
     majority colour is used; a tie leaves the pair out). The result does not depend on the order
     of the trees. Trees are read, resolved, renamed and reconciled as in ``process_gd_result``.
     With ``hybrid_genes``, only trees holding one of these genes are reconciled and only their
-    pairs are returned.
+    pairs are returned. ``target_parents`` (default: ``[parent]``): parent species whose species-tree
+    LCA with the hybrid bounds the qualifying GD nodes.
     """
     gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
     parent_code, hybrid_code = taxa2voucher[parent], taxa2voucher[hybrid]
     renamed_sptree = rename_input_tre(read_phylo_tree(sptree), taxa2voucher)
+    codes = [taxa2voucher[s] for s in [hybrid] + list(target_parents or [parent])]
+    clade = set(renamed_sptree.get_common_ancestor(codes).get_leaf_names())
     wanted = set(hybrid_genes) if hybrid_genes is not None else None
     votes: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
     for tree_path in read_and_return_dict(gf).values():
@@ -241,7 +250,8 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
         if not {parent_code, hybrid_code} <= get_species_set(tree):
             continue
         annotate_gene_tree(tree, renamed_sptree)
-        for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support, pair_support).items():
+        for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support, pair_support,
+                                                      clade).items():
             key = (new2gene[p], new2gene[h])
             if wanted is None or key[1] in wanted:
                 votes[key][colour] += 1
