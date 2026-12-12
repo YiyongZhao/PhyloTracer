@@ -10,6 +10,10 @@ keep their names and order except where inserted as noted below. Several
 modules give different (corrected) results; see Changed and Fixed.
 
 ### Added
+- **GD_Detector `GD_clades` and `GD_clade_ratio`** in `gd_type_<mode>.tsv` (after `GD_ratio`): the
+  number and share of mapped gene-tree clades that hold at least one duplication (at most 100 %; the
+  measure used to place WGDs, e.g. MAPS). `GD_ratio` keeps its meaning (GD events per clade). Example 10:
+  only the two new columns change (S13: GD_ratio 26.89 %, GD_clade_ratio 16.39 %).
 - **Phylo_Rooter `--root_mode outgroup_first`**: a tree with a branch that separates exactly the
   genes of the outgroup species is rooted on it; only the other trees are scored. `root_basis.tsv`
   records the basis of every root. The default (`score`) is unchanged. README section "Outgroup-first
@@ -42,6 +46,26 @@ modules give different (corrected) results; see Changed and Fixed.
   now on; `--no-include_unobserved_species` gives the old NA). With the option off, 27.5 % of true losses in cleanly
   resolved simulated families were not reported. `gd_loss.csv` gains the column `Species in family` (yes/no, after
   `GD loss pattern by copy`) so that losses inferred from absence can be filtered. Results of GD_Loss_Tracker change.
+- **GD_Loss_Tracker `--parsimony_min_support_ratio` removed** (design choice 2026-12-12). The
+  parsimony clade cover selects only clades whose species are all affected, so the affected
+  fraction was always 1 and the option changed nothing; passing it is now an error (exit 2).
+  `--parsimony_min_support_species` (default 2, rejected clades skipped) is kept: on simulated
+  one-WGD families a gate of 3 lowered event-level recall from 0.93 to 0.58, and re-expanding
+  rejected clades lowered precision from 0.98 to 0.47. Outputs are unchanged.
+- **Phylo_Rooter on trees without branch lengths** (design choice 2026-12-12). For such a tree BLV
+  is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV)
+  and no MAD/MinVar candidate roots are added, because with ete3's unit lengths they measure node
+  counts. Simulated S4 cladograms (1,800 per case, true and IQ-TREE topologies): recovery of the
+  true root 0.64 -> 0.99 with the outgroup gene present (with lengths 0.99), 0.68 -> 0.80 without
+  it, 0.72 -> 0.80 with the outgroup species also absent from the species tree. Trees with
+  branch lengths are rooted as before; example outputs are unchanged.
+- **Hybrid_Tracer significance filter: Benjamini-Hochberg over the whole run** (design choice
+  2026-12-12). `hyde_filtered_out.txt` keeps the tests rejected at FDR 0.05 over all tests of the run
+  (every GD node, `--split_groups` batch and outgroup species), with the same |Z| and gamma checks;
+  before, P < 0.05 / triples of the same HyDe run, so the filter depended on `--split_groups`. On
+  the raw outputs of the 70-replicate simulation test: calls in 17/50 replicates without and
+  17/20 with an allopolyploid origin (per-run Bonferroni 22/50 and 17/20). `hyde_summary.txt`
+  gains a `hyde_filter` row naming the filter. Example 15: the filtered table is unchanged.
 - **OrthoFilter_Mono decides per gene by default** (`--method nested`). The purity rule examined a lineage
   only at purity >= 0.9 and stopped at `--purity_cutoff` 0.95, so one misplaced gene was removed only when
   its host lineage had 9-18 genes (injection test: 0 of 4,500 in small simulated lineages, 53 % on the example).
@@ -119,8 +143,8 @@ modules give different (corrected) results; see Changed and Fixed.
   BranchLength_NumericConverter, Phylo_Rooter and OrthoFilter_LB wrote `:1` on every branch of a
   cladogram. Inputs with lengths, including zero lengths, are written as before.
 - **GD_Loss_Tracker parsimony gates are checked** (single-agent audit).
-  `--parsimony_min_support_ratio` must lie in [0, 1] and `--parsimony_min_support_species` must
-  be at least 1; before, a ratio of 1.5 silently removed every loss assigned to an internal clade.
+  `--parsimony_min_support_ratio` (since removed, see above) had to lie in [0, 1] and
+  `--parsimony_min_support_species` must be at least 1; before, a ratio of 1.5 silently removed every loss assigned to an internal clade.
 - **GD_Loss_Visualizer warns when it cannot show terminal losses** (single-agent audit). Without
   `gd_loss_node_summary.tsv` next to `gd_loss.csv`, parsimony counts come from `GD loss pattern`,
   which lists internal nodes only; losses on terminal branches were dropped without notice.
@@ -292,7 +316,7 @@ modules give different (corrected) results; see Changed and Fixed.
   cladogram. Such trees are now listed in `skipped_trees.tsv` with the new expected category
   `no_branch_lengths`; trees with lengths are filtered as before.
 - **Phylo_Rooter warns about cladograms and polytomies** (audit round 2). For trees without
-  branch lengths BLV and the MAD/MinVar candidates use node counts; polytomies are resolved
+  branch lengths BLV and the MAD/MinVar candidates used node counts (now left out, see above); polytomies are resolved
   arbitrarily for scoring and in the written trees (inserted splits: support 0, length 0). The run
   now logs how many trees are affected, and README/docs describe both cases. Rooting is unchanged.
 - **PhyloTree_CollapseExpand `--revert` documented as it behaves** (audit round 2). It resolves
@@ -330,8 +354,8 @@ modules give different (corrected) results; see Changed and Fixed.
   only by older versions (HaploFinder `color_label.txt`, `gd_pairs_dotplot.*`,
   `gene_conversion*.txt`; GD_Loss_Visualizer `gd_loss_pie_visualizer.png`) were
   removed.
-- Hybrid_Visualizer cannot recompute Hybrid_Tracer's per-matrix Bonferroni
-  threshold from `hyde_out.txt`; drawing that file still shows non-significant
+- Hybrid_Visualizer does not recompute Hybrid_Tracer's significance filter
+  (Benjamini-Hochberg over the run) from `hyde_out.txt`; drawing that file still shows non-significant
   records (a warning is logged). Use `hyde_filtered_out.txt`.
 - HaploFinder: with no speciation (red) pairs the projection is never confident
   (previously duplication pairs alone could make it confident).

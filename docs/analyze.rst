@@ -130,7 +130,9 @@ Output:
 
 Caveats:
     Trees without branch lengths: ete3 reads every branch as length 1, so BLV and
-    the MAD/MinVar candidates measure node counts, not branch lengths. Polytomies
+    the MAD/MinVar candidates would measure node counts. For such a tree BLV is left
+    out of the score (the other weights are renormalized) and no MAD/MinVar candidate
+    roots are added. Polytomies
     left in the rooted tree are resolved arbitrarily before scoring and in the
     written tree (inserted splits: support 0, length 0). A warning gives the number
     of trees of each kind.
@@ -377,7 +379,9 @@ Output:
     - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD counts per species-tree node:
       ``GD`` (GD events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same
       mapping count once), ``GD_ratio`` (GD / NUM, GD events per mapped clade; can exceed 100 % when
-      duplications are nested) and the counts of each GD type.
+      duplications are nested), ``GD_clades`` (mapped clades holding at least one GD event),
+      ``GD_clade_ratio`` (GD_clades / NUM, the share of mapped clades with a duplication; at most
+      100 %, the measure used to place WGDs, e.g. MAPS, Li et al. 2015) and the counts of each GD type.
     - ``numed_sptree.nwk``                                       Numbered species tree for use with GD_Visualizer.
 
 Example:
@@ -518,10 +522,12 @@ Optional Parameters:
 
 Output:
     - ``hyde_out.txt``            Full HyDe output table with columns: P1, Hybrid, P2, Zscore, Pvalue, Gamma, and site-pattern counts (AAAA, AAAB, AABA, AABB, AABC, ABAA, ABAB, ABAC, ABBA, BAAA, ABBC, CABC, BACA, BCAA, ABCD).
-    - ``hyde_filtered_out.txt``   Tests with P < 0.05 / m, |Z| not the sentinel 99999.9 and 0 < gamma < 1,
-      where m is the number of triples in the same HyDe run (one GD node, ``--split_groups`` batch and
-      outgroup species): a Bonferroni correction per HyDe run, not across runs. ``hyde_out.txt`` keeps
-      all raw P-values for another correction.
+    - ``hyde_filtered_out.txt``   Tests rejected by the Benjamini-Hochberg procedure at a false discovery
+      rate of 0.05 over all tests of the run (every GD node, ``--split_groups`` batch and outgroup species
+      together), with |Z| not the sentinel 99999.9 and 0 < gamma < 1. The correction does not depend on
+      the number of ``--split_groups`` batches (earlier versions: P < 0.05 / triples of the same HyDe run,
+      a Bonferroni correction per HyDe run). ``hyde_out.txt`` keeps all raw P-values for another
+      correction.
 
 Example:
     .. code-block:: bash

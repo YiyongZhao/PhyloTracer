@@ -110,7 +110,7 @@ class TestGDLossTrackerCLI:
         ])
         assert args.gd_node == ["A,B", "C,D"]
         assert args.node_count_mode == "parsimony"
-        assert args.parsimony_min_support_ratio == 0.5
+        assert not hasattr(args, "parsimony_min_support_ratio")
         assert args.parsimony_min_support_species == 2
         assert args.include_unobserved_species
 

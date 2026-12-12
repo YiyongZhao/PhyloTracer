@@ -8,6 +8,7 @@ interpretation.
 
 from __future__ import annotations
 
+import math
 import logging
 import os
 
@@ -531,6 +532,7 @@ def write_summary_report(summary_path, overall_stats, per_node_stats):
             "hyde_triples_filtered",
         ]:
             out.write(f"{key}\t{overall_stats.get(key, 0)}\n")
+        out.write(f"hyde_filter\tBenjamini-Hochberg FDR q={HYDE_FDR_Q} over all tests of the run\n")
         out.write("\nnode	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples\n")
         for node_name, stats in per_node_stats.items():
             out.write(
@@ -588,6 +590,7 @@ def hyde_main(
     ``hyde_filtered_out.txt``.
     """
     hyde_tuple_lst = []
+    hyde_node_lst = []  # GD node of each entry of hyde_tuple_lst
     all_gene_matrices_data = []  # Collect all gene matrix data
     overall_stats = {
         "gd_nodes_detected": 0,
@@ -673,18 +676,20 @@ def hyde_main(
                 min_species_per_column=min_spp_col,
             )
             hyde_tuple_lst.extend(hyde_result_lst)
+            hyde_node_lst.extend([gd_name] * len(hyde_result_lst))
             event_assignments.extend(group_event_assignments)
             all_gene_matrices_data.extend(gene_matrices_data)  # Collect matrix data
             overall_stats["gd_events_skipped_no_outgroup"] += group_stats.get("skipped_no_outgroup", 0)
             overall_stats["hyde_triples_tested"] += len(hyde_result_lst)
-            overall_stats["hyde_triples_filtered"] += sum(
-                1 for _, _, res, t_num in hyde_result_lst if is_filtered(res, t_num)
-            )
             per_node_stats[gd_name]["skipped_no_outgroup"] += group_stats.get("skipped_no_outgroup", 0)
             per_node_stats[gd_name]["hyde_triples"] += len(hyde_result_lst)
-            per_node_stats[gd_name]["filtered_triples"] += sum(
-                1 for _, _, res, t_num in hyde_result_lst if is_filtered(res, t_num)
-            )
+    # One Benjamini-Hochberg correction over every test of this run (all GD
+    # nodes, --split_groups batches and outgroup species together).
+    passed = filter_hyde_results(hyde_tuple_lst)
+    overall_stats["hyde_triples_filtered"] = sum(passed)
+    for node_name, ok in zip(hyde_node_lst, passed):
+        if ok:
+            per_node_stats[node_name]["filtered_triples"] += 1
     header = (
         "Outgroup\tP1\tHybrid\tP2\tZscore\tPvalue\tGamma\tAAAA\tAAAB\tAABA\tAABB\tAABC\tABAA\t"
         "ABAB\tABAC\tABBA\tBAAA\tABBC\tCABC\tBACA\tBCAA\tABCD\n"
@@ -695,9 +700,9 @@ def hyde_main(
         print(header, end="", file=out_file)
         print(header, end="", file=filtered_out_file)
 
-        for outgroup_species, t, res, t_num in hyde_tuple_lst:
+        for (outgroup_species, t, res, _t_num), ok in zip(hyde_tuple_lst, passed):
             write_out(res, t, out_file, outgroup_species=outgroup_species)
-            if is_filtered(res, t_num):
+            if ok:
                 write_out(res, t, filtered_out_file, outgroup_species=outgroup_species)
 
     write_summary_report("hyde_summary.txt", overall_stats, per_node_stats)
@@ -1170,28 +1175,48 @@ def process_one_gd(gd_clade: object, outgroup_gene: str):
     return matrix_df
 
 
-def is_filtered(res, t_num):
+HYDE_FDR_Q = 0.05
+HYDE_Z_SENTINEL = 99999.9
+
+
+def benjamini_hochberg(pvalues, q=HYDE_FDR_Q):
+    """Benjamini-Hochberg step-up procedure at false discovery rate ``q``.
+
+    Returns one bool per P-value, True where the test is rejected. Every entry
+    counts in m; a missing or non-finite P-value is never rejected.
     """
-    Check whether a HyDe result passes filtering thresholds.
+    m = len(pvalues)
+    clean = [
+        float(p) if isinstance(p, (int, float)) and math.isfinite(p) else math.inf
+        for p in pvalues
+    ]
+    order = sorted(range(m), key=lambda k: clean[k])
+    n_reject = 0
+    for rank, k in enumerate(order, 1):
+        if clean[k] <= q * rank / m:
+            n_reject = rank
+    rejected = set(order[:n_reject])
+    return [k in rejected for k in range(m)]
 
-    Parameters
-    ----------
-    res : dict
-        HyDe result dictionary.
-    t_num : int
-        Number of tested triples.
 
-    Returns
-    -------
-    bool
-        True if the result passes filtering criteria.
+def hyde_result_shape_ok(res):
+    """HyDe's own validity conditions: a real Z-score and 0 < gamma < 1."""
+    z = res["Zscore"]
+    return not math.isnan(z) and abs(z) != HYDE_Z_SENTINEL and 0.0 < res["Gamma"] < 1.0
 
-    Assumptions
-    -----------
-    Bonferroni correction is applied to the p-value threshold.
+
+def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
+    """Which HyDe tests enter ``hyde_filtered_out.txt``.
+
+    ``hyde_tuple_lst`` holds every test of one Hybrid_Tracer run as
+    ``(outgroup, triple, result, n_triples_in_its_HyDe_run)``. A test is kept when
+    the Benjamini-Hochberg procedure over all tests of the run rejects it at FDR
+    ``q`` and its result is valid (``hyde_result_shape_ok``). The scope does not
+    depend on ``--split_groups`` (design choice 2026-12-12; the earlier filter was
+    P < 0.05 / triples of the same HyDe run).
     """
-    return (
-        res["Pvalue"] < (0.05 / t_num)
-        and abs(res["Zscore"]) != 99999.9
-        and 0.0 < res["Gamma"] < 1.0
-    )
+    rejected = benjamini_hochberg([res["Pvalue"] for _, _, res, _ in hyde_tuple_lst], q)
+    return [
+        ok and hyde_result_shape_ok(res)
+        for ok, (_, _, res, _) in zip(rejected, hyde_tuple_lst)
+    ]

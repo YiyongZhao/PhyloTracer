@@ -9,7 +9,7 @@ from phylotracer import gene_id_transfer, num_sptree, read_phylo_tree, rename_in
 
 from _release_helpers import TREE_NO_GD, TREE_UNROOTED, cli, no_traceback, write_inputs
 
-HEADER = "Newick_label\tGD\tNUM\tGD_ratio\tAABB\tAXBB\tAABX\tComplex"
+HEADER = "Newick_label\tGD\tNUM\tGD_ratio\tGD_clades\tGD_clade_ratio\tAABB\tAXBB\tAABX\tComplex"
 
 
 def _summary_lines(tmp_path):

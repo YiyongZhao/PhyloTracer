@@ -945,9 +945,18 @@ def root_one_tree(
 
     gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
     gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
-    mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
-        Phylo_t2, max_candidates=3
-    )
+    # A tree without branch lengths (ete3 reads every length as 1): MAD, MinVar
+    # and BLV would measure node counts, which places the root badly, so the
+    # tree gets no MAD/MinVar candidates and BLV is left out of its score
+    # (design choice 2026-12-12; simulated S4 trees: outgroup-present recovery
+    # 0.64 -> 0.99, the value reached with branch lengths).
+    no_branch_lengths = source_has_no_branch_lengths(tree_path)
+    if no_branch_lengths:
+        mad_root_list, minvar_root_list = [], []
+    else:
+        mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
+            Phylo_t2, max_candidates=3
+        )
 
     root_list = _merge_unique_root_candidate_descriptors(
         Phylo_t2,
@@ -1004,7 +1013,9 @@ def root_one_tree(
         # print(rename_input_tre(tree, new_name_to_gene))
         # print(deep, var, GD, species_overlap, gd_consistency, RF)
     current_df = pd.DataFrame(temp_stats)
-    current_df["score"] = normalize_and_score(current_df, stage1_weights, include_rf=True)
+    # without branch lengths BLV is not scored; the other weights are renormalized
+    score_df = current_df.drop(columns=["var"]) if no_branch_lengths else current_df
+    current_df["score"] = normalize_and_score(score_df, stage1_weights, include_rf=True)
     best_position = _select_best_candidate(current_df["score"].tolist(), root_list)
     best_row = current_df.iloc[best_position]
 
@@ -1051,8 +1062,9 @@ def _warn_input_caveats(tree_dict: dict) -> tuple:
             polytomies.append(tree_id)
     if no_lengths:
         logger.warning(
-            "%d gene tree(s) have no branch lengths (first: %s): BLV and the MAD/MinVar "
-            "candidates use node counts (ete3 length 1), not branch lengths.",
+            "%d gene tree(s) have no branch lengths (first: %s): for them BLV is left out "
+            "of the score (the other weights are renormalized) and no MAD/MinVar candidate "
+            "roots are added.",
             len(no_lengths), ", ".join(no_lengths[:5]),
         )
     if polytomies:
