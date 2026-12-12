@@ -51,6 +51,18 @@ modules give different (corrected) results; see Changed and Fixed.
   `gd_loss_visualizer.pdf`; `run_info.json` inside the folder). Before, the figure went to the working
   directory as `<gd_result_basename>.pdf` and `gd_loss_pie_visualizer.PDF`. `--output FILE` still works as a
   deprecated alias (warning; side files `<FILE>.run_info.json` as before); giving both options is an error.
+- **Stricter checks of user label and mapping files** (exit code 2, file and line named, before any output):
+  a line with more than two columns in `--input_imap`, `--input_GF_list`, `--input_Seq_GF_list` or
+  `--input_taxa` is refused (before, extra columns were dropped silently; a line without a tab is split at white
+  space, so `gene Homo sapiens` would have mapped the gene to `Homo`; a trailing tab is still accepted).
+  Tree_Visualizer `--gene_categories`: empty file, empty category, wrong column count and a gene with two
+  different categories are refused (before, short lines were skipped and the last category won);
+  `--heatmap_matrix`: no data rows, a row whose number of fields differs from the header (before: short
+  rows filled with missing values, long rows a traceback) or a gene with two rows are refused, before anything
+  is drawn.
+  Ortho_Retriever `--input_gene_length`: wrong column count, non-numeric length (now with the line) and a gene
+  with two different lengths are refused. Phylo_Rooter `--outgroup`: an empty file or a line with a tab is
+  refused (one species per line; names may contain spaces).
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`

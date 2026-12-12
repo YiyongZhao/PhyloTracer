@@ -47,7 +47,12 @@ from phylotracer.input_checks import (
     unexpected_errors,
     write_skipped_trees,
 
+    check_heatmap_matrix,
+    check_matrix_columns,
+    read_gene_categories,
     read_gene_to_lineage,
+    read_name_list,
+    read_two_columns,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
@@ -557,9 +562,7 @@ def handle_phylo_rooter(cli_args):
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         manual_outgroup = None
         if cli_args.outgroup:
-            names = [line.strip() for line in open(cli_args.outgroup) if line.strip() and not line.startswith("#")]
-            if not names:
-                raise InputError("--outgroup: no species listed in " + cli_args.outgroup)
+            names = read_name_list(cli_args.outgroup, "--outgroup", "species")
             # species in --input_imap are renamed in the species tree; others keep their name
             ids = {n: taxa2voucher_dic.get(n, n) for n in names}
             missing = sorted(n for n, i in ids.items() if not renamed_sptree.search_nodes(name=i))
@@ -694,36 +697,10 @@ def handle_tree_visualizer(cli_args):
         Supported format:
         - No header: gene_id<TAB>category
         - With header: gene_id<TAB>HeaderName  (first row)
+        Lines that do not hold exactly two non-empty columns, and a gene with
+        two different categories, stop the run (``read_gene_categories``).
         """
-        header_label = None
-        with open(file_path, "r", encoding="utf-8") as fh:
-            first_line = fh.readline().strip()
-
-        first_fields = first_line.split("\t") if "\t" in first_line else first_line.split()
-        has_header = (
-            len(first_fields) >= 2
-            and first_fields[0].strip().lower() in {"gene", "geneid", "gene_id", "id"}
-        )
-        if has_header:
-            header_label = first_fields[1].strip()
-            try:
-                df = pd.read_csv(file_path, sep="\t", header=None, skiprows=1, dtype=str)
-                if 1 not in df.columns:
-                    df = pd.read_csv(
-                        file_path,
-                        sep=r"\s+",
-                        header=None,
-                        skiprows=1,
-                        dtype=str,
-                        engine="python",
-                    )
-                category_map = df.set_index(0)[1].to_dict()
-            except Exception:
-                # Fallback to legacy robust parser if parsing fails.
-                category_map = read_and_return_dict(file_path)
-        else:
-            category_map = read_and_return_dict(file_path)
-
+        category_map, header_label = read_gene_categories(file_path)
         if not header_label:
             header_label = os.path.splitext(os.path.basename(file_path))[0]
         return category_map, header_label
@@ -740,10 +717,28 @@ def handle_tree_visualizer(cli_args):
                 species_category_list.append(category_map)
                 category_headers.append(header_label)
 
+        # the heat-map matrix is read and checked before anything is drawn
+        df = None
+        if cli_args.heatmap_matrix:
+            file_extension = os.path.splitext(cli_args.heatmap_matrix)[1].lower()
+            if file_extension in ('.xlsx', '.xls'):
+                df = pd.read_excel(cli_args.heatmap_matrix, index_col=0)
+            elif file_extension == '.csv':
+                check_matrix_columns(cli_args.heatmap_matrix, ',')
+                df = pd.read_csv(cli_args.heatmap_matrix, index_col=0)
+            elif file_extension in ('.txt', '.tsv'):
+                check_matrix_columns(cli_args.heatmap_matrix, '\t')
+                df = pd.read_csv(cli_args.heatmap_matrix, sep='\t', index_col=0)
+            else:
+                raise InputError(
+                    f"--heatmap_matrix: unsupported file type {file_extension!r} ({cli_args.heatmap_matrix}); "
+                    "use .txt/.tsv (tab-delimited, recommended), .csv, .xls or .xlsx."
+                )
+            check_heatmap_matrix(df, cli_args.heatmap_matrix)
+
         gene2new_named_gene_dic, new_named_gene2gene_dic, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         gene2fam = None
-        df = None
         sptree1 = None
 
         if cli_args.input_sps_tree:
@@ -773,20 +768,6 @@ def handle_tree_visualizer(cli_args):
                 dup_species_proportion=cli_args.dup_species_proportion,
                 deepvar=cli_args.deepvar,
             )
-
-        if cli_args.heatmap_matrix:
-            file_extension = os.path.splitext(cli_args.heatmap_matrix)[1].lower()
-            if file_extension in ('.xlsx', '.xls'):
-                df = pd.read_excel(cli_args.heatmap_matrix, index_col=0)
-            elif file_extension == '.csv':
-                df = pd.read_csv(cli_args.heatmap_matrix, index_col=0)
-            elif file_extension in ('.txt', '.tsv'):
-                df = pd.read_csv(cli_args.heatmap_matrix, sep='\t', index_col=0)
-            else:
-                raise InputError(
-                    f"--heatmap_matrix: unsupported file type {file_extension!r} ({cli_args.heatmap_matrix}); "
-                    "use .txt/.tsv (tab-delimited, recommended), .csv, .xls or .xlsx."
-                )
 
         view_main(
             tre_dic,
@@ -945,15 +926,27 @@ def handle_gd_loss_visualizer(cli_args):
 
 
 def _read_gene_lengths(path):
-    """Gene to length map; mapping files are read as text, lengths must be numbers."""
-    lengths = {}
-    for gene, value in read_and_return_dict(path).items():
+    """Gene to length map; mapping files are read as text, lengths must be numbers.
+
+    Every line holds exactly two non-empty columns; a gene listed twice must
+    have the same length (``read_two_columns``; file and line are named).
+    """
+    option = "--input_gene_length"
+    lengths, first_line = {}, {}
+    for line_no, gene, value in read_two_columns(path, option, "gene_id<TAB>gene_length"):
         try:
-            lengths[gene] = float(value)
+            length = float(value)
         except ValueError:
             raise InputError(
-                f"--input_gene_length: {path}: length of gene '{gene}' is not a number: {value!r}"
+                f"{option}: {path}, line {line_no}: length of gene '{gene}' is not a number: {value!r}"
             ) from None
+        if gene in lengths and lengths[gene] != length:
+            raise InputError(
+                f"{option}: {path}: gene '{gene}' has length {lengths[gene]:g} on line {first_line[gene]} "
+                f"and {length:g} on line {line_no}"
+            )
+        lengths.setdefault(gene, length)
+        first_line.setdefault(gene, line_no)
     return lengths
 
 
