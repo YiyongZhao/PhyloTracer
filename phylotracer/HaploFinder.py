@@ -839,8 +839,19 @@ def generate_dotplot(
 ):
     """Generate dotplot and scan for candidate conversion-like zones.
 
-    If chr_pair is specified (format "ChrA,ChrB"), filter to that single
-    chromosome pair, increase dot size, and highlight conversion zones.
+    The analysis (mode detection, chromosome-pair projections, conversion-zone
+    scan and ``haplofinder_output.tsv``) always uses every chromosome of both
+    lens files and every pair. ``target_chr1`` / ``target_chr2``
+    (``--visual_chr_a`` / ``--visual_chr_b``) and ``chr_pair`` only choose what
+    is drawn: the analysis outputs are the same with and without them.
+
+    ``target_chr1`` / ``target_chr2`` are chromosome list files (one name per
+    line). Either may be given alone; the other species then shows all its
+    chromosomes.
+
+    If chr_pair is specified (format "ChrA,ChrB", API only), the dotplot shows
+    that single chromosome pair with larger dots and outlines the conversion
+    zones of that pair.
     """
     # Resolve chr_pair filter
     chr_a_filter = None
@@ -859,12 +870,23 @@ def generate_dotplot(
     gff_1, dict_gff1 = read_gff(gff1)
     gff_2, dict_gff2 = read_gff(gff2)
 
-    if target_chr1 and target_chr2:
-        lens_1 = read_lens(lens1, target_chr1)
-        lens_2 = read_lens(lens2, target_chr2)
-    else:
-        lens_1 = read_lens(lens1)
-        lens_2 = read_lens(lens2)
+    # Analysis: all chromosomes. Display: the --visual_chr_* subsets, if given.
+    lens_1 = read_lens(lens1)
+    lens_2 = read_lens(lens2)
+    plot_lens_1 = read_lens(lens1, target_chr1) if target_chr1 else lens_1
+    plot_lens_2 = read_lens(lens2, target_chr2) if target_chr2 else lens_2
+    if bool(target_chr1) != bool(target_chr2):
+        logger.info(
+            "Only %s was given: the dotplot shows the listed %s chromosomes against all %s chromosomes.",
+            "--visual_chr_a" if target_chr1 else "--visual_chr_b",
+            spe1 if target_chr1 else spe2,
+            spe2 if target_chr1 else spe1,
+        )
+    for option, subset, chr_file in (("--visual_chr_a", plot_lens_1, target_chr1),
+                                     ("--visual_chr_b", plot_lens_2, target_chr2)):
+        if chr_file and not subset:
+            logger.warning("%s %s: none of the listed chromosomes is in the lens file; "
+                           "that axis of the dotplot is empty.", option, chr_file)
 
     # Resolve mode: auto-detect from donor/receiver chromosome counts
     if mode == "auto":
@@ -879,35 +901,6 @@ def generate_dotplot(
         raw_pair_colors, dict_gff1, dict_gff2, lens_1, lens_2,
         min_shared_pairs=min_shared_pairs,
     )
-
-    # ── Zoom mode: filter to single chromosome pair ──
-    if chr_a_filter and chr_b_filter:
-        # Filter lens to target chromosomes only
-        lens_map1 = dict(lens_1)
-        lens_map2 = dict(lens_2)
-        if chr_a_filter in lens_map1 and chr_b_filter in lens_map2:
-            lens_1 = [[chr_a_filter, lens_map1[chr_a_filter]]]
-            lens_2 = [[chr_b_filter, lens_map2[chr_b_filter]]]
-        # Filter dict_gd
-        raw_pair_colors = {
-            k: v for k, v in raw_pair_colors.items()
-            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
-            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
-        }
-        interpreted_pair_colors = {
-            k: v for k, v in interpreted_pair_colors.items()
-            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
-            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
-        }
-        # Increase dot size for zoomed view
-        if size is None or size == 0.001:
-            size = 0.005
-        logger.info("Zoom filter: %d pairs on %s<->%s, dot_size=%.4f",
-                     len(interpreted_pair_colors), chr_a_filter, chr_b_filter, size or 0.005)
-
-    gl1, gl2 = 0.92, 0.92
-    step_1 = plot_chr1(lens_1, gl1, gl2, "", spe1)
-    step_2 = plot_chr2(lens_2, gl2, gl1, "", spe2)
 
     # Only confident projections are eligible for conversion-zone scanning.
     if homolog_pair_map:
@@ -972,21 +965,45 @@ def generate_dotplot(
             projection_map=projection_map,
         )
 
+    # ── Display only from here on ──
+    plot_pair_colors = interpreted_pair_colors
+    if chr_a_filter and chr_b_filter:
+        # Zoom mode: draw a single chromosome pair
+        lens_map1 = dict(lens_1)
+        lens_map2 = dict(lens_2)
+        if chr_a_filter in lens_map1 and chr_b_filter in lens_map2:
+            plot_lens_1 = [[chr_a_filter, lens_map1[chr_a_filter]]]
+            plot_lens_2 = [[chr_b_filter, lens_map2[chr_b_filter]]]
+        plot_pair_colors = {
+            k: v for k, v in interpreted_pair_colors.items()
+            if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
+            and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
+        }
+        # Increase dot size for zoomed view
+        if size is None or size == 0.001:
+            size = 0.005
+        logger.info("Zoom filter: %d pairs on %s<->%s, dot_size=%.4f",
+                    len(plot_pair_colors), chr_a_filter, chr_b_filter, size or 0.005)
+
+    gl1, gl2 = 0.92, 0.92
+    step_1 = plot_chr1(plot_lens_1, gl1, gl2, "", spe1)
+    step_2 = plot_chr2(plot_lens_2, gl2, gl1, "", spe2)
+
     # Cache gene locations to avoid redundant GFF traversals
-    gene_loc_1 = gene_location(gff_1, lens_1, step_1)
-    gene_loc_2 = gene_location(gff_2, lens_2, step_2)
+    gene_loc_1 = gene_location(gff_1, plot_lens_1, step_1)
+    gene_loc_2 = gene_location(gff_2, plot_lens_2, step_2)
 
     gc.collect()
     if size:
         plot_dot(
-            root, gene_loc_1, gene_loc_2, interpreted_pair_colors, size,
+            root, gene_loc_1, gene_loc_2, plot_pair_colors, size,
             dict_gff1, dict_gff2, mode, chrs_per_subgenome,
             homolog_pairs=homolog_pairs,
             projection_map=projection_map,
         )
     else:
         plot_dot(
-            root, gene_loc_1, gene_loc_2, interpreted_pair_colors,
+            root, gene_loc_1, gene_loc_2, plot_pair_colors,
             dict_gff1=dict_gff1, dict_gff2=dict_gff2, mode=mode,
             chrs_per_subgenome=chrs_per_subgenome,
             homolog_pairs=homolog_pairs,

@@ -895,8 +895,11 @@ Optional parameters:
     --input_fasta           Input FASTA file (.fa/.fasta). If provided, triggers FASTA partitioning
                             of the hybrid proteome into per-subgenome files using assignments
                             from haplofinder_output.tsv.
-    --visual_chr_a          Optional chromosome list file for species A visualization subset
-    --visual_chr_b          Optional chromosome list file for species B visualization subset
+    --visual_chr_a          Optional chromosome list file (one name per line): draw only these species A
+                            chromosomes in the dotplot. Plotting only: haplofinder_output.tsv and the other
+                            analysis outputs are the same with and without it. May be given alone
+                            (species B then shows all chromosomes).
+    --visual_chr_b          Same for species B; may be given without --visual_chr_a.
     --size                  Point size in dotplot rendering (positive float, default = 0.0005)
     --output_dir            Output directory. If provided, write results directly in DIR.
                             Default: command-specific subfolder in current working directory

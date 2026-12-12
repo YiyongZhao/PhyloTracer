@@ -151,11 +151,8 @@ def test_dotplot_chromosome_subset_draws_only_the_listed_chromosomes(sim, monkey
     assert sorted(texts) == sorted(["chr01", "ARD", "chr01", "chr03", "ARH"])
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: --visual_chr_a/--visual_chr_b are documented as a visualization subset, but the "
-    "subset lens lists are also used for mode detection, projection inference and zone scanning: "
-    "chr01 & chr03 turns from 'homeologous' to 'ambiguous', the exchange directions and the "
-    "conversion zone disappear from haplofinder_output.tsv"))
+# Fixed 2026-12-12 (was a strict xfail): the --visual_chr_* subsets were also used for mode detection,
+# projection inference and zone scanning, so chr01 & chr03 turned 'ambiguous' and the zone disappeared.
 def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -165,9 +162,8 @@ def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     assert _table(d / "subset" / "haplofinder_output.tsv") == _table(d / "full" / "haplofinder_output.tsv")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: --visual_chr_a given without --visual_chr_b (or the reverse) is ignored without a "
-    "message: the dotplot shows every chromosome"))
+# Fixed 2026-12-12 (was a strict xfail): --visual_chr_a without --visual_chr_b (or the reverse) was ignored
+# without a message. A one-sided subset is now applied to that species; the other shows all chromosomes.
 def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, caplog):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -176,6 +172,53 @@ def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, ca
     reported = code != 0 or "visual_chr" in caplog.text
     applied = "chr02" not in texts[:2] and len(dots) == 40
     assert reported or applied
+
+
+def _analysis_files(folder):
+    """Every output except the two dotplot images and run_info.json (provenance: options, times), as bytes."""
+    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())
+            if p.is_file() and not p.name.endswith(("_dotplot.pdf", "_dotplot.png", "run_info.json"))}
+
+
+@pytest.mark.parametrize("subset", [("a", "b"), ("a",), ("b",)])
+def test_analysis_outputs_are_byte_identical_with_and_without_visual_chr(sim, monkeypatch, subset):
+    d, _ = sim
+    (d / "ca.txt").write_text("chr01\n")
+    (d / "cb.txt").write_text("chr03\n")
+    arh = [f"ARH_c{c}g{i:02d}" for c in (1, 2, 3, 4) for i in range(1, 21)]
+    write_fasta({g: "ACGT" * 3 for g in arh}, str(d / "arh.fa"))
+    common = ("--hyb_sps", "ARH", "--parental_sps", "ARD ARI", "--input_fasta", "arh.fa")
+    extra = []
+    for side in subset:
+        extra += [f"--visual_chr_{side}", f"c{side}.txt"]
+    assert _haplo(monkeypatch, d, "full", *common) == 0
+    assert _haplo(monkeypatch, d, "subset", *common, *extra) == 0
+    full, sub = _analysis_files(d / "full"), _analysis_files(d / "subset")
+    assert "haplofinder_output.tsv" in full and "split_assignment.tsv" in full
+    assert sorted(sub) == sorted(full)
+    for name in full:
+        assert sub[name] == full[name], name
+
+
+def test_one_sided_subset_draws_the_listed_chromosomes_against_all_of_the_other_species(sim, monkeypatch, caplog):
+    d, _ = sim
+    caplog.set_level("INFO")
+    (d / "cb.txt").write_text("chr03\n")
+    dots, texts = _spy_dots(monkeypatch)
+    assert _haplo(monkeypatch, d, "out", "--visual_chr_b", "cb.txt") == 0
+    # species A axis: both chromosomes; species B axis: chr03 only
+    assert sorted(texts) == sorted(["chr01", "chr02", "ARD", "chr03", "ARH"])
+    # 20 pairs ARD chr01 & ARH chr03, all drawn across the full width of the one-chromosome B axis
+    assert len(dots) == 20
+    assert {x for x, _, _, _ in dots} == {round(0.05 + i * 0.92 / 20, 9) for i in range(1, 21)}
+    assert "Only --visual_chr_b was given" in caplog.text
+
+
+def test_visual_chr_list_without_any_lens_chromosome_is_reported(sim, monkeypatch, caplog):
+    d, _ = sim
+    (d / "ca.txt").write_text("chrZZ\n")
+    assert _haplo(monkeypatch, d, "out", "--visual_chr_a", "ca.txt") == 0
+    assert "none of the listed chromosomes is in the lens file" in caplog.text
 
 
 @pytest.mark.parametrize("parents", ["ARD ARI", "ARI ARD"])
