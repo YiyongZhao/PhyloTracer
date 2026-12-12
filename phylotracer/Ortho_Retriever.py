@@ -574,9 +574,34 @@ def iterator(
     return minor_othologs_L
 
 
+def _suppress_unary_nodes(tree: object) -> object:
+    """Remove nodes with a single child, as Phylo_Rooter's output does; return the root.
+
+    The child takes the node's place among its parent's children and its
+    branch length grows by the node's (ete3 ``delete(preserve_branch_length=True)``,
+    but without moving the child to the end). A root with a single child is
+    replaced by that child. A tree without such nodes is returned unchanged.
+    """
+    for node in list(tree.traverse("postorder")):
+        if len(node.children) != 1 or node.up is None:
+            continue
+        child, parent = node.children[0], node.up
+        child.dist += node.dist
+        siblings = parent.children
+        siblings[next(i for i, n in enumerate(siblings) if n is node)] = child
+        child.up = parent
+        node.children = []
+        node.up = None
+    while len(tree.children) == 1:
+        tree = tree.children[0]
+        tree.up = None
+        tree.dist = 0.0  # as the root of a parsed tree
+    return tree
+
+
 def _read_rooted_tree(tre_path: str) -> object:
     """Read a gene tree and midpoint-root it if its root is not binary."""
-    tree = read_phylo_tree(tre_path)
+    tree = _suppress_unary_nodes(read_phylo_tree(tre_path))
     if is_rooted(tree):
         return tree
     return root_tre_with_midpoint_outgroup(tree)
@@ -1241,7 +1266,7 @@ def split_main(
         synteny_report_rows = []
 
         for tre_ID, tre_path in tre_dic.items():
-            Phylo_t0 = read_phylo_tree(tre_path)
+            Phylo_t0 = _suppress_unary_nodes(read_phylo_tree(tre_path))
             if len(Phylo_t0) == 0 or len(Phylo_t0.children) == 0:
                 continue
             if is_rooted(Phylo_t0):

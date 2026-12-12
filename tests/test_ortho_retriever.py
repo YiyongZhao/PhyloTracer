@@ -784,3 +784,49 @@ def test_outgroup_selection_and_combined_tree_same_with_tree_source():
                 new = build_rooted_combined_tree(tree, ingroup, expected, tree_source=source)
                 assert new.write(format=0, dist_formatter="%.17g") == old.write(format=0, dist_formatter="%.17g")
         assert tree.write(format=0, dist_formatter="%.17g") == before
+
+
+# =============================================
+# Gene trees with a unary (single-child) node
+# =============================================
+
+def _run_ortho_retriever(tmp_path, trees):
+    from _release_helpers import cli, write_inputs
+
+    write_inputs(tmp_path, trees, species_tree=None)
+    return cli(tmp_path, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+               "--input_gene_length", "len", "--output_dir", "out")
+
+
+def _outputs(folder):
+    return {name: (folder / name).read_text() for name in ("ortho_retriever_summary.txt", "ortholog_trees.tsv")}
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_unary_nodes_are_suppressed_as_by_phylo_rooter(tmp_path):
+    """Before: a unary node stopped the whole run with IndexError (5_revision/31, edge/unary.nwk)."""
+    from _release_helpers import TREE_GD
+
+    # an internal unary node above (A_1,B_1) and a unary root, both with branch length 0
+    unary = "(" + TREE_GD.replace("(A_1:1,B_1:1)90:1", "((A_1:1,B_1:1)90:1)80:0")[:-1] + ":0);"
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "unary").mkdir()
+    plain = _run_ortho_retriever(tmp_path / "plain", {"GF1": TREE_GD, "GF2": TREE_GD})
+    p = _run_ortho_retriever(tmp_path / "unary", {"GF1": unary, "GF2": TREE_GD})
+    assert plain.returncode == 0, plain.stderr[-1500:]
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert _outputs(tmp_path / "unary" / "out") == _outputs(tmp_path / "plain" / "out")
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_suppress_unary_nodes_keeps_lengths_and_child_order():
+    from ete3 import PhyloTree
+
+    from phylotracer.Ortho_Retriever import _suppress_unary_nodes
+
+    tree = _suppress_unary_nodes(PhyloTree("((((A:1,B:2)70:0.5)60:0.25,C:1)50:3);"))
+    assert tree.write(format=0) == "((A:1,B:2)70:0.75,C:1);"
+    assert [leaf.name for leaf in tree] == ["A", "B", "C"]
+    assert (tree & "A").up.dist == 0.75 and tree.up is None and tree.dist == 0.0
+    plain = PhyloTree("((A:1,B:2)70:1,C:1);")
+    assert _suppress_unary_nodes(plain) is plain
