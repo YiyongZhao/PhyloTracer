@@ -18,7 +18,7 @@ import types
 from collections import defaultdict, deque
 from pathlib import Path
 
-from phylotracer.input_checks import record_skipped_tree
+from phylotracer.input_checks import InputError, record_skipped_tree
 from phylotracer import (
     is_rooted,
     read_phylo_tree,
@@ -734,16 +734,25 @@ def get_single_copy_trees(
 
 
 def _iter_synteny_pairs(synteny_blocks_path: str):
-    """Yield explicit anchor pairs in file order, so the last duplicate wins."""
+    """Yield explicit anchor pairs in file order.
+
+    A line with one column, a score that is not a finite nonnegative number, or
+    a pair (in either order) listed again with another score stops the run
+    (``InputError`` naming the file and line); a repeated pair with the same
+    score is yielded again and changes nothing.
+    """
+    option = "--input_synteny_blocks"
+    seen = {}
     with open(synteny_blocks_path, "r", encoding="utf-8") as handle:
         for line_number, raw_line in enumerate(handle, 1):
             line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
+            where = f"{option}: {synteny_blocks_path}, line {line_number}"
 
             parts = line.split()
             if len(parts) < 2:
-                raise ValueError(f"Invalid synteny row at {synteny_blocks_path}:{line_number}")
+                raise InputError(f"{where}: expected a gene pair (gene1 gene2 [score]), found {line[:80]!r}")
             gene1 = parts[0]
             gene2 = parts[1]
             score = 1.0
@@ -753,17 +762,19 @@ def _iter_synteny_pairs(synteny_blocks_path: str):
             elif len(parts) >= 3:
                 try:
                     score = float(parts[2])
-                except ValueError as exc:
-                    raise ValueError(
-                        f"Invalid anchor score at {synteny_blocks_path}:{line_number}"
-                    ) from exc
+                except ValueError:
+                    raise InputError(f"{where}: the anchor score is not a number: {line[:80]!r}") from None
                 if not math.isfinite(score) or score < 0:
-                    raise ValueError(
-                        f"Anchor score must be finite and nonnegative at "
-                        f"{synteny_blocks_path}:{line_number}"
-                    )
+                    raise InputError(f"{where}: the anchor score must be finite and nonnegative: {line[:80]!r}")
 
             if gene1 != gene2:
+                pair = (gene1, gene2) if gene1 < gene2 else (gene2, gene1)
+                if pair in seen and seen[pair][0] != score:
+                    raise InputError(
+                        f"{option}: {synteny_blocks_path}: the pair {gene1} {gene2} has score "
+                        f"{seen[pair][0]:g} on line {seen[pair][1]} and {score:g} on line {line_number}"
+                    )
+                seen.setdefault(pair, (score, line_number))
                 yield gene1, gene2, score
 
 
@@ -781,7 +792,7 @@ def parse_synteny_blocks(synteny_blocks_path: str) -> dict[str, dict[str, float]
     -------
     dict
         Mapping from each gene to partner genes and raw anchor scores. Pairs
-        are stored in both directions; the last row wins for duplicate pairs.
+        are stored in both directions; a pair listed twice must have the same score.
 
     Assumptions
     -----------

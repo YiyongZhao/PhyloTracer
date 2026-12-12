@@ -18,6 +18,7 @@ try:
 except ImportError:
     HAS_ETE3 = False
 
+from phylotracer.input_checks import InputError
 from phylotracer.Ortho_Retriever import (
     rename_len_dic,
     count_sps_num,
@@ -207,20 +208,36 @@ class TestParseSyntenyBlocks:
         path = self._write_tmp("""\
             ###
             AAB_1\tAAC_1\t131
-            AAC_1\tAAB_1\t2140
-        """)
-        result = parse_synteny_blocks(path)
-        os.unlink(path)
-        assert result == {"AAB_1": {"AAC_1": 2140.0}, "AAC_1": {"AAB_1": 2140.0}}
-
-    def test_duplicate_anchor_score_uses_last_row(self):
-        path = self._write_tmp("""\
-            AAB_1\tAAC_1\t2140
             AAC_1\tAAB_1\t131
         """)
         result = parse_synteny_blocks(path)
         os.unlink(path)
-        assert result["AAB_1"]["AAC_1"] == 131.0
+        assert result == {"AAB_1": {"AAC_1": 131.0}, "AAC_1": {"AAB_1": 131.0}}
+
+    def test_duplicate_pair_with_another_score_is_refused(self):
+        """Before: the last row won silently, so the reported mean score depended on row order."""
+        path = self._write_tmp("""\
+            AAB_1\tAAC_1\t2140
+            # block 2
+            AAC_1\tAAB_1\t131
+        """)
+        with pytest.raises(InputError, match="pair AAC_1 AAB_1 has score 2140 on line 1 and 131 on line 3"):
+            parse_synteny_blocks(path)
+        os.unlink(path)
+
+    @pytest.mark.parametrize("line, message", [
+        ("AAB_1", "line 2: expected a gene pair"),
+        ("AAB_1\tAAC_1\thigh", "line 2: the anchor score is not a number"),
+        ("AAB_1\tAAC_1\t-1", "line 2: the anchor score must be finite and nonnegative"),
+        ("AAB_1\tAAC_1\tinf", "line 2: the anchor score must be finite and nonnegative"),
+    ])
+    def test_malformed_line_is_an_input_error(self, line, message):
+        """Before: ValueError (exit 1 with a traceback) for the same lines."""
+        path = self._write_tmp("AAA_1\tAAD_1\n" + line + "\n")
+        with pytest.raises(InputError, match=message) as info:
+            parse_synteny_blocks(path)
+        assert str(info.value).startswith(f"--input_synteny_blocks: {path}, line 2")
+        os.unlink(path)
 
     def test_genes_in_same_block_are_not_implicitly_paired(self):
         path = self._write_tmp("""\
@@ -342,7 +359,7 @@ class TestFilterTreesBySynteny:
         anchor_dir = tmp_path / "anchors"
         anchor_dir.mkdir()
         anchor = anchor_dir / "A.B.anchors"
-        anchor.write_text("A_1\tB_1\t131\nB_1\tA_1\t2140\n")
+        anchor.write_text("A_1\tB_1\t2140\nB_1\tA_1\t2140\n")
         species = {"A_1": "A", "B_1": "B"}
 
         source = SyntenySource(str(anchor_dir), species)
@@ -845,3 +862,17 @@ def test_one_gene_trees_are_recorded_as_skipped(tmp_path):
         ("GF3", "Ortho_Retriever", "single_species"),
     ]
     assert "single gene" in rows[0][4]
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_malformed_synteny_file_stops_the_run_with_exit_code_2(tmp_path):
+    from _release_helpers import TREE_GD, cli, no_traceback, write_inputs
+
+    write_inputs(tmp_path, {"GF1": TREE_GD}, species_tree=None)
+    (tmp_path / "syn").write_text("A_1\tB_1\t5\nB_1\tA_1\tx\n")
+    p = cli(tmp_path, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_gene_length", "len", "--input_synteny_blocks", "syn", "--output_dir", "out")
+    assert p.returncode == 2, p.stderr[-1500:]
+    assert no_traceback(p) and "Input error: --input_synteny_blocks:" in p.stderr
+    assert "syn, line 2: the anchor score is not a number" in p.stderr
+    assert not (tmp_path / "out").exists()

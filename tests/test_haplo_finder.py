@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from phylotracer.input_checks import InputError
 from phylotracer.HaploFinder import (
     confident_projection_pairs,
     find_conversion_zones_with_ids_to_file,
@@ -51,8 +52,8 @@ def _projection_fixture(donor_chrs, target_chrs, pair_counts, background_genes=1
 class TestReadGff:
     def test_reads_valid_gff(self, tmp_path):
         content = (
-            "chr1\tgene1\t100\t200\t+\tattr1\n"
-            "chr2\tgene2\t300\t400\t-\tattr2\n"
+            "chr1\tgene1\t100\t200\t+\t1\n"
+            "chr2\tgene2\t300\t400\t-\t1\n"
         )
         fpath = tmp_path / "test.gff"
         fpath.write_text(content)
@@ -62,7 +63,7 @@ class TestReadGff:
         assert "gene2" in data_dict
 
     def test_gff_data_list_structure(self, tmp_path):
-        content = "chr1\tgene1\t100\t200\t+\tattr1\n"
+        content = "chr1\tgene1\t100\t200\t+\t1\n"
         fpath = tmp_path / "test.gff"
         fpath.write_text(content)
         data, _ = read_gff(str(fpath))
@@ -70,24 +71,23 @@ class TestReadGff:
         assert data[0][1] == "gene1"
 
     def test_gff_dict_values(self, tmp_path):
-        content = "chr1\tgene1\t100\t200\t+\tattr1\n"
+        content = "chr1\tgene1\t100\t200\t+\t1\n"
         fpath = tmp_path / "test.gff"
         fpath.write_text(content)
         _, data_dict = read_gff(str(fpath))
-        assert data_dict["gene1"] == ["chr1", "100", "200", "+", "attr1"]
+        assert data_dict["gene1"] == ["chr1", "100", "200", "+", "1"]
 
     def test_empty_gff(self, tmp_path):
         fpath = tmp_path / "empty.gff"
-        fpath.write_text("")
-        data, data_dict = read_gff(str(fpath))
-        assert data == []
-        assert data_dict == {}
+        fpath.write_text("# no genes\n")
+        with pytest.raises(InputError, match="lists no genes"):
+            read_gff(str(fpath))
 
     def test_multiple_genes_same_chr(self, tmp_path):
         content = (
-            "chr1\tgeneA\t100\t200\t+\ta1\n"
-            "chr1\tgeneB\t300\t400\t+\ta2\n"
-            "chr1\tgeneC\t500\t600\t-\ta3\n"
+            "chr1\tgeneA\t100\t200\t+\t1\n"
+            "chr1\tgeneB\t300\t400\t+\t2\n"
+            "chr1\tgeneC\t500\t600\t-\t3\n"
         )
         fpath = tmp_path / "test.gff"
         fpath.write_text(content)
@@ -98,6 +98,31 @@ class TestReadGff:
     def test_file_not_found(self):
         with pytest.raises(FileNotFoundError):
             read_gff("/nonexistent/file.gff")
+
+
+    @pytest.mark.parametrize("line, message", [
+        ("chr1\tgene1\t100\t200\t+\n", "expected six non-empty tab-separated columns"),
+        ("chr1\tgene1\t\t200\t+\t1\n", "expected six non-empty tab-separated columns"),
+        ("chr1\t.\tgene\t100\t200\t.\t+\t.\tID=g1\n", "start and end (columns 3 and 4) must be integers"),
+        ("chr1\tgene1\t100\t2e2\t+\t1\n", "must be integers"),
+        ("chr1\tgene1\t100\t200\t+\tattr\n", "the gene order (column 6) must be a number"),
+        ("chr2\tgeneA\t100\t200\t+\t1\n", "gene 'geneA' has other positions on line 1 and on line 2"),
+    ])
+    def test_malformed_line_names_file_and_line(self, tmp_path, line, message):
+        """Before: short rows were skipped with a warning, other rows read as they came (last gene wins)."""
+        fpath = tmp_path / "a.gff"
+        fpath.write_text("chr1\tgeneA\t100\t200\t+\t1\n" + line)
+        with pytest.raises(InputError) as info:
+            read_gff(str(fpath), "--species_a_gff")
+        assert message in str(info.value) and f"--species_a_gff: {fpath}" in str(info.value)
+        if "other positions" not in message:
+            assert ", line 2:" in str(info.value)
+
+    def test_repeated_identical_line_is_accepted(self, tmp_path):
+        fpath = tmp_path / "a.gff"
+        fpath.write_text("chr1\tgeneA\t100\t200\t+\t1\t\n" * 2)
+        data, data_dict = read_gff(str(fpath))
+        assert len(data) == 2 and data_dict == {"geneA": ["chr1", "100", "200", "+", "1"]}
 
 
 # =============================================
@@ -156,6 +181,57 @@ class TestReadLens:
         data = read_lens(str(fpath))
         assert len(data) == 1
         assert data[0] == ["chr1", "12345"]
+
+
+    @pytest.mark.parametrize("line, message", [
+        ("chr2\n", "expected two non-empty tab-separated columns"),
+        ("chr2\t\n", "expected two non-empty tab-separated columns"),
+        ("chr2\tlong\n", "the length must be a positive number"),
+        ("chr2\t0\n", "the length must be a positive number"),
+        ("chr2\tnan\n", "the length must be a positive number"),
+        ("chr1\t1000\n", "chromosome 'chr1' is listed on line 1 and again on line 2"),
+    ])
+    def test_malformed_line_names_file_and_line(self, tmp_path, line, message):
+        """Before: short rows were skipped with a warning; lengths and repeats were not checked."""
+        fpath = tmp_path / "a.lens"
+        fpath.write_text("chr1\t1000\n" + line)
+        with pytest.raises(InputError) as info:
+            read_lens(str(fpath), option="--species_a_lens")
+        assert message in str(info.value) and f"--species_a_lens: {fpath}" in str(info.value)
+
+    def test_lens_without_chromosomes_and_empty_chromosome_list(self, tmp_path):
+        fpath = tmp_path / "a.lens"
+        fpath.write_text("# header only\n")
+        with pytest.raises(InputError, match="lists no chromosomes"):
+            read_lens(str(fpath))
+        fpath.write_text("chr1\t1000\n")
+        chrs = tmp_path / "chrs.txt"
+        chrs.write_text("\n  \n")
+        with pytest.raises(InputError, match="--visual_chr_a: no chromosome listed"):
+            read_lens(str(fpath), str(chrs), "--species_a_lens", "--visual_chr_a")
+        chrs.write_text("chr1\tchr2\n")
+        with pytest.raises(InputError, match="line 1: expected one chromosome per line"):
+            read_lens(str(fpath), str(chrs), "--species_a_lens", "--visual_chr_a")
+
+
+def test_cli_refuses_a_malformed_position_file_before_the_gene_tree_step(tmp_path):
+    from _release_helpers import cli, no_traceback
+    from _simhaplo import build
+
+    d = tmp_path / "data"
+    build(str(d))
+    gff = d / "ARD.gff"
+    lines = gff.read_text().splitlines(True)
+    lines[2] = lines[2].rsplit("\t", 1)[0] + "\n"  # drop the order column of line 3
+    gff.write_text("".join(lines))
+    p = cli(d, "HaploFinder", "--input_GF_list", "gf.txt", "--input_imap", "gene2sps.imap", "--input_sps_tree",
+            "sptree.nwk", "--species_a", "ARD", "--species_b", "ARH", "--species_a_gff", "ARD.gff",
+            "--species_b_gff", "ARH.gff", "--species_a_lens", "ARD.lens", "--species_b_lens", "ARH.lens",
+            "--output_dir", "out")
+    assert p.returncode == 2, p.stderr[-1500:]
+    assert no_traceback(p) and "Input error" in p.stderr
+    assert f"--species_a_gff: {gff}, line 3: expected six non-empty" in p.stderr
+    assert not (d / "out").exists()
 
 
 class TestProjectionInference:
@@ -342,9 +418,9 @@ class TestSequenceSplitting:
         fasta.write_text(">gene_a\nAAAA\n>gene_b\nCCCC\n>gene_c\nGGGG\n")
         gff = tmp_path / "hybrid.gff"
         gff.write_text(
-            "Chr1\tgene_a\t1\t4\t+\t.\n"
-            "Chr2\tgene_b\t1\t4\t+\t.\n"
-            "Chr3\tgene_c\t1\t4\t+\t.\n"
+            "Chr1\tgene_a\t1\t4\t+\t1\n"
+            "Chr2\tgene_b\t1\t4\t+\t1\n"
+            "Chr3\tgene_c\t1\t4\t+\t1\n"
         )
 
         split_sequences(
