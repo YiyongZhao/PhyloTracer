@@ -139,6 +139,11 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **TreeTopology_Summarizer lists multi-copy and one-species trees in `skipped_trees.tsv`** (smoke test
+  2026-12-12). A multi-copy tree gave only a log warning and a tree with one species was dropped without
+  any message, so `skipped_trees.tsv` did not account for all trees left out of the counts. They are now
+  listed with the new expected categories `not_single_copy` and `single_species` (with a reason and the
+  usual warning). The summaries themselves do not change.
 - **BranchLength_NumericConverter: README corrected; warning for lengths written as 0** (smoke test
   2026-12-12). The README said the converter preserved the input notation (decimal or scientific); it
   always writes fixed-point decimals with `--decimal_place` digits, and scientific notation is
