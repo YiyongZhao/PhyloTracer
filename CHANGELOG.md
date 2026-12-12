@@ -276,6 +276,11 @@ modules give different (corrected) results; see Changed and Fixed.
   each polytomy after collapsing into an arbitrary binary order (inserted branches: length 0,
   support 0) and does not restore the input tree; help, README and docs said "revert"/"back to
   binary form". Behaviour unchanged.
+- **GD_Loss_Visualizer reads `gd_loss_events.tsv` when the node summary is missing** (audit
+  round 2). Counts are rebuilt from the events table of the same Tracker run (parsimony: one loss
+  per tree, GD, node and type; accumulate: affected species), terminal branches included; on the
+  bundled example they equal `gd_loss_node_summary.tsv` in both modes. The `GD loss pattern`
+  fallback (internal nodes only, with a warning) is used only when both files are missing.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

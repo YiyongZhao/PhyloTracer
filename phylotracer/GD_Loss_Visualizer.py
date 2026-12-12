@@ -132,6 +132,61 @@ def find_node_summary_file(loss_result_file: str):
     return candidate if os.path.exists(candidate) else None
 
 
+def find_loss_events_file(loss_result_file: str):
+    """Return the tracker-generated ``gd_loss_events.tsv`` next to ``gd_loss.csv``."""
+    candidate = os.path.join(
+        os.path.dirname(os.path.abspath(loss_result_file)),
+        "gd_loss_events.tsv",
+    )
+    return candidate if os.path.exists(candidate) else None
+
+
+def load_loss_events_counts(events_file: str, requested_mode: str | None = None):
+    """Rebuild node-loss counts from ``gd_loss_events.tsv``.
+
+    The events table holds the same effective assignments as
+    ``gd_loss_node_summary.tsv``, terminal branches included. Parsimony counts
+    one loss per ``Tree ID + GD ID + Loss node + Loss type``; accumulate counts
+    every affected species (``N affected species``). Returns
+    ``(counts, resolved_mode, used)`` like :func:`load_node_summary_counts`.
+    """
+    requested_mode = normalize_visualizer_mode(requested_mode, default=None)
+    with open(events_file, "r", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        fieldnames = set(reader.fieldnames or [])
+        rows = list(reader)
+    needed = {"Tree ID", "GD ID", "Count mode", "Loss node", "Loss type", "N affected species"}
+    if not needed <= fieldnames or not rows:
+        return {}, requested_mode or "parsimony", False
+    modes = []
+    for row in rows:
+        mode_text = normalize_visualizer_mode(row.get("Count mode"), default=None)
+        if mode_text and mode_text not in modes:
+            modes.append(mode_text)
+    resolved_mode = requested_mode if requested_mode in modes else (modes[0] if modes else "parsimony")
+    counts = {}
+    seen = set()
+    for row in rows:
+        if normalize_visualizer_mode(row.get("Count mode"), default=resolved_mode) != resolved_mode:
+            continue
+        node_name = str(row.get("Loss node", "")).strip()
+        loss_type = str(row.get("Loss type", "")).strip().replace("-", "_")
+        if not node_name or loss_type not in {"2_0", "2_1", "1_0"}:
+            continue
+        if resolved_mode == "parsimony":
+            key = (row.get("Tree ID"), row.get("GD ID"), node_name, loss_type)
+            if key in seen:
+                continue
+            seen.add(key)
+            increment = 1
+        else:
+            increment = int(row.get("N affected species") or 0)
+        slot = counts.setdefault(node_name, {"2_0": 0, "2_1": 0, "1_0": 0, "total": 0})
+        slot[loss_type] += increment
+        slot["total"] += increment
+    return counts, resolved_mode, bool(counts)
+
+
 def load_node_summary_counts(node_summary_file: str, requested_mode: str | None = None):
     """Load node-loss counts from ``gd_loss_node_summary.tsv``.
 
@@ -252,6 +307,11 @@ def infer_visualizer_mode(filepath: str) -> str:
     node_summary_file = find_node_summary_file(filepath)
     if node_summary_file:
         _, resolved_mode, used = load_node_summary_counts(node_summary_file, requested_mode=None)
+        if used:
+            return resolved_mode
+    events_file = find_loss_events_file(filepath)
+    if events_file:
+        _, resolved_mode, used = load_loss_events_counts(events_file, requested_mode=None)
         if used:
             return resolved_mode
     if 'accumulate' in str(filepath).lower():
@@ -481,6 +541,17 @@ def visualizer_sptree(
         used_node_summary = False
 
     if not used_node_summary:
+        # same Tracker run, terminal branches included
+        events_file = find_loss_events_file(filepath)
+        if events_file:
+            node_loss_counts, visualizer_mode, used_node_summary = load_loss_events_counts(
+                events_file,
+                requested_mode=visualizer_mode,
+            )
+            if used_node_summary:
+                node_loss_source = f"{events_file} [loss events]"
+
+    if not used_node_summary:
         node_loss_counts, has_node_events = get_node_event_counts(filepath, visualizer_mode)
         if has_node_events:
             node_loss_source = filepath
@@ -488,10 +559,11 @@ def visualizer_sptree(
                 # 'GD loss pattern' lists internal nodes only, so losses on
                 # terminal branches cannot be recovered from gd_loss.csv alone.
                 logger.warning(
-                    "No gd_loss_node_summary.tsv next to %s: parsimony node-loss "
+                    "No gd_loss_node_summary.tsv or gd_loss_events.tsv next to %s: parsimony node-loss "
                     "counts are taken from 'GD loss pattern', which lists internal "
                     "nodes only; losses on terminal branches are not shown. Keep the "
-                    "node summary from the same GD_Loss_Tracker run next to the CSV.",
+                    "node summary or the events table from the same GD_Loss_Tracker run "
+                    "next to the CSV.",
                     filepath,
                 )
     else:
