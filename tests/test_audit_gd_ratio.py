@@ -30,7 +30,7 @@ def test_gd_ratio_is_events_per_mapped_clade(tmp_path):
          "--input_imap", "imap.tsv", "--input_sps_tree", "sp.nwk", "--output_dir", "o"],
         cwd=tmp_path, env=env, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-2000:]
-    rows = [l.rstrip("\n").split("\t") for l in open(tmp_path / "o" / "gd_type_relaxed.tsv")]
+    rows = [line.rstrip("\n").split("\t") for line in open(tmp_path / "o" / "gd_type_relaxed.tsv")]
     head = rows[0]
     by_node = {r[0]: dict(zip(head, r)) for r in rows[1:]}
     ab = [r for r in by_node.values() if r["GD"] == "3"]
