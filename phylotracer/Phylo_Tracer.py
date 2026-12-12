@@ -407,7 +407,7 @@ haplofinder_parser.add_argument('--pair_support', metavar='INT', type=bounded_in
 haplofinder_parser.add_argument('--size', metavar='FLOAT', type=bounded_float(0.0), required=False, default=0.0005, help='Point size in dotplot rendering (positive float, default = 0.0005)')
 # Subgenome assignment and FASTA split arguments
 haplofinder_parser.add_argument('--hyb_sps', metavar='HYBRID_SPECIES', type=str, required=False, help='Hybrid species name for subgenome assignment. Requires --parental_sps')
-haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Requires --hyb_sps')
+haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Subgenome labels A, B, ... follow the names sorted as text, not the order given (e.g., ARD = A, ARI = B). Requires --hyb_sps')
 haplofinder_parser.add_argument('--input_fasta', metavar='FASTA_FILE', required=False, help='Input FASTA file (.fa/.fasta). If provided, triggers per-subgenome FASTA partitioning')
 haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # --- gene conversion detection (refactored) ---

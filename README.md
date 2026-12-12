@@ -867,7 +867,7 @@ For each hybrid-species gene, the algorithm walks upward from the leaf to the ne
 - If the sister clade contains exactly **one** parental species tag and **no** other hybrid genes → assign the corresponding subgenome label (A, B, ...).
 - If the sister clade contains multiple parental tags or hybrid genes → the assignment is ambiguous; the gene is left unassigned.
 
-Labels are derived from the sorted order of `--parental_sps`: the first parental species maps to "A", the second to "B", etc. A gene receiving conflicting assignments across trees is flagged as "unknown".
+Labels follow the parental species names sorted as text (Python string order: case-sensitive, upper-case letters before lower-case), not the order in which they are given in `--parental_sps`: the name that sorts first gets "A", the second "B", etc. For example, `--parental_sps "ARI ARD"` and `--parental_sps "ARD ARI"` both give ARD = A and ARI = B. A gene receiving conflicting assignments across trees is flagged as "unknown".
 
 ```
 Description:
@@ -889,7 +889,8 @@ Optional parameters:
     --gd_support            Minimum support of GD nodes used for pair extraction (range: 0-100, default = 50)
     --pair_support          Minimum support of ortholog/speciation pair nodes (range: 0-100, default = 50)
     --parental_sps          Parental species names for subgenome assignment; space-separated, quoted string
-                            (e.g., "ARD ARI"). If provided, --hyb_sps must also be set.
+                            (e.g., "ARD ARI"). Subgenome labels A, B, ... follow the names sorted as text,
+                            not the order given (ARD = A, ARI = B). If provided, --hyb_sps must also be set.
     --hyb_sps               Hybrid species name for subgenome assignment (e.g., ARH).
                             If provided, --parental_sps must also be set.
     --input_fasta           Input FASTA file (.fa/.fasta). If provided, triggers FASTA partitioning

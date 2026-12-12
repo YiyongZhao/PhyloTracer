@@ -469,3 +469,17 @@ def test_split_from_the_table_when_no_assignments_are_given(tmp_path):
     assert rows == ["gene_id\tsubgenome\tchromosome", "h1\tA\tchr01", "h2\tB\tchr03"]
     assert set(read_fasta(str(tmp_path / "o" / "split_subgenome_A.fasta"))) == {"h1"}
     assert os.path.getsize(tmp_path / "o" / "split_subgenome_unknown.fasta") == 0
+
+
+def test_label_rule_is_stated_as_sorted_names_in_help_and_readme():
+    """A/B labels follow the sorted parental names (see the parametrized split test); the texts must say so."""
+    import argparse
+
+    from phylotracer.Phylo_Tracer import _parser
+
+    sub = next(a for a in _parser._actions if isinstance(a, argparse._SubParsersAction)).choices["HaploFinder"]
+    help_text = next(a.help for a in sub._actions if "--parental_sps" in a.option_strings)
+    assert "sorted as text, not the order given" in help_text
+    readme = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md")).read()
+    assert "not the order in which they are given in `--parental_sps`" in readme
+    assert "the first parental species maps to" not in readme

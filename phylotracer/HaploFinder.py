@@ -1783,6 +1783,10 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     When parental_sps and hyb_sps are provided, each species_b gene is
     assigned A/B via S-node sister-clade inference (same logic as split mode).
+    Labels follow the parental species names sorted as text, not the order of
+    ``parental_sps``: the name that sorts first is "A", the next "B", ...
+    (the voucher codes from ``gene_id_transfer`` sort in the same order as the
+    species names, so sorting the codes sorts the names).
     """
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
@@ -2000,7 +2004,9 @@ def assign_hybrid_subgenome(
 ) -> Dict[str, str]:
     """Assign each hybrid gene to a parental subgenome.
 
-    Each parental species tag maps to one stable label (A, B, C, ...). For each
+    Each parental species tag maps to one stable label (A, B, C, ...) in the
+    order of ``diploid_tags`` as given (this API function does not sort; the
+    command line, ``process_gd_result``, labels by sorted species name). For each
     hybrid gene, assignment is based on the closest parental gene in the gene
     tree topology rather than chromosome naming or tree-local copy numbering.
 
