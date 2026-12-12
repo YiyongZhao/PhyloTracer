@@ -14,7 +14,7 @@ modules give different (corrected) results; see Changed and Fixed.
   (Chaudhary et al. 2013) for a multi-copy tree against a single-copy tree or the species tree (mode 2), and
   the edge-side multiset distance (a polynomial lower bound of the multi-labelled-tree RF) for two multi-copy
   trees; unrooted by default, `--rooted` for clusters. Mode 2 reports `species_level_rf` and
-  `copy_structure_term` (MulRF = conflict of the species groupings + a term that depends on the gene tree only;
+  `copy_structure_term` (MulRF = RF of the species tree against the gene tree reduced to one leaf per species + a term that depends on the gene tree only; neither is comparable between families with different copy numbers;
   a duplication without conflict gives MulRF > 0). Genes of species absent from the species tree are pruned
   (`pruned_gene_count`). Checked against MulRFScorer (153 cases), ete3 RF, an explicit MulRF construction and
   brute-force MUL-tree RF.
