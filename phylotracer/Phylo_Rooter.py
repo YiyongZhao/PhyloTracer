@@ -885,7 +885,7 @@ def root_one_tree(
     renamed_species_tree: object,
     stage1_weights: dict,
     dir_path: str,
-    root_mode: str = "score",
+    root_mode: str = "outgroup_first",
 ):
     """Root one gene tree, write ``<tree_id>.nwk`` and return its statistics row.
 
@@ -895,7 +895,7 @@ def root_one_tree(
     ``root_mode="outgroup_first"``: if one branch separates exactly the genes
     of the outgroup species, the tree is rooted there without scoring
     (``root_basis`` = ``outgroup``); otherwise the six-criterion score decides
-    (``root_basis`` = ``score``). ``root_mode="score"`` (default) always scores.
+    (``root_basis`` = ``score``). This is the default. ``root_mode="score"`` always scores.
     """
 
     # 1. Read and initial processing
@@ -1085,7 +1085,7 @@ _ROOTING_CONTEXT: dict = {}
 
 
 def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path,
-                         root_mode="score"):
+                         root_mode="outgroup_first"):
     """Store what every tree needs; runs once per worker process."""
     _ROOTING_CONTEXT.clear()
     _ROOTING_CONTEXT.update(
@@ -1111,7 +1111,7 @@ def _root_tree_task(item):
             context["renamed_species_tree"],
             context["stage1_weights"],
             context["dir_path"],
-            context.get("root_mode", "score"),
+            context.get("root_mode", "outgroup_first"),
         )
     except Exception as exc:
         # one unusable tree must not stop the batch
@@ -1127,7 +1127,7 @@ def root_main(
     renamed_species_tree: object,
     stage1_weights: dict = None,
     threads: int = 1,
-    root_mode: str = "score",
+    root_mode: str = "outgroup_first",
 ) -> None:
     """Root gene trees and select optimal candidates using staged scoring.
 
@@ -1141,7 +1141,7 @@ def root_main(
         threads (int): Number of worker processes. Each tree is rooted
             independently and results are collected in input order, so the
             output does not depend on this value.
-        root_mode (str): ``"score"`` (default) or ``"outgroup_first"``; see
+        root_mode (str): ``"outgroup_first"`` (default) or ``"score"``; see
             ``root_one_tree``. With ``"outgroup_first"`` the run also writes
             ``root_basis.tsv`` (one row per input tree) and a ``root_basis``
             column in ``stat_matrix.csv``.

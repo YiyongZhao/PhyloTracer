@@ -136,3 +136,51 @@ def test_a_lineage_the_species_tree_places_inside_the_host_is_expected_there(tmp
 def test_remove_clusters_needs_the_nested_method(tmp_path):
     p = run(tmp_path, "bad", lineage_tree(6), sptree(), "--method", "purity", "--remove_clusters")
     assert p.returncode != 0 and "--remove_clusters applies only to --method nested" in (p.stderr + p.stdout)
+
+
+def test_empty_lineage_label_is_refused(tmp_path):
+    """82 OneKP species without an order label became one pseudo-lineage "nan" (manuscript recompute, 12-12)."""
+    d = tmp_path / "e"
+    d.mkdir()
+    genes = ["T0_g", "T1_g", "B0_g", "B1_g", "O_g"]
+    (d / "GF1.nwk").write_text("((((T0_g,T1_g)100,(B0_g,B1_g)100)100),O_g);\n")
+    (d / "gf.list").write_text(f"GF1\t{d / 'GF1.nwk'}\n")
+    (d / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in genes))
+    (d / "taxa").write_text("T0_g\tT\nT1_g\tT\nB0_g\t\nB1_g\t\nO_g\tO\n")
+    (d / "sptree.nwk").write_text("(((T0,T1),(B0,B1)),O);\n")
+    p = subprocess.run(
+        [sys.executable, "-m", "phylotracer.Phylo_Tracer", "OrthoFilter_Mono", "--input_GF_list", "gf.list",
+         "--input_imap", "imap", "--input_taxa", "taxa", "--input_sps_tree", "sptree.nwk", "--output_dir", "out"],
+        cwd=d, env=dict(os.environ, PYTHONPATH=REPO, PYTHONHASHSEED="0"), capture_output=True, text=True)
+    assert p.returncode != 0
+    assert "2 gene(s) have an empty lineage label" in p.stderr and "line 3 (B0_g)" in p.stderr
+    assert "Traceback" not in p.stderr
+    assert not (d / "out" / "pruned_tree").exists() or not os.listdir(d / "out" / "pruned_tree")
+
+
+def test_unlisted_genes_stay_unlabeled(tmp_path):
+    from phylotracer.input_checks import read_gene_to_lineage
+
+    f = tmp_path / "taxa"
+    f.write_text("a\tX\n\nb\tY\n")
+    assert read_gene_to_lineage(str(f)) == {"a": "X", "b": "Y"}
+
+
+def test_purity_method_warns_that_it_is_the_earlier_rule(tmp_path):
+    from phylotracer import Phylo_Tracer as cli_module
+    from types import SimpleNamespace
+    from unittest import mock
+    args = SimpleNamespace(input_GF_list="gf", input_imap="imap", input_taxa="taxa", input_sps_tree="sp",
+                           purity_cutoff=0.95, max_remove_fraction=0.5, remove_clusters=False, method="purity",
+                           visual=False, support_cutoff=70)
+    with mock.patch.multiple(cli_module, gene_id_transfer=mock.Mock(return_value=({}, {}, {}, {})),
+                             read_and_return_dict=mock.Mock(return_value={}), read_gene_to_lineage=mock.Mock(return_value={}),
+                             read_phylo_tree=mock.Mock(), rename_input_tre=mock.Mock(), prune_main_Mono=mock.Mock(),
+                             report_execution_time=mock.Mock()):
+        with mock.patch.object(cli_module.logger, "warning") as warn:
+            cli_module.handle_ortho_filter_mono(args)
+            assert any("--method purity is the earlier rule" in str(c.args[0]) for c in warn.call_args_list)
+            warn.reset_mock()
+            args.method = "nested"
+            cli_module.handle_ortho_filter_mono(args)
+            assert not any("purity" in str(c.args[0]) for c in warn.call_args_list)

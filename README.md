@@ -79,7 +79,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 14. **Ortho_Retriever:** Infers phylogenetically supported single-copy putative orthologs by recursively splitting paralogous clades from gene family trees, using gene length to resolve within-species paralog conflicts, optionally refining candidate ortholog sets with synteny block support, and optionally attaching strict sister-clade outgroup genes to the written trees.
 15. **Hybrid_Tracer:** Screens hybridization-related signals using genes derived from detected duplication events. For each duplication node, relevant sequences are extracted and tested with HyDe's phylogenetic-invariant framework to summarize admixture-compatible triplets. Supports node-focused or genome-wide analysis with batch processing.
 16. **Hybrid_Visualizer:** Displays admixture proportions (γ) and HyDe support summaries on the species tree in leaf-mode or node-mode heatmaps.
-17. **HaploFinder:** A unified pipeline that extracts GD-derived gene pairs from gene family trees, preserves raw gene-tree pair colors, renders chromosome-level synteny dotplots with projection-aware coloring, and detects local conversion-like zones. When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline via S-node sister-clade inference. Optional `--input_fasta` triggers FASTA partitioning of the hybrid proteome into per-subgenome files for downstream analysis of polyploid genome evolution.
+17. **HaploFinder:** A unified pipeline that extracts GD-derived gene pairs from gene family trees, preserves raw gene-tree pair colors, renders chromosome-level synteny dotplots with projection-aware coloring, and reports candidate conversion-like zones (not independently validated). When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline via S-node sister-clade inference. Optional `--input_fasta` triggers FASTA partitioning of the hybrid proteome into per-subgenome files for downstream analysis of polyploid genome evolution.
 
 *Together, these modules provide a comprehensive workflow for constructing, refining, and interpreting large-scale phylogenomic data.*
 
@@ -102,7 +102,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
   Extracts duplication-derived gene sets, constructs node-partitioned concatenated alignments, and runs HyDe to summarize admixture-compatible triplets for downstream interpretation of hybridization or introgression. The output is a summary of HyDe output, not evidence of hybrid origin on its own: in a pre-registered simulation test it made calls in 22/50 replicates without allopolyploid origin and 17/20 with a true allopolyploid origin (see [Hybrid_Tracer](#hybrid_tracer)).
 
 - **Haplotype analysis & subgenome assignment** (via `HaploFinder`):  
-  Extracts GD-derived gene pairs, preserves raw pair colors, projects them onto chromosomal synteny dotplots, and scans for local conversion-like zones. Inline subgenome assignment uses S-node sister-clade logic; optional FASTA partitioning outputs per-subgenome proteomes.
+  Extracts GD-derived gene pairs, preserves raw pair colors, projects them onto chromosomal synteny dotplots, and scans for candidate conversion-like zones (not independently validated). Inline subgenome assignment uses S-node sister-clade logic; optional FASTA partitioning outputs per-subgenome proteomes.
 
 ---
 ## Getting started with PhyloTracer
@@ -327,7 +327,7 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
 
-**Phylo_Rooter: use `--root_mode outgroup_first` when an outgroup branch exists.** The default score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost; see "Outgroup-first mode" in the rooting section.
+**Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Outgroup-first mode" in the rooting section. `--root_mode score` restores the earlier behaviour.
 
 **HaploFinder assigns subgenomes from gene trees; with a chromosome-level assembly, chromosome position is more accurate.** In peanut (*Arachis hypogaea* Tifrunner), scored against 12.1 million A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), HaploFinder assigned 56 % of annotated genes, and 92.7 % of these correctly; assigning every gene by the subgenome of its chromosome gave 97.5 %, and on the genes HaploFinder assigned, 98.7 %. A rule that takes the diploid progenitor with the higher BLASTN identity gave 91.6 % on the same genes. HaploFinder is intended for polyploids without a chromosome-level assembly or with uncertain subgenome labels; agreement with chromosome labels is not a measure of its accuracy.
 
@@ -392,11 +392,11 @@ Required parameters:
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
     --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
-    --root_mode             score (default): choose every root by the six-metric score. outgroup_first: root on the branch that separates exactly the outgroup genes when one exists, score only the other trees; writes root_basis.tsv. Recommended; see "Outgroup-first mode" above
+    --root_mode             outgroup_first (default): root on the branch that separates exactly the outgroup genes when one exists, score only the other trees; writes root_basis.tsv. score: choose every root by the six-metric score (the only mode before 1.1.0); see "Outgroup-first mode" above
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
-    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
+    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
 Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the TipDev/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no TipDev/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
 ### SpeciesCluster_Distance
@@ -760,7 +760,7 @@ PhyloTracer GD_Loss_Tracker \
 - `--node_count_mode parsimony` (default): assign shared transition types to fully affected clades, then count once per `Tree ID + GD ID + node + type` in the node summary.
 - `--node_count_mode accumulate`: count every descendant-species path transition, including repeated ancestral steps. These counts are not independent biological loss events.
 - `--parsimony_min_support_species` (default `2`): minimum affected species at an internal candidate node. Rejected clades are skipped, not re-expanded; terminal assignments are exempt. Ignored in accumulate mode. (The former `--parsimony_min_support_ratio` was removed: the clade cover selects only fully affected clades, so the fraction was always 1.) On simulated families with one WGD a gate of 3 instead of 2 lowered event-level recall from 0.93 to 0.58 at about the same precision; re-expanding rejected clades instead of skipping them was worse (precision 0.47), so the default 2 and skipping are kept.
-- `--include_unobserved_species`: include species absent from the entire family in terminal classification. By default `Species final loss type` is `NA` for them (internal reason `missing_data`). Numeric paths and GD detection do not change.
+- `--include_unobserved_species` (default on): species absent from the entire family are classified by GD-child presence like any other species, and `gd_loss.csv` marks them with `Species in family` = `no` (in `gd_loss_events.tsv` they are listed under `Affected species absent from family`). Their loss is inferred from absence: with incomplete genomes or transcriptomes, filter on that column or use `--no-include_unobserved_species`, which gives them `Species final loss type` `NA` (internal reason `missing_data`), the behaviour before 1.1.0. Numeric paths and GD detection do not change. In simulation without missing data the default found all true losses in cleanly resolved families, against 72.5 % with the option off.
 - `--gd_support`, `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`: GD detection thresholds, same meaning as in GD_Detector (defaults 50, 0, 0, 2, 1). Use the same values as in GD_Detector so that both outputs describe the same GD events; join the two tables on `Tree ID` + `GD node` (gene-tree node name), not on `GD ID`, which is a running number in each module.
 - `--output_dir DIR`: write directly in DIR; otherwise use the command-specific output folder.
 
@@ -853,9 +853,11 @@ The combined image legend uses red for the focal hybrid/clade, blue for the targ
 ```
 ### HaploFinder
 
-**Description:** A unified pipeline that extracts GD-derived gene pairs from rooted gene family trees, writes raw gene-tree pair colors, projects those pairs onto chromosome-level dotplots, and detects local conversion-like zones via color-pattern scanning. When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline using S-node sister-clade logic. Optional `--input_fasta` partitions the complete in-memory assignment set into per-subgenome FASTA files; assignment is not limited to genes that also occur in the GD-pair output table.
+**Description:** A unified pipeline that extracts GD-derived gene pairs from rooted gene family trees, writes raw gene-tree pair colors, projects those pairs onto chromosome-level dotplots, and reports candidate conversion-like zones (not independently validated) via color-pattern scanning. When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline using S-node sister-clade logic. Optional `--input_fasta` partitions the complete in-memory assignment set into per-subgenome FASTA files; assignment is not limited to genes that also occur in the GD-pair output table.
 
 In `haplofinder_output.tsv`, `Raw_pair_color` preserves the original gene-tree classification, whereas `Pair_color` is the chromosome-projection color used for dotplot interpretation (`primary` projection = red, `homeologous` projection = blue). Projection inference is genome-wide: explicit A/B/D suffixes are used first, numeric `N -> kN` chromosome systems are scored by whole-genome offsets, and other labels use normalized anchor coverage with global one-to-one matching. Explicit suffix mapping requires support from at least 60% of donor chromosomes. Density-based mapping additionally requires a top/runner-up score ratio of at least 1.15. Otherwise `Projection_type` is `ambiguous`, `Pair_color` retains `Raw_pair_color`, and the pair is excluded from conversion-zone scanning. Dotplots use `Pair_color`; local conversion-zone scanning uses `Raw_pair_color` only on confident chromosome-pair projections so local gene-tree deviations are not erased by chromosome-level recoloring.
+
+**Candidate conversion-like zones (not independently validated).** For each chromosome pair with a confident projection and at least `--min_conv_pairs` pairs, the pairs are split into collinear chains: genes are ranked along each chromosome, and consecutive pairs of a chain are at most 50 genes apart on both genomes (either orientation on species_b). Within a chain, a zone is a run of signal-colour pairs (`Raw_pair_color` blue on a primary projection, red on a homeologous one) at least `--min_conv_run` genes long (default 5; counted as the smaller of the numbers of distinct species_a and species_b genes, so one gene with several partners counts once), with background-colour pairs of the same chain on both sides; a run whose chain ends within 50 genes of a species_b chromosome end, and runs away from it, needs background on the inner side only. No significance test is made. `Gene_conversion_zone` gives the zone id and `Gene_conversion_signal_run` the run length in genes. Blind spots: a run that ends at a break in collinearity away from a chromosome end, chromosome pairs without a confident projection (for example non-homologous chromosome pairs after a translocation), regions without gene pairs, and tracts shorter than `--min_conv_run` genes are not reported. In peanut (*Arachis hypogaea* Tifrunner against *A. duranensis*), compared with tracts of genes whose subgenome origin, from A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), differs from that of their chromosome, the default settings reported 13 zones, all overlapping such a tract (13/13; Wilson 95 % CI 0.77–1.00; 0.19 for zones placed at random), and found 6 of the 10 tracts of at least 10 genes that the scan can see (0.60; 0.31–0.83); 7 of the 16 tracts of at least 5 genes lie at chromosome ends. In simulations on the same pair table, 10-gene tracts were found in 95 % of runs, with 0.03 false zones per genome when no tract was present (1 when the background colours were taken from the observed table); with gene-tree colour noise inside the tract, 80 %. The default of 5 genes, the 50-gene chain gap and the chromosome-end rule were chosen on this same peanut data set, so these numbers are not an independent validation; check zones with SNP or read-level evidence before calling them conversions.
 
 **Subgenome assignment logic**
 
@@ -867,7 +869,7 @@ Labels are derived from the sorted order of `--parental_sps`: the first parental
 
 ```
 Description:
-    Unified pipeline for GD-pair extraction, projection-aware dotplot rendering, local conversion-zone detection,
+    Unified pipeline for GD-pair extraction, projection-aware dotplot rendering, candidate conversion-like zone scan,
     subgenome assignment, and optional FASTA partitioning.
 
 Required parameters:
@@ -897,18 +899,21 @@ Optional parameters:
     --output_dir            Output directory. If provided, write results directly in DIR.
                             Default: command-specific subfolder in current working directory
 
-Gene conversion detection parameters:
+Conversion-like zone scan parameters:
     --min_shared_pairs      Minimum gene pairs between two chromosomes to infer a supported chromosome-pair projection
                             by collinear coverage (default = 5).
-    --min_conv_pairs        Minimum gene pairs on a chromosome pair to attempt gene conversion
-                            detection (default = 10).
+    --min_conv_pairs        Minimum gene pairs on a chromosome pair to scan it for conversion-like zones
+                            (default = 10).
+    --min_conv_run          Minimum length, in genes (the smaller of the distinct species_a and species_b
+                            gene counts), of a run of signal-colour pairs reported as a candidate
+                            conversion-like zone (integer >= 1, default = 5).
 Usage:
     PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens
 
 Output files:
     haplofinder_output.tsv    17-column unified table including raw pair color,
                                projection color/type, inferred exchange direction,
-                               subgenome labels, and conversion-zone annotations
+                               subgenome labels, and candidate conversion-like zone annotations
     haplofinder_pairs_dotplot.pdf   Vector dotplot of GD pairs
     haplofinder_pairs_dotplot.png   Raster dotplot of GD pairs
 

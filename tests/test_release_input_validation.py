@@ -242,9 +242,11 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
     gf = reference / "gf.txt"
     gf.write_text("".join(l for l in gf.read_text().splitlines(True) if not l.startswith("GF2\t")))
 
-    assert run_main(monkeypatch, reference, command, *COMMANDS[command], "--output_dir", "out") == 0
+    # the planted failure is in the scoring path; Phylo_Rooter's default roots clean-outgroup trees without scoring
+    mode = ["--root_mode", "score"] if command == "Phylo_Rooter" else []
+    assert run_main(monkeypatch, reference, command, *COMMANDS[command], *mode, "--output_dir", "out") == 0
     monkeypatch.setattr(module, function_name, _fail_on_five_leaves(getattr(module, function_name)))
-    extra = ["--skip_trees_with_errors"] if accept else []
+    extra = ["--skip_trees_with_errors"] + mode if accept else mode
     assert run_main(monkeypatch, with_failure, command, *COMMANDS[command], "--output_dir", "out", *extra) == (
         0 if accept else 1)
 
@@ -341,7 +343,7 @@ def test_rooter_weights_that_do_not_sum_to_one_are_refused(tmp_path):
 
 def test_distance_mode_2_without_species_tree_is_refused(tmp_path):
     write_inputs(tmp_path, {"GF1": TREE_GD})
-    p = cli(tmp_path, "MulRF_Distance", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+    p = cli(tmp_path, "SpeciesCluster_Distance", "--input_GF_list", "gf.txt", "--input_imap", "imap",
             "--mode", "2", "--output", "distance.tsv")
     assert_refused(p, tmp_path, "--mode 2 requires --input_sps_tree")
     assert not list(tmp_path.glob("distance.tsv*")), "a refused run must not leave output files"

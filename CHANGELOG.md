@@ -33,6 +33,36 @@ modules give different (corrected) results; see Changed and Fixed.
   MAD, but it is not the minimal ancestor deviation rooting of Tria et al. 2017; helper and label
   are renamed (`_tip_distance_meandev`, `TipDev`). `root_main` no longer computes a species-tree
   basal set that was only logged. Rooted trees are unchanged.
+- **HaploFinder conversion-zone scan corrected; `Gene_conversion_zone` and `Gene_conversion_signal_run` in
+  `haplofinder_output.tsv` change.** Zones are reported as candidate conversion-like zones, not independently
+  validated. (1) Runs are scanned inside chains collinear on both genomes (consecutive pairs at most 50 genes apart
+  on each), not along species_a order only, where one zone could join species_b genes 81 Mb apart. (2) Run length is
+  counted in genes, min(distinct species_a genes, distinct species_b genes), not in pairs, so one gene with three
+  partners is no longer a run of three; `Gene_conversion_signal_run` now holds this gene count. (3) The minimum run
+  is the new option `--min_conv_run` (default 5 genes; previously a fixed 3 pairs). (4) A run at a chromosome end
+  needs background on the inner side only. (5) The logged zone numbers now match the table, and the logged total
+  pair count is no longer doubled. Peanut, against tracts from A/B diagnostic SNPs: 62 zones with zone precision
+  0.34 before, 13 zones with precision 1.00 (13/13) after; tracts of at least 10 genes found 6/10 before and after.
+  The default of 5 genes, the 50-gene gap and the chromosome-end rule were chosen on this same peanut data.
+  Example 17 has no zone before or after; only the header comment of `Gene_conversion_signal_run` changes.
+- **`MulRF_Distance` removed** (command, module `phylotracer.MulRF_Distance` and the old column names). It was a
+  deprecated alias of `SpeciesCluster_Distance`: the value is a rooted species-cluster distance, not the MulRF
+  distance. Use `PhyloTracer SpeciesCluster_Distance`; the numbers are the same, the columns are
+  `species_cluster_distance`, `maximum_possible_species_cluster_distance`, `normalized_species_cluster_distance`.
+- **OrthoFilter_Mono `--method purity` now logs a warning** that it is the earlier, clade-size-dependent rule
+  and that `--method nested` (default) is recommended.
+- **HaploFinder: `--cluster_file`, `--n_permutations` and `--p_threshold` removed.** They were hidden from
+  `--help` and had no effect on any result (accepted with a deprecation warning); a command line that still
+  uses them now stops with "unrecognized arguments". The unused p-value helpers `_binomial_p_value` and
+  `_permutation_p_value` were removed with them.
+- **Phylo_Rooter roots on the outgroup branch by default** (`--root_mode outgroup_first`; was `score`). In simulation
+  the score lost 12-14 % of identifiable roots when the outgroup species was absent from a family; `outgroup_first`
+  recovered 0.999-1.000 in every tested case (5_revision/15_module_truth_smoke). `--root_mode score` gives the old result.
+  Results of Phylo_Rooter change.
+- **GD_Loss_Tracker classifies species absent from the whole family by default** (`--include_unobserved_species`
+  now on; `--no-include_unobserved_species` gives the old NA). With the option off, 27.5 % of true losses in cleanly
+  resolved simulated families were not reported. `gd_loss.csv` gains the column `Species in family` (yes/no, after
+  `GD loss pattern by copy`) so that losses inferred from absence can be filtered. Results of GD_Loss_Tracker change.
 - **GD_Loss_Tracker `--parsimony_min_support_ratio` removed** (design choice 2026-12-12). The
   parsimony clade cover selects only clades whose species are all affected, so the affected
   fraction was always 1 and the option changed nothing; passing it is now an error (exit 2).
@@ -114,6 +144,11 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- OrthoFilter_Mono refuses a `--input_taxa` file with empty lineage labels and lists them. Before, all such
+  genes became one pseudo-lineage ("nan"): on the OneKP data 82 species without an order label formed one
+  "lineage" that held 55 % of the tips removed in the published Fig. 3e run.
+- GD_Loss_Tracker: `Affected species absent from family` in `gd_loss_events.tsv` was always empty when
+  `--include_unobserved_species` was set (it matched only the label used when the option is off).
 - **Mapping files are read as text** (single-agent audit, 2026-12-11). `read_and_return_dict`
   let pandas guess types, so numeric IDs broke matching: gene IDs such as `001` became `1.0`,
   species given as taxon IDs (`3702`) became integers, family IDs lost leading zeros (`007` ->

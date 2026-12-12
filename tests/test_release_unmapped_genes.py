@@ -38,7 +38,6 @@ COMMANDS = {
     "SpeciesCluster_Distance": ("--mode", "1", "--input_imap", "imap", "--output", "dist.tsv"),
     "SpeciesCluster_Distance_mode2": ("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
                                       "--output", "dist.tsv"),
-    "MulRF_Distance": ("--mode", "1", "--input_imap", "imap", "--output", "dist.tsv"),
     "Ortho_Retriever": ("--input_imap", "imap", "--input_gene_length", "len", "--output_dir", "out"),
     "Hybrid_Tracer": ("--input_Seq_GF_list", "aln.txt", "--input_sps_tree", "sp.nwk", "--input_imap", "imap",
                       "--output_dir", "out"),

@@ -16,10 +16,9 @@ cluster in common).
 This is a rooted, cluster-based Robinson-Foulds type distance on species sets.
 It is not the MulRF distance (the Robinson-Foulds distance for multi-labelled
 trees of Chaudhary, Burleigh and Fernandez-Baca), which is defined on unrooted
-trees with all gene copies as leaves. Earlier versions called the command and
-its output columns ``MulRF_Distance`` / ``mulrf_distance``; those names remain
-as deprecated aliases (see ``phylotracer.MulRF_Distance``) and give the same
-numbers.
+trees with all gene copies as leaves. Versions before 1.1.0 called the command
+and its output columns ``MulRF_Distance`` / ``mulrf_distance``; the numbers are
+the same.
 """
 
 from __future__ import annotations
@@ -325,23 +324,6 @@ def compute_species_cluster_distance_between_gene_trees(
     }
 
 
-LEGACY_COLUMN_NAMES = {
-    "species_cluster_distance": "mulrf_distance",
-    "maximum_possible_species_cluster_distance": "maximum_possible_mulrf_distance",
-    "normalized_species_cluster_distance": "normalized_mulrf_distance",
-    "shared_species_cluster_count": "shared_species_bipartition_count",
-    "gene_tree_1_only_species_cluster_count": "gene_tree_1_only_bipartition_count",
-    "gene_tree_2_only_species_cluster_count": "gene_tree_2_only_bipartition_count",
-    "gene_tree_only_species_cluster_count": "gene_tree_only_bipartition_count",
-}
-
-
-def _write_header(handle, columns: List[str], legacy_column_names: bool) -> None:
-    """Write the header line, optionally with the deprecated column names."""
-    names = [LEGACY_COLUMN_NAMES.get(c, c) for c in columns] if legacy_column_names else list(columns)
-    csv.writer(handle, delimiter="\t").writerow(names)
-
-
 def species_cluster_distance_main(
     tre_dic: Dict[str, str],
     species_tree_path: Optional[str] = None,
@@ -350,16 +332,12 @@ def species_cluster_distance_main(
     output_file: str = "species_cluster_distance.tsv",
     separator: str = "_",
     position: str = "last",
-    legacy_column_names: bool = False,
 ) -> None:
     """
     Batch species-cluster distance calculation.
 
     mode = "1": Gene Tree vs Gene Tree (pairwise within one GF list, excluding self-comparisons)
     mode = "2": Gene Tree vs Species Tree
-
-    ``legacy_column_names`` writes the three distance columns under their old
-    ``mulrf`` names (deprecated ``MulRF_Distance`` command); the values are the same.
     """
     gene2sp_map_1 = load_gene2sp_map(gene2sp_map_path) if gene2sp_map_path else None
 
@@ -413,7 +391,7 @@ def species_cluster_distance_main(
 
         with open(output_file, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=columns, delimiter="\t", extrasaction="ignore")
-            _write_header(f, columns, legacy_column_names)
+            writer.writeheader()
 
             for i in range(n_trees):
                 tre_id_1, _ = items[i]
@@ -536,7 +514,7 @@ def species_cluster_distance_main(
     ]
     with open(output_file, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=columns, delimiter="\t", extrasaction="ignore")
-        _write_header(f, columns, legacy_column_names)
+        writer.writeheader()
         writer.writerows(rows)
 
     valid = [r for r in rows if r.get("species_cluster_distance") is not None]

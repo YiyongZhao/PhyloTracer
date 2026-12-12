@@ -281,7 +281,9 @@ def test_copy_outputs_different_copies_lost(tmp_path):
 
 def test_species_absent_from_family_is_flagged_in_events(tmp_path):
     summary, csv, events = _run_loss_tracker(tmp_path, RICH, species_tree=SP6, with_events=True)
-    assert (csv.set_index("Species").loc["G", "Lost copy"]) == "NA"
+    # default (1.1.0): species absent from the family are classified and marked
+    assert (csv.set_index("Species").loc["G", "Lost copy"]) == "AB"
+    assert (csv.set_index("Species").loc["G", "Species in family"]) == "no"
     flagged = events[events["Affected species absent from family"].str.contains("G")]
     assert not flagged.empty
     internal = events[(events["Loss type"] == "2_1") & (events["Affected species"] == "E,G")]

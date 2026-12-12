@@ -46,6 +46,8 @@ from phylotracer.input_checks import (
     skipped_trees,
     unexpected_errors,
     write_skipped_trees,
+
+    read_gene_to_lineage,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
 from phylotracer.GD_Detector import write_gene_duplication_results
@@ -194,11 +196,11 @@ Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', re
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0),metavar=('OD', 'BLV', 'GD', 'SO', 'GDC', 'RF'),default=[0.30, 0.10, 0.30, 0.10, 0.10, 0.10],help='Weights in fixed order: OD BLV GD SO GD_consistency RF; six values must sum to 1, default = 0.30 0.10 0.30 0.10 0.10 0.10',)
-Phylo_Rooter_parser.add_argument('--root_mode', choices=['score', 'outgroup_first'], default='score', help='score (default): choose every root by the six-criterion score. outgroup_first: if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; score only the other trees. Writes root_basis.tsv (outgroup / score / unscored / skipped per tree)')
+Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'score'], default='outgroup_first', help='outgroup_first (default): if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; score only the other trees. Writes root_basis.tsv (outgroup / score / unscored / skipped per tree). score: choose every root by the six-criterion score (the only mode before 1.1.0)')
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
-# SpeciesCluster_Distance command (and its deprecated alias MulRF_Distance)
+# SpeciesCluster_Distance command
 SPECIES_CLUSTER_DISTANCE_HELP = (
     'Compute a normalized species-cluster distance (rooted, Robinson-Foulds type) in mode1 (gene-gene) or '
     'mode2 (gene-species): the number of species clusters (sets of species below an internal node, '
@@ -227,9 +229,6 @@ def _add_species_cluster_distance_parser(name, default_output, help_text):
 SpeciesCluster_Distance_parser = _add_species_cluster_distance_parser(
     'SpeciesCluster_Distance', 'species_cluster_distance.tsv', SPECIES_CLUSTER_DISTANCE_HELP,
 )
-# Deprecated alias: same computation, old column names (mulrf_distance, ...) and
-# old default file name. Not listed in the help; a warning is logged when used.
-MulRF_Distance_parser = _add_species_cluster_distance_parser('MulRF_Distance', 'mulrf_distance.tsv', None)
 
 # OrthoFilter_LB command
 OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove long-branch outliers from gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5')
@@ -346,7 +345,7 @@ GD_Loss_Tracker_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', r
 GD_Loss_Tracker_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Loss_Tracker_parser.add_argument('--target_species', metavar='SP', action='append', default=None, help='Keep output rows/paths ending in SP; repeat to select several species.\nUse exact input species names. Filtering is applied after per-GD transition inference.')
 GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is a legacy alias.')
-GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action='store_true', help='Classify species absent from the entire gene family by GD-child presence (default: off).\nBy default their Species final loss type is NA (internal reason: missing_data).\nDoes not change GD detection or numeric paths; it does change terminal classification labels.')
+GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA (internal reason: missing_data), the behaviour before 1.1.0; use it when genomes or transcriptomes are incomplete.\nDoes not change GD detection or numeric paths; it does change terminal classification labels.')
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony', 'accumulate'], default='parsimony', help='Loss-transition counting mode (default: parsimony).\nparsimony: group species sharing a transition type into fully affected clades; count each\n           assigned Tree ID + GD ID + node + type once in the node summary.\naccumulate: count each descendant-species path transition, including repeated ancestral steps.\nChanges GD loss pattern and node-summary counts, not numeric path states or GD detection.\nCounts are transition records, not numbers of lost genes or cumulative inherited states.')
 GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_species', metavar='INT', type=bounded_int(1), default=2, help='Minimum affected descendant-species count for an internal parsimony node (default: 2).\nA rejected clade is skipped, not re-expanded into terminal assignments.\nTerminal assignments are exempt; ignored in accumulate mode.')
 GD_Loss_Tracker_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
@@ -410,18 +409,16 @@ haplofinder_parser.add_argument('--size', metavar='FLOAT', type=bounded_float(0.
 haplofinder_parser.add_argument('--hyb_sps', metavar='HYBRID_SPECIES', type=str, required=False, help='Hybrid species name for subgenome assignment. Requires --parental_sps')
 haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Requires --hyb_sps')
 haplofinder_parser.add_argument('--input_fasta', metavar='FASTA_FILE', required=False, help='Input FASTA file (.fa/.fasta). If provided, triggers per-subgenome FASTA partitioning')
-haplofinder_parser.add_argument('--cluster_file', metavar='CLUSTER_FILE', required=False, help=argparse.SUPPRESS)
 haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # --- gene conversion detection (refactored) ---
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
-haplofinder_parser.add_argument('--n_permutations', metavar='INT', type=bounded_int(100), default=None, help=argparse.SUPPRESS)
-haplofinder_parser.add_argument('--p_threshold', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=None, help=argparse.SUPPRESS)
+haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
 # Genes missing from --input_imap: every command that reads a gene-tree list and
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
-    'Phylo_Rooter', 'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
+    'Phylo_Rooter', 'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
     'Hybrid_Tracer', 'HaploFinder',
 )
@@ -439,7 +436,7 @@ for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
 # this option is given. Only commands that isolate the work of each tree.
 COMMANDS_ISOLATING_TREE_ERRORS = (
     'PhyloTree_CollapseExpand', 'PhyloSupport_Scaler', 'BranchLength_NumericConverter', 'Phylo_Rooter',
-    'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
+    'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
     'GD_Loss_Tracker',
 )
 for _command_name in COMMANDS_ISOLATING_TREE_ERRORS:
@@ -546,7 +543,7 @@ def handle_phylo_rooter(cli_args):
         raise InputError("Required arguments for Phylo_Rooter command are missing.")
 
 
-def handle_species_cluster_distance(cli_args, legacy_column_names=False):
+def handle_species_cluster_distance(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.mode:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
@@ -560,23 +557,10 @@ def handle_species_cluster_distance(cli_args, legacy_column_names=False):
             gene2sp_map_path=cli_args.input_imap,
             mode=cli_args.mode,
             output_file=cli_args.output,
-            legacy_column_names=legacy_column_names,
         )
         report_execution_time(start_time)
     else:
         raise InputError(f"Required arguments for {cli_args.command} command are missing.")
-
-
-def handle_mulrf_distance(cli_args):
-    """Deprecated alias of SpeciesCluster_Distance; writes the old column names."""
-    logging.getLogger("phylotracer.MulRF_Distance").warning(
-        "MulRF_Distance is a deprecated name and will be removed in a later version: the value is a rooted "
-        "species-cluster distance, not the MulRF distance. Use 'PhyloTracer SpeciesCluster_Distance' "
-        "(same options, same numbers; columns species_cluster_distance, "
-        "maximum_possible_species_cluster_distance, normalized_species_cluster_distance). "
-        "This run writes the old column names."
-    )
-    handle_species_cluster_distance(cli_args, legacy_column_names=True)
 
 
 def handle_ortho_filter_lb(cli_args):
@@ -617,10 +601,17 @@ def handle_ortho_filter_mono(cli_args):
     ):
         if cli_args.remove_clusters and cli_args.method != "nested":
             raise InputError("--remove_clusters applies only to --method nested.")
+        if cli_args.method == "purity":
+            logger.warning(
+                "--method purity is the earlier rule, kept to reproduce old results. Whether it removes a "
+                "misplaced gene depends on clade size: in simulation it removed a single misplaced gene only "
+                "when the clade held about 9-18 genes (purity_cutoff 0.95). Use the default --method nested "
+                "for new analyses."
+            )
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        taxa_dic = read_and_return_dict(cli_args.input_taxa)
+        taxa_dic = read_gene_to_lineage(cli_args.input_taxa)
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         prune_main_Mono(
@@ -1022,13 +1013,6 @@ def handle_hybrid_visualizer(cli_args):
 
 def handle_haplofinder(cli_args):
     start_time = time.time()
-    for legacy_name in ("n_permutations", "p_threshold", "cluster_file"):
-        if getattr(cli_args, legacy_name, None) is not None:
-            logger.warning(
-                "--%s is deprecated and has no effect; it is accepted only "
-                "for command compatibility.",
-                legacy_name,
-            )
     parental_sps = cli_args.parental_sps.split() if cli_args.parental_sps else None
     hyb_sps = cli_args.hyb_sps if cli_args.hyb_sps else None
 
@@ -1053,8 +1037,7 @@ def handle_haplofinder(cli_args):
         cli_args.visual_chr_a, cli_args.visual_chr_b, size,
         min_pairs=cli_args.min_conv_pairs,
         min_shared_pairs=cli_args.min_shared_pairs,
-        n_permutations=cli_args.n_permutations or 1000,
-        p_threshold=cli_args.p_threshold if cli_args.p_threshold is not None else 0.05,
+        min_conv_run=cli_args.min_conv_run,
         pair_source_dict=pair_source_dict,
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
@@ -1092,7 +1075,6 @@ COMMAND_HANDLERS = {
     'BranchLength_NumericConverter': handle_branch_length_numeric_converter,
     'Phylo_Rooter': handle_phylo_rooter,
     'SpeciesCluster_Distance': handle_species_cluster_distance,
-    'MulRF_Distance': handle_mulrf_distance,  # deprecated alias
     'OrthoFilter_LB': handle_ortho_filter_lb,
     'OrthoFilter_Mono': handle_ortho_filter_mono,
     'TreeTopology_Summarizer': handle_tree_topology_summarizer,
@@ -1113,7 +1095,6 @@ DEFAULT_OUTPUT_DIRS = {
     "BranchLength_NumericConverter": "converter_tree",
     "Phylo_Rooter": "rooted_trees",
     "SpeciesCluster_Distance": "species_cluster_distance",
-    "MulRF_Distance": "mulrf_distance",
     "OrthoFilter_LB": "orthofilter_lb",
     "OrthoFilter_Mono": "orthofilter_mono",
     "TreeTopology_Summarizer": "tree_topology_summarizer",
@@ -1193,7 +1174,6 @@ def _normalize_input_paths(args):
         "hyde_out",
         "heatmap_matrix",
         "input_fasta",
-        "cluster_file",
         "output",
         "species_a_gff",
         "species_b_gff",

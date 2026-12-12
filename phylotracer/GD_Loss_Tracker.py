@@ -83,7 +83,7 @@ def classify_species_copy_state(
     dup_node: object,
     mapped_node: object,
     family_species_set: Optional[set] = None,
-    include_unobserved_species: bool = False,
+    include_unobserved_species: bool = True,
 ) -> tuple:
     """Classify post-GD copy state for one species at one duplication node.
 
@@ -279,7 +279,7 @@ def format_retained_copy_path(steps) -> str:
 
 
 def classify_species_lost_copy(left_has: bool, right_has: bool, confidence: str,
-                               include_unobserved_species: bool = False) -> str:
+                               include_unobserved_species: bool = True) -> str:
     """Terminal lost copy for one species: ``none``, ``A``, ``B``, ``AB`` or ``NA``."""
     if confidence == "unobserved_in_family" and not include_unobserved_species:
         return LOSS_TYPE_NA
@@ -533,7 +533,7 @@ def get_path_str_with_count_num_lst(
     renamed_sptree,
     new_named_gene2gene_dic,
     voucher2taxa_dic,
-    include_unobserved_species=False,
+    include_unobserved_species=True,
     node_count_mode: str = "parsimony",
     parsimony_min_support_species: int = 2,
     gd_support: float = 50,
@@ -834,7 +834,7 @@ def get_path_str_num_dic(
     taxa2voucher_dic,
     target_species_list=None,
     allowed_gd_species_sets=None,
-    include_unobserved_species=False,
+    include_unobserved_species=True,
     node_count_mode: str = "parsimony",
     parsimony_min_support_species: int = 2,
     gd_support: float = 50,
@@ -1134,6 +1134,8 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             "Lost copy": rec.get("lost_copy", LOSS_TYPE_NA),
             "Retained copy path": rec.get("retained_copy_path", LOSS_TYPE_NA),
             "GD loss pattern by copy": event_info.get("loss_pattern_copy_text", LOSS_TYPE_NA),
+            # "no": the species has no gene anywhere in this family, so its loss is inferred from absence
+            "Species in family": "no" if str(rec.get("loss_confidence", "")).startswith("unobserved_in_family") else "yes",
         }
         for col in all_path_columns:
             output_row[col] = step_map.get(col, LOSS_TYPE_NA)
@@ -1178,7 +1180,7 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         burst = str(rec.get("gd_level_name", LOSS_TYPE_NA))
         gd_node = str(rec.get("gd_gene_tree_node", LOSS_TYPE_NA))
         species = str(rec.get("species_display", LOSS_TYPE_NA))
-        unobserved = rec.get("loss_confidence") == "unobserved_in_family"
+        unobserved = str(rec.get("loss_confidence", "")).startswith("unobserved_in_family")
         for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
             key = (tre_id, gd_id, gd_node, burst, str(node_name), str(loss_type), str(lost_copy))
             ev = events.setdefault(key, {"species": [], "absent": [], "genes": []})

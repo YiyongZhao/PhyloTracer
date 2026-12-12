@@ -47,13 +47,13 @@ def test_clean_outgroup_is_used_and_recorded(tmp_path):
 def test_trees_without_a_clean_branch_are_rooted_as_in_score_mode(tmp_path):
     write_inputs(tmp_path, {"SPLIT": CLEAN}, species_tree=SPECIES)
     a = _run(tmp_path, None, "outgroup_first", "og")
-    b = _run(tmp_path, None, None, "sc")
+    b = _run(tmp_path, None, "score", "sc")
     assert (a / "SPLIT.nwk").read_bytes() == (b / "SPLIT.nwk").read_bytes()
 
 
-def test_default_mode_writes_no_basis_file_and_no_extra_column(tmp_path):
+def test_score_mode_writes_no_basis_file_and_no_extra_column(tmp_path):
     write_inputs(tmp_path, {"CLEAN": CLEAN_OUT, "SPLIT": CLEAN}, species_tree=SPECIES)
-    out = _run(tmp_path, None, None, "sc")
+    out = _run(tmp_path, None, "score", "sc")
     assert not (out / "root_basis.tsv").exists()
     assert "root_basis" not in (out / "stat_matrix.csv").read_text().splitlines()[0]
 
