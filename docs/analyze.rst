@@ -128,6 +128,13 @@ Output:
                                 Tree, score, deep (OD), var (BLV), GD, species_overlap (SO),
                                 gd_consistency (GDC), RF (species-cluster distance).
 
+Caveats:
+    Trees without branch lengths: ete3 reads every branch as length 1, so BLV and
+    the MAD/MinVar candidates measure node counts, not branch lengths. Polytomies
+    left in the rooted tree are resolved arbitrarily before scoring and in the
+    written tree (inserted splits: support 0, length 0). A warning gives the number
+    of trees of each kind.
+
 Example:
     .. code-block:: bash
 

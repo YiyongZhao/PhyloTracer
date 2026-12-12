@@ -397,6 +397,7 @@ Optional parameters:
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
 ```
+Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates measure node counts, not branch lengths (a warning gives the number of such trees). Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
 ### SpeciesCluster_Distance
 ```
 Description:

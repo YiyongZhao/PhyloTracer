@@ -268,6 +268,10 @@ modules give different (corrected) results; see Changed and Fixed.
   lengths as 1, so RRBR and SRBR measured node depth and could remove the deepest tips of a
   cladogram. Such trees are now listed in `skipped_trees.tsv` with the new expected category
   `no_branch_lengths`; trees with lengths are filtered as before.
+- **Phylo_Rooter warns about cladograms and polytomies** (audit round 2). For trees without
+  branch lengths BLV and the MAD/MinVar candidates use node counts; polytomies are resolved
+  arbitrarily for scoring and in the written trees (inserted splits: support 0, length 0). The run
+  now logs how many trees are affected, and README/docs describe both cases. Rooting is unchanged.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
