@@ -503,6 +503,7 @@ Required Parameters:
 
 Optional Parameters:
     - ``--mrca_node``           Restrict Hybrid_Tracer to the MRCA of two species. Format: ``SpeciesA,SpeciesB`` (comma-separated, no space).
+    - ``--outgroup_species``    Outgroup species for the GD node chosen with ``--mrca_node``; only its genes are used as outgroup genes. Requires ``--mrca_node`` (exit 2 without it).
     - ``--split_groups``        Number of partitions for HYDE batch processing (default is 1).
     - ``--output_dir``          Output directory (default: current working directory).
 

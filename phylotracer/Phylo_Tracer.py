@@ -380,7 +380,7 @@ Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST
 Hybrid_Tracer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Hybrid_Tracer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Hybrid_Tracer_parser.add_argument('--mrca_node', metavar='SP1,SP2', action='append', default=None, help='Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.')
-Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', default=None, help='Explicit outgroup species to use for outgroup-gene selection. When used with --mrca_node, Hybrid_Tracer will only use genes from this species.')
+Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', default=None, help='Outgroup species for the GD node chosen with --mrca_node: only genes of this species are used as outgroup genes. Requires --mrca_node.')
 Hybrid_Tracer_parser.add_argument('--split_groups', type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -946,6 +946,13 @@ def handle_hybrid_tracer(cli_args):
         num_sptree(sptree)
         target_node_name = None
         requested_outgroup_species = cli_args.outgroup_species.strip() if cli_args.outgroup_species else None
+        if requested_outgroup_species and not cli_args.mrca_node:
+            # one outgroup species cannot lie outside every GD node, so the option only
+            # applies to the node chosen with --mrca_node; without it it would be ignored
+            raise InputError(
+                "--outgroup_species needs --mrca_node: the outgroup is used only for the "
+                "GD node selected with --mrca_node SpeciesA,SpeciesB"
+            )
         if cli_args.mrca_node:
             for pair_str in cli_args.mrca_node:
                 if ',' not in pair_str:
@@ -977,12 +984,7 @@ def handle_hybrid_tracer(cli_args):
                     requested_outgroup_species,
                 )
         else:
-            logger.info("No valid --mrca_node provided, processing all gd.")
-            if requested_outgroup_species:
-                logger.info(
-                    "Explicit outgroup species requested without --mrca_node (ignored): %s",
-                    requested_outgroup_species,
-                )
+            logger.info("No --mrca_node provided, processing all GD nodes.")
 
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         seq_path_dic = read_and_return_dict(cli_args.input_Seq_GF_list)

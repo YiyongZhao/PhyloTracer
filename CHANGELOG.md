@@ -257,6 +257,9 @@ modules give different (corrected) results; see Changed and Fixed.
   GD events per mapped gene-tree clade (nested clades with the same mapping count once), not the
   share of clades with a duplication; it exceeds 100 % when duplications are nested at one node.
   The values are unchanged.
+- **Hybrid_Tracer `--outgroup_species` requires `--mrca_node`** (audit round 2). Without
+  `--mrca_node` the option was ignored (logged at INFO only); it now stops with exit 2. The option
+  is now documented.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
