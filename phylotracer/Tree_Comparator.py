@@ -378,7 +378,7 @@ def species_cluster_distance_main(
             except Exception as e:
                 # unexpected (input problems are found before the run): the tree's
                 # rows hold NA, and the tree is listed in the skipped-tree table
-                record_skipped_tree(tre_id, tree_path, "SpeciesCluster_Distance", describe_exception(e))
+                record_skipped_tree(tre_id, tree_path, "Tree_Comparator", describe_exception(e))
                 precomputed[tre_id] = None
 
             if idx % 1000 == 0:
@@ -486,7 +486,7 @@ def species_cluster_distance_main(
                 }
             except Exception as e:
                 # unexpected (input problems are found before the run): NA row, tree listed
-                record_skipped_tree(tre_id, tree_path, "SpeciesCluster_Distance", describe_exception(e))
+                record_skipped_tree(tre_id, tree_path, "Tree_Comparator", describe_exception(e))
                 row = {
                     "tre_id": tre_id,
                     "gene_tree_leaf_count": None,

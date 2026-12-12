@@ -146,11 +146,11 @@ def test_run_info_records_an_unexpected_failure_and_the_traceback_is_kept(tmp_pa
 
 def test_command_with_output_file_writes_run_info_next_to_it(tmp_path):
     write_inputs(tmp_path, {"GF1": TREE_GD, "GF2": TREE_GD.replace("_1", "_3").replace("_2", "_4")})
-    p = cli(tmp_path, "SpeciesCluster_Distance", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+    p = cli(tmp_path, "Tree_Comparator", "--input_GF_list", "gf.txt", "--input_imap", "imap",
             "--mode", "1", "--output", "distance.tsv")
     assert p.returncode == 0, p.stderr[-1500:]
     info = json.loads((tmp_path / "distance.tsv.run_info.json").read_text())
-    assert info["command"] == "SpeciesCluster_Distance" and info["status"] == "finished"
+    assert info["command"] == "Tree_Comparator" and info["status"] == "finished"
     assert (tmp_path / "distance.tsv.skipped_trees.tsv").exists()
 
 

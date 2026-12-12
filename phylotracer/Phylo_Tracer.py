@@ -69,7 +69,7 @@ from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_nod
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
 from phylotracer.OrthoFilter_LB import prune_main_LB
 from phylotracer.OrthoFilter_Mono import prune_main_Mono
-from phylotracer.SpeciesCluster_Distance import species_cluster_distance_main
+from phylotracer.Tree_Comparator import species_cluster_distance_main
 from phylotracer.Phylo_Rooter import root_main
 from phylotracer.PhyloSupport_Scaler import support_scaler_main
 from phylotracer.PhyloTree_CollapseExpand import collapse_expand_main
@@ -200,7 +200,7 @@ Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'scor
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
-# SpeciesCluster_Distance command
+# Tree_Comparator command
 SPECIES_CLUSTER_DISTANCE_HELP = (
     'Compute a normalized species-cluster distance (rooted, Robinson-Foulds type) in mode1 (gene-gene) or '
     'mode2 (gene-species): the number of species clusters (sets of species below an internal node, '
@@ -226,8 +226,8 @@ def _add_species_cluster_distance_parser(name, default_output, help_text):
     return distance_parser
 
 
-SpeciesCluster_Distance_parser = _add_species_cluster_distance_parser(
-    'SpeciesCluster_Distance', 'species_cluster_distance.tsv', SPECIES_CLUSTER_DISTANCE_HELP,
+Tree_Comparator_parser = _add_species_cluster_distance_parser(
+    'Tree_Comparator', 'species_cluster_distance.tsv', SPECIES_CLUSTER_DISTANCE_HELP,
 )
 
 # OrthoFilter_LB command
@@ -418,7 +418,7 @@ haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_in
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
-    'Phylo_Rooter', 'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
+    'Phylo_Rooter', 'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
     'Hybrid_Tracer', 'HaploFinder',
 )
@@ -436,7 +436,7 @@ for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
 # this option is given. Only commands that isolate the work of each tree.
 COMMANDS_ISOLATING_TREE_ERRORS = (
     'PhyloTree_CollapseExpand', 'PhyloSupport_Scaler', 'BranchLength_NumericConverter', 'Phylo_Rooter',
-    'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
+    'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
     'GD_Loss_Tracker',
 )
 for _command_name in COMMANDS_ISOLATING_TREE_ERRORS:
@@ -1059,14 +1059,14 @@ def handle_haplofinder(cli_args):
 
 
 def print_cli_usage():
-    print("Usage: python PhyloTracer.py  [-h]  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, SpeciesCluster_Distance, TreeTopology_Summarizer, Tree_Visualizer}")
+    print("Usage: python PhyloTracer.py  [-h]  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, Tree_Comparator, TreeTopology_Summarizer, Tree_Visualizer}")
     print()
     print("Optional arguments:")
     print('  -h, --help            show this help message and exit')
     print('  --version             show the PhyloTracer version and exit')
     print()
     print('Available programs:')
-    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, SpeciesCluster_Distance, TreeTopology_Summarizer, Tree_Visualizer}')
+    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, Tree_Comparator, TreeTopology_Summarizer, Tree_Visualizer}')
 
 
 COMMAND_HANDLERS = {
@@ -1074,7 +1074,7 @@ COMMAND_HANDLERS = {
     'PhyloSupport_Scaler': handle_phylo_support_scaler,
     'BranchLength_NumericConverter': handle_branch_length_numeric_converter,
     'Phylo_Rooter': handle_phylo_rooter,
-    'SpeciesCluster_Distance': handle_species_cluster_distance,
+    'Tree_Comparator': handle_species_cluster_distance,
     'OrthoFilter_LB': handle_ortho_filter_lb,
     'OrthoFilter_Mono': handle_ortho_filter_mono,
     'TreeTopology_Summarizer': handle_tree_topology_summarizer,
@@ -1094,7 +1094,7 @@ DEFAULT_OUTPUT_DIRS = {
     "PhyloSupport_Scaler": "support_scaler_tree",
     "BranchLength_NumericConverter": "converter_tree",
     "Phylo_Rooter": "rooted_trees",
-    "SpeciesCluster_Distance": "species_cluster_distance",
+    "Tree_Comparator": "tree_comparator",
     "OrthoFilter_LB": "orthofilter_lb",
     "OrthoFilter_Mono": "orthofilter_mono",
     "TreeTopology_Summarizer": "tree_topology_summarizer",
