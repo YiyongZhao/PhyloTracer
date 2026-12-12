@@ -293,6 +293,9 @@ modules give different (corrected) results; see Changed and Fixed.
   species `S1`-`S4`, GD_Detector skipped the tree ('Node not found') and GD_Loss_Tracker reported
   one of two GD events. Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
   Hybrid_Tracer, HaploFinder and Tree_Visualizer now stop with exit 2 and name the species.
+- **Hand-checked tests for HaploFinder conversion zones** (audit round 2). Eight colour
+  sequences pin the scanner rule (island of at least three pairs flanked on both sides; a shared
+  flank counts for both islands). Test only.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
