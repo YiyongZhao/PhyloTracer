@@ -69,6 +69,12 @@ from phylotracer.HaploFinder import (
     process_gd_result,
     split_sequences,
 )
+from phylotracer.haplofinder_microsynteny import (
+    microsynteny_main,
+    parse_region,
+    precheck as microsynteny_precheck,
+    species_in_imap,
+)
 from phylotracer.Hybrid_Tracer import hyde_main
 from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_node_main
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
@@ -430,6 +436,12 @@ haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, hel
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
+# --- microsynteny plot of one hybrid region (optional) ---
+haplofinder_parser.add_argument('--micro_region', metavar='CHR:START-END', default=None, help='Draw a microsynteny plot of this species_b (hybrid) region: species_a region above it, optional --micro_parent2 region below; writes microsynteny_<chr>_<start>_<end>.pdf and .tsv (every drawn link). START/END in bp or with a k/M suffix, e.g. chr05:540000-1200000 or chr05:0.54-1.2Mb. Links: red = speciation (orthologous) pair, blue = pair across a gene duplication (paralogous), the raw gene-tree colours of haplofinder_output.tsv')
+haplofinder_parser.add_argument('--micro_parent_region', metavar='CHR:START-END', default=None, help='species_a region of the microsynteny plot. Default: the species_a chromosome with the most red/blue partners of the --micro_region genes, spanning the longest collinear chain of those pairs (consecutive pairs at most 50 genes apart on both genomes)')
+haplofinder_parser.add_argument('--micro_parent2', metavar='SPECIES', default=None, help='Second parent drawn below the hybrid in the microsynteny plot; its pairs with species_b are extracted from the same gene trees in the same way. Requires --micro_region and --micro_parent2_gff')
+haplofinder_parser.add_argument('--micro_parent2_gff', metavar='GFF', default=None, help='Gene position table of --micro_parent2 (same 6-column format as --species_a_gff)')
+haplofinder_parser.add_argument('--micro_parent2_region', metavar='CHR:START-END', default=None, help='--micro_parent2 region of the microsynteny plot (default: chosen as for --micro_parent_region)')
 # Genes missing from --input_imap: every command that reads a gene-tree list and
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
@@ -1064,6 +1076,18 @@ def handle_haplofinder(cli_args):
     parental_sps = cli_args.parental_sps.split() if cli_args.parental_sps else None
     hyb_sps = cli_args.hyb_sps if cli_args.hyb_sps else None
 
+    micro_parents = None
+    if cli_args.micro_region:
+        # fail on the region options before the gene trees are read
+        micro_parents = [dict(name=cli_args.species_a, gff=cli_args.species_a_gff,
+                              region=cli_args.micro_parent_region)]
+        if cli_args.micro_parent2:
+            if cli_args.micro_parent2 not in species_in_imap(cli_args.input_imap):
+                raise InputError(f"--micro_parent2 {cli_args.micro_parent2}: no gene of this species in --input_imap")
+            micro_parents.append(dict(name=cli_args.micro_parent2, gff=cli_args.micro_parent2_gff,
+                                      region=cli_args.micro_parent2_region))
+        microsynteny_precheck(cli_args.micro_region, cli_args.species_b, cli_args.species_b_gff, micro_parents)
+
     # Step 1: raw gene-tree pair labels + optional subgenome assignment
     haplofinder_pairs, pair_source_dict, arh_subgenome_dict = process_gd_result(
         cli_args.input_GF_list, cli_args.input_imap, cli_args.input_sps_tree,
@@ -1090,6 +1114,18 @@ def handle_haplofinder(cli_args):
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
     )
+
+    # Step 2b: optional microsynteny plot of one hybrid region
+    if micro_parents:
+        micro_parents[0]["pair_lines"] = haplofinder_pairs
+        if len(micro_parents) > 1:
+            micro_parents[1]["pair_lines"], _, _ = process_gd_result(
+                cli_args.input_GF_list, cli_args.input_imap, cli_args.input_sps_tree,
+                cli_args.micro_parent2, cli_args.species_b,
+                cli_args.gd_support, cli_args.pair_support,
+            )
+        microsynteny_main(cli_args.micro_region, cli_args.species_b, cli_args.species_b_gff,
+                          micro_parents, output_dir=out_dir)
 
     # Step 3: optional FASTA split
     if cli_args.input_fasta:
@@ -1229,6 +1265,7 @@ def _normalize_input_paths(args):
         "species_b_lens",
         "visual_chr_a",
         "visual_chr_b",
+        "micro_parent2_gff",
         "outgroup",
     ]
     for attr in path_args:
@@ -1324,6 +1361,25 @@ def main():
             _parser.error(
                 "HaploFinder --input_fasta requires both --hyb_sps and --parental_sps"
             )
+        micro_options = {"--micro_parent_region": args.micro_parent_region, "--micro_parent2": args.micro_parent2,
+                         "--micro_parent2_gff": args.micro_parent2_gff,
+                         "--micro_parent2_region": args.micro_parent2_region}
+        given = [option for option, value in micro_options.items() if value]
+        if given and not args.micro_region:
+            _parser.error(f"HaploFinder {', '.join(given)} requires --micro_region")
+        if bool(args.micro_parent2) != bool(args.micro_parent2_gff):
+            _parser.error("HaploFinder --micro_parent2 and --micro_parent2_gff go together")
+        if args.micro_parent2_region and not args.micro_parent2:
+            _parser.error("HaploFinder --micro_parent2_region requires --micro_parent2")
+        if args.micro_parent2 and args.micro_parent2 in (args.species_a, args.species_b):
+            _parser.error("HaploFinder --micro_parent2 must differ from --species_a and --species_b")
+        for option in ("--micro_region", "--micro_parent_region", "--micro_parent2_region"):
+            value = getattr(args, option[2:])
+            if value:
+                try:
+                    parse_region(value)
+                except ValueError as exc:
+                    _parser.error(f"HaploFinder {option} {exc}")
     handler = COMMAND_HANDLERS.get(args.command)
     if handler is None:
         print_cli_usage()
