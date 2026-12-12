@@ -7,7 +7,7 @@ duplication statistics, and selects optimal roots with RF-based refinement.
 """
 
 from dataclasses import dataclass
-from itertools import combinations
+from bisect import bisect_left
 import logging
 import os
 import shutil
@@ -519,6 +519,49 @@ def _candidate_descriptors_by_node_set(
     return candidates
 
 
+def _pairwise_mrca_leaf_sets(tree: object, leaves: list) -> list:
+    """Leaf names of the MRCA of every pair of ``leaves``, in order of first appearance.
+
+    Gives the clades that ``tree.get_common_ancestor([a, b])`` returns for the
+    pairs of ``itertools.combinations(leaves, 2)``, each clade once, in the
+    order in which that loop meets them first; ``leaves`` must be in the
+    tree's pre-order (``tree.get_leaves()`` order). For leaf i, the MRCAs with
+    the later leaves j are the ancestors of i that hold one of them outside
+    the branch leading to i; the first such j is found by bisection over the
+    pre-order positions, so there are O(k x depth) steps instead of k^2
+    common-ancestor searches (k = number of leaves).
+    """
+    preorder = list(tree.traverse("preorder"))
+    names, position = [], {}
+    for node in preorder:
+        if not node.children:
+            position[node] = len(names)
+            names.append(node.name)
+    span = {}
+    for node in reversed(preorder):
+        if not node.children:
+            span[node] = (position[node], position[node] + 1)
+        else:
+            span[node] = (span[node.children[0]][0], span[node.children[-1]][1])
+    leaf_positions = [position[leaf] for leaf in leaves]
+    if any(b <= a for a, b in zip(leaf_positions, leaf_positions[1:])):
+        raise ValueError("leaves must be in pre-order")
+    result = []
+    for index, leaf in enumerate(leaves):
+        row = []
+        child, ancestor = leaf, leaf.up
+        while ancestor is not None:
+            k = bisect_left(leaf_positions, span[child][1], lo=index + 1)
+            if k < len(leaf_positions) and leaf_positions[k] < span[ancestor][1]:
+                row.append((k, ancestor))
+            child, ancestor = ancestor, ancestor.up
+        row.sort(key=lambda item: item[0])
+        for _, ancestor in row:
+            start, end = span[ancestor]
+            result.append(names[start:end])
+    return result
+
+
 def _outgroup_candidate_descriptors(tree: object, basal_species_set: set) -> list:
     """Generate outgroup candidate descriptors with the legacy candidate logic."""
     candidates = []
@@ -567,20 +610,12 @@ def _outgroup_candidate_descriptors(tree: object, basal_species_set: set) -> lis
         candidates.append(_candidate_from_leaf_names("outgroup", [leaf.name]))
 
     if len(all_basal_leaves) >= 2:
-        for leaf1, leaf2 in combinations(all_basal_leaves, 2):
-            try:
-                pair_mrca = tree.get_common_ancestor([leaf1, leaf2])
-                mrca_leaves_signature = frozenset(pair_mrca.get_leaf_names())
-
-                if mrca_leaves_signature in added_topologies:
-                    continue
-                added_topologies.add(mrca_leaves_signature)
-
-                candidates.append(
-                    _candidate_from_leaf_names("outgroup", pair_mrca.get_leaf_names())
-                )
-            except Exception as exc:
-                logger.debug("Failed pairwise MRCA rooting (non-fatal): %s", exc)
+        for leaf_names in _pairwise_mrca_leaf_sets(tree, all_basal_leaves):
+            mrca_leaves_signature = frozenset(leaf_names)
+            if mrca_leaves_signature in added_topologies:
+                continue
+            added_topologies.add(mrca_leaves_signature)
+            candidates.append(_candidate_from_leaf_names("outgroup", leaf_names))
 
     try:
         basal_leaves_names = [leaf.name for leaf in all_basal_leaves]
