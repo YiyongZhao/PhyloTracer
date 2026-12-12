@@ -256,12 +256,9 @@ def test_dup_family_dic_needs_genes_of_the_family_on_both_sides():
     assert get_dup_family_dic(t, gene2fam, names, dup_nodes=[t & "n1"]) == {}
 
 
+# Fixed 2026-12-12 (was a strict xfail): heat-map rows were matched with re.search(row_id, gene), so gene
+# Aa_10, absent from the matrix, was drawn with the values of row Aa_1.
 @needs_qt
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (found 2026-12-12): heat-map rows are matched to genes with re.search(row_id, gene) when the gene "
-    "is not a row of the matrix (Tree_Visualizer.tips_mark/add_heat_map_to_node), so gene Aa_10, absent "
-    "from the matrix, is drawn with the values of row Aa_1 (and IDs with regex characters such as '|' or "
-    "'.' match unrelated genes)."))
 def test_gene_missing_from_the_heat_map_is_drawn_empty(tmp_path, monkeypatch):
     _inputs(tmp_path, trees={"P": "((Aa_1:1,Aa_10:1)90:1,Bb_1:2);"}, heat={"Aa_1": ("95", "95")})
     assert _draw(tmp_path, monkeypatch, "--heatmap_matrix", "hm.txt", categories=()) == 0
@@ -271,6 +268,36 @@ def test_gene_missing_from_the_heat_map_is_drawn_empty(tmp_path, monkeypatch):
     assert cells["Aa_1"] == ["#d55623", "#d55623"]
     assert cells["Bb_1"] == ["#f5f5f5", "#f5f5f5"]
     assert cells["Aa_10"] == ["#f5f5f5", "#f5f5f5"]
+
+
+@needs_qt
+def test_heat_map_row_ids_are_not_regular_expressions(tmp_path, monkeypatch):
+    # row 'A._1' is not a gene of the tree; as a regex it matched Aa_1
+    _inputs(tmp_path, trees={"P": "((Aa_1:1,Bb_1:1)90:1,Cc_1:2);"}, heat={"A._1": ("95", "95"), "Cc_1": ("5", "5")})
+    assert _draw(tmp_path, monkeypatch, "--heatmap_matrix", "hm.txt", categories=()) == 0
+    rows = rows_by_label(svg_items(tmp_path / "out" / "P.svg"), {" Aa_1", " Bb_1", " Cc_1"})
+    cells = {g: [i["fill"] for i in rows[f" {g}"] if i["kind"] == "rect"] for g in ("Aa_1", "Bb_1", "Cc_1")}
+    assert cells == {"Aa_1": ["#f5f5f5", "#f5f5f5"], "Bb_1": ["#f5f5f5", "#f5f5f5"], "Cc_1": ["#006599", "#006599"]}
+
+
+@needs_qt
+def test_tip_family_column_uses_exact_gene_ids(tmp_path, monkeypatch):
+    # Aa_10 is not in the category file: it gets the empty white mark, not the family of Aa_1
+    _inputs(tmp_path, trees={"P": "((Aa_1:1,Aa_10:1)90:1,Bb_1:2);"}, heat={})
+    (tmp_path / "fam.tsv").write_text("gene_id\tFamily\nAa_1\tF1\nBb_1\tF2\n")
+    assert _draw(tmp_path, monkeypatch, categories=("fam.tsv",)) == 0
+    rows = rows_by_label(svg_items(tmp_path / "out" / "P.svg"), {" Aa_1", " Aa_10", " Bb_1"})
+    marks = {g: {(i["text"], i["fill"]) for i in rows[f" {g}"] if i["kind"] == "text" and "F" in i["text"]}
+             for g in ("Aa_1", "Aa_10", "Bb_1")}
+    assert marks["Aa_1"] == {("  ▐  F1", stable_color_for_label("F1"))}
+    assert marks["Bb_1"] == {("  ▐  F2", stable_color_for_label("F2"))}
+    assert marks["Aa_10"] == set()
+
+
+def test_family_match_is_exact_not_a_prefix_or_regex():
+    assert get_matched_value("Aa_10", {"Aa_1": "F1"}) == (None, None)
+    assert get_matched_value("Aa_1", {"A._1": "F1"}) == (None, None)
+    assert get_matched_value("Aa_1", {"Aa_1": "F1", "Aa_10": "F2"}) == ("Aa_1", "F1")
 
 
 @needs_qt

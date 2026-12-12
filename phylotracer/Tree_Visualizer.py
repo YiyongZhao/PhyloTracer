@@ -359,6 +359,9 @@ def fuzzy_match(search_string: str, key: str) -> re.Match:
     """
     Perform a regex-based fuzzy match between a pattern and a key.
 
+    Kept for API compatibility only; Tree_Visualizer no longer uses it
+    (gene IDs are matched exactly).
+
     Parameters
     ----------
     search_string : str
@@ -581,13 +584,8 @@ def tips_mark(
         -----------
         ``gene_color_dict`` uses ``label@hexcolor`` values.
         """
-        matched_key = None
-        matched_value = None
-        for key in gene_color_dict:
-            if fuzzy_match(key, gene):
-                matched_key = key
-                matched_value = gene_color_dict.get(key)
-                break
+        # Exact gene IDs only: a regex/prefix search gave gene Aa_10 the entry of Aa_1.
+        matched_value = gene_color_dict.get(gene)
         if matched_value:
             color = matched_value.split("@")[ -1]
             face5 = TextFace(
@@ -667,25 +665,16 @@ def tips_mark(
 
         Assumptions
         -----------
-        DataFrame indices can be matched to gene labels by regex.
+        Rows are matched to genes by exact ID. A gene that is not a row of the
+        matrix is drawn with empty (#F5F5F5) cells; earlier versions searched
+        the row IDs as regular expressions in the gene name, so gene Aa_10
+        received the values of row Aa_1.
         """
         columns = df.columns.tolist()
         df_index_set = set(df.index)
-        matched_cache = {}
         for node in tree:
             gene = new_named_gene2gene_dic[node.name]
-            if gene in matched_cache:
-                matched_key = matched_cache[gene]
-            elif gene in df_index_set:
-                matched_key = gene
-                matched_cache[gene] = matched_key
-            else:
-                matched_key = None
-                for key in df.index:
-                    if fuzzy_match(key, gene):
-                        matched_key = key
-                        break
-                matched_cache[gene] = matched_key
+            matched_key = gene if gene in df_index_set else None
             for ind, col_name in enumerate(columns):
                 col_idx = start_col + ind
                 if node.is_leaf() and matched_key in df.index:
@@ -836,7 +825,7 @@ def tips_mark(
 
 def get_matched_value(gene: str, gene2fam: dict, match_cache: dict = None) -> tuple:
     """
-    Match a gene to a family using fuzzy string patterns.
+    Match a gene to a family by exact gene ID.
 
     Parameters
     ----------
@@ -852,27 +841,13 @@ def get_matched_value(gene: str, gene2fam: dict, match_cache: dict = None) -> tu
 
     Assumptions
     -----------
-    Gene identifiers can be matched using regex patterns.
+    Only exact IDs match. Earlier versions fell back to searching every key
+    as a regular expression in the gene name, so gene Aa_10 (absent from the
+    map) received the family of Aa_1.
     """
-    # Fast path: exact ID match (most common case)
-    if gene in gene2fam:
-        result = (gene, gene2fam[gene])
-        if match_cache is not None:
-            match_cache[gene] = result
-        return result
-
     if match_cache is not None and gene in match_cache:
         return match_cache[gene]
-
-    # Fallback: fuzzy pattern matching for legacy/non-uniform IDs.
-    for key, value in gene2fam.items():
-        if fuzzy_match(key, gene):
-            result = (key, value)
-            if match_cache is not None:
-                match_cache[gene] = result
-            return result
-
-    result = (None, None)
+    result = (gene, gene2fam[gene]) if gene in gene2fam else (None, None)
     if match_cache is not None:
         match_cache[gene] = result
     return result
