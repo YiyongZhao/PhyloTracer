@@ -139,6 +139,14 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Support equal to a cutoff now passes it** (smoke test 2026-12-12, `5_revision/24_untested_modules_smoke`).
+  A 0-1 support was converted to percent by a floating-point multiplication (0.29 * 100 =
+  28.999999999999996), so it was read as below the equal integer cutoff: `PhyloTree_CollapseExpand
+  --support_value 29` collapsed nodes with support 0.29 (5 of 200 random trees at 29, 6 of 200 at 57), and
+  the same comparison is used by `GD_Detector --gd_support/--subclade_support`, GD_Loss_Tracker,
+  Phylo_Rooter, OrthoFilter_Mono, HaploFinder and Tree_Visualizer. `get_node_support_percent` and
+  `normalize_support_threshold` now round both sides to 9 decimals. Only 0-1 supports exactly equal to
+  a cutoff change; the bundled examples do not change.
 - OrthoFilter_Mono refuses a `--input_taxa` file with empty lineage labels and lists them. Before, all such
   genes became one pseudo-lineage ("nan"): on the OneKP data 82 species without an order label formed one
   "lineage" that held 55 % of the tips removed in the published Fig. 3e run.

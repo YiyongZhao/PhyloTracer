@@ -832,10 +832,25 @@ def support_passes(node, cutoff: float, scale: float) -> bool:
     return get_node_support_percent(node, scale) >= normalize_support_threshold(cutoff)
 
 
+# Supports and cutoffs are compared in percent after rounding to this many
+# decimals. Converting a 0-1 value to percent is a binary floating-point
+# multiplication (0.29 * 100 = 28.999999999999996), so without rounding a
+# support equal to an integer cutoff (0.29 vs 29) was read as below it and,
+# for example, collapsed by PhyloTree_CollapseExpand (smoke test 2026-12-12).
+# Both sides are rounded here, so every caller (support_passes, find_dup_node,
+# PhyloTree_CollapseExpand, OrthoFilter_Mono, HaploFinder, ...) is covered.
+SUPPORT_PERCENT_DECIMALS = 9
+
+
 def get_node_support_percent(node, scale: float) -> float:
-    """Return ``get_node_support`` converted to percent using the tree-level scale."""
+    """Return ``get_node_support`` converted to percent using the tree-level scale.
+
+    The value is rounded to ``SUPPORT_PERCENT_DECIMALS`` decimals (0.29 -> 29.0,
+    not 28.999999999999996).
+    """
     value = get_node_support(node, scale)
-    return value * 100.0 if scale == 1.0 else value
+    percent = value * 100.0 if scale == 1.0 else value
+    return round(float(percent), SUPPORT_PERCENT_DECIMALS)
 
 
 def normalize_support_threshold(threshold: float) -> float:
@@ -843,11 +858,12 @@ def normalize_support_threshold(threshold: float) -> float:
 
     Cutoffs are documented on a 0-100 scale; a value strictly between 0 and 1
     (e.g. 0.5) is read as a fraction and converted (0.5 -> 50). A cutoff of
-    exactly 1 means 1 %.
+    exactly 1 means 1 %. The result is rounded to ``SUPPORT_PERCENT_DECIMALS``
+    decimals, like ``get_node_support_percent``.
     """
     if 0 < threshold < 1:
-        return threshold * 100.0
-    return float(threshold)
+        threshold = threshold * 100.0
+    return round(float(threshold), SUPPORT_PERCENT_DECIMALS)
 
 
 def sps_dup_num(sps_list: List[str], unique_sps: Set[str]) -> int:
