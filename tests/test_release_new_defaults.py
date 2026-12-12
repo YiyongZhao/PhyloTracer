@@ -15,8 +15,6 @@ TREE_D_ABSENT = (
 def test_cli_defaults():
     from phylotracer.Phylo_Tracer import _parser
 
-    a = _parser.parse_args(["Phylo_Rooter", "--input_GF_list", "g", "--input_imap", "i", "--input_sps_tree", "s"])
-    assert a.root_mode == "outgroup_first"
     a = _parser.parse_args(["GD_Loss_Tracker", "--input_GF_list", "g", "--input_imap", "i", "--input_sps_tree", "s"])
     assert a.include_unobserved_species is True
     a = _parser.parse_args(["GD_Loss_Tracker", "--input_GF_list", "g", "--input_imap", "i", "--input_sps_tree", "s",

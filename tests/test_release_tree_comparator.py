@@ -93,12 +93,6 @@ def test_help_lists_the_command_and_not_the_old_names(tmp_path):
     assert "Tree_Comparator" in usage and "MulRF_Distance" not in usage and "SpeciesCluster_Distance" not in usage
 
 
-def test_rooter_keeps_the_old_function_name_as_alias():
-    from phylotracer import Phylo_Rooter
-
-    assert Phylo_Rooter.calculate_mulrf_rf_distance is Phylo_Rooter.calculate_species_cluster_rf
-
-
 # ----------------------------------------------------------------- NA rule (user decision 2026-12-12)
 
 def test_every_pair_gets_a_row_and_the_na_rule(tmp_path):

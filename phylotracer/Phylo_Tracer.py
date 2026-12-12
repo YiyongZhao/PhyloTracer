@@ -203,8 +203,9 @@ Phylo_Rooter_parser = subparsers.add_parser('Phylo_Rooter', help='Root gene tree
 Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0),metavar=('OD', 'BLV', 'GD', 'SO', 'GDC', 'RF'),default=[0.30, 0.10, 0.30, 0.10, 0.10, 0.10],help='Weights in fixed order: OD BLV GD SO GD_consistency RF; six values must sum to 1, default = 0.30 0.10 0.30 0.10 0.10 0.10',)
-Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'composite', 'score'], default='outgroup_first', help='outgroup_first (default): if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; otherwise compare only the outgroup candidate roots, and use duplication-node and statistical candidates only when a tree has no outgroup candidate. root_basis.tsv records the basis of every root. composite: score outgroup, duplication-node and statistical candidates together with the six weighted criteria (--weights). score: former name of composite, deprecated')
+# removed in 1.1.0 (composite score); accepted only to refuse them with an explanation
+Phylo_Rooter_parser.add_argument('--weights', nargs='*', default=None, help=argparse.SUPPRESS)
+Phylo_Rooter_parser.add_argument('--root_mode', default=None, help=argparse.SUPPRESS)
 Phylo_Rooter_parser.add_argument('--outgroup', metavar='FILE', default=None, help='Outgroup species, one name per line (names as in --input_imap). Trees that contain any of them are rooted on these species instead of the dynamic outgroup layer; a tree with none of them uses its dynamic layer (outgroup_source = manual_absent in root_basis.tsv)')
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
@@ -541,22 +542,15 @@ def handle_branch_length_numeric_converter(cli_args):
 def handle_phylo_rooter(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_sps_tree:
         start_time = time.time()
-        if cli_args.weights is None or len(cli_args.weights) != 6:
-            raise InputError("--weights requires exactly 6 values (OD BLV GD SO GD_consistency RF).")
-        weight_sum = sum(cli_args.weights)
-        if abs(weight_sum - 1.0) > 1e-6:
+        if cli_args.root_mode == "outgroup_first" and cli_args.weights is None:
+            logger.warning("--root_mode is no longer needed: outgroup_first is the only rooting rule since 1.1.0.")
+        elif cli_args.root_mode is not None or cli_args.weights is not None:
             raise InputError(
-                "--weights must sum to 1; the six values given sum to %.6f "
-                "(order: OD BLV GD SO GD_consistency RF)." % weight_sum
+                "Phylo_Rooter: the composite score (--root_mode composite / score, --weights) was removed in 1.1.0; "
+                "on simulated gene trees it was less accurate than rooting on the outgroup, even with re-fitted "
+                "weights. Phylo_Rooter roots every tree on its outgroup (S_IO/S_AD rule when the outgroup genes are "
+                "split; fewest duplications x 2 + losses when the rule finds no branch). Remove these options."
             )
-        stage1_weights = {
-            "deep": cli_args.weights[0],
-            "var": cli_args.weights[1],
-            "GD": cli_args.weights[2],
-            "species_overlap": cli_args.weights[3],
-            "gd_consistency": cli_args.weights[4],
-            "RF": cli_args.weights[5],
-        }
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
@@ -575,9 +569,7 @@ def handle_phylo_rooter(cli_args):
             gene2new_named_gene_dic,
             new_named_gene2gene_dic,
             renamed_sptree,
-            stage1_weights=stage1_weights,
             threads=cli_args.threads,
-            root_mode=cli_args.root_mode,
             manual_outgroup=manual_outgroup,
             species_names={v: k for k, v in taxa2voucher_dic.items()},
         )

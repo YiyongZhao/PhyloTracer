@@ -1,5 +1,6 @@
-"""Phylo_Rooter --root_mode outgroup_first: root on the outgroup branch when one exists; otherwise use
-the OrthoFinder outgroup rule (rooter steps 2 and 4, 2026-12-12)."""
+"""Phylo_Rooter: root on the outgroup branch when one exists; otherwise use the OrthoFinder outgroup
+rule (rooter steps 2 and 4, 2026-12-12). --root_mode composite / score and --weights were removed in 1.1.0
+(5_revision/41: the composite score was less accurate than outgroup rooting)."""
 
 import csv
 
@@ -46,21 +47,12 @@ def test_clean_outgroup_is_used_and_recorded(tmp_path):
         "SPLIT": "outgroup_rule", "CLEAN": "outgroup", "NOE": "outgroup"}
 
 
-def test_score_is_the_deprecated_name_of_composite(tmp_path):
+def test_root_mode_outgroup_first_is_still_accepted_and_changes_nothing(tmp_path):
     write_inputs(tmp_path, {"SPLIT": CLEAN, "CLEAN": CLEAN_OUT}, species_tree=SPECIES)
-    a = _run(tmp_path, None, "composite", "co")
-    b = _run(tmp_path, None, "score", "sc")
-    for name in ("SPLIT", "CLEAN"):
-        assert (a / f"{name}.nwk").read_bytes() == (b / f"{name}.nwk").read_bytes()
-
-
-def test_composite_mode_writes_no_basis_file_and_records_composite(tmp_path):
-    write_inputs(tmp_path, {"CLEAN": CLEAN_OUT, "SPLIT": CLEAN}, species_tree=SPECIES)
-    out = _run(tmp_path, None, "composite", "co")
-    assert not (out / "root_basis.tsv").exists()
-    assert "root_basis" not in (out / "stat_matrix.csv").read_text().splitlines()[0]
-    with open(out / "stat_matrix.csv") as fh:
-        assert {r["root_method"] for r in csv.DictReader(fh)} == {"composite"}
+    a = _run(tmp_path, None, "outgroup_first", "a")
+    b = _run(tmp_path, None, None, "b")
+    for name in ("SPLIT.nwk", "CLEAN.nwk", "root_basis.tsv", "stat_matrix.csv"):
+        assert (a / name).read_bytes() == (b / name).read_bytes()
 
 
 def test_outgroup_root_does_not_depend_on_where_the_input_was_rooted(tmp_path):
@@ -83,8 +75,15 @@ def test_small_trees_are_unscored(tmp_path):
     assert _basis(out) == {"TINY": "unscored", "CLEAN": "outgroup"}
 
 
-def test_bad_mode_is_rejected(tmp_path):
+def test_composite_and_other_modes_are_rejected(tmp_path):
     write_inputs(tmp_path, {"CLEAN": CLEAN_OUT}, species_tree=SPECIES)
-    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
-            "--root_mode", "midpoint")
-    assert p.returncode == 2 and "--root_mode" in p.stderr
+    for mode in ("composite", "score", "midpoint"):
+        p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
+                "sp.nwk", "--root_mode", mode, "--output_dir", "x" + mode)
+        assert p.returncode != 0 and "removed in 1.1.0" in p.stderr
+        assert not (tmp_path / ("x" + mode) / "CLEAN.nwk").exists()
+
+
+def test_help_no_longer_lists_the_composite_options(tmp_path):
+    p = cli(tmp_path, "Phylo_Rooter", "--help")
+    assert p.returncode == 0 and "--root_mode" not in p.stdout and "--weights" not in p.stdout

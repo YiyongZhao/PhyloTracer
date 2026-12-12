@@ -1,10 +1,6 @@
-"""Phylo_Rooter must score each candidate root on that candidate's own
-reconciliation, and its choice must depend only on the unrooted input tree.
+"""Phylo_Rooter's choice must depend only on the unrooted input tree.
 
 Background (review 2026-12-05):
-- A1: candidates were scored with is_gd/map labels computed once for the
-  starting (midpoint) tree, so duplication counts were not those of the
-  candidate being scored;
 - A2: an input already rooted on some edge was used as the starting tree, so
   the same unrooted tree written with different roots could get different
   results (multi-copy trees only).
@@ -19,40 +15,11 @@ import pytest
 from ete3 import PhyloTree, Tree
 
 from phylotracer import (
-    annotate_gene_tree,
-    find_dup_node,
     gene_id_transfer,
-    num_sptree,
     read_and_return_dict,
     rename_input_tre,
 )
 import phylotracer.Phylo_Rooter as PR
-
-SP = "((A,B),(C,D));"
-# whole-family duplication: every species twice
-WGD = "(((A_1:1,B_1:1)90:1,(C_1:1,D_1:1)90:1)90:1,((A_2:1,B_2:1)90:1,(C_2:1,D_2:1)90:1)90:1);"
-
-
-def _sp():
-    t = PhyloTree(SP)
-    num_sptree(t)
-    return t
-
-
-def _fresh_gd_count(tree, sp):
-    t = tree.copy()
-    annotate_gene_tree(t, sp)
-    return len(find_dup_node(t, sp, support_scale_mode="auto"))
-
-
-@pytest.mark.parametrize("leaves", [["A_1"], ["C_2"], ["A_1", "B_1"]])
-def test_candidate_statistics_use_the_candidates_own_reconciliation(leaves):
-    sp = _sp()
-    base = PhyloTree(WGD)
-    annotate_gene_tree(base, sp)  # labels for the starting rooting only
-    cand = PR._materialize_root_candidate(base, PR._candidate_from_leaf_names("t", leaves))
-    _, _, gd, _, _, _ = PR.calculate_tree_statistics(cand, sp)
-    assert gd == _fresh_gd_count(cand, sp)
 
 
 def _all_rootings(newick):
@@ -124,16 +91,3 @@ def test_root_choice_does_not_depend_on_how_the_input_is_rooted(tmp_path, newick
     res = _run_rooter(tmp_path, trees)
     splits = {tid: _root_split(t) for tid, t in res.items()}
     assert len(set(splits.values())) == 1, splits
-
-
-def test_exact_ties_follow_the_documented_candidate_order_not_float_noise():
-    C = PR._candidate_from_leaf_names
-    cands = [C("TipDev", ["x_1", "y_1"]), C("outgroup", ["g_1"]), C("MinVar", ["a_1"])]
-    # 0.4 vs 0.4 + 1e-16: a tie; the outgroup candidate must win
-    assert PR._select_best_candidate([0.4 + 1e-16, 0.4, 0.1], cands) == 1
-    # a real difference still wins
-    assert PR._select_best_candidate([0.41, 0.4, 0.1], cands) == 0
-    # ties within one source are broken by leaf names, independent of list order
-    c2 = [C("TipDev", ["b_1"]), C("TipDev", ["a_1"])]
-    assert PR._select_best_candidate([0.3, 0.3], c2) == 1
-    assert PR._select_best_candidate([0.3, 0.3], c2[::-1]) == 0
