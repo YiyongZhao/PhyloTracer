@@ -713,6 +713,8 @@ class SpeciesTreeLookup:
         self._by_name = {}
         self._species_below = {}
         self._overlap_map = {}
+        # free memo for other results that depend only on the species tree (key chosen by the caller)
+        self.memo = {}
 
     def mapped_node(self, species):
         """Species-tree node of a species set as ``annotate_gene_tree`` maps it, or None if that raises."""
