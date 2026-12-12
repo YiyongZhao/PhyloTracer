@@ -662,7 +662,7 @@ Optional parameters:
     --visual_gd             If set, overlay predicted GD nodes on gene-tree figures, default = False
     --gd_support            Minimum support of a GD candidate node used by --visual_gd (range: 0-100), default = 50
     --subclade_support      Minimum support required in GD child subclades used by --visual_gd (range: 0-100), default = 0
-    --dup_species_proportion  Minimum overlap ratio of duplicated species between GD child clades used by --visual_gd (range: 0-1), default = 0.2
+    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd (range: 0-1), default = 0
     --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2
     --deepvar               Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
