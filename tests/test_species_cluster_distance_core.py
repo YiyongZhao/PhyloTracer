@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from ete3 import Tree
 
-from phylotracer.MulRF_Distance import (
-    compute_mulrf,
-    compute_mulrf_between_gene_trees,
+from phylotracer.SpeciesCluster_Distance import (
+    compute_species_cluster_distance,
+    compute_species_cluster_distance_between_gene_trees,
 )
 
 
@@ -51,9 +51,9 @@ def test_single_copy_identical_gene_vs_species_zero_distance():
     species_tree = _mk_tree("((A,B),(C,D));")
     gmap = {"A_g1": "A", "B_g1": "B", "C_g1": "C", "D_g1": "D"}
 
-    res = compute_mulrf(gene_tree, species_tree, gene2sp_map=gmap)
-    assert res["mulrf"] == 0
-    assert res["normalized_mulrf"] == 0.0
+    res = compute_species_cluster_distance(gene_tree, species_tree, gene2sp_map=gmap)
+    assert res["distance"] == 0
+    assert res["normalized_distance"] == 0.0
 
 
 def test_single_copy_conflicting_gene_vs_species_nonzero_distance():
@@ -63,10 +63,10 @@ def test_single_copy_conflicting_gene_vs_species_nonzero_distance():
     species_tree = _mk_tree("((A,B),(C,D));")
     gmap = {"A_g1": "A", "B_g1": "B", "C_g1": "C", "D_g1": "D"}
 
-    res_same = compute_mulrf(gene_same, species_tree, gene2sp_map=gmap)
-    res_diff = compute_mulrf(gene_diff, species_tree, gene2sp_map=gmap)
+    res_same = compute_species_cluster_distance(gene_same, species_tree, gene2sp_map=gmap)
+    res_diff = compute_species_cluster_distance(gene_diff, species_tree, gene2sp_map=gmap)
 
-    assert res_diff["mulrf"] > 0
+    assert res_diff["distance"] > 0
     assert res_diff["shared_bipartitions"] < res_same["shared_bipartitions"]
 
 
@@ -82,8 +82,8 @@ def test_multi_copy_gene_vs_species_computable_and_counts_correct():
         "D_g1": "D",
     }
 
-    res = compute_mulrf(gene_tree, species_tree, gene2sp_map=gmap)
-    assert res["mulrf"] is not None
+    res = compute_species_cluster_distance(gene_tree, species_tree, gene2sp_map=gmap)
+    assert res["distance"] is not None
     assert res["n_species"] == 4
     assert res["n_shared_species"] == 4
 
@@ -100,11 +100,11 @@ def test_multi_copy_vs_multi_copy_symmetric():
         "D_g1": "D",
     }
 
-    r12 = compute_mulrf_between_gene_trees(tree1, tree2, gmap, gmap)
-    r21 = compute_mulrf_between_gene_trees(tree2, tree1, gmap, gmap)
+    r12 = compute_species_cluster_distance_between_gene_trees(tree1, tree2, gmap, gmap)
+    r21 = compute_species_cluster_distance_between_gene_trees(tree2, tree1, gmap, gmap)
 
-    assert r12["mulrf_distance"] == r21["mulrf_distance"]
-    assert r12["normalized_mulrf_distance"] == r21["normalized_mulrf_distance"]
+    assert r12["species_cluster_distance"] == r21["species_cluster_distance"]
+    assert r12["normalized_species_cluster_distance"] == r21["normalized_species_cluster_distance"]
     assert r12["shared_species_count"] == r21["shared_species_count"]
 
 
@@ -120,9 +120,9 @@ def test_determinism_same_inputs_repeatable():
         "D_g1": "D",
     }
 
-    first = compute_mulrf_between_gene_trees(tree1, tree2, gmap, gmap)
+    first = compute_species_cluster_distance_between_gene_trees(tree1, tree2, gmap, gmap)
     for _ in range(5):
-        nxt = compute_mulrf_between_gene_trees(tree1, tree2, gmap, gmap)
+        nxt = compute_species_cluster_distance_between_gene_trees(tree1, tree2, gmap, gmap)
         assert nxt == first
 
 
@@ -142,11 +142,11 @@ def test_copy_aware_improves_over_old_species_collapse():
     }
 
     old_d = _old_species_collapse_distance(tree_a, tree_b, gmap, gmap)
-    new_res = compute_mulrf_between_gene_trees(tree_a, tree_b, gmap, gmap)
+    new_res = compute_species_cluster_distance_between_gene_trees(tree_a, tree_b, gmap, gmap)
 
     assert old_d == 0
-    assert new_res["mulrf_distance"] is not None
-    assert new_res["mulrf_distance"] == 0
+    assert new_res["species_cluster_distance"] is not None
+    assert new_res["species_cluster_distance"] == 0
 
 
 def test_too_few_shared_species_returns_none_distance():
@@ -156,6 +156,6 @@ def test_too_few_shared_species_returns_none_distance():
     map1 = {"A_g1": "A", "B_g1": "B"}
     map2 = {"X_g1": "X", "Y_g1": "Y"}
 
-    res = compute_mulrf_between_gene_trees(tree1, tree2, map1, map2)
+    res = compute_species_cluster_distance_between_gene_trees(tree1, tree2, map1, map2)
     assert res["shared_species_count"] < 2
-    assert res["mulrf_distance"] is None
+    assert res["species_cluster_distance"] is None

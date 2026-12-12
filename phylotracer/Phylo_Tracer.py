@@ -200,7 +200,7 @@ Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'scor
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
-# SpeciesCluster_Distance command (and its deprecated alias MulRF_Distance)
+# SpeciesCluster_Distance command
 SPECIES_CLUSTER_DISTANCE_HELP = (
     'Compute a normalized species-cluster distance (rooted, Robinson-Foulds type) in mode1 (gene-gene) or '
     'mode2 (gene-species): the number of species clusters (sets of species below an internal node, '
@@ -229,9 +229,6 @@ def _add_species_cluster_distance_parser(name, default_output, help_text):
 SpeciesCluster_Distance_parser = _add_species_cluster_distance_parser(
     'SpeciesCluster_Distance', 'species_cluster_distance.tsv', SPECIES_CLUSTER_DISTANCE_HELP,
 )
-# Deprecated alias: same computation, old column names (mulrf_distance, ...) and
-# old default file name. Not listed in the help; a warning is logged when used.
-MulRF_Distance_parser = _add_species_cluster_distance_parser('MulRF_Distance', 'mulrf_distance.tsv', None)
 
 # OrthoFilter_LB command
 OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove long-branch outliers from gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5')
@@ -421,7 +418,7 @@ haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_
 # a gene-to-species map stops before any output (exit code 2) unless this option
 # is given; a species is never guessed from a gene name.
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
-    'Phylo_Rooter', 'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
+    'Phylo_Rooter', 'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
     'Hybrid_Tracer', 'HaploFinder',
 )
@@ -439,7 +436,7 @@ for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
 # this option is given. Only commands that isolate the work of each tree.
 COMMANDS_ISOLATING_TREE_ERRORS = (
     'PhyloTree_CollapseExpand', 'PhyloSupport_Scaler', 'BranchLength_NumericConverter', 'Phylo_Rooter',
-    'SpeciesCluster_Distance', 'MulRF_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
+    'SpeciesCluster_Distance', 'OrthoFilter_LB', 'OrthoFilter_Mono', 'GD_Detector',
     'GD_Loss_Tracker',
 )
 for _command_name in COMMANDS_ISOLATING_TREE_ERRORS:
@@ -546,7 +543,7 @@ def handle_phylo_rooter(cli_args):
         raise InputError("Required arguments for Phylo_Rooter command are missing.")
 
 
-def handle_species_cluster_distance(cli_args, legacy_column_names=False):
+def handle_species_cluster_distance(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.mode:
         start_time = time.time()
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
@@ -560,23 +557,10 @@ def handle_species_cluster_distance(cli_args, legacy_column_names=False):
             gene2sp_map_path=cli_args.input_imap,
             mode=cli_args.mode,
             output_file=cli_args.output,
-            legacy_column_names=legacy_column_names,
         )
         report_execution_time(start_time)
     else:
         raise InputError(f"Required arguments for {cli_args.command} command are missing.")
-
-
-def handle_mulrf_distance(cli_args):
-    """Deprecated alias of SpeciesCluster_Distance; writes the old column names."""
-    logging.getLogger("phylotracer.MulRF_Distance").warning(
-        "MulRF_Distance is a deprecated name and will be removed in a later version: the value is a rooted "
-        "species-cluster distance, not the MulRF distance. Use 'PhyloTracer SpeciesCluster_Distance' "
-        "(same options, same numbers; columns species_cluster_distance, "
-        "maximum_possible_species_cluster_distance, normalized_species_cluster_distance). "
-        "This run writes the old column names."
-    )
-    handle_species_cluster_distance(cli_args, legacy_column_names=True)
 
 
 def handle_ortho_filter_lb(cli_args):
@@ -617,6 +601,13 @@ def handle_ortho_filter_mono(cli_args):
     ):
         if cli_args.remove_clusters and cli_args.method != "nested":
             raise InputError("--remove_clusters applies only to --method nested.")
+        if cli_args.method == "purity":
+            logger.warning(
+                "--method purity is the earlier rule, kept to reproduce old results. Whether it removes a "
+                "misplaced gene depends on clade size: in simulation it removed a single misplaced gene only "
+                "when the clade held about 9-18 genes (purity_cutoff 0.95). Use the default --method nested "
+                "for new analyses."
+            )
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
@@ -1084,7 +1075,6 @@ COMMAND_HANDLERS = {
     'BranchLength_NumericConverter': handle_branch_length_numeric_converter,
     'Phylo_Rooter': handle_phylo_rooter,
     'SpeciesCluster_Distance': handle_species_cluster_distance,
-    'MulRF_Distance': handle_mulrf_distance,  # deprecated alias
     'OrthoFilter_LB': handle_ortho_filter_lb,
     'OrthoFilter_Mono': handle_ortho_filter_mono,
     'TreeTopology_Summarizer': handle_tree_topology_summarizer,
@@ -1105,7 +1095,6 @@ DEFAULT_OUTPUT_DIRS = {
     "BranchLength_NumericConverter": "converter_tree",
     "Phylo_Rooter": "rooted_trees",
     "SpeciesCluster_Distance": "species_cluster_distance",
-    "MulRF_Distance": "mulrf_distance",
     "OrthoFilter_LB": "orthofilter_lb",
     "OrthoFilter_Mono": "orthofilter_mono",
     "TreeTopology_Summarizer": "tree_topology_summarizer",

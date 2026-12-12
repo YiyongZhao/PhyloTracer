@@ -24,6 +24,12 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **`MulRF_Distance` removed** (command, module `phylotracer.MulRF_Distance` and the old column names). It was a
+  deprecated alias of `SpeciesCluster_Distance`: the value is a rooted species-cluster distance, not the MulRF
+  distance. Use `PhyloTracer SpeciesCluster_Distance`; the numbers are the same, the columns are
+  `species_cluster_distance`, `maximum_possible_species_cluster_distance`, `normalized_species_cluster_distance`.
+- **OrthoFilter_Mono `--method purity` now logs a warning** that it is the earlier, clade-size-dependent rule
+  and that `--method nested` (default) is recommended.
 - **HaploFinder: `--cluster_file`, `--n_permutations` and `--p_threshold` removed.** They were hidden from
   `--help` and had no effect on any result (accepted with a deprecation warning); a command line that still
   uses them now stops with "unrecognized arguments". The unused p-value helpers `_binomial_p_value` and

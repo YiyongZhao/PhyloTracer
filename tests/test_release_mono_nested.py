@@ -164,3 +164,23 @@ def test_unlisted_genes_stay_unlabeled(tmp_path):
     f = tmp_path / "taxa"
     f.write_text("a\tX\n\nb\tY\n")
     assert read_gene_to_lineage(str(f)) == {"a": "X", "b": "Y"}
+
+
+def test_purity_method_warns_that_it_is_the_earlier_rule(tmp_path):
+    from phylotracer import Phylo_Tracer as cli_module
+    from types import SimpleNamespace
+    from unittest import mock
+    args = SimpleNamespace(input_GF_list="gf", input_imap="imap", input_taxa="taxa", input_sps_tree="sp",
+                           purity_cutoff=0.95, max_remove_fraction=0.5, remove_clusters=False, method="purity",
+                           visual=False, support_cutoff=70)
+    with mock.patch.multiple(cli_module, gene_id_transfer=mock.Mock(return_value=({}, {}, {}, {})),
+                             read_and_return_dict=mock.Mock(return_value={}), read_gene_to_lineage=mock.Mock(return_value={}),
+                             read_phylo_tree=mock.Mock(), rename_input_tre=mock.Mock(), prune_main_Mono=mock.Mock(),
+                             report_execution_time=mock.Mock()):
+        with mock.patch.object(cli_module.logger, "warning") as warn:
+            cli_module.handle_ortho_filter_mono(args)
+            assert any("--method purity is the earlier rule" in str(c.args[0]) for c in warn.call_args_list)
+            warn.reset_mock()
+            args.method = "nested"
+            cli_module.handle_ortho_filter_mono(args)
+            assert not any("purity" in str(c.args[0]) for c in warn.call_args_list)

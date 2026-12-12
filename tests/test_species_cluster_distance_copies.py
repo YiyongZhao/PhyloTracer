@@ -1,4 +1,4 @@
-"""Species-cluster distance (MulRF_Distance) must not count gene copies of one
+"""Species-cluster distance (SpeciesCluster_Distance) must not count gene copies of one
 species as topological conflict.
 
 Background (review 2026-12-05, A7/A15): a node grouping copies of a single
@@ -14,14 +14,14 @@ import random
 import pytest
 from ete3 import Tree
 
-from phylotracer.MulRF_Distance import compute_mulrf, compute_mulrf_between_gene_trees
+from phylotracer.SpeciesCluster_Distance import compute_species_cluster_distance, compute_species_cluster_distance_between_gene_trees
 
 SP = Tree("((A,B),(C,D));")
 
 
 def _d(newick):
     t = Tree(newick)
-    return compute_mulrf(t, SP, {l: l.split("_")[0] for l in t.get_leaf_names()})["normalized_mulrf"]
+    return compute_species_cluster_distance(t, SP, {l: l.split("_")[0] for l in t.get_leaf_names()})["normalized_distance"]
 
 
 def test_concordant_multicopy_tree_has_zero_distance():
@@ -53,12 +53,12 @@ def test_duplication_only_trees_are_concordant():
                 for i in range(k):
                     leaf.add_child(name=f"{name}_{i+1}")
         imap = {l: l.split("_")[0] for l in g.get_leaf_names()}
-        assert compute_mulrf(g, sp, imap)["normalized_mulrf"] == 0
+        assert compute_species_cluster_distance(g, sp, imap)["normalized_distance"] == 0
 
 
 def test_mode1_gene_vs_gene_ignores_single_species_clusters():
     t1 = Tree("(((A_1,A_2),B_1),(C_1,D_1));")
     t2 = Tree("((A_1,B_1),(C_1,(D_1,D_2)));")
     m = {l: l.split("_")[0] for t in (t1, t2) for l in t.get_leaf_names()}
-    r = compute_mulrf_between_gene_trees(t1, t2, m, m)
-    assert r["normalized_mulrf_distance"] == 0
+    r = compute_species_cluster_distance_between_gene_trees(t1, t2, m, m)
+    assert r["normalized_species_cluster_distance"] == 0
