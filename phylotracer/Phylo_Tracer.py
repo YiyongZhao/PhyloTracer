@@ -301,6 +301,7 @@ GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded
 GD_Detector_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference (species-tree levels) between the node to which the GD clade maps\nand the LCA of the species found in both child clades, default = 1')
 GD_Detector_parser.add_argument('--gdtype_mode', choices=['relaxed', 'strict'], default='relaxed', help='GD type mode: relaxed (species overlap only) or strict (overlap + depth constraint), default = relaxed')
+GD_Detector_parser.add_argument('--ils_check', action='store_true', default=False, help='Add the columns gd_type_ils_checked and ils_check_note to gd_result_relaxed.txt (relaxed mode only; default: off).\nA lineage typed single-copy (AXBB/AABX) counts as carrying both copies when one of its species has two genes under the GD node;\nit is labelled uncertain when its species have genes just outside the GD node, and a GD nested in another GD of the same level is uncertain.\nTested on simulated WGDs with incomplete lineage sorting; lineage-specific small duplications are read as retained copies.\nThe default columns and gd_type_relaxed.tsv are unchanged.')
 GD_Detector_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Detector_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # GD_Visualizer command
@@ -354,6 +355,7 @@ GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
 GD_Loss_Tracker_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
 GD_Loss_Tracker_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1.\nUse the same five detection values as GD_Detector so both outputs describe the same events\n(join them on Tree ID + GD node).')
+GD_Loss_Tracker_parser.add_argument('--ils_check', action='store_true', default=False, help='Add the columns "Species loss type (ILS check)" and "ILS check note" to gd_loss.csv (default: off).\nA species with more genes under the GD node than retained copies is given that many copies (at most 2); a species whose genes lie just outside\nthe GD node is uncertain, and so is every species of a GD nested in another GD of the same level.\nTested on simulated WGDs with incomplete lineage sorting; it then agrees with plain per-species gene counts. Other columns and tables are unchanged.')
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
@@ -804,6 +806,8 @@ def handle_gd_detector(cli_args):
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         output_file = f"gd_result_{cli_args.gdtype_mode}.txt"
+        if cli_args.ils_check and cli_args.gdtype_mode != "relaxed":
+            raise InputError("--ils_check is defined for --gdtype_mode relaxed only.")
         write_gene_duplication_results(
             output_file,
             tre_dic,
@@ -818,6 +822,7 @@ def handle_gd_detector(cli_args):
             cli_args.deepvar,
             gdtype_mode=cli_args.gdtype_mode,
             threads=cli_args.threads,
+            ils_check=cli_args.ils_check,
         )
         report_execution_time(start_time)
     else:
@@ -882,6 +887,7 @@ def handle_gd_loss_tracker(cli_args):
             dup_species_proportion=cli_args.dup_species_proportion,
             dup_species_num=cli_args.dup_species_num,
             deepvar=cli_args.deepvar,
+            ils_check=cli_args.ils_check,
         )
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(
