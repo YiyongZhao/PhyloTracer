@@ -10,11 +10,11 @@ Key changes vs original
    now topology-aware rather than len(tags).
 2. Chromosome-pair projection inference — inferred from collinear-block coverage instead
    of the chr1*ratio==chr2 numeric rule.
-3. Local conversion-zone detection — corrected signal polarity (red→blue→red),
-   keeps legacy compatibility parameters for historical statistical tests,
-   and requires min_pairs threshold.
-4. Gene-pair sorting — 2-D sort on both chromosomes' coordinates to ensure
-   genuine collinear ordering before zone scanning.
+3. Candidate conversion-like zones (not independently validated) — runs of
+   >= 3 signal-colour pairs (red→blue→red polarity, from the projection) with
+   background on both sides; no significance test.
+4. Gene-pair sorting — pairs are sorted along species_a; species_b position
+   only breaks ties.
 5. Duplication nodes — handles arbitrary subtree sizes (removes len==3/4 cap),
    emits a WARNING for skipped trees.
 """
@@ -1400,24 +1400,38 @@ def find_gene_conversion(
     min_pairs: int = 10,
     mode: str = "auto",
 ) -> list:
-    """Collect supported chromosome pairs to scan for local conversion islands.
+    """Collect the chromosome pairs to scan for candidate conversion-like zones.
 
-    Gene conversion is defined downstream as a local continuous blue interval
-    interrupting a red collinear background (red→blue→red). Therefore this
-    function deliberately does not require chromosome-wide blue enrichment:
-    such a filter would discard the expected red-dominant chromosome pairs
-    before local islands can be scanned.
+    A zone is defined downstream (``find_conversion_zones_with_ids_to_file``)
+    as a local run of signal-colour pairs whose background has the expected
+    colour (red→blue→red). This function therefore does not
+    require chromosome-wide blue enrichment: such a filter would discard the
+    expected red-dominant chromosome pairs before local runs can be scanned.
 
     Parameters
     ----------
     homolog_pairs : list of (chr_a, chr_b)
-        Output of infer_homolog_pairs_from_collinearity.
+        Chromosome pairs eligible for scanning: the confident projections
+        returned by ``confident_projection_pairs``, or the pairs read by
+        ``read_homolog_pair_map`` when ``generate_dotplot`` is given a map.
     min_pairs : int
-        Minimum number of gene pairs on a chromosome pair to scan.
+        Minimum number of gene pairs on a chromosome pair to scan it
+        (``--min_conv_pairs``).
     """
-    all_colors = [c for c in dict_gd.values() if c in ("red", "blue")]
-    total_global = len(all_colors)
-    bg_blue_rate = all_colors.count("blue") / total_global if total_global > 0 else 0.0
+    # dict_gd holds each pair under both "a:b" and "b:a" (read_haplofinder_pairs);
+    # count every gene pair once.
+    seen_pairs = set()
+    n_blue = 0
+    for pair_key, color in dict_gd.items():
+        if color not in ("red", "blue"):
+            continue
+        key = frozenset(pair_key.split(":", 1))
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        n_blue += color == "blue"
+    total_global = len(seen_pairs)
+    bg_blue_rate = n_blue / total_global if total_global > 0 else 0.0
     logger.info(
         "Genome-wide blue rate: %.3f  (total pairs=%d)", bg_blue_rate, total_global
     )
@@ -1472,10 +1486,11 @@ def find_gene_pair_info(
     dict_gff2: dict,
     file_label: str,
 ) -> list:
-    """Collect and sort gene pairs for significant conversion blocks.
+    """Collect the gene pairs of the chromosome pairs queued for zone scanning.
 
-    Fix: 2-D sort on (chr_a, start_a, chr_b, start_b) instead of single-axis.
-    This ensures collinear ordering on both chromosomes before zone scanning.
+    Pairs are sorted by (chr_a, start_a, chr_b, start_b), i.e. along
+    species_a, with species_b position only as a tie-breaker. This order is
+    not guaranteed to be collinear on species_b.
     """
     # Build set of target chromosome pairs for faster filtering
     target_chr_pairs = {(block["chr_a"], block["chr_b"]) for block in gene_conversion_list}
@@ -1499,7 +1514,6 @@ def find_gene_pair_info(
             continue
         sort_lst.append((gene_a, gene_b, color, chr_a, start_a, chr_b, start_b))
 
-    # 2-D sort: primary on chr_a position, secondary on chr_b position
     sort_lst.sort(key=lambda x: (x[3], x[4], x[5], x[6]))
     return sort_lst
 
@@ -1632,12 +1646,7 @@ def find_conversion_zones_with_ids_to_file(
             if sig_run_len >= 3:
                 local_start = end_bg1
                 local_end = start_bg2
-                pair_zones.append((local_start, local_end, start_sig, end_sig, sig_run_len))
-                logger.info(
-                    "Conversion zone %d: %s&%s  %s=%d  [idx %d-%d]",
-                    zone_id_start + len(pair_zones), chrom1, chrom2,
-                    label, sig_run_len, start_sig, end_sig,
-                )
+                pair_zones.append((local_start, local_end, start_sig, end_sig, sig_run_len, label))
 
             i = start_bg2
 
@@ -1661,7 +1670,7 @@ def find_conversion_zones_with_ids_to_file(
         local_zones = _scan_chromosome_pair(local_data, chrom1, chrom2, zone_id, mode=mode,
                                             chrs_per_subgenome=chrs_per_subgenome)
 
-        for l_start, l_end, _l_sb, _l_eb, blen in local_zones:
+        for l_start, l_end, l_sb, l_eb, blen, label in local_zones:
             # Keep only indices belonging to this chromosome pair. A global
             # start:end slice would include interleaved rows from other target
             # chromosomes and incorrectly assign them to this zone.
@@ -1670,6 +1679,11 @@ def find_conversion_zones_with_ids_to_file(
                 for local_idx in range(l_start, l_end + 1)
             ]
             all_conversion_zones.append((zone_id, zone_indices, blen))
+            # log the id the zone gets in the output table
+            logger.info(
+                "Conversion zone %d: %s&%s  %s=%d  [idx %d-%d]",
+                zone_id, chrom1, chrom2, label, blen, l_sb, l_eb,
+            )
             zone_id += 1
 
     logger.info("Detected %d conversion zones", len(all_conversion_zones))
