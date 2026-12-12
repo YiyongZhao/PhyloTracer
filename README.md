@@ -671,16 +671,19 @@ Optional parameters:
                             HeaderName is used as the displayed column title (recommended: Family, Order, Clade; avoid spaces/special chars)
                             Meaning: each file is one categorical layer (family/order/clade)
                             Example files in 09_Tree_Visualizer: Family.imap, Order.imap, Clade.imap
-                            Note: for species-tree family-duplication mapping, the first file in --gene_categories is used as the family map
+                            Note: for species-tree family-duplication mapping, the first file in --gene_categories is used as the family map;
+                            a family is marked at a species-tree node only for a gene duplication (GD rule of GD_Detector, thresholds
+                            --gd_support ... --deepvar below) at which the family has genes in both GD child clades
     --input_sps_tree        Species tree file in Newick format
     --heatmap_matrix        Gene-associated numeric matrix file (recommended: .txt/.tsv tab-delimited; also supports .csv/.xls/.xlsx), genes as row index.
+                            Rows are matched to genes by exact ID; a gene that is not a row gets empty cells.
                             Values should be in the range [0, 100]; normalize your data before input if needed.
     --visual_gd             If set, overlay predicted GD nodes on gene-tree figures, default = False
-    --gd_support            Minimum support of a GD candidate node used by --visual_gd (range: 0-100), default = 50
-    --subclade_support      Minimum support required in GD child subclades used by --visual_gd (range: 0-100), default = 0
-    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd (range: 0-1), default = 0
-    --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2
-    --deepvar               Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1
+    --gd_support            Minimum support of a GD candidate node used by --visual_gd and the species-tree family map (range: 0-100), default = 50
+    --subclade_support      Minimum support required in GD child subclades used by --visual_gd and the species-tree family map (range: 0-100), default = 0
+    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and the species-tree family map (range: 0-1), default = 0
+    --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd and the species-tree family map, default = 2
+    --deepvar               Maximum depth difference used by --visual_gd and the species-tree family map (same meaning as in GD_Detector), default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Tree_Visualizer --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap
@@ -735,7 +738,8 @@ Output columns of gd_type_<mode>.tsv (one row per internal species-tree node):
 Description:
     To visualize gene duplication detection results and integrate findings onto the species tree
 Required parameters:
-    --input_sps_tree        Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk)
+    --input_sps_tree        Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk).
+                            The run stops with an error if a GD level of --gd_result is not a node of this tree.
     --gd_result             GD result table produced by GD_Detector
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:

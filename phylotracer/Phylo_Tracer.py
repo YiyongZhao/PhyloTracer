@@ -280,13 +280,13 @@ Tree_Visualizer_parser.add_argument(
 Tree_Visualizer_parser.add_argument('--keep_branch', metavar='0|1', choices=['0', '1'], help='Whether to preserve branch lengths in plotting: 1=yes, 0=no')
 Tree_Visualizer_parser.add_argument('--tree_style', metavar='r|c', choices=['r', 'c'], default='r', help='Tree layout style: r=rectangular, c=circular')
 Tree_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', help='Species tree file in Newick format')
-Tree_Visualizer_parser.add_argument('--heatmap_matrix', metavar='MATRIX_FILE', help='Gene-associated numeric matrix file (recommended: .txt/.tsv tab-delimited; also supports .csv/.xls/.xlsx), genes as row index')
+Tree_Visualizer_parser.add_argument('--heatmap_matrix', metavar='MATRIX_FILE', help='Gene-associated numeric matrix file (recommended: .txt/.tsv tab-delimited; also supports .csv/.xls/.xlsx), genes as row index (exact gene IDs; a gene that is not a row gets empty cells)')
 Tree_Visualizer_parser.add_argument('--visual_gd', action='store_true', help='If set, overlay predicted GD nodes on gene-tree figures, default = False')
-Tree_Visualizer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Minimum support of a GD candidate node used by --visual_gd (accepted range: 0-100), default = 50')
-Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='Minimum support required in GD child subclades used by --visual_gd (accepted range: 0-100), default = 0')
-Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd (same meaning as in GD_Detector; range: 0-1), default = 0')
-Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2')
-Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1')
+Tree_Visualizer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Minimum support of a GD candidate node used by --visual_gd and by the species-tree family map (accepted range: 0-100), default = 50')
+Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='Minimum support required in GD child subclades used by --visual_gd and by the species-tree family map (accepted range: 0-100), default = 0')
+Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector; range: 0-1), default = 0')
+Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd and by the species-tree family map, default = 2')
+Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector), default = 1')
 Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Detector command
@@ -309,7 +309,7 @@ GD_Visualizer_parser = subparsers.add_parser(
     formatter_class=CustomHelpFormatter,
     epilog='Example:\n  PhyloTracer GD_Visualizer --input_sps_tree numed_sptree.nwk --gd_result gd_result_relaxed.txt --input_imap gene2sps.imap'
 )
-GD_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk)')
+GD_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Numbered species tree file in Newick format (use the numbered tree output from GD_Detector, e.g., numed_sptree.nwk); the run stops with an error if a GD level of --gd_result is not a node of this tree')
 GD_Visualizer_parser.add_argument('--gd_result', metavar='GD_RESULT', required=True, help='GD result table produced by GD_Detector')
 GD_Visualizer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Output PDF path, default = <gd_result_basename>.pdf')
