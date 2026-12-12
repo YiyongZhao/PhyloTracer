@@ -21,8 +21,13 @@ Definitions for one accepted duplication node ``d`` (accepted = returned by
 
 GD type (relaxed coverage): a child lineage that the default rule covers with
 fewer than two copies is counted as carrying both copies when one of its
-species has two or more genes under ``d``; a lineage that is still single-copy
-but has genes of its species outside ``d`` gives ``uncertain``.
+species has two or more copies under ``d``; a lineage that is still single-copy
+but has genes of its species outside ``d`` gives ``uncertain``. Copies are
+counted after monophyly masking (Yang & Smith 2014): every clade under ``d``
+whose genes all belong to one species counts as one copy. Two sister genes of
+one species are a species-specific (terminal) duplication; under DLCoal
+(Rasmussen & Kellis 2012) ILS between the two WGD copies cannot make them
+sisters, so they are not read as the second copy.
 
 Tested against simulations with known retention (5_revision/39_gd_type_and_loss_ils):
 small-scale duplications inside one lineage are read as retained copies, so the
@@ -52,6 +57,20 @@ def ils_context(dup_node, accepted_nodes):
     while envelope.up is not None and id(envelope.up) not in accepted:
         envelope = envelope.up
     return inner, envelope
+
+
+def _masked_copy_count(clade):
+    """Copies per species under ``clade``: each maximal single-species clade counts once."""
+    species_of = {}
+    for node in clade.traverse("postorder"):
+        if node.is_leaf():
+            species_of[node] = {node.name.split("_")[0]}
+        else:
+            species_of[node] = set().union(*(species_of[c] for c in node.children))
+    return Counter(
+        next(iter(species_of[node]))
+        for node in clade.iter_leaves(is_leaf_fn=lambda n: len(species_of[n]) == 1)
+    )
 
 
 def _type_from_levels(level_a, level_b):
@@ -90,13 +109,14 @@ def classify_gd_ils_checked(clade, raw_model, lineage_a, lineage_b, accepted_nod
     if inner:
         return ILS_UNCERTAIN, "nested_same_level", []
     in_count = Counter(get_species_list(clade))
+    copy_count = _masked_copy_count(clade)
     env_count = Counter(get_species_list(envelope))
     levels = []
     corrected, outside = [], []
     for slots, lineage in ((raw_model[0:2], lineage_a), (raw_model[2:4], lineage_b)):
         level = sum(1 for x in slots if x != "X")
         species = set(lineage.get_leaf_names())
-        if level < 2 and any(in_count[s] >= 2 for s in species):
+        if level < 2 and any(copy_count[s] >= 2 for s in species):
             level = 2
             corrected.append(lineage.name)
         if level < 2 and any(env_count[s] > in_count[s] for s in species):
