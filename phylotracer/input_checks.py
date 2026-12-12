@@ -59,7 +59,7 @@ EXPECTED_SKIP_CATEGORIES = (
     "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
     "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
     "not_single_copy",              # TreeTopology_Summarizer needs one gene per species
-    "single_species",               # TreeTopology_Summarizer: one species has no topology
+    "single_species",               # one species: no topology (TreeTopology_Summarizer), one gene: no orthologs (Ortho_Retriever)
 )
 SKIP_ERRORS_OPTION = "--skip_trees_with_errors"
 

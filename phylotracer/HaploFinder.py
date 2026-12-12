@@ -23,6 +23,7 @@ Key changes vs original
 import gc
 import importlib
 import logging
+import math
 import os
 import re
 import sys
@@ -48,6 +49,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     support_passes,
 )
+from phylotracer.input_checks import InputError, read_name_list
 from phylotracer.Ortho_Retriever import (
     extract_tree,
     iterator,
@@ -68,55 +70,96 @@ logging.getLogger("fontTools").setLevel(logging.WARNING)
 # ======================================================
 
 
-def read_gff(fn: str) -> Tuple[list, dict]:
-    """Read a simplified GFF-like file.
+def _is_number(text: str, integer: bool = False) -> bool:
+    try:
+        value = int(text) if integer else float(text)
+    except ValueError:
+        return False
+    return integer or math.isfinite(value)
+
+
+def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
+    """Read a WGDI-style gene position file.
+
+    Columns: chromosome, gene ID, start, end, strand, order (gene index on the
+    chromosome); further columns are kept. A line with fewer than six columns
+    or an empty one among them, a start or end that is not an integer, an order
+    that is not a number, a gene listed again with other values, or a file
+    without genes stops the run (``InputError`` naming ``option``, file and line).
 
     Returns
     -------
     (data_list, gene_dict)
-        gene_dict maps gene_id → [chr, start, end, strand, ?]
+        gene_dict maps gene_id → [chr, start, end, strand, order]
     """
-    data, data_dict = [], {}
+    data, data_dict, first_line = [], {}, {}
     with open(fn, "r", encoding="utf-8") as f:
         for line_no, line in enumerate(f, start=1):
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 continue
             parts = stripped.split("\t")
-            if len(parts) < 6:
-                logger.warning(
-                    "Skipping malformed GFF row in %s at line %d: "
-                    "expected >=6 columns, got %d",
-                    fn, line_no, len(parts),
+            where = f"{option}: {fn}, line {line_no}"
+            if len(parts) < 6 or not all(p.strip() for p in parts[:6]):
+                raise InputError(
+                    f"{where}: expected six non-empty tab-separated columns (chromosome, gene ID, "
+                    f"start, end, strand, order), found {stripped[:80]!r}"
                 )
-                continue
+            if not (_is_number(parts[2], integer=True) and _is_number(parts[3], integer=True)):
+                raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}")
+            if not _is_number(parts[5]):
+                raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}")
             gene_id = parts[1]
             gene_info = [parts[0], parts[2], parts[3], parts[4], parts[5]]
+            if gene_id in data_dict and data_dict[gene_id] != gene_info:
+                raise InputError(
+                    f"{option}: {fn}: gene '{gene_id}' has other positions on line {first_line[gene_id]} "
+                    f"and on line {line_no}"
+                )
+            first_line.setdefault(gene_id, line_no)
             data_dict[gene_id] = gene_info
             data.append(parts)
+    if not data:
+        raise InputError(f"{option}: {fn} lists no genes")
     return data, data_dict
 
 
-def read_lens(fn: str, chrs: Optional[str] = None) -> list:
-    """Read chromosome length data with optional filtering."""
-    data = []
-    chrs_lst = None
-    if chrs:
-        with open(chrs, "r", encoding="utf-8") as f:
-            chrs_lst = {i.strip() for i in f if i.strip()}
+def read_lens(fn: str, chrs: Optional[str] = None, option: str = "lens file",
+              chrs_option: str = "chromosome list") -> list:
+    """Read chromosome lengths (chromosome, length [, ...]) with optional filtering.
+
+    ``chrs`` is a file with one chromosome name per line; only those
+    chromosomes are returned. A line with fewer than two columns or an empty
+    one, a length that is not a positive number, a chromosome listed twice, a
+    file without chromosomes or an empty ``chrs`` list stops the run
+    (``InputError`` naming ``option`` / ``chrs_option``, file and line).
+    """
+    data, first_line = [], {}
+    chrs_lst = set(read_name_list(chrs, chrs_option, "chromosome")) if chrs else None
     with open(fn, "r", encoding="utf-8") as fp:
         for line_no, row in enumerate(fp, start=1):
             stripped = row.strip()
             if not stripped or stripped.startswith("#"):
                 continue
             parts = stripped.split("\t")
-            if len(parts) < 2:
-                logger.warning(
-                    "Skipping malformed lens row in %s at line %d", fn, line_no
+            where = f"{option}: {fn}, line {line_no}"
+            if len(parts) < 2 or not parts[0].strip() or not parts[1].strip():
+                raise InputError(
+                    f"{where}: expected two non-empty tab-separated columns (chromosome, length), "
+                    f"found {stripped[:80]!r}"
                 )
-                continue
+            if not (_is_number(parts[1]) and float(parts[1]) > 0):
+                raise InputError(f"{where}: the length must be a positive number: {stripped[:80]!r}")
+            if parts[0] in first_line:
+                raise InputError(
+                    f"{option}: {fn}: chromosome '{parts[0]}' is listed on line {first_line[parts[0]]} "
+                    f"and again on line {line_no}"
+                )
+            first_line[parts[0]] = line_no
             if chrs_lst is None or parts[0] in chrs_lst:
                 data.append([parts[0], parts[1]])
+    if not first_line:
+        raise InputError(f"{option}: {fn} lists no chromosomes")
     return data
 
 
@@ -895,14 +938,14 @@ def generate_dotplot(
     t1 = time.time()
     logger.info("Dotplot of %s starting", file_name)
 
-    gff_1, dict_gff1 = read_gff(gff1)
-    gff_2, dict_gff2 = read_gff(gff2)
+    gff_1, dict_gff1 = read_gff(gff1, "--species_a_gff")
+    gff_2, dict_gff2 = read_gff(gff2, "--species_b_gff")
 
     # Analysis: all chromosomes. Display: the --visual_chr_* subsets, if given.
-    lens_1 = read_lens(lens1)
-    lens_2 = read_lens(lens2)
-    plot_lens_1 = read_lens(lens1, target_chr1) if target_chr1 else lens_1
-    plot_lens_2 = read_lens(lens2, target_chr2) if target_chr2 else lens_2
+    lens_1 = read_lens(lens1, option="--species_a_lens")
+    lens_2 = read_lens(lens2, option="--species_b_lens")
+    plot_lens_1 = read_lens(lens1, target_chr1, "--species_a_lens", "--visual_chr_a") if target_chr1 else lens_1
+    plot_lens_2 = read_lens(lens2, target_chr2, "--species_b_lens", "--visual_chr_b") if target_chr2 else lens_2
     if bool(target_chr1) != bool(target_chr2):
         logger.info(
             "Only %s was given: the dotplot shows the listed %s chromosomes against all %s chromosomes.",
@@ -1819,6 +1862,12 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
      voucher2taxa_dic, taxa2voucher_dic) = gene_id_transfer(imap)
+    named = [("--species_a", sp1), ("--species_b", sp2)]
+    if parental_sps and hyb_sps:
+        named += [("--hyb_sps", hyb_sps)] + [("--parental_sps", s) for s in parental_sps]
+    unknown = [f"{option} {name}" for option, name in named if name not in taxa2voucher_dic]
+    if unknown:
+        raise InputError(f"species not in --input_imap {imap}: {', '.join(unknown)}")
     rename_sp1 = taxa2voucher_dic[sp1]
     rename_sp2 = taxa2voucher_dic[sp2]
     renamed_sptree = rename_input_tre(
@@ -2160,7 +2209,7 @@ def split_sequences(
                 if sub not in (None, "", ".", "unknown"):
                     arh_sub[gene_id] = sub
 
-    gff_1, dict_gff1 = read_gff(gff)
+    gff_1, dict_gff1 = read_gff(gff, "--species_b_gff")
     _ = gff_1
     all_sequences = read_fasta(input_fasta)
     os.makedirs(output_dir, exist_ok=True)

@@ -67,6 +67,8 @@ from phylotracer.GD_Visualizer import gd_visualizer_main
 from phylotracer.HaploFinder import (
     generate_dotplot,
     process_gd_result,
+    read_gff,
+    read_lens,
     split_sequences,
 )
 from phylotracer.Hybrid_Tracer import hyde_main
@@ -1061,6 +1063,11 @@ def handle_hybrid_visualizer(cli_args):
 
 def handle_haplofinder(cli_args):
     start_time = time.time()
+    # the position files are checked before the gene-tree step, which can take long
+    read_gff(cli_args.species_a_gff, "--species_a_gff")
+    read_gff(cli_args.species_b_gff, "--species_b_gff")
+    read_lens(cli_args.species_a_lens, cli_args.visual_chr_a, "--species_a_lens", "--visual_chr_a")
+    read_lens(cli_args.species_b_lens, cli_args.visual_chr_b, "--species_b_lens", "--visual_chr_b")
     parental_sps = cli_args.parental_sps.split() if cli_args.parental_sps else None
     hyb_sps = cli_args.hyb_sps if cli_args.hyb_sps else None
 
