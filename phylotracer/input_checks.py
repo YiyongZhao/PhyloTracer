@@ -56,6 +56,7 @@ EXPECTED_SKIP_CATEGORIES = (
     "species_not_in_species_tree",  # reconciling commands
     "unrooted_gene_tree",           # root with more than two children where a rooted tree is needed
     "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
+    "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
 )
 SKIP_ERRORS_OPTION = "--skip_trees_with_errors"
 

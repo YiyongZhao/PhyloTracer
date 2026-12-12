@@ -264,6 +264,10 @@ modules give different (corrected) results; see Changed and Fixed.
   P < 0.05 / m with m the triples of the same HyDe run (one GD node, `--split_groups` batch and
   outgroup species), so the Bonferroni correction is per run and depends on `--split_groups`; the
   filter itself is unchanged.
+- **OrthoFilter_LB skips trees without branch lengths** (audit round 2). ete3 reads missing
+  lengths as 1, so RRBR and SRBR measured node depth and could remove the deepest tips of a
+  cladogram. Such trees are now listed in `skipped_trees.tsv` with the new expected category
+  `no_branch_lengths`; trees with lengths are filtered as before.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
