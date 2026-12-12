@@ -296,6 +296,9 @@ modules give different (corrected) results; see Changed and Fixed.
 - **Hand-checked tests for HaploFinder conversion zones** (audit round 2). Eight colour
   sequences pin the scanner rule (island of at least three pairs flanked on both sides; a shared
   flank counts for both islands). Test only.
+- **HaploFinder binomial tail no longer underflows to 0** (audit round 2). `_binomial_p_value`
+  returned 0 for P(X >= k) when k lies far below n * p (true value ~1); it now sums the tail in
+  log space. The helper is not called by the current zone scanner, so no output changes.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version

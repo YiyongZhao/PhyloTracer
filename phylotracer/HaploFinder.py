@@ -28,7 +28,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from math import exp, lgamma, log
+from math import exp, fsum, lgamma, log
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib
@@ -1416,20 +1416,15 @@ def _binomial_p_value(blue_count: int, total: int, background_blue_rate: float) 
     p = background_blue_rate
     k = blue_count
 
-    log_pmf_k = (
-        lgamma(total + 1)
-        - lgamma(k + 1)
-        - lgamma(total - k + 1)
-        + k * log(p)
-        + (total - k) * log(1 - p)
-    )
-    pmf = exp(log_pmf_k)
-    tail = pmf
-
-    for j in range(k, total):
-        pmf *= ((total - j) / (j + 1)) * (p / (1 - p))
-        tail += pmf
-
+    # log-sum-exp over j = k..total: starting a recurrence at P(X = k) gave a
+    # tail of 0 when that term underflows (k far below total * p, true tail ~1)
+    log_terms = [
+        lgamma(total + 1) - lgamma(j + 1) - lgamma(total - j + 1)
+        + j * log(p) + (total - j) * log(1 - p)
+        for j in range(k, total + 1)
+    ]
+    peak = max(log_terms)
+    tail = exp(peak) * fsum(exp(t - peak) for t in log_terms)
     return max(0.0, min(1.0, tail))
 
 
