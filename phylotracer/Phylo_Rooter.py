@@ -1,11 +1,18 @@
 """
 Gene-tree rooting for the PhyloTracer pipeline (Phylo_Rooter).
 
-Each gene tree is rooted on its outgroup, the smaller species clade at the
-deepest species-tree split that the tree spans: on the branch that separates
-exactly the outgroup genes when there is one, otherwise by the outgroup rule
-of OrthoFinder (S_IO/S_AD). A tree for which the rule finds no candidate
-branch is rooted on the branch with the fewest duplications x 2 + losses.
+A gene tree whose genes span the species-tree root split and whose genes of
+the smaller root side form one side of a branch (the "outgroup") is rooted on
+that branch; with --outgroup, the branch of the given outgroup species when
+there is one. Every other tree is rooted on the branch with the highest EBc
+score (``rooter_ebc``): the log-probability of its duplication/loss
+reconciliation under per-branch rates learned from the run's own trees, plus a
+molecular-clock term, weighted as learned from the same trees. A run with
+fewer than 20 trees to learn from (``rooter_ebc.MIN_CONFIDENT_TREES``) uses the
+earlier rules instead: the outgroup branch of the outgroup at the deepest
+species-tree split the tree spans, else the outgroup rule of OrthoFinder
+(S_IO/S_AD), else the branch with the fewest duplications x 2 + losses.
+Remaining ties between candidate roots are broken by the input gene names.
 """
 
 from dataclasses import dataclass
@@ -36,6 +43,8 @@ from phylotracer.input_checks import (
 )
 from phylotracer.parallel import map_ordered
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
+from phylotracer.Ortho_Retriever import _suppress_unary_nodes
+from phylotracer import rooter_ebc
 
 # --------------------------
 # 1. Helper Functions
@@ -478,7 +487,7 @@ def _split_candidate(tree: object, split: frozenset) -> _RootCandidate:
     raise ValueError("split is not a branch of the tree")
 
 
-def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object):
+def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object, original=None):
     """Root of a gene tree with no branch that separates exactly the outgroup genes.
 
     Genes are labelled outgroup (species in ``outgroup_species``) or ingroup.
@@ -490,8 +499,9 @@ def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object
     species tree (the ingroup clade is the species-tree clade of all species of
     the tree and of ``outgroup_species``, less the outgroup). The highest score
     wins; tied candidates are ordered by the duplication + loss cost (2D+L) of
-    the LCA reconciliation, then by their sorted leaf names. Nodes of degree
-    other than three give no candidate.
+    the LCA reconciliation, then by their sorted gene names (``original``:
+    internal leaf name -> input gene name, so that the order does not depend
+    on the imap line order). Nodes of degree other than three give no candidate.
 
     Returns ``None`` when there is no candidate, else a dict with ``candidate``,
     ``score``, ``n_tied`` (candidates within 1e-12 of the best score) and
@@ -514,7 +524,8 @@ def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object
         return None
 
     all_leaves = frozenset(leaves)
-    first = min(leaves)
+    okey = _original_key(original)
+    first = min(leaves, key=okey)
 
     def canonical(side):
         return frozenset(all_leaves - side) if first in side else frozenset(side)
@@ -547,7 +558,8 @@ def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object
     if len(tied) > 1:
         def order(split):
             candidate = _split_candidate(tree, split)
-            return (_duplication_loss_cost(_materialize_root_candidate(tree, candidate), species_tree), sorted(split))
+            return (_duplication_loss_cost(_materialize_root_candidate(tree, candidate), species_tree),
+                    sorted(okey(name) for name in split))
         tied.sort(key=order)
     return {
         "candidate": _split_candidate(tree, tied[0]),
@@ -559,13 +571,20 @@ def outgroup_rule_root(tree: object, outgroup_species: set, species_tree: object
 
 
 
-def _min_duplication_loss_root(tree: object, species_tree: object):
+def _original_key(original):
+    """Sort key of an internal leaf name: the input gene name (``original``: internal -> input name)."""
+    if not original:
+        return lambda name: name
+    return lambda name: original.get(name, name)
+
+
+def _min_duplication_loss_root(tree: object, species_tree: object, original=None):
     """Root on the branch with the fewest duplications x 2 + losses (fallback without an outgroup root).
 
     LCA reconciliation on ``species_tree`` (as ``_duplication_loss_cost``) for the tree rooted on every
     branch, from one reconciliation of each side of every branch (linear in the number of branches).
-    Ties go to the sorted leaf names of the side without the smallest leaf name, as in
-    ``outgroup_rule_root``. Returns ``None`` for fewer than three leaves, else a dict with
+    Ties go to the sorted gene names (``original``, as in ``outgroup_rule_root``) of the side without
+    the smallest gene name. Returns ``None`` for fewer than three leaves, else a dict with
     ``candidate``, ``cost``, ``n_tied`` and ``gap`` (second-lowest minus lowest cost: 0 for a tie,
     ``nan`` with a single branch).
     """
@@ -624,7 +643,8 @@ def _min_duplication_loss_root(tree: object, species_tree: object):
             parts.append(up[parent])
         up[node] = parts[0] if len(parts) == 1 else combine(parts)
     all_leaves = frozenset(leaves)
-    first = min(leaves)
+    okey = _original_key(original)
+    first = min(leaves, key=okey)
     content = tree.get_cached_content(store_attr="name")
     costs = {}
     for node in tree.traverse("preorder"):
@@ -636,7 +656,7 @@ def _min_duplication_loss_root(tree: object, species_tree: object):
         side = frozenset(content[node])
         split = frozenset(all_leaves - side) if first in side else side
         costs[split] = (2 * dups + losses, sorted(content[node]))
-    ranked = sorted(costs.items(), key=lambda item: (item[1][0], sorted(item[0])))
+    ranked = sorted(costs.items(), key=lambda item: (item[1][0], sorted(okey(name) for name in item[0])))
     best_split, (best_cost, side_names) = ranked[0]
     n_tied = sum(1 for _s, (c, _n) in ranked if c == best_cost)
     return {
@@ -689,8 +709,18 @@ def root_one_tree(
     dir_path: str,
     manual_outgroup=None,
     species_names=None,
+    ebc_model=None,
 ):
     """Root one gene tree, write ``<tree_id>.nwk`` and return its ``stat_matrix.csv`` row.
+
+    With ``ebc_model`` (``learn_ebc_model``, learned from the run): a tree
+    whose outgroup is the smaller side of the species-tree root split (outgroup
+    layer 1) or the ``--outgroup`` species, and whose outgroup genes form one
+    side of a branch, is rooted there (``outgroup``); every other tree on the
+    branch with the highest EBc score (``ebc``; ``score_gap`` = best minus
+    second-best score, ``ambiguous`` = 1 for a tie). Without a model (fewer
+    than ``rooter_ebc.MIN_CONFIDENT_TREES`` trees to learn from, or a species
+    tree whose root is not binary) the rules below are used unchanged.
 
     If one branch separates exactly the genes of the outgroup species, the
     tree is rooted there (``root_method`` = ``outgroup``). Otherwise the
@@ -714,13 +744,14 @@ def root_one_tree(
     ``ambiguous`` (1 when the best candidate is tied).
     """
 
-    # 1. Read and initial processing
-    Phylo_t0 = read_phylo_tree(tree_path)
+    # 1. Read and initial processing (nodes with a single child are removed, as Ortho_Retriever does)
+    Phylo_t0 = _suppress_unary_nodes(read_phylo_tree(tree_path))
     Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
     Phylo_t2 = rename_input_tre(Phylo_t1, gene_to_new_name)
 
     # 2. Handle simple cases
     if len(get_species_set(Phylo_t2)) == 1 or len(get_species_list(Phylo_t2)) <= 3:
+        _canonical_child_order(Phylo_t2, new_name_to_gene)
         rename_output_tre(
             Phylo_t2,
             new_name_to_gene,
@@ -742,6 +773,7 @@ def root_one_tree(
         best_tree.resolve_polytomy(recursive=True)
         # before the leaves are renamed back
         conflict = outgroup_layer_conflict(best_tree, outgroup["species"], outgroup["second"])
+        _canonical_child_order(best_tree, new_name_to_gene)
         rename_output_tre(
             best_tree,
             new_name_to_gene,
@@ -763,15 +795,106 @@ def root_one_tree(
         }
 
     clean = _clean_outgroup_candidate(Phylo_t2, dynamic_basal_set)
-    if clean is not None:
+    if clean is not None and (ebc_model is None or outgroup["layer"] in (1, "manual")):
         return _write_root(clean, "outgroup")
-    ruled = outgroup_rule_root(Phylo_t2, dynamic_basal_set, renamed_species_tree)
+    if ebc_model is not None:
+        graph = rooter_ebc.GeneGraph.from_tree(_unroot_keep_lengths(Phylo_t2))
+        side, margin, n_tied = rooter_ebc.best_branch(graph, ebc_model["index"], ebc_model, new_name_to_gene)
+        gap = "NA" if np.isnan(margin) else round(margin, 6)
+        return _write_root(_split_candidate(Phylo_t2, frozenset(side)), "ebc", gap, int(n_tied > 1))
+    ruled = outgroup_rule_root(Phylo_t2, dynamic_basal_set, renamed_species_tree, new_name_to_gene)
     if ruled is not None:
         gap = "NA" if np.isnan(ruled["gap"]) else ruled["gap"]
         return _write_root(ruled["candidate"], "outgroup_rule", gap, int(ruled["n_tied"] > 1))
-    lowest = _min_duplication_loss_root(Phylo_t2, renamed_species_tree)
+    lowest = _min_duplication_loss_root(Phylo_t2, renamed_species_tree, new_name_to_gene)
     gap = "NA" if np.isnan(lowest["gap"]) else lowest["gap"]
     return _write_root(lowest["candidate"], "duplication_loss", gap, int(lowest["n_tied"] > 1))
+
+
+def _canonical_child_order(tree: object, original: dict) -> None:
+    """Order the children of every node by the smallest input gene name below them (in place).
+
+    The written Newick string then depends only on the rooted tree and the input gene names, not on the
+    child order of the input file or the imap line order.
+    """
+    smallest = {}
+    for node in tree.traverse("postorder"):
+        if node.is_leaf():
+            smallest[node] = original.get(node.name, node.name)
+        else:
+            node.children.sort(key=lambda child: smallest[child])
+            smallest[node] = smallest[node.children[0]]
+
+
+_LEARNING_CONTEXT: dict = {}
+
+
+def _init_learning_worker(gene_to_new_name, renamed_species_tree):
+    _LEARNING_CONTEXT.clear()
+    _LEARNING_CONTEXT.update(gene_to_new_name=gene_to_new_name,
+                             index=rooter_ebc.SpeciesIndex(renamed_species_tree))
+
+
+def _confident_record(tree_path):
+    """``rooter_ebc.confident_record`` of one input tree (internal names), or ``None``."""
+    context = _LEARNING_CONTEXT
+    tree = _suppress_unary_nodes(read_phylo_tree(tree_path))
+    renamed = rename_input_tre(_unroot_keep_lengths(tree), context["gene_to_new_name"])
+    if len(get_species_set(renamed)) == 1 or len(get_species_list(renamed)) <= 3:
+        return None
+    if not set(get_species_list(renamed)) <= set(context["index"].bit):
+        return None
+    return rooter_ebc.confident_record(rooter_ebc.GeneGraph.from_tree(renamed), context["index"])
+
+
+def _learning_counts_task(item):
+    """``(counts at the confident branch, has a training example)`` of one tree, or ``None``."""
+    _tree_id, tree_path = item
+    try:
+        record = _confident_record(tree_path)
+    except Exception:
+        return None          # the rooting pass reports and skips the tree
+    return None if record is None else (record[0], record[1] is not None)
+
+
+def _learning_example_task(item):
+    """Training-example features of one confident tree under the rates of the other half of the run."""
+    _tree_id, tree_path, rates = item
+    _counts, example = _confident_record(tree_path)
+    return rooter_ebc.example_features(example, _LEARNING_CONTEXT["index"], rates)
+
+
+def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tree: object, threads: int = 1):
+    """EBc model of one run, or ``None`` (then the earlier rooting rules are used).
+
+    Trees are taken in sorted tree-ID order (the result does not depend on the input order or on
+    ``threads``). Pass 1: reconciliation counts of the confident trees -> rates (all trees, and each half:
+    even / odd rank). Pass 2: features of the training examples of each half under the rates of the other
+    half -> weights (``rooter_ebc.fit_weights``).
+    """
+    if len(renamed_species_tree.children) != 2:
+        logger.info("EBc not used: the species tree root is not binary; trees are rooted by the outgroup rules.")
+        return None
+    items = sorted(tree_dict.items())
+    init = dict(initializer=_init_learning_worker, initargs=(gene_to_new_name, renamed_species_tree))
+    found = [(item, r) for item, r in zip(items, map_ordered(_learning_counts_task, items, threads=threads, **init))
+             if r is not None]
+    if len(found) < rooter_ebc.MIN_CONFIDENT_TREES:
+        logger.warning(
+            "EBc not used: only %d gene tree(s) span the species-tree root with a clean root branch (fewer than %d); "
+            "trees are rooted by the outgroup rules and the fewest duplications x 2 + losses.",
+            len(found), rooter_ebc.MIN_CONFIDENT_TREES)
+        return None
+    index = rooter_ebc.SpeciesIndex(renamed_species_tree)
+    rates = rooter_ebc.estimate_rates([r[0] for _item, r in found], index.n)
+    halves = [rooter_ebc.estimate_rates([r[0] for _item, r in found[h::2]], index.n) for h in (0, 1)]
+    jobs = [(item[0], item[1], halves[1 - rank % 2]) for rank, (item, r) in enumerate(found) if r[1]]
+    features = list(map_ordered(_learning_example_task, jobs, threads=threads, **init))
+    weights = rooter_ebc.fit_weights(features)
+    logger.info("EBc learned from %d gene trees (%d training examples): weight reconciliation %.4g, clock %.4g.",
+                len(found), len(features), weights[0], weights[1])
+    return {"rates": rates, "weights": weights, "index": index, "n_confident": len(found),
+            "n_examples": len(features)}
 
 
 def _warn_polytomies(tree_dict: dict) -> list:
@@ -806,7 +929,7 @@ _ROOTING_CONTEXT: dict = {}
 
 
 def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, dir_path,
-                         manual_outgroup=None, species_names=None):
+                         manual_outgroup=None, species_names=None, ebc_model=None):
     """Store what every tree needs; runs once per worker process."""
     _ROOTING_CONTEXT.clear()
     _ROOTING_CONTEXT.update(
@@ -816,6 +939,7 @@ def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tre
         dir_path=dir_path,
         manual_outgroup=manual_outgroup,
         species_names=species_names,
+        ebc_model=ebc_model,
     )
 
 
@@ -833,6 +957,7 @@ def _root_tree_task(item):
             context["dir_path"],
             manual_outgroup=context.get("manual_outgroup"),
             species_names=context.get("species_names"),
+            ebc_model=context.get("ebc_model"),
         )
     except Exception as exc:
         # one unusable tree must not stop the batch
@@ -850,7 +975,10 @@ def root_main(
     manual_outgroup=None,
     species_names=None,
 ) -> None:
-    """Root gene trees on their outgroup (see ``root_one_tree``).
+    """Root gene trees (see the module docstring and ``root_one_tree``).
+
+    First pass: the EBc model is learned from all trees (``learn_ebc_model``);
+    second pass: every tree is rooted.
 
     Args:
         tree_dict (dict): Mapping from tree identifiers to tree file paths.
@@ -890,6 +1018,7 @@ def root_main(
     stat_matrix = []
 
     _warn_polytomies(tree_dict)
+    ebc_model = learn_ebc_model(tree_dict, gene_to_new_name, renamed_species_tree, threads)
 
     try:
         results = map_ordered(
@@ -898,7 +1027,7 @@ def root_main(
             threads=threads,
             initializer=_init_rooting_worker,
             initargs=(gene_to_new_name, new_name_to_gene, renamed_species_tree, dir_path,
-                      manual_outgroup, species_names),
+                      manual_outgroup, species_names, ebc_model),
         )
         basis_rows = []
         for tree_id, tree_path, record, skip_reason in results:
@@ -926,12 +1055,12 @@ def root_main(
             for row in basis_rows:
                 handle.write("\t".join(str(x) for x in row) + "\n")
         counts = {b: sum(1 for row in basis_rows if row[1] == b)
-                  for b in ("outgroup", "outgroup_rule", "duplication_loss", "unscored", "skipped")}
+                  for b in ("outgroup", "ebc", "outgroup_rule", "duplication_loss", "unscored", "skipped")}
         logger.info(
-            "Root basis: outgroup %d, outgroup_rule %d, duplication_loss %d, unscored %d, skipped %d "
+            "Root basis: outgroup %d, ebc %d, outgroup_rule %d, duplication_loss %d, unscored %d, skipped %d "
             "(root_basis.tsv)",
-            counts["outgroup"], counts["outgroup_rule"], counts["duplication_loss"], counts["unscored"],
-            counts["skipped"],
+            counts["outgroup"], counts["ebc"], counts["outgroup_rule"], counts["duplication_loss"],
+            counts["unscored"], counts["skipped"],
         )
 
         if manual_outgroup:
