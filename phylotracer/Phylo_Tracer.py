@@ -207,7 +207,11 @@ TREE_COMPARATOR_DESCRIPTION = (
     'the species tree (mode 2). --metric species_rf (default): rooted species-cluster distance; every internal '
     'node gives the set of species below it, restricted to the shared species (copies of a species count once); '
     'the distance is the number of such clusters found in only one of the two trees. It is not the MulRF '
-    'distance. Every pair gets a row: no shared species gives NA; a maximum of 0 gives a normalized distance of NA.'
+    'distance. --metric mulrf: every gene copy is a leaf; RF for two single-copy trees, MulRF (Chaudhary et al. '
+    '2013) for a multi-copy against a single-copy tree (mode 2: against the species tree), and the edge-side '
+    'multiset distance (a lower bound of the multi-labelled-tree RF) for two multi-copy trees; unrooted unless '
+    '--rooted. MulRF is above 0 for a duplication even without any conflict (see copy_structure_term). Every pair '
+    'gets a row: no shared species gives NA; a maximum of 0 gives a normalized distance of NA.'
 )
 Tree_Comparator_parser = subparsers.add_parser(
     'Tree_Comparator',
@@ -221,8 +225,8 @@ Tree_Comparator_parser.add_argument('--mode', choices=['1', '2'], required=True,
 Tree_Comparator_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Tree_Comparator_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Tree_Comparator_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=False, help='Species tree file in Newick format (required when --mode 2)')
-Tree_Comparator_parser.add_argument('--metric', choices=list(TREE_COMPARATOR_METRICS), default='species_rf', help='Distance: species_rf (default) = rooted species-cluster distance (copies of a species count once)')
-Tree_Comparator_parser.add_argument('--rooted', action='store_true', help='Rooted (cluster) variant; species_rf is always rooted')
+Tree_Comparator_parser.add_argument('--metric', choices=list(TREE_COMPARATOR_METRICS), default='species_rf', help='Distance: species_rf (default) = rooted species-cluster distance (copies of a species count once); mulrf = RF / MulRF / edge-side multiset distance on gene copies')
+Tree_Comparator_parser.add_argument('--rooted', action='store_true', help='mulrf: compare rooted clusters instead of unrooted splits (default unrooted). species_rf is always rooted')
 Tree_Comparator_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes, default = 1. The output file is byte-identical for any value')
 Tree_Comparator_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory (files tree_comparator_mode1.tsv / tree_comparator_mode2.tsv). default: tree_comparator/ in the current working directory')
 
