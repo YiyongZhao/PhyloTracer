@@ -184,19 +184,24 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
         Exception: If parsing fails for any other reason.
 
     Assumptions:
-        The file has no header and at least two columns per row.
+        The file has no header and at least two columns per row. Keys and
+        values are returned as text exactly as written (no numeric conversion).
     """
     if not os.path.exists(filename):
         raise FileNotFoundError(f"File not found: {filename}")
 
     try:
-        df = pd.read_csv(filename, sep=separator, header=None)
+        # Every field is text: without dtype=str a column holding only numbers
+        # became int/float (gene "001" -> 1, species "3702" -> 3702) and "NA"
+        # became NaN, so leaves no longer matched the map (audit 2026-12-11).
+        df = pd.read_csv(filename, sep=separator, header=None, dtype=str, keep_default_na=False)
         if df.empty:
             raise ValueError("Mapping file is empty")
         if 1 not in df.columns and separator == "\t":
             # Fallback for legacy mapping files using generic whitespace
             # delimiters instead of tabs.
-            df = pd.read_csv(filename, sep=r"\s+", header=None, engine="python")
+            df = pd.read_csv(filename, sep=r"\s+", header=None, engine="python",
+                             dtype=str, keep_default_na=False)
         if 1 not in df.columns:
             raise ValueError(
                 "Mapping file must contain at least two columns "

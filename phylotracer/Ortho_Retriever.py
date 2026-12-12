@@ -53,8 +53,9 @@ def rename_len_dic(len_dic: dict, gene2new_named_gene_dic: dict) -> dict:
     -----------
     Only genes present in ``gene2new_named_gene_dic`` are retained.
     """
+    # Mapping files are read as text; lengths are compared as numbers.
     return {
-        gene2new_named_gene_dic[key]: value
+        gene2new_named_gene_dic[key]: float(value)
         for key, value in len_dic.items()
         if key in gene2new_named_gene_dic.keys()
     }

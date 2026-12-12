@@ -896,12 +896,25 @@ def handle_gd_loss_visualizer(cli_args):
         raise InputError("Required arguments for GD_Loss_Visualizer command are missing.")
 
 
+def _read_gene_lengths(path):
+    """Gene to length map; mapping files are read as text, lengths must be numbers."""
+    lengths = {}
+    for gene, value in read_and_return_dict(path).items():
+        try:
+            lengths[gene] = float(value)
+        except ValueError:
+            raise InputError(
+                f"--input_gene_length: {path}: length of gene '{gene}' is not a number: {value!r}"
+            ) from None
+    return lengths
+
+
 def handle_ortho_retriever(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_gene_length:
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, _ = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        len_dic = read_and_return_dict(cli_args.input_gene_length)
+        len_dic = _read_gene_lengths(cli_args.input_gene_length)
         renamed_len_dic = rename_len_dic(len_dic, gene2new_named_gene_dic)
         split_main(
             tre_dic,
