@@ -10,6 +10,10 @@ keep their names and order except where inserted as noted below. Several
 modules give different (corrected) results; see Changed and Fixed.
 
 ### Added
+- **GD_Detector `GD_clades` and `GD_clade_ratio`** in `gd_type_<mode>.tsv` (after `GD_ratio`): the
+  number and share of mapped gene-tree clades that hold at least one duplication (at most 100 %; the
+  measure used to place WGDs, e.g. MAPS). `GD_ratio` keeps its meaning (GD events per clade). Example 10:
+  only the two new columns change (S13: GD_ratio 26.89 %, GD_clade_ratio 16.39 %).
 - **Phylo_Rooter `--root_mode outgroup_first`**: a tree with a branch that separates exactly the
   genes of the outgroup species is rooted on it; only the other trees are scored. `root_basis.tsv`
   records the basis of every root. The default (`score`) is unchanged. README section "Outgroup-first

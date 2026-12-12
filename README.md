@@ -723,6 +723,9 @@ Output columns of gd_type_<mode>.tsv (one row per internal species-tree node):
     GD_ratio                GD / NUM as a percentage: GD events per mapped clade, not the share of clades
                             with a GD. It can exceed 100 % when duplications are nested at one node
                             (two successive duplications in one clade give GD 2, NUM 1, GD_ratio 200 %).
+    GD_clades               Number of the NUM clades that hold at least one GD event
+    GD_clade_ratio          GD_clades / NUM as a percentage: the share of mapped clades with a duplication
+                            (at most 100 %; the measure used to place WGDs, e.g. MAPS, Li et al. 2015)
     AABB, AXBB, AABX, Complex   GD events of each type at the node
 ```
 ### GD_Visualizer

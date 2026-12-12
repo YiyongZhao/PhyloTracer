@@ -377,7 +377,9 @@ Output:
     - ``gd_type_relaxed.tsv`` (or ``gd_type_strict.tsv``)      GD counts per species-tree node:
       ``GD`` (GD events), ``NUM`` (gene-tree clades mapped to the node; nested clades with the same
       mapping count once), ``GD_ratio`` (GD / NUM, GD events per mapped clade; can exceed 100 % when
-      duplications are nested) and the counts of each GD type.
+      duplications are nested), ``GD_clades`` (mapped clades holding at least one GD event),
+      ``GD_clade_ratio`` (GD_clades / NUM, the share of mapped clades with a duplication; at most
+      100 %, the measure used to place WGDs, e.g. MAPS, Li et al. 2015) and the counts of each GD type.
     - ``numed_sptree.nwk``                                       Numbered species tree for use with GD_Visualizer.
 
 Example:

@@ -102,6 +102,7 @@ def write_gene_duplication_results(
     gd_type_dict: dict[str, list[str]] = {}
     gd_clade_count: dict[str, int] = {}
     gd_num_dict: dict[str, int] = {}
+    gd_clades_with_gd: dict[str, int] = {}
 
     gd_num = 1
     pbar = tqdm(total=len(tree_paths), desc="Processing trees", unit="tree")
@@ -148,6 +149,8 @@ def write_gene_duplication_results(
 
             for level in result["clade_levels"]:
                 gd_clade_count[level] = gd_clade_count.get(level, 0) + 1
+            for level in result["gd_clade_levels"]:
+                gd_clades_with_gd[level] = gd_clades_with_gd.get(level, 0) + 1
             for level, gd_type_for_output, row_tails in result["gd_events"]:
                 gd_num_dict[level] = gd_num_dict.get(level, 0) + 1
                 gd_type_dict.setdefault(level, []).append(gd_type_for_output)
@@ -164,6 +167,8 @@ def write_gene_duplication_results(
         clade_count = gd_clade_count[node_name]
         ratio = gd_num / clade_count if clade_count else 0
         ratio_str = f"{ratio * 100:.2f}%" if ratio else "0.00%"
+        clades_with_gd = gd_clades_with_gd.get(node_name, 0)
+        clade_ratio = clades_with_gd / clade_count if clade_count else 0
 
         type_counter = Counter(gd_type_dict.get(node_name, []))
 
@@ -173,6 +178,8 @@ def write_gene_duplication_results(
                 "GD": gd_num,
                 "NUM": clade_count,
                 "GD_ratio": ratio_str,
+                "GD_clades": clades_with_gd,
+                "GD_clade_ratio": f"{clade_ratio * 100:.2f}%",
                 "AABB": type_counter.get("AABB", 0),
                 "AXBB": type_counter.get("AXBB", 0),
                 "AABX": type_counter.get("AABX", 0),
@@ -184,7 +191,8 @@ def write_gene_duplication_results(
     # empty list) the table is written with its header only instead of failing.
     df = pd.DataFrame(
         rows,
-        columns=["Newick_label", "GD", "NUM", "GD_ratio", "AABB", "AXBB", "AABX", "Complex"],
+        columns=["Newick_label", "GD", "NUM", "GD_ratio", "GD_clades", "GD_clade_ratio",
+                 "AABB", "AXBB", "AABX", "Complex"],
     )
     if df.empty:
         logger.warning(
@@ -242,6 +250,11 @@ def analyse_gene_tree(
     ``clade_levels``
         One species-tree level per mapped clade of the gene tree (the ``NUM``
         column of ``gd_type_<mode>.tsv`` counts these).
+    ``gd_clade_levels``
+        One species-tree level per mapped clade (as counted in ``clade_levels``)
+        that holds at least one duplication; nested duplications with the same
+        mapping fall in one clade, so the clade is listed once
+        (``GD_clades`` of ``gd_type_<mode>.tsv``).
     ``gd_events``
         One ``(level, gd_type, row_tails)`` triple per duplication, in postorder.
         ``row_tails`` are the result rows without the leading tree ID and GD
@@ -257,6 +270,7 @@ def analyse_gene_tree(
                 "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter"
             ),
             "clade_levels": [],
+            "gd_clade_levels": [],
             "gd_events": [],
         }
 
@@ -287,7 +301,15 @@ def analyse_gene_tree(
             continue
         clade_levels.append(level)
 
+    def _chain_top(node):
+        # the mapped clade a duplication belongs to: the top of its chain of
+        # nested clades with the same mapping (the unit NUM counts)
+        while node.up is not None and getattr(node.up, "map", None) == node.map:
+            node = node.up
+        return node
+
     gd_events = []
+    gd_clade_tops = {}
     for clade in dup_node_list:
         species_set = get_species_set(species_tree & clade.map)
         child_a, child_b = clade.get_children()
@@ -333,8 +355,14 @@ def analyse_gene_tree(
                 f"{clade.name}\t{single_copy_label}"
             )
         gd_events.append((level_key, gd_type_for_output, row_tails))
+        gd_clade_tops[id(_chain_top(clade))] = level_key
 
-    return {"skip_reason": None, "clade_levels": clade_levels, "gd_events": gd_events}
+    return {
+        "skip_reason": None,
+        "clade_levels": clade_levels,
+        "gd_clade_levels": list(gd_clade_tops.values()),
+        "gd_events": gd_events,
+    }
 
 
 # ======================================================
