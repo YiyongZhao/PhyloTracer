@@ -139,6 +139,12 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **BranchLength_NumericConverter: README corrected; warning for lengths written as 0** (smoke test
+  2026-12-12). The README said the converter preserved the input notation (decimal or scientific); it
+  always writes fixed-point decimals with `--decimal_place` digits, and scientific notation is
+  converted. The README now says so. The numbers are unchanged, but a non-zero length that becomes 0 at
+  the chosen precision (`1e-05` with 4 decimals -> `0.0000`) now gives a warning naming the tree and
+  the number of such branches.
 - **Format tools no longer invent support values** (smoke test 2026-12-12). For a tree without any
   support value, ete3 holds its default support 1.0 on every internal node; `PhyloSupport_Scaler` wrote
   it as `100`, and `BranchLength_NumericConverter` and `PhyloTree_CollapseExpand` as `1`. The absence of
