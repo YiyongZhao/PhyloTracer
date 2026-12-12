@@ -73,6 +73,14 @@ modules give different (corrected) results; see Changed and Fixed.
   55 -> 8 s, 1,000 genes 108 -> 10 s, 2,000 genes 2,459 -> 323 s (median of 3); `composite_fallback`
   2,000 genes 389 -> 33 s. A tree with many outgroup genes still scores every outgroup candidate (number of
   candidates x tree size).
+- **Ortho_Retriever is 3-59 times faster, with the same output** (byte-identical on 400 simulated trees of
+  100-2000 tips, with and without `--add_outgroup` / `--input_synteny_blocks`, and on example 14). Each gene tree
+  is read and rooted once (it was re-read from disk for every ortholog group and every paralog subtree); a group
+  is cut from that tree by copying only the nodes ete3's `prune` keeps, with ete3's branch-length additions
+  replayed in the same order; the species-overlap duplication scan builds the species sets once from the leaves
+  up. 200 trees of 100-2000 tips: 23-31 min -> 42-48 s (with `--add_outgroup`, which also re-read the tree per
+  group: 41-53 min -> 48-54 s); 10 trees of 2000 tips: 199 s -> 7.6 s; 10 trees of 500 tips:
+  12.6 s -> 3.7 s (including ~2 s start-up). Peak memory unchanged.
 - **`SpeciesCluster_Distance` renamed `Tree_Comparator`** (the old name is removed: "invalid choice"; module
   `phylotracer.Tree_Comparator`, example folder `02_Tree_Comparator`). The algorithm is chosen with `--metric`;
   the default `species_rf` gives the same numbers. Output: `--output FILE` is replaced by `--output_dir DIR`

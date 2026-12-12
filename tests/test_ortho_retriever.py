@@ -579,3 +579,208 @@ class TestSplitMainIntegration:
         assert lines[0].startswith("tre_name\tgf_id\t")
         assert len(lines) > 1
         assert any("\tok" in line or "\tskip_no_valid_outgroup" in line for line in lines[1:])
+
+
+# =============================================
+# Speed helpers: pruned copies and duplication pairs give the ete3 results
+# =============================================
+
+def _random_gene_tree(rng, n_leaves, n_species, polytomy=False, unrooted=False):
+    """Random PhyloTree with species-coded leaf names (first 3 characters = species)."""
+    from ete3 import PhyloTree
+
+    def build(k):
+        if k == 1:
+            sp = f"S{rng.randrange(n_species):02d}"
+            return f"{sp}_{rng.randrange(10**9)}:{rng.uniform(0.001, 0.5)!r}"
+        if polytomy and k >= 3 and rng.random() < 0.15:
+            a = rng.randint(1, k - 2)
+            b = rng.randint(1, k - a - 1)
+            parts = [build(a), build(b), build(k - a - b)]
+        else:
+            a = rng.randint(1, k - 1)
+            parts = [build(a), build(k - a)]
+        return f"({','.join(parts)}){rng.randint(0, 100)}:{rng.uniform(0.001, 0.5)!r}"
+
+    tree = PhyloTree(build(n_leaves) + ";", format=0)
+    if unrooted and n_leaves >= 3:
+        tree.unroot()
+    return tree
+
+
+def _node_records(tree):
+    """Every node's attributes (links as child counts) in preorder, floats exact."""
+    records = []
+    for node in tree.traverse("preorder"):
+        attributes = {
+            key: (repr(value) if isinstance(value, float) else value)
+            for key, value in node.__dict__.items()
+            if key not in ("_children", "_up", "_speciesFunction")
+        }
+        attributes["features"] = sorted(attributes["features"])
+        attributes["_n_children"] = len(node.children)
+        attributes["_species_function"] = getattr(node._speciesFunction, "__name__", None)
+        records.append(attributes)
+    return records
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+class TestPrunedCopyMatchesEte3Prune:
+    def _check(self, tree, names):
+        from phylotracer.Ortho_Retriever import _PruneSource
+
+        before = tree.write(format=0, dist_formatter="%.17g")
+        expected = tree.copy()
+        expected.prune(list(names), preserve_branch_length=True)
+        got = _PruneSource(tree).pruned_copy(names)
+        assert _node_records(got) == _node_records(expected)
+        assert got.write(format=0, dist_formatter="%.17g") == expected.write(format=0, dist_formatter="%.17g")
+        assert got.up is None
+        assert tree.write(format=0, dist_formatter="%.17g") == before  # source unchanged
+
+    def test_random_trees_and_subsets(self):
+        import random
+
+        rng = random.Random(20261212)
+        for case in range(120):
+            tree = _random_gene_tree(
+                rng, rng.randint(2, 60), rng.randint(1, 8),
+                polytomy=case % 3 == 0, unrooted=case % 4 == 0,
+            )
+            leaves = tree.get_leaf_names()
+            for _ in range(4):
+                k = rng.randint(2, len(leaves)) if len(leaves) >= 2 else 2
+                if len(leaves) < 2:
+                    break
+                self._check(tree, set(rng.sample(leaves, k)))
+
+    def test_all_pairs_on_a_small_tree(self):
+        from ete3 import PhyloTree
+
+        tree = PhyloTree("(((A:0.1,B:0.2)90:0.3,(C:0.4,D:0.5)80:0.6)70:0.7,(E:0.8,F:0.9)60:1.1);", format=0)
+        for pair in combinations(tree.get_leaf_names(), 2):
+            self._check(tree, list(pair))
+        self._check(tree, tree.get_leaf_names())
+
+    def test_edge_cases_use_the_ete3_path(self):
+        from ete3 import PhyloTree
+        from phylotracer.Ortho_Retriever import _PruneSource
+
+        tree = PhyloTree("((A:1,B:2)X:3,(C:4,A2:5)Y:6);", format=1)
+        source = _PruneSource(tree)
+        # one name: ete3 keeps the root and that leaf
+        expected = tree.copy()
+        expected.prune(["A"], preserve_branch_length=True)
+        assert source.pruned_copy(["A"]).write(format=1) == expected.write(format=1)
+        # internal node requested
+        self._check(tree, ["X", "C"])
+        # missing name: same error as ete3
+        with pytest.raises(ValueError):
+            source.pruned_copy(["A", "missing"])
+        # ambiguous name: same error as ete3
+        ambiguous = PhyloTree("((A:1,B:2)A:3,(C:4,D:5):6);", format=1)
+        with pytest.raises(Exception, match="Ambiguous"):
+            _PruneSource(ambiguous).pruned_copy(["A", "C"])
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+class TestFindTreDupPairsMatchesFindTreDup:
+    @staticmethod
+    def _as_sets(pairs):
+        return [tuple(frozenset(side.split(",")) for side in pair.split("<=>")) for pair in pairs]
+
+    def test_random_trees(self):
+        import random
+
+        from phylotracer import find_tre_dup
+        from phylotracer.Ortho_Retriever import _find_tre_dup_pairs
+
+        rng = random.Random(7)
+        for _ in range(150):
+            tree = _random_gene_tree(rng, rng.randint(2, 80), rng.randint(1, 10))
+            got_pairs, got_leaves = _find_tre_dup_pairs(tree)
+            exp_pairs, exp_leaves = find_tre_dup(tree.copy())
+            assert self._as_sets(got_pairs) == self._as_sets(exp_pairs)
+            assert got_leaves == exp_leaves
+
+    def test_errors_match(self):
+        from ete3 import PhyloTree, Tree
+
+        from phylotracer import find_tre_dup
+        from phylotracer.Ortho_Retriever import _find_tre_dup_pairs
+
+        cases = [
+            PhyloTree("((AAA_1,AAA_2,BBB_1),(BBB_2,CCC_1));"),   # polytomy below the root
+            PhyloTree("(AAA_1,BBB_1,CCC_1);"),                   # unrooted
+        ]
+        single_child = PhyloTree("((AAA_1,BBB_1),(CCC_1,DDD_1));")
+        (single_child & "CCC_1").up.remove_child(single_child & "DDD_1")
+        cases.append(single_child)
+        for tree in cases:
+            with pytest.raises(Exception) as expected:
+                find_tre_dup(tree.copy())
+            with pytest.raises(type(expected.value)) as got:
+                _find_tre_dup_pairs(tree)
+            assert str(got.value) == str(expected.value)
+        with pytest.raises(ValueError):
+            _find_tre_dup_pairs(Tree("((A,B),C);"))
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_get_single_copy_trees_same_with_and_without_preread_tree(tmp_path):
+    """Passing the rooted tree gives the trees the per-group file reads gave."""
+    import random
+
+    from phylotracer import is_rooted, read_phylo_tree, rename_input_tre, root_tre_with_midpoint_outgroup
+    from phylotracer.Ortho_Retriever import get_single_copy_trees
+
+    rng = random.Random(3)
+    for case in range(12):
+        tree = _random_gene_tree(rng, rng.randint(20, 120), rng.randint(3, 8), unrooted=case % 2 == 1)
+        path = tmp_path / f"t{case}.nwk"
+        path.write_text(tree.write(format=0, dist_formatter="%.17g") + "\n")
+        genes = [leaf.name for leaf in tree]
+        counters = {}
+        gene2new = {}
+        for gene in sorted(genes):
+            counters[gene[:3]] = counters.get(gene[:3], 0) + 1
+            gene2new[gene] = f"{gene[:3]}_{counters[gene[:3]]}"
+        new2gene = {v: k for k, v in gene2new.items()}
+        lengths = {gene2new[g]: float(rng.choice([500, 1000])) for g in genes}
+        rooted = read_phylo_tree(str(path))
+        if not is_rooted(rooted):
+            rooted = root_tre_with_midpoint_outgroup(rooted)
+        args = (lengths, gene2new, new2gene, str(path), f"T{case}")
+        old = get_single_copy_trees(rename_input_tre(rooted, gene2new), *args)
+        new = get_single_copy_trees(rename_input_tre(rooted, gene2new), *args, rooted_tree=rooted)
+        assert [(n, t.write(format=0, dist_formatter="%.17g")) for n, t in new] == \
+            [(n, t.write(format=0, dist_formatter="%.17g")) for n, t in old]
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_outgroup_selection_and_combined_tree_same_with_tree_source():
+    import random
+
+    from phylotracer.Ortho_Retriever import _PruneSource, build_rooted_combined_tree, select_outgroup_genes
+
+    rng = random.Random(11)
+    for _ in range(60):
+        tree = _random_gene_tree(rng, rng.randint(4, 70), rng.randint(2, 9))
+        gene_to_species = {leaf: leaf.split("_")[0] for leaf in tree.get_leaf_names()}
+        source = _PruneSource(tree)
+        before = tree.write(format=0, dist_formatter="%.17g")
+        leaves = tree.get_leaf_names()
+        for _ in range(5):
+            ingroup = rng.sample(leaves, rng.randint(1, len(leaves)))
+            expected = select_outgroup_genes(ingroup, tree, gene_to_species)
+            assert select_outgroup_genes(ingroup, tree, gene_to_species, tree_source=source) == expected
+            if expected:
+                old = tree.copy()
+                old.prune(list(dict.fromkeys(ingroup + expected)), preserve_branch_length=True)
+                if len(expected) == 1:
+                    old.set_outgroup(old & expected[0])
+                else:
+                    old.set_outgroup(old.get_common_ancestor(expected))
+                new = build_rooted_combined_tree(tree, ingroup, expected, tree_source=source)
+                assert new.write(format=0, dist_formatter="%.17g") == old.write(format=0, dist_formatter="%.17g")
+        assert tree.write(format=0, dist_formatter="%.17g") == before

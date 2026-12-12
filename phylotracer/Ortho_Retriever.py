@@ -7,18 +7,19 @@ extracts single-copy subtrees, and writes summary tables for downstream use.
 
 from __future__ import annotations
 
+import copy as _copy_module
 import logging
 import re
 import math
 import hashlib
 import os
 import sqlite3
-from collections import defaultdict
+import types
+from collections import defaultdict, deque
 from pathlib import Path
 
 from phylotracer.input_checks import record_skipped_tree
 from phylotracer import (
-    find_tre_dup,
     is_rooted,
     read_phylo_tree,
     rename_input_tre,
@@ -107,6 +108,254 @@ def extract_tree(ev_seqs: set, Phylo_t: object) -> object:
     return Phylo_t
 
 
+_SHARED_ATTRIBUTE_TYPES = (str, int, float, bool, type(None), types.FunctionType)
+
+
+def _copy_node_attributes(node: object) -> object:
+    """Return a detached node whose attributes equal those of a pickle copy of ``node``.
+
+    Children and parent links are left empty. Immutable values and functions are
+    shared (pickle keeps the same values and refers to functions by name); a set
+    of strings (the ``features`` set) is copied as a new set; any other
+    attribute value is deep-copied.
+    """
+    new_node = object.__new__(node.__class__)
+    attributes = {}
+    for key, value in node.__dict__.items():
+        if key == "_children":
+            attributes[key] = []
+        elif key == "_up":
+            attributes[key] = None
+        elif isinstance(value, _SHARED_ATTRIBUTE_TYPES):
+            attributes[key] = value
+        elif type(value) is set and all(type(item) is str for item in value):
+            attributes[key] = set(value)
+        else:
+            attributes[key] = _copy_module.deepcopy(value)
+    new_node.__dict__.update(attributes)
+    return new_node
+
+
+class _PruneSource:
+    """A tree that is pruned many times without being changed.
+
+    ``pruned_copy(names)`` returns the same tree as
+    ``extract_tree(names, tree.copy())`` (ete3 ``prune`` with
+    ``preserve_branch_length=True`` on a pickle copy): same topology, child
+    order, names, supports, features and floating-point branch lengths. It
+    copies only the kept nodes instead of the whole tree, so a small ortholog
+    group costs time in proportion to its ancestors, not to the tree size.
+
+    The fast path holds when every requested name occurs on exactly one node of
+    the tree, that node is a leaf, and at least two distinct names are given.
+    Otherwise (names missing or repeated, internal nodes requested, a single
+    name) the ete3 path itself runs, so errors and edge cases are unchanged.
+
+    Why the result is the same: ete3 keeps the root, the requested leaves, and
+    for every set of >= 2 requested leaves the deepest node whose path set is
+    exactly that set; the set of all requested leaves contains the root, so the
+    common ancestor below the root is not kept. For leaves only, the kept
+    internal nodes are therefore the nodes below that common ancestor with
+    requested leaves under >= 2 children. ete3 then deletes all other nodes in
+    postorder: a deleted node with one remaining child adds its length to that
+    child, one with >= 2 adds its length to its parent, one with none changes
+    nothing; the children of a deleted node are appended to its parent's
+    children. Only nodes on a path from a requested leaf to the root can carry
+    kept nodes, so the deletion is replayed on those nodes alone, in the same
+    order and with the same additions.
+    """
+
+    _AMBIGUOUS = object()
+
+    def __init__(self, tree: object):
+        self.tree = tree
+        self._name_to_node = None
+
+    def _index(self) -> dict:
+        if self._name_to_node is None:
+            index = {}
+            for node in self.tree.traverse():
+                name = node.name
+                index[name] = self._AMBIGUOUS if name in index else node
+            self._name_to_node = index
+        return self._name_to_node
+
+    def unique_nodes(self, names) -> list | None:
+        """Nodes of >= 2 distinct names that each name exactly one node, else None."""
+        index = self._index()
+        nodes = []
+        for name in dict.fromkeys(names):
+            node = index.get(name) if isinstance(name, str) else None
+            if node is None or node is self._AMBIGUOUS:
+                return None
+            nodes.append(node)
+        return nodes if len(nodes) >= 2 else None
+
+    def pruned_copy(self, names) -> object:
+        tree = self.tree
+        names = list(names)
+        unique_names = set(names)
+        index = self._index()
+        seeds = []
+        fast = tree.up is None and len(unique_names) >= 2
+        if fast:
+            for name in unique_names:
+                node = index.get(name) if isinstance(name, str) else None
+                if node is None or node is self._AMBIGUOUS or node.children:
+                    fast = False
+                    break
+                seeds.append(node)
+        if not fast:
+            return extract_tree(names, tree.copy())
+        return self._replay_prune(seeds)
+
+    def _replay_prune(self, seeds: list) -> object:
+        root = self.tree
+        # Nodes on the paths from the requested leaves to the root.
+        on_path = set()
+        for seed in seeds:
+            node = seed
+            while node is not None and node not in on_path:
+                on_path.add(node)
+                node = node.up
+        # Postorder of the on-path nodes (children in their original order).
+        postorder = []
+        stack = [(root, False)]
+        while stack:
+            node, expanded = stack.pop()
+            if expanded:
+                postorder.append(node)
+                continue
+            stack.append((node, True))
+            for child in reversed(node.children):
+                if child in on_path:
+                    stack.append((child, False))
+        seed_set = set(seeds)
+        total = len(seed_set)
+        n_seeds = {}
+        n_seed_children = {}
+        for node in postorder:
+            if node in seed_set:
+                n_seeds[node] = 1
+                continue
+            count = 0
+            branches = 0
+            for child in node.children:
+                child_count = n_seeds.get(child, 0)
+                if child_count:
+                    count += child_count
+                    branches += 1
+            n_seeds[node] = count
+            n_seed_children[node] = branches
+        keep = set(seed_set)
+        keep.add(root)
+        for node, branches in n_seed_children.items():
+            # The common ancestor of all requested leaves shares its leaf set
+            # with the root, which is kept instead.
+            if branches >= 2 and n_seeds[node] < total:
+                keep.add(node)
+        # Replay ete3's postorder deletion on the on-path nodes.
+        dist = {}
+        current_children = {}
+        for node in postorder:
+            kept_children = []
+            moved_children = []
+            for child in node.children:
+                if child not in on_path:
+                    continue
+                if child in keep:
+                    kept_children.append(child)
+                else:
+                    moved_children.extend(current_children.pop(child))
+            children = kept_children + moved_children
+            current_children[node] = children
+            if node in keep:
+                continue
+            node_dist = dist.get(node, node.dist)
+            if len(children) == 1:
+                only_child = children[0]
+                dist[only_child] = dist.get(only_child, only_child.dist) + node_dist
+            elif len(children) > 1:
+                parent = node.up
+                dist[parent] = dist.get(parent, parent.dist) + node_dist
+        # Build the copy from the kept nodes.
+        new_nodes = {}
+        for node in postorder:
+            if node not in keep:
+                continue
+            new_node = _copy_node_attributes(node)
+            if node in dist:
+                new_node.dist = dist[node]
+            for child in current_children[node]:
+                new_child = new_nodes[child]
+                new_node.children.append(new_child)
+                new_child.up = new_node
+            new_nodes[node] = new_node
+        return new_nodes[root]
+
+
+def _find_tre_dup_pairs(tree: object) -> tuple:
+    """Same result as ``phylotracer.find_tre_dup`` in less time.
+
+    ``find_tre_dup`` calls ete3 ``get_descendant_evol_events`` (species
+    overlap, threshold 0), which for every internal node collects the leaves
+    and species of both children and the species of the smaller root side, and
+    keeps the duplications. Here the species sets are built once from the
+    leaves up, and leaf names are collected only for duplication nodes.
+    Events come in the same order (breadth-first from the root); each event
+    string holds the same two gene sets, joined as ete3's sets are. The trees
+    are not annotated with ete3's ``evoltype`` feature (Ortho_Retriever does
+    not read or write it). Errors match ete3: a root without exactly two
+    children, a node with more than two children, a node with one child.
+    """
+    if not hasattr(tree, "get_descendant_evol_events"):
+        raise ValueError("Tree does not support reconciliation events")
+    root = tree.get_tree_root()
+    if len(root.children) != 2:
+        raise TypeError("Tree is not rooted")
+    leaves = set(tree.get_leaf_names())
+
+    order = []
+    queue = deque([root])
+    while queue:
+        node = queue.popleft()
+        order.append(node)
+        children = node.children
+        queue.extend(children)
+        if len(children) > 2:
+            raise TypeError("nodes are expected to have two childs.")
+        if len(children) == 1:
+            raise IndexError("list index out of range")
+    # The traversal starts at the tree root, as ete3 does.
+    species = {}
+    for node in reversed(order):
+        if node.children:
+            left, right = node.children
+            species[node] = species[left] | species[right]
+        else:
+            species[node] = frozenset((node.species,))
+
+    def leaf_names(node):
+        names = []
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            if current.children:
+                stack.extend(current.children)
+            else:
+                names.append(current.name)
+        return set(names)
+
+    pairs = []
+    for node in order:
+        if not node.children:
+            continue
+        left, right = node.children
+        if species[left] & species[right]:
+            pairs.append(",".join(leaf_names(left)) + "<=>" + ",".join(leaf_names(right)))
+    return pairs, leaves
+
+
 # ======================================================
 # Section 2: Offcut Detection and Splitting
 # ======================================================
@@ -132,7 +381,7 @@ def offcut_tre(Phylo_t: object, renamed_len_dic: dict) -> list:
     -----------
     Duplication structures are encoded in ``find_tre_dup`` output.
     """
-    tre_ParaL, GF_leaves_S = find_tre_dup(Phylo_t)
+    tre_ParaL, GF_leaves_S = _find_tre_dup_pairs(Phylo_t)
     offcut_ev_seqs_L0 = []
     for ev_seqs in tre_ParaL:
         fd = ev_seqs.strip().split("<=>")
@@ -269,6 +518,7 @@ def iterator(
     minor_othologs_L: list,
     tre_path: str,
     renamed_len_dic: dict,
+    renamed_tree_source: _PruneSource | None = None,
 ) -> list:
     """
     Recursively extract ortholog sets from offcut paralogs.
@@ -287,6 +537,10 @@ def iterator(
         Path to the gene tree file.
     renamed_len_dic : dict
         Mapping from renamed gene identifiers to sequence lengths.
+    renamed_tree_source : _PruneSource, optional
+        The rooted, renamed gene tree of ``tre_path``. Each paralog set is cut
+        from a pruned copy of it. If omitted, the tree is read from
+        ``tre_path``, rooted and renamed once.
 
     Returns
     -------
@@ -300,14 +554,12 @@ def iterator(
     othologs_L, paralogs_L = split_offcut_ev_seqs(offcut_ev_seqs_L0)
     minor_othologs_L += othologs_L
     if paralogs_L != []:
+        if renamed_tree_source is None:
+            renamed_tree_source = _PruneSource(
+                rename_input_tre(_read_rooted_tree(tre_path), new_named_gene2gene_dic)
+            )
         for i, ev_seqs in enumerate(paralogs_L):
-            Phylo_t = read_phylo_tree(tre_path)
-            if is_rooted(Phylo_t):
-                pass
-            else:
-                Phylo_t = root_tre_with_midpoint_outgroup(Phylo_t)
-            Phylo_t = rename_input_tre(Phylo_t, new_named_gene2gene_dic)
-            Phylo_t = extract_tree(ev_seqs, Phylo_t)
+            Phylo_t = renamed_tree_source.pruned_copy(ev_seqs)
             principal_gene_S, offcut_ev_seqs_L0 = offcut_tre(Phylo_t, renamed_len_dic)
             minor_othologs_L.append(principal_gene_S)
             iterator(
@@ -317,8 +569,17 @@ def iterator(
                 minor_othologs_L,
                 tre_path,
                 renamed_len_dic,
+                renamed_tree_source,
             )
     return minor_othologs_L
+
+
+def _read_rooted_tree(tre_path: str) -> object:
+    """Read a gene tree and midpoint-root it if its root is not binary."""
+    tree = read_phylo_tree(tre_path)
+    if is_rooted(tree):
+        return tree
+    return root_tre_with_midpoint_outgroup(tree)
 
 
 # ======================================================
@@ -384,6 +645,7 @@ def get_single_copy_trees(
     new_named_gene2gene_dic: dict,
     tre_path: str,
     tre_ID: str,
+    rooted_tree: object | None = None,
 ) -> list:
     """
     Extract single-copy ortholog subtrees from a gene family tree.
@@ -402,6 +664,10 @@ def get_single_copy_trees(
         Path to the gene tree file.
     tre_ID : str
         Tree identifier used in output naming.
+    rooted_tree : object, optional
+        The gene tree of ``tre_path`` as read and rooted (original gene IDs).
+        It is not changed; every subtree is a pruned copy of it. If omitted,
+        the tree is read from ``tre_path`` and rooted once.
 
     Returns
     -------
@@ -414,6 +680,10 @@ def get_single_copy_trees(
     """
     trees = []
     principal_gene_S, filtered_offcut_ev_seqs_L0 = offcut_tre(Phylo_t1, renamed_len_dic)
+    rooted_source = _PruneSource(rooted_tree) if rooted_tree is not None else None
+    renamed_source = None
+    if rooted_source is not None:
+        renamed_source = _PruneSource(rename_input_tre(rooted_tree, gene2new_named_gene_dic))
     minor_othologs_L = []
     minor_othologs_L = iterator(
         filtered_offcut_ev_seqs_L0,
@@ -422,6 +692,7 @@ def get_single_copy_trees(
         minor_othologs_L,
         tre_path,
         renamed_len_dic,
+        renamed_source,
     )
     ordered_name_OG_L = rename_OGs_tre_name(principal_gene_S, minor_othologs_L, tre_ID)
     for tre_name, OG_S in ordered_name_OG_L:
@@ -430,12 +701,9 @@ def get_single_copy_trees(
             continue
         if len({gene.split("_")[0] for gene in OG_S}) < 2:
             continue  # one species only: no orthologous relationship to report
-        Phylo_t0 = read_phylo_tree(tre_path)
-        if is_rooted(Phylo_t0):
-            Phylo_t = Phylo_t0
-        else:
-            Phylo_t = root_tre_with_midpoint_outgroup(Phylo_t0)
-        Phylo_t_OG_L = extract_tree(OG_L, Phylo_t)
+        if rooted_source is None:
+            rooted_source = _PruneSource(_read_rooted_tree(tre_path))
+        Phylo_t_OG_L = rooted_source.pruned_copy(OG_L)
         trees.append((tre_name, Phylo_t_OG_L))
     return trees
 
@@ -836,6 +1104,7 @@ def select_outgroup_genes(
     ingroup_genes: list[str],
     original_tree,
     gene_to_species: dict[str, str],
+    tree_source: _PruneSource | None = None,
 ) -> list[str]:
     """
     Select strict outgroup genes for one ortholog group.
@@ -843,6 +1112,9 @@ def select_outgroup_genes(
     The outgroup must come from the sister side of the ingroup MRCA, must not
     share species with the ingroup, and each retained outgroup species must be
     single-copy within the candidate sister clade.
+
+    ``tree_source`` (a ``_PruneSource`` of ``original_tree``) only speeds up
+    the name lookup for repeated calls on one tree; the result is the same.
     """
     if not ingroup_genes:
         return []
@@ -850,7 +1122,14 @@ def select_outgroup_genes(
     if len(ingroup_genes) == 1:
         mrca_node = original_tree & ingroup_genes[0]
     else:
-        mrca_node = original_tree.get_common_ancestor(ingroup_genes)
+        nodes = None
+        if tree_source is not None and tree_source.tree is original_tree:
+            nodes = tree_source.unique_nodes(ingroup_genes)
+        if nodes is not None and all(type(node) is type(original_tree) for node in nodes):
+            # node objects instead of names: ete3 then skips its whole-tree name search
+            mrca_node = original_tree.get_common_ancestor(nodes)
+        else:
+            mrca_node = original_tree.get_common_ancestor(ingroup_genes)
 
     if mrca_node.is_root():
         return []
@@ -881,11 +1160,21 @@ def select_outgroup_genes(
     )
 
 
-def build_rooted_combined_tree(original_tree, ingroup_genes: list[str], outgroup_genes: list[str]):
-    """Prune the original tree to ingroup + outgroup genes and reroot by outgroup."""
-    combined = original_tree.copy()
+def build_rooted_combined_tree(
+    original_tree,
+    ingroup_genes: list[str],
+    outgroup_genes: list[str],
+    tree_source: _PruneSource | None = None,
+):
+    """Prune the original tree to ingroup + outgroup genes and reroot by outgroup.
+
+    ``tree_source`` (a ``_PruneSource`` of ``original_tree``) lets repeated
+    calls on one tree reuse its name index; the result is the same.
+    """
     keep_genes = list(dict.fromkeys(ingroup_genes + outgroup_genes))
-    combined.prune(keep_genes, preserve_branch_length=True)
+    if tree_source is None or tree_source.tree is not original_tree:
+        tree_source = _PruneSource(original_tree)
+    combined = tree_source.pruned_copy(keep_genes)
 
     if outgroup_genes:
         if len(outgroup_genes) == 1:
@@ -960,6 +1249,7 @@ def split_main(
             else:
                 Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
 
+            # Every later step works on pruned copies of Phylo_t1 (never changed).
             Phylo_t2 = rename_input_tre(Phylo_t1, gene2new_named_gene_dic)
             missing = [l for l in Phylo_t1.get_leaf_names() if l not in gene2new_named_gene_dic]
             if missing:
@@ -974,6 +1264,7 @@ def split_main(
                     new_named_gene2gene_dic,
                     tre_path,
                     tre_ID,
+                    rooted_tree=Phylo_t1,
                 )
             except TypeError as exc:
                 if "two childs" not in str(exc):
@@ -995,25 +1286,26 @@ def split_main(
                 synteny_report_rows.extend((tre_ID,) + row for row in tree_report_rows)
 
             tree_ortholog_trees = []
+            original_tree = Phylo_t1
+            original_source = _PruneSource(original_tree)
             for clade in trees:
                 tre_name = clade[0]
                 Phylo_t_OG_L = clade[1]
                 tree_to_write = Phylo_t_OG_L
                 if add_outgroup and gene_to_species is not None:
-                    original_tree = read_phylo_tree(tre_path)
-                    if not is_rooted(original_tree):
-                        original_tree = root_tre_with_midpoint_outgroup(original_tree)
                     ingroup_genes = [leaf.name for leaf in Phylo_t_OG_L]
                     outgroup_genes = select_outgroup_genes(
                         ingroup_genes,
                         original_tree,
                         gene_to_species,
+                        tree_source=original_source,
                     )
                     if outgroup_genes:
                         tree_to_write = build_rooted_combined_tree(
                             original_tree,
                             ingroup_genes,
                             outgroup_genes,
+                            tree_source=original_source,
                         )
                         outgroup_status = "ok"
                     else:
