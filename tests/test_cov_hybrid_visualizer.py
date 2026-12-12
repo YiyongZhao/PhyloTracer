@@ -49,6 +49,33 @@ ROWS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def small_figures(monkeypatch):
+    """Draw at low resolution to keep the tests fast.
+
+    Node heat maps are 30 x 30 inches at 300 dpi (9000 px squared) and tree panels 3200 px
+    high; at full size one node figure takes about 20 s. What the tests check (files, cell
+    texts, colours, placeholders) does not depend on the resolution.
+    """
+    import ete3
+
+    original_save = hv.plt.savefig
+
+    def savefig(*args, **kwargs):
+        kwargs["dpi"] = 20
+        return original_save(*args, **kwargs)
+
+    original_render = ete3.TreeNode.render
+
+    def render(self, file_name, *args, **kwargs):
+        if "h" in kwargs:
+            kwargs["h"] = min(kwargs["h"], 300)
+        return original_render(self, file_name, *args, **kwargs)
+
+    monkeypatch.setattr(hv.plt, "savefig", savefig)
+    monkeypatch.setattr(ete3.TreeNode, "render", render)
+
+
 def _hyde(tmp_path, rows=ROWS, header=HEADER, name="hyde_filtered_out.txt"):
     path = tmp_path / name
     path.write_text(header + "".join("\t".join(map(str, r)) + "\n" for r in rows) + "A\tB\n")
