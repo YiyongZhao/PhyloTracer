@@ -196,7 +196,8 @@ Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', re
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0),metavar=('OD', 'BLV', 'GD', 'SO', 'GDC', 'RF'),default=[0.30, 0.10, 0.30, 0.10, 0.10, 0.10],help='Weights in fixed order: OD BLV GD SO GD_consistency RF; six values must sum to 1, default = 0.30 0.10 0.30 0.10 0.10 0.10',)
-Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'score'], default='outgroup_first', help='outgroup_first (default): if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; score only the other trees. Writes root_basis.tsv (outgroup / score / unscored / skipped per tree). score: choose every root by the six-criterion score (the only mode before 1.1.0)')
+Phylo_Rooter_parser.add_argument('--root_mode', choices=['outgroup_first', 'composite', 'score'], default='outgroup_first', help='outgroup_first (default): if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; otherwise compare only the outgroup candidate roots, and use duplication-node and statistical candidates only when a tree has no outgroup candidate. root_basis.tsv records the basis of every root. composite: score outgroup, duplication-node and statistical candidates together with the six weighted criteria (--weights). score: former name of composite, deprecated')
+Phylo_Rooter_parser.add_argument('--outgroup', metavar='FILE', default=None, help='Outgroup species, one name per line (names as in --input_imap). Trees that contain any of them are rooted on these species instead of the dynamic outgroup layer; a tree with none of them uses its dynamic layer (outgroup_source = manual_absent in root_basis.tsv)')
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -529,6 +530,17 @@ def handle_phylo_rooter(cli_args):
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        manual_outgroup = None
+        if cli_args.outgroup:
+            names = [line.strip() for line in open(cli_args.outgroup) if line.strip() and not line.startswith("#")]
+            if not names:
+                raise InputError("--outgroup: no species listed in " + cli_args.outgroup)
+            # species in --input_imap are renamed in the species tree; others keep their name
+            ids = {n: taxa2voucher_dic.get(n, n) for n in names}
+            missing = sorted(n for n, i in ids.items() if not renamed_sptree.search_nodes(name=i))
+            if missing:
+                raise InputError("--outgroup: species not in the species tree: " + ", ".join(missing[:10]))
+            manual_outgroup = set(ids.values())
         root_main(
             tre_dic,
             gene2new_named_gene_dic,
@@ -537,6 +549,8 @@ def handle_phylo_rooter(cli_args):
             stage1_weights=stage1_weights,
             threads=cli_args.threads,
             root_mode=cli_args.root_mode,
+            manual_outgroup=manual_outgroup,
+            species_names={v: k for k, v in taxa2voucher_dic.items()},
         )
         report_execution_time(start_time)
     else:
@@ -1189,6 +1203,7 @@ def _normalize_input_paths(args):
         "species_b_lens",
         "visual_chr_a",
         "visual_chr_b",
+        "outgroup",
     ]
     for attr in path_args:
         if hasattr(args, attr):

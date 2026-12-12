@@ -47,6 +47,50 @@ modules give different (corrected) results; see Changed and Fixed.
   `maximum_distance`, `normalized_distance`. New `--threads` (byte-identical output). NA rule: every pair gets a
   row; no shared species gives NA; a maximum of 0 now gives a normalized distance of NA (was 0.0); one shared
   species gives distance 0 and maximum 0 (was NA).
+- **README: rooting section describes the outgroup-first flow as the default; the six-criterion score is the
+  optional `composite` mode** (rooter step 8, 2026-12-12), with the SimPhy benchmark of this version (1,600
+  families with known roots): all trees 0.544 (`composite`) -> 0.691 (`outgroup_first` before step 4) -> 0.730
+  (this version; OrthoFinder 2.3.8: 0.728); `composite` gives the same roots as before on all 4,436 benchmark
+  trees.
+- **Hybrid_Tracer: `get_dynamic_basal_set_for_gd` calls `Phylo_Rooter.get_outgroup_layers`** (rooter step 7,
+  2026-12-12) instead of keeping its own copy of the walk; same result on every species subset of four test
+  species trees. No module calls the function at present.
+- **Phylo_Rooter: `stat_matrix.csv` has one row per input tree and records how each root was chosen** (rooter
+  step 5, 2026-12-12). New columns `root_method`, `outgroup_type`, `outgroup_species`, `outgroup_layer`,
+  `outgroup_conflict`, `score_gap`, `ambiguous` (1 = tied best score) in both modes; they replace the `root_basis`
+  column of `stat_matrix.csv` (`root_basis.tsv` is unchanged). Trees that were midpoint-rooted without scoring,
+  written without a candidate, or skipped (also by the input check) now have a row; `root_basis.tsv` now also lists
+  trees removed by the input check (`skipped`). No ambiguity threshold option: only exact ties are flagged (in the
+  SimPhy benchmark no `score_gap` threshold separated wrong from right roots at <= 2 % error). Rooted trees unchanged
+  (example 01: 100/100; 2 of its trees are `ambiguous`).
+- **Phylo_Rooter: OrthoFinder outgroup rule for trees without a clean outgroup branch** (rooter step 4,
+  2026-12-12). Under `outgroup_first` the earlier outgroup candidates (every outgroup gene, every pair MRCA, the full
+  MRCA, ranked by the six-criterion score) are replaced by `outgroup_rule_root`: S_IO/S_AD (Emms & Kelly 2019) on
+  the candidate branches of OrthoFinder 2.3.8, applied regardless of the input orientation, ties by 2D+L, then leaf
+  names; re-implemented from a description, no OrthoFinder (GPL-3) code. `root_basis` = `outgroup_rule`. SimPhy
+  benchmark (known roots): trees with an outgroup duplication older than the outgroup split 0.37 -> 0.72 correct.
+  Same root and tie count as the benchmark prototype on all 887 benchmark trees without a clean branch. Example 01:
+  the 7 trees without a clean outgroup branch get a new root, with lower (6) or equal (1) 2D+L cost. `composite`
+  keeps the earlier candidates.
+- **Phylo_Rooter: outgroup layers, `--outgroup FILE` and a second-layer check** (rooter step 3, 2026-12-12).
+  `get_outgroup_layers` returns the outgroup layers of a family, outermost first; `get_dynamic_basal_set` is its
+  first layer (identical to before on every species subset of four test species trees). `--outgroup FILE` roots
+  families that contain the listed species on them; other families fall back to their first layer. `root_basis.tsv`
+  gains `outgroup_layer`, `outgroup_source` and `outgroup_conflict` (1 when the second layer does not split off from
+  the remaining genes). Rooted trees are unchanged (example 01: 100/100 identical; 61 of its trees have
+  `outgroup_conflict` = 1, mostly a duplicate copy without the single second-layer species). The example no longer
+  ships `run_info.json` and `skipped_trees.tsv`, which the previous commit added by mistake.
+- **Phylo_Rooter: `--root_mode {outgroup_first, composite}`; trees without a clean outgroup branch are rooted
+  without duplication-node and statistical candidates** (rooter step 2, 2026-12-12). `composite` is the six-criterion score over outgroup,
+  duplication-node and statistical candidates (the earlier behaviour); `score` is still accepted as its former name,
+  with a warning. Under `outgroup_first` (default) a tree with no branch separating exactly the outgroup genes is now
+  rooted on an outgroup candidate (step 4 replaced the candidate enumeration by the outgroup rule); duplication-node
+  and statistical candidates are used only when a tree has no outgroup candidate.
+- **Phylo_Rooter: TipDev instead of MAD** (rooter step 1, 2026-12-12). The statistical candidate
+  ranked by the mean absolute deviation of root-to-tip distances from their median was labelled
+  MAD, but it is not the minimal ancestor deviation rooting of Tria et al. 2017; helper and label
+  are renamed (`_tip_distance_meandev`, `TipDev`). `root_main` no longer computes a species-tree
+  basal set that was only logged. Rooted trees are unchanged.
 - **HaploFinder conversion-zone scan corrected; `Gene_conversion_zone` and `Gene_conversion_signal_run` in
   `haplofinder_output.tsv` change.** Zones are reported as candidate conversion-like zones, not independently
   validated. (1) Runs are scanned inside chains collinear on both genomes (consecutive pairs at most 50 genes apart

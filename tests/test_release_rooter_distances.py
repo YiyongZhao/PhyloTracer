@@ -39,7 +39,7 @@ def test_distances_and_statistics_are_exactly_the_old_values(n_leaves, seed):
     new = rooter._root_to_tip_distances(tree)
     assert new == _old_distances(tree)                      # exact float equality, same order
     assert [d.hex() for d in new] == [d.hex() for d in _old_distances(tree)]
-    assert rooter._tip_distance_mad(tree) == _old_mad(tree)
+    assert rooter._tip_distance_meandev(tree) == _old_mad(tree)
     assert rooter._variance_of_distances(new) == compute_tip_to_root_branch_length_variance(tree)
 
 

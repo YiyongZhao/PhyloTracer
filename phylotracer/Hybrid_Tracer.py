@@ -66,7 +66,12 @@ def create_fasta_dict(fasta_file, gene2new_named_gene_dic):
     return fasta_dict
 def get_dynamic_basal_set_for_gd(gene_tree_species_set: set, species_tree_root: object) -> set:
     """
-    Compute a dynamic outgroup-candidate species set using Phylo_Rooter logic.
+    Outgroup species of a gene tree, as in Phylo_Rooter: the first outgroup layer.
+
+    Returns ``get_outgroup_layers(...)[0]`` (the smaller species clade at the
+    deepest species-tree split spanned by the gene tree); a gene tree of one
+    species gives that species, one with no species in the species tree an
+    empty set (``Phylo_Rooter.get_dynamic_basal_set``).
 
     Parameters
     ----------
@@ -79,31 +84,13 @@ def get_dynamic_basal_set_for_gd(gene_tree_species_set: set, species_tree_root: 
     -------
     set
         Candidate outgroup species set for the current gene tree.
-
-    Assumptions
-    -----------
-    Species tree is rooted and generally bifurcating.
     """
-    if species_tree_root.is_leaf():
-        return {species_tree_root.name}
+    from phylotracer.Phylo_Rooter import get_dynamic_basal_set, get_outgroup_layers
 
-    children = species_tree_root.get_children()
-    clade_sets = [set(child.get_leaf_names()) for child in children]
-    present_flags = [not gene_tree_species_set.isdisjoint(c_set) for c_set in clade_sets]
-
-    if sum(present_flags) >= 2:
-        valid_children = [
-            (children[i], len(clade_sets[i])) for i, has_gene in enumerate(present_flags) if has_gene
-        ]
-        valid_children.sort(key=lambda x: x[1])
-        return set(valid_children[0][0].get_leaf_names())
-
-    if sum(present_flags) == 1:
-        for i, has_gene in enumerate(present_flags):
-            if has_gene:
-                return get_dynamic_basal_set_for_gd(gene_tree_species_set, children[i])
-
-    return set()
+    layers = get_outgroup_layers(gene_tree_species_set, species_tree_root)
+    if layers:
+        return layers[0]
+    return get_dynamic_basal_set(gene_tree_species_set, species_tree_root)
 
 
 def get_outsps_min_distance_gene(node, sps):

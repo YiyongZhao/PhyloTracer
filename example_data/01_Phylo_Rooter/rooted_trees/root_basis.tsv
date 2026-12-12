@@ -1,101 +1,101 @@
-tree_id	root_basis
-OG0000622_254	score
-OG0000629_253	score
-OG0000630_253	outgroup
-OG0000631_253	score
-OG0000633_253	outgroup
-OG0000637_252	outgroup
-OG0000648_249	outgroup
-OG0000651_249	outgroup
-OG0000652_249	outgroup
-OG0000657_248	outgroup
-OG0000658_248	outgroup
-OG0000665_247	score
-OG0000667_246	outgroup
-OG0000669_246	outgroup
-OG0001259_162	outgroup
-OG0001260_162	outgroup
-OG0001266_162	outgroup
-OG0001267_162	score
-OG0001270_161	outgroup
-OG0001272_161	outgroup
-OG0001277_161	outgroup
-OG0001278_161	outgroup
-OG0001280_161	outgroup
-OG0001284_160	outgroup
-OG0001285_160	score
-OG0001289_160	outgroup
-OG0001294_159	outgroup
-OG0001297_159	outgroup
-OG0001299_159	outgroup
-OG0001307_159	outgroup
-OG0001309_158	score
-OG0001311_158	outgroup
-OG0001312_158	outgroup
-OG0001317_157	outgroup
-OG0001318_157	outgroup
-OG0001319_157	outgroup
-OG0002437_101	outgroup
-OG0002440_101	outgroup
-OG0002442_101	outgroup
-OG0002447_101	outgroup
-OG0002449_101	outgroup
-OG0002450_101	outgroup
-OG0002451_101	outgroup
-OG0002462_100	outgroup
-OG0002464_100	outgroup
-OG0002466_100	outgroup
-OG0002470_100	outgroup
-OG0002471_100	outgroup
-OG0002485_100	outgroup
-OG0002498_99	outgroup
-OG0002506_99	outgroup
-OG0002508_99	outgroup
-OG0002511_99	outgroup
-OG0002519_99	outgroup
-OG0002521_99	outgroup
-OG0002522_99	outgroup
-OG0002523_99	outgroup
-OG0002524_99	outgroup
-OG0002527_99	outgroup
-OG0002528_99	outgroup
-OG0004376_65	outgroup
-OG0004390_65	outgroup
-OG0004411_65	outgroup
-OG0004434_65	outgroup
-OG0004443_65	outgroup
-OG0004444_65	outgroup
-OG0004445_65	outgroup
-OG0004446_65	outgroup
-OG0004449_65	outgroup
-OG0004452_65	outgroup
-OG0004471_64	outgroup
-OG0004472_64	outgroup
-OG0004474_64	outgroup
-OG0004478_64	outgroup
-OG0004480_64	outgroup
-OG0004485_64	outgroup
-OG0004491_64	outgroup
-OG0004492_64	outgroup
-OG0004493_64	outgroup
-OG0004494_64	outgroup
-OG0004495_64	outgroup
-OG0004506_64	outgroup
-OG0007933_40	outgroup
-OG0007937_40	outgroup
-OG0007968_40	outgroup
-OG0007983_40	outgroup
-OG0008026_40	outgroup
-OG0008032_40	outgroup
-OG0008033_40	outgroup
-OG0008047_40	outgroup
-OG0008056_40	outgroup
-OG0008066_40	outgroup
-OG0008111_39	outgroup
-OG0008135_39	outgroup
-OG0008154_39	outgroup
-OG0008159_39	outgroup
-OG0008161_39	outgroup
-OG0008173_39	outgroup
-OG0008177_39	outgroup
-OG0008199_39	outgroup
+tree_id	root_basis	outgroup_layer	outgroup_source	outgroup_conflict
+OG0000622_254	outgroup_rule	1	dynamic	0
+OG0000629_253	outgroup_rule	1	dynamic	0
+OG0000630_253	outgroup	1	dynamic	1
+OG0000631_253	outgroup_rule	1	dynamic	0
+OG0000633_253	outgroup	1	dynamic	1
+OG0000637_252	outgroup	1	dynamic	1
+OG0000648_249	outgroup	1	dynamic	1
+OG0000651_249	outgroup	1	dynamic	1
+OG0000652_249	outgroup	1	dynamic	1
+OG0000657_248	outgroup	1	dynamic	0
+OG0000658_248	outgroup	1	dynamic	1
+OG0000665_247	outgroup_rule	1	dynamic	0
+OG0000667_246	outgroup	1	dynamic	1
+OG0000669_246	outgroup	1	dynamic	1
+OG0001259_162	outgroup	1	dynamic	1
+OG0001260_162	outgroup	1	dynamic	1
+OG0001266_162	outgroup	1	dynamic	1
+OG0001267_162	outgroup_rule	1	dynamic	1
+OG0001270_161	outgroup	1	dynamic	1
+OG0001272_161	outgroup	1	dynamic	1
+OG0001277_161	outgroup	1	dynamic	0
+OG0001278_161	outgroup	1	dynamic	1
+OG0001280_161	outgroup	1	dynamic	0
+OG0001284_160	outgroup	1	dynamic	1
+OG0001285_160	outgroup_rule	1	dynamic	1
+OG0001289_160	outgroup	1	dynamic	1
+OG0001294_159	outgroup	1	dynamic	1
+OG0001297_159	outgroup	1	dynamic	1
+OG0001299_159	outgroup	1	dynamic	1
+OG0001307_159	outgroup	1	dynamic	1
+OG0001309_158	outgroup_rule	1	dynamic	0
+OG0001311_158	outgroup	1	dynamic	1
+OG0001312_158	outgroup	1	dynamic	1
+OG0001317_157	outgroup	1	dynamic	1
+OG0001318_157	outgroup	1	dynamic	1
+OG0001319_157	outgroup	1	dynamic	0
+OG0002437_101	outgroup	1	dynamic	1
+OG0002440_101	outgroup	1	dynamic	0
+OG0002442_101	outgroup	1	dynamic	1
+OG0002447_101	outgroup	1	dynamic	0
+OG0002449_101	outgroup	1	dynamic	1
+OG0002450_101	outgroup	1	dynamic	1
+OG0002451_101	outgroup	1	dynamic	0
+OG0002462_100	outgroup	1	dynamic	0
+OG0002464_100	outgroup	1	dynamic	1
+OG0002466_100	outgroup	1	dynamic	1
+OG0002470_100	outgroup	1	dynamic	1
+OG0002471_100	outgroup	1	dynamic	0
+OG0002485_100	outgroup	1	dynamic	1
+OG0002498_99	outgroup	1	dynamic	1
+OG0002506_99	outgroup	1	dynamic	0
+OG0002508_99	outgroup	1	dynamic	1
+OG0002511_99	outgroup	1	dynamic	0
+OG0002519_99	outgroup	1	dynamic	1
+OG0002521_99	outgroup	1	dynamic	0
+OG0002522_99	outgroup	1	dynamic	1
+OG0002523_99	outgroup	1	dynamic	1
+OG0002524_99	outgroup	1	dynamic	1
+OG0002527_99	outgroup	1	dynamic	1
+OG0002528_99	outgroup	1	dynamic	1
+OG0004376_65	outgroup	1	dynamic	0
+OG0004390_65	outgroup	1	dynamic	0
+OG0004411_65	outgroup	1	dynamic	0
+OG0004434_65	outgroup	1	dynamic	1
+OG0004443_65	outgroup	1	dynamic	0
+OG0004444_65	outgroup	1	dynamic	1
+OG0004445_65	outgroup	1	dynamic	1
+OG0004446_65	outgroup	1	dynamic	1
+OG0004449_65	outgroup	1	dynamic	0
+OG0004452_65	outgroup	1	dynamic	1
+OG0004471_64	outgroup	1	dynamic	0
+OG0004472_64	outgroup	1	dynamic	0
+OG0004474_64	outgroup	1	dynamic	1
+OG0004478_64	outgroup	1	dynamic	0
+OG0004480_64	outgroup	1	dynamic	1
+OG0004485_64	outgroup	1	dynamic	1
+OG0004491_64	outgroup	1	dynamic	1
+OG0004492_64	outgroup	1	dynamic	0
+OG0004493_64	outgroup	1	dynamic	1
+OG0004494_64	outgroup	1	dynamic	0
+OG0004495_64	outgroup	1	dynamic	0
+OG0004506_64	outgroup	1	dynamic	0
+OG0007933_40	outgroup	1	dynamic	0
+OG0007937_40	outgroup	1	dynamic	0
+OG0007968_40	outgroup	1	dynamic	0
+OG0007983_40	outgroup	1	dynamic	1
+OG0008026_40	outgroup	1	dynamic	1
+OG0008032_40	outgroup	1	dynamic	1
+OG0008033_40	outgroup	1	dynamic	1
+OG0008047_40	outgroup	1	dynamic	0
+OG0008056_40	outgroup	1	dynamic	0
+OG0008066_40	outgroup	1	dynamic	0
+OG0008111_39	outgroup	1	dynamic	1
+OG0008135_39	outgroup	1	dynamic	1
+OG0008154_39	outgroup	1	dynamic	0
+OG0008159_39	outgroup	1	dynamic	1
+OG0008161_39	outgroup	1	dynamic	0
+OG0008173_39	outgroup	1	dynamic	0
+OG0008177_39	outgroup	1	dynamic	1
+OG0008199_39	outgroup	1	dynamic	0
