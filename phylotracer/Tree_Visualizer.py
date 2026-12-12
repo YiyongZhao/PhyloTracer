@@ -794,7 +794,6 @@ def tips_mark(
     for node in Phylo_t1.traverse():
         if node.is_leaf():
             gene = new_named_gene2gene_dic[node.name]
-            species = voucher2taxa_dic.get(node.name.split("_")[0], node.name.split("_")[0])  # guard against missing voucher
             rename_species = node.name.split("_")[0]
             add_species_face(node, gene, rename_species, sps_color_dict)
             column = 1

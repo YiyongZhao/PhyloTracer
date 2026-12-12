@@ -55,7 +55,7 @@ def scale_support(phylo_tree: object, scale: str = "100") -> object:
         # carry ete3's default 1.0, and a root label is not a branch support)
         source_scale = infer_support_scale(phylo_tree)
     except Exception as exc:
-        raise RuntimeError(f"Failed to get support values: {exc}")
+        raise RuntimeError(f"Failed to get support values: {exc}") from exc
 
     if isinstance(scale, str) and scale.replace(".", "", 1).isdigit():  # accept decimal strings like "0.5"
         scale = int(scale)
@@ -118,7 +118,7 @@ def support_scaler_main(tree_dict: dict, scale: str = "100", threads: int = 1) -
             shutil.rmtree(dir_path)
         os.makedirs(dir_path, exist_ok=True)
     except Exception as exc:
-        raise OSError(f"Failed to prepare output directory: {exc}")
+        raise OSError(f"Failed to prepare output directory: {exc}") from exc
 
     # Each tree is read, scaled and written on its own; skipped trees are
     # listed in input order, so the output does not depend on ``threads``.

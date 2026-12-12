@@ -287,7 +287,6 @@ def test_synteny_without_partners_falls_back_to_gd_pairs(sim, monkeypatch, caplo
 
 
 def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
-    figures = _spy(monkeypatch)
     assert _haplo(monkeypatch, sim, "out", "--micro_region", "chr01:1000-10500",
                   "--micro_parent_region", "chr01:5k-15.5k") == 0
     tsv = sim / "out" / "microsynteny_chr01_1000_10500.tsv"

@@ -51,7 +51,7 @@ def trans_branch_length(phylo_tree: object, decimal_places: int = 10, fmt: int =
             dist_formatter="%.{}f".format(decimal_places),
         )
     except Exception as exc:
-        raise RuntimeError(f"Failed to convert tree to Newick string: {exc}")
+        raise RuntimeError(f"Failed to convert tree to Newick string: {exc}") from exc
     return tree_str
 
 
@@ -93,7 +93,7 @@ def write_tree_to_newick(tree_str: str, tree_id: str, dir_path: str) -> None:
         with open(os.path.join(dir_path, tree_id + ".nwk"), "w") as f:
             f.write(tree_str + "\n")
     except Exception as exc:
-        raise OSError(f"Failed to write tree to file: {exc}")
+        raise OSError(f"Failed to write tree to file: {exc}") from exc
 
 
 # =========================
@@ -141,7 +141,7 @@ def branch_length_numeric_converter_main(
             shutil.rmtree(dir_path)
         os.makedirs(dir_path, exist_ok=True)
     except Exception as exc:
-        raise OSError(f"Failed to prepare output directory: {exc}")
+        raise OSError(f"Failed to prepare output directory: {exc}") from exc
 
     # Each tree is read, converted and written on its own; skipped trees are
     # listed in input order, so the output does not depend on ``threads``.

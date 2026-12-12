@@ -47,7 +47,7 @@ def test_workflow_has_the_four_jobs_and_their_key_commands():
     text = "\n".join(_workflow_lines())
     for job in ("  lint:", "  test:", "  examples:", "  package:"):
         assert f"\n{job}\n" in text, job
-    assert "ruff check . --select E9,F63,F7,F82" in text
+    assert "ruff check . --output-format full" in text
     assert "python -m pytest tests" in text
     assert "bash example_data/run_all_examples.sh" in text
     assert "python example_data/compare_example_outputs.py" in text

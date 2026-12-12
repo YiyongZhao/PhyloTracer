@@ -22,6 +22,17 @@ def test_running_a_module_directly_is_the_cli_command(module):
     assert f"PhyloTracer {module}" in p.stdout
 
 
+@pytest.mark.parametrize("args", [[], ["--help"]])
+def test_top_level_usage_names_the_installed_command(args):
+    """The usage line names the console script, not a PhyloTracer.py file that does not exist."""
+    env = dict(os.environ, PYTHONPATH=REPO)
+    p = subprocess.run([sys.executable, "-m", "phylotracer.Phylo_Tracer", *args], capture_output=True, text=True,
+                       env=env, cwd=REPO, timeout=300)
+    assert p.returncode == 0, p.stderr[-500:]
+    assert "Usage: PhyloTracer [-h] [--version] {BranchLength_NumericConverter," in p.stdout
+    assert "PhyloTracer.py" not in p.stdout
+
+
 def test_gd_loss_visualizer_reports_events_at_unknown_nodes(tmp_path, caplog):
     from phylotracer.GD_Loss_Visualizer import get_fallback_parsimony_counts
 
