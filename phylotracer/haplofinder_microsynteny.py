@@ -8,17 +8,26 @@ pairs from the same or opposite child clades of duplication nodes"):
 
 * grey  = syntenic gene pair from the ``--micro_synteny`` file(s) (complete synteny of the shown
   regions as far as the file has it), drawn underneath;
-* red   = GD-derived ortholog: a parent gene and a hybrid gene in the SAME child clade of a GD node;
-* blue  = GD-derived paralog: a parent gene and a hybrid gene in OPPOSITE child clades of a GD node.
+* red   = GD ortholog;
+* blue  = GD paralog.
 
-GD node (``qualifying_gd_nodes``): a duplication node of the reconciled gene tree found by
-HaploFinder's ``collect_duplication_nodes_legacy`` (node and both children supported at
-``--gd_support``, node holds the parent and the hybrid) whose two children BOTH contain the hybrid.
-Nested GD nodes: of the qualifying nodes only the independent ones are used
-(``find_independent_dup_nodes``: the innermost node is kept and a qualifying node that contains a
-kept one is dropped), so every pair is classified at the innermost qualifying GD that holds both
-genes; pairs that meet only at a dropped outer GD are not coloured. Speciation pairs outside a
-qualifying GD (for example 1:1 families) are never red; they are grey if the synteny file pairs them.
+Per-pair rule (``classify_gd_pairs``), for a parent gene p and a hybrid gene h of one gene tree, with
+L = their lowest common ancestor and a *qualifying GD* = a duplication node found by HaploFinder's
+``collect_duplication_nodes_legacy`` (node and both children supported at ``--gd_support``) whose two
+children BOTH contain the hybrid:
+
+* blue if L is a qualifying GD (p and h in opposite child clades of it);
+* red if L is a speciation node supported at ``--pair_support`` that lies below a qualifying GD
+  (p and h in the same child clade of it);
+* otherwise no colour: L is a duplication without the hybrid on both sides (for example a
+  parent-lineage duplication), an unsupported node, or a speciation node outside every qualifying
+  GD (for example a 1:1 family). Such pairs are grey if the synteny file pairs them.
+
+Nested GDs need no special rule: every pair is decided at its own LCA, so a parent-lineage
+duplication inside the subgenome GD leaves the subgenome links of the outer GD intact. A pair
+that is coloured in more than one gene tree takes the majority colour over those trees; a tie
+leaves it uncoloured (independent of the order of ``--input_GF_list``); such conflicts are counted
+in the TSV summary.
 
 Parent region, unless given by the user: the region's hybrid genes and their partners in the
 parent (syntenic partners when a synteny file pairs any of them with this parent, otherwise the
@@ -51,10 +60,10 @@ from phylotracer import (
 from phylotracer.HaploFinder import (
     CONV_MAX_GAP_GENES,
     _gene_ranks,
+    _supported,
     collect_duplication_nodes_legacy,
     collinear_chains,
-    find_independent_dup_nodes,
-    get_ortholog_pairs_by_species,
+    infer_support_scale,
     read_gff,
     resolve_polytomy_marking_new_nodes,
 )
@@ -152,27 +161,52 @@ def species_in_imap(imap_path: str) -> set:
 
 
 def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: int) -> list:
-    """GD nodes used for red/blue links (see the module docstring), on a renamed, annotated tree."""
-    nodes = [
+    """Supported duplication nodes holding the parent whose two children both contain the hybrid."""
+    return [
         node for node in collect_duplication_nodes_legacy(tree, parent_code, hybrid_code, support_value=gd_support)
         if all(hybrid_code in get_species_set(child) for child in node.get_children())
     ]
-    return find_independent_dup_nodes(nodes)
 
 
-def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int) -> Dict[Tuple[str, str], str]:
-    """(parent leaf, hybrid leaf) -> 'red' (same child clade) or 'blue' (opposite child clades)."""
+def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int,
+                      pair_support: int) -> Dict[Tuple[str, str], str]:
+    """(parent leaf, hybrid leaf) -> 'red' / 'blue' by the per-pair LCA rule (module docstring).
+
+    ``tree``: renamed, annotated gene tree (as in ``process_gd_result``). Pairs without colour are
+    left out. Each pair is decided at its LCA node, i.e. at the node where the two genes fall into
+    different children.
+    """
+    scale = infer_support_scale(tree)
+    qualifying = {id(node) for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support)}
+    duplications = set()
+    for event in tree.get_descendant_evol_events():
+        if event.etype == "D":
+            duplications.add(id(tree.get_common_ancestor(list(set(event.in_seqs) | set(event.out_seqs)))))
+    below_gd = {}
+    for node in tree.traverse("preorder"):
+        below_gd[id(node)] = not node.is_root() and (below_gd[id(node.up)] or id(node.up) in qualifying)
+    leaves = {}  # node -> (parent leaves, hybrid leaves)
     pairs = {}
-    for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support):
-        for child in node.get_children():
-            leaves = child.get_leaf_names()
-            parent_leaves = [leaf for leaf in leaves if leaf.split("_")[0] == parent_code]
-            hybrid_leaves = [leaf for leaf in leaves if leaf.split("_")[0] == hybrid_code]
-            for p in parent_leaves:
-                for h in hybrid_leaves:
-                    pairs[(p, h)] = "red"
-        for p, h in get_ortholog_pairs_by_species(node, parent_code, hybrid_code):
-            pairs[(p, h)] = "blue"
+    for node in tree.traverse("postorder"):
+        if node.is_leaf():
+            code = node.name.split("_")[0]
+            leaves[id(node)] = ([node.name] if code == parent_code else [],
+                                [node.name] if code == hybrid_code else [])
+            continue
+        children = [leaves[id(child)] for child in node.get_children()]
+        leaves[id(node)] = ([p for ps, _ in children for p in ps], [h for _, hs in children for h in hs])
+        if id(node) in qualifying:
+            colour = "blue"
+        elif id(node) not in duplications and below_gd[id(node)] and _supported(node, pair_support, scale):
+            colour = "red"
+        else:
+            continue
+        for i, (parent_leaves, _) in enumerate(children):
+            for j, (_, hybrid_leaves) in enumerate(children):
+                if i != j:
+                    for p in parent_leaves:
+                        for h in hybrid_leaves:
+                            pairs[(p, h)] = colour
     return pairs
 
 
@@ -180,19 +214,21 @@ _LEAF_NAME = re.compile(r"[(,]\s*([^:(),;\s]+)")
 
 
 def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: int,
-                  hybrid_genes=None) -> Dict[Tuple[str, str], str]:
+                  pair_support: int = 50, hybrid_genes=None):
     """Red/blue (parent gene, hybrid gene) pairs from all gene trees of ``gf``.
 
-    Trees are read, resolved, renamed and reconciled as in ``process_gd_result``. With
-    ``hybrid_genes``, only trees holding one of these genes are reconciled and only their pairs
-    are returned. A pair coloured differently in two trees keeps the last colour (logged).
+    Returns ``(pairs, conflicts)``: pairs = {(parent gene, hybrid gene): 'red' | 'blue'};
+    conflicts = {pair: 'majority' | 'tie'} for pairs coloured differently in different trees (the
+    majority colour is used; a tie leaves the pair out). The result does not depend on the order
+    of the trees. Trees are read, resolved, renamed and reconciled as in ``process_gd_result``.
+    With ``hybrid_genes``, only trees holding one of these genes are reconciled and only their
+    pairs are returned.
     """
     gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
     parent_code, hybrid_code = taxa2voucher[parent], taxa2voucher[hybrid]
     renamed_sptree = rename_input_tre(read_phylo_tree(sptree), taxa2voucher)
     wanted = set(hybrid_genes) if hybrid_genes is not None else None
-    pairs: Dict[Tuple[str, str], str] = {}
-    conflicts = 0
+    votes: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
     for tree_path in read_and_return_dict(gf).values():
         if wanted is not None:
             with open(tree_path, encoding="utf-8") as handle:
@@ -205,16 +241,24 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
         if not {parent_code, hybrid_code} <= get_species_set(tree):
             continue
         annotate_gene_tree(tree, renamed_sptree)
-        for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support).items():
+        for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support, pair_support).items():
             key = (new2gene[p], new2gene[h])
-            if wanted is not None and key[1] not in wanted:
-                continue
-            conflicts += key in pairs and pairs[key] != colour
-            pairs[key] = colour
+            if wanted is None or key[1] in wanted:
+                votes[key][colour] += 1
+    pairs, conflicts = {}, {}
+    for key, count in votes.items():
+        if len(count) == 1:
+            pairs[key] = next(iter(count))
+        elif count["red"] == count["blue"]:
+            conflicts[key] = "tie"
+        else:
+            pairs[key] = "red" if count["red"] > count["blue"] else "blue"
+            conflicts[key] = "majority"
     if conflicts:
-        logger.warning("Microsynteny %s: %d gene pairs are red in one gene tree and blue in another; "
-                       "the last tree's colour is used", parent, conflicts)
-    return pairs
+        n_tie = sum(v == "tie" for v in conflicts.values())
+        logger.warning("Microsynteny %s: %d gene pairs are red in one gene tree and blue in another; majority "
+                       "colour used, %d ties left uncoloured", parent, len(conflicts), n_tie)
+    return pairs, conflicts
 
 
 def read_synteny(paths) -> set:
@@ -407,7 +451,8 @@ def microsynteny_main(
     """Write ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``; return their paths.
 
     ``parents``: one or two dicts with ``name``, ``gff``, ``gd_pairs`` ((parent gene, hybrid gene)
-    -> 'red'/'blue', from ``gd_link_pairs``) and ``region`` (``CHR:START-END`` or None for the
+    -> 'red'/'blue', from ``gd_link_pairs``), optional ``gd_conflicts`` (second value of
+    ``gd_link_pairs``) and ``region`` (``CHR:START-END`` or None for the
     automatic choice). The first parent is drawn above the hybrid, the second below.
     ``synteny``: gene pairs of the ``--micro_synteny`` files (``read_synteny``) for the grey links;
     None = no file given (no grey links, regions from GD pairs).
@@ -458,11 +503,13 @@ def microsynteny_main(
         counts = Counter(c for _, _, c, _ in links)
         syntenic = Counter(c for _, _, c, s in links if s)
         outside = Counter(c for (pg, hg), c in gd.items() if hg in region_set and pg not in p_set)
+        conflicts = Counter(v for (_, hg), v in parent.get("gd_conflicts", {}).items() if hg in region_set)
         summary = (parent["name"], counts["red"], counts["blue"], counts["grey"], syntenic["red"],
-                   syntenic["blue"], outside["red"], outside["blue"])
+                   syntenic["blue"], outside["red"], outside["blue"], conflicts["majority"], conflicts["tie"])
         summaries.append(summary)
         logger.info("Microsynteny %s region %s:%d-%d (%s): %d genes; links red=%d blue=%d grey=%d "
-                    "(syntenic: red %d, blue %d); GD pairs to %s genes outside the region: red %d, blue %d",
+                    "(syntenic: red %d, blue %d); GD pairs to %s genes outside the region: red %d, blue %d; "
+                    "pairs coloured differently in different trees: %d majority, %d tie (uncoloured)",
                     parent["name"], p_chrom, p_start, p_end, how, len(p_genes), *summary[1:6],
                     parent["name"], *summary[6:])
         if not links:
@@ -485,11 +532,14 @@ def microsynteny_main(
 
     with open(stem + ".tsv", "w", encoding="utf-8") as fh:
         fh.write("# HaploFinder microsynteny: every link drawn in " + os.path.basename(stem) + ".pdf\n")
-        fh.write("# colour: red = GD ortholog (parent and hybrid gene in the same child clade of a GD node), "
-                 "blue = GD paralog (opposite child clades), grey = syntenic pair (--micro_synteny) "
-                 "without GD colour; syntenic = pair is in the --micro_synteny file(s)\n")
+        fh.write("# colour (per pair, at the LCA L of the two genes): blue = GD paralog (L is a supported GD "
+                 "whose two children both hold the hybrid), red = GD ortholog (L is a supported speciation node "
+                 "below such a GD), grey = syntenic pair (--micro_synteny) without GD colour; syntenic = pair "
+                 "is in the --micro_synteny file(s); a pair coloured differently in different gene trees takes "
+                 "the majority colour, a tie is left uncoloured (conflicts_*: region pairs)\n")
         fh.write("# summary\tparent\tred\tblue\tgrey\tred_syntenic\tblue_syntenic\t"
-                 "red_partner_outside_region\tblue_partner_outside_region\n")
+                 "red_partner_outside_region\tblue_partner_outside_region\tconflicts_majority\t"
+                 "conflicts_tie_uncoloured\n")
         for summary in summaries:
             fh.write("# summary\t" + "\t".join(str(x) for x in summary) + "\n")
         fh.write("# region\ttrack\tspecies\tchromosome\tstart\tend\tn_genes\torientation\tchosen_by\n")

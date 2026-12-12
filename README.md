@@ -919,11 +919,11 @@ Labels follow the parental species names sorted as text (Python string order: ca
 
 This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as grey boxes) and a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen. Links:
 
-* red: GD ortholog, a parent gene and a hybrid gene in the same child clade of a GD node;
-* blue: GD paralog, the two genes in opposite child clades of a GD node;
+* red: GD ortholog, a parent gene and a hybrid gene whose lowest common ancestor is a speciation node (supported at `--pair_support`) inside a GD node;
+* blue: GD paralog, a parent gene and a hybrid gene whose lowest common ancestor is a GD node;
 * grey: a syntenic pair from `--micro_synteny` (MCScanX `.collinearity`, JCVI `.anchors`, WGDI blocks or two-column gene pairs; pairs are matched to a parent by gene ID, so one file may hold both parents), drawn underneath.
 
-A GD node is a supported duplication node (node and both children at `--gd_support`) of the gene tree whose two children both contain the hybrid; of nested GD nodes the innermost is used. Speciation pairs outside such a node (for example in a single-copy family) are not red, so the red links are not the dotplot's red pairs. Unless `--micro_parent_region` / `--micro_parent2_region` is given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart on both genomes) on the parent chromosome with the most partners of the region's genes: syntenic partners when `--micro_synteny` pairs the region with that parent, otherwise the red and blue partners. Without `--micro_synteny` no grey links are drawn.
+A GD node is a supported duplication node (node and both children at `--gd_support`) of the gene tree whose two children both contain the hybrid. Every pair is decided at its own lowest common ancestor, so nested duplications need no extra rule; a pair whose lowest common ancestor is another duplication (for example one of the parent lineage only) or an unsupported node gets no colour, and speciation pairs outside every GD node (for example in a single-copy family) are not red, so the red links are not the dotplot's red pairs. A pair coloured differently in different gene trees takes the majority colour; a tie leaves it uncoloured (counted in the `# summary` lines). Unless `--micro_parent_region` / `--micro_parent2_region` is given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart on both genomes) on the parent chromosome with the most partners of the region's genes: syntenic partners when `--micro_synteny` pairs the region with that parent, otherwise the red and blue partners. Without `--micro_synteny` no grey links are drawn.
 
 ```
 Description:

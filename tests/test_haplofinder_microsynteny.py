@@ -3,8 +3,8 @@
 Synthetic data from ``_simhaplo``: diploids ARD and ARI (chr01-chr02, 20 genes each, gene i at
 i*1000..i*1000+500), allotetraploid ARH with the A subgenome on chr01-chr02 and the B subgenome
 on chr03-chr04. A normal locus is (((ARD,ARHa),(ARI,ARHb)),MED): its ingroup root is a GD node whose
-two children both hold ARH, so ARD-ARHa is a GD ortholog (red, same child clade) and ARD-ARHb a GD
-paralog (blue, opposite child clades); ARI the other way round. lossB and noparB loci have no such GD
+two children both hold ARH, so ARD-ARHa is a GD ortholog (red: LCA = speciation node inside the GD)
+and ARD-ARHb a GD paralog (blue: LCA = the GD); ARI the other way round. lossB and noparB loci have no such GD
 node: their ARD-ARHa speciation pair is red in the raw pair table but gets no red/blue link here.
 """
 
@@ -138,7 +138,7 @@ def test_auto_parent_region_reversed_chain_and_none():
     assert choose_parent_region(["H1"], pairs, par, hyb) is None
 
 
-def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None):
+def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with_conflicts=False):
     """gd_link_pairs on hand-written gene trees (species = leaf prefix)."""
     leaves = set()
     with open(tmp_path / "gf.txt", "w") as gf:
@@ -148,8 +148,9 @@ def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None):
             leaves |= set(hm._LEAF_NAME.findall(nwk))
     (tmp_path / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(leaves)))
     (tmp_path / "sp.nwk").write_text("(((ARH,ARI),ARD),MED);\n")
-    return gd_link_pairs(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
-                         parent, "ARH", gd_support, hybrid_genes=hybrid_genes)
+    pairs, conflicts = gd_link_pairs(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
+                                     parent, "ARH", gd_support, 50, hybrid_genes=hybrid_genes)
+    return (pairs, conflicts) if with_conflicts else pairs
 
 
 GD_TREE = "(((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,MED_1:0.5);"
@@ -173,21 +174,51 @@ def test_gd_pairs_red_within_child_clades_blue_across(tmp_path):
     assert _gd(tmp_path, GD_TREE, hybrid_genes=["ARH_9"]) == {}
 
 
-def test_nested_gd_pairs_are_classified_at_the_innermost_gd(tmp_path):
-    """Two GD nodes inside an outer GD: pairs are coloured within each inner GD; a pair that meets
-    only at the outer GD (ARD_1-ARH_3) gets no colour."""
+def test_nested_gds_each_pair_decided_at_its_lca(tmp_path):
+    """Two GDs inside an outer GD: a pair meeting at the outer GD is blue too (its LCA is a GD)."""
     inner1 = "((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1"
     inner2 = "((ARD_2:0.1,ARH_3:0.1)100:0.1,(ARI_2:0.1,ARH_4:0.1)100:0.1)100:0.1"
     assert _gd(tmp_path, f"(({inner1},{inner2})100:0.1,MED_1:0.5);") == {
-        ("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue",
-        ("ARD_2", "ARH_3"): "red", ("ARD_2", "ARH_4"): "blue",
+        ("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue", ("ARD_1", "ARH_3"): "blue", ("ARD_1", "ARH_4"): "blue",
+        ("ARD_2", "ARH_3"): "red", ("ARD_2", "ARH_4"): "blue", ("ARD_2", "ARH_1"): "blue", ("ARD_2", "ARH_2"): "blue",
     }
-    # inner GD of parent copies only (one child without ARH) does not qualify; the outer GD is used
+    # a parent duplication with the hybrid in one child only: a pair whose LCA is that duplication gets no
+    # colour; pairs whose LCA is the speciation node inside the GD are red, across the GD blue
     assert _gd(tmp_path, "((((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARD_2:0.1,ARI_2:0.1)100:0.1)100:0.1,"
                          "(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,MED_1:0.5);") == {
-        ("ARD_1", "ARH_1"): "red", ("ARD_2", "ARH_1"): "red",
-        ("ARD_1", "ARH_2"): "blue", ("ARD_2", "ARH_2"): "blue",
+        ("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue", ("ARD_2", "ARH_2"): "blue",
     }
+    # parent-only duplication inside the GD: both parent copies are red to the hybrid copy of their clade
+    assert _gd(tmp_path, "((((ARD_1:0.1,ARD_2:0.1)100:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,"
+                         "MED_1:0.5);") == {
+        ("ARD_1", "ARH_1"): "red", ("ARD_2", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue", ("ARD_2", "ARH_2"): "blue",
+    }
+
+
+def test_lineage_duplication_inside_the_subgenome_gd_keeps_the_subgenome_links(tmp_path):
+    """Review 47 case c02: parent ARI (sister of ARH) duplicated inside the ARI/ARD subgenome GD. The B-type
+    copy ARH_2 stays blue to both ARI copies; ARD (the other parent) is red to ARH_2 and blue to the others."""
+    tree = ("((((ARI_1:1,ARH_1:1)100:1,(ARI_2:1,ARH_3:1)100:1)100:1,(ARD_1:1,ARH_2:1)100:1)100:1,MED_1:1);")
+    assert _gd(tmp_path, tree, parent="ARI") == {
+        ("ARI_1", "ARH_1"): "red", ("ARI_2", "ARH_3"): "red",
+        ("ARI_1", "ARH_3"): "blue", ("ARI_2", "ARH_1"): "blue",
+        ("ARI_1", "ARH_2"): "blue", ("ARI_2", "ARH_2"): "blue",
+    }
+    assert _gd(tmp_path, tree, parent="ARD") == {
+        ("ARD_1", "ARH_2"): "red", ("ARD_1", "ARH_1"): "blue", ("ARD_1", "ARH_3"): "blue",
+    }
+
+
+def test_conflicts_across_trees_majority_and_order_independent(tmp_path):
+    """The same pair red in one tree and blue in another: tie -> uncoloured; 2:1 -> majority colour;
+    the result does not depend on the order of the gene-tree list."""
+    flipped = "(((ARD_1:0.1,ARH_2:0.1)100:0.1,(ARI_1:0.1,ARH_1:0.1)100:0.1)100:0.1,MED_1:0.5);"
+    assert _gd(tmp_path, GD_TREE, flipped, with_conflicts=True) == (
+        {}, {("ARD_1", "ARH_1"): "tie", ("ARD_1", "ARH_2"): "tie"})
+    expected = ({("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue"},
+                {("ARD_1", "ARH_1"): "majority", ("ARD_1", "ARH_2"): "majority"})
+    for order in ((GD_TREE, flipped, GD_TREE), (flipped, GD_TREE, GD_TREE), (GD_TREE, GD_TREE, flipped)):
+        assert _gd(tmp_path, *order, with_conflicts=True) == expected
 
 
 def test_synteny_reader_formats_and_errors(tmp_path):
@@ -228,7 +259,8 @@ def test_one_parent_gd_colours_without_synteny(sim, monkeypatch, caplog):
     raw = {(r["ARD_gene"], r["ARH_gene"]): r["Raw_pair_color"] for r in _rows(out / "haplofinder_output.tsv")}
     assert raw[("ARD_c1g08", "ARH_c1g08")] == raw[("ARD_c1g12", "ARH_c1g12")] == "red"
     assert _summary(tsv) == {"ARD": dict(red=16, blue=2, grey=0, red_syntenic=0, blue_syntenic=0,
-                                         red_partner_outside_region=0, blue_partner_outside_region=0)}
+                                         red_partner_outside_region=0, blue_partner_outside_region=0,
+                                         conflicts_majority=0, conflicts_tie_uncoloured=0)}
     assert "Microsynteny ARD region chr01:1000-20500" in caplog.text and "links red=16 blue=2 grey=0" in caplog.text
     (fig,) = figures
     texts, drawn, genes = _artists(fig)
@@ -256,9 +288,11 @@ def test_two_parents_with_synteny_grey_links_and_counts(sim, monkeypatch, caplog
         assert len(by_parent[p]) == 20
     assert _summary(tsv) == {
         "ARD": dict(red=16, blue=2, grey=2, red_syntenic=16, blue_syntenic=2,
-                    red_partner_outside_region=0, blue_partner_outside_region=0),
+                    red_partner_outside_region=0, blue_partner_outside_region=0,
+                    conflicts_majority=0, conflicts_tie_uncoloured=0),
         "ARI": dict(red=2, blue=16, grey=2, red_syntenic=2, blue_syntenic=16,
-                    red_partner_outside_region=0, blue_partner_outside_region=0),
+                    red_partner_outside_region=0, blue_partner_outside_region=0,
+                    conflicts_majority=0, conflicts_tie_uncoloured=0),
     }
     regions = _regions(tsv)
     assert [regions[k][2] for k in ("parent1", "hybrid", "parent2")] == ["ARD", "ARH", "ARI"]
@@ -301,6 +335,21 @@ def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
     assert seg[0][0] == pytest.approx(0.85) and seg[1][0] == pytest.approx(0.85)
     region_label = [t for t in fig.axes[0].texts if t.get_gid() == "label_region_0"][0]
     assert region_label.get_text() == "c: 0.0001-0.0000 Mb"  # reversed track: end first
+
+
+def test_shuffled_gene_tree_list_gives_identical_plot_and_table(sim, monkeypatch):
+    _write_synteny(sim)
+    lines = (sim / "gf.txt").read_text().splitlines()
+    (sim / "gf_shuffled.txt").write_text("\n".join(lines[::-1][1::2] + lines[::-1][::2]) + "\n")
+    extra = ("--micro_region", "chr01:1000-20500", "--micro_parent2", "ARI", "--micro_parent2_gff", "ARI.gff",
+             "--micro_synteny", "ard.collinearity", "ari.anchors")
+    assert _haplo(monkeypatch, sim, "a", *extra) == 0
+    gf = (sim / "gf.txt").read_text()
+    (sim / "gf.txt").write_text((sim / "gf_shuffled.txt").read_text())
+    assert _haplo(monkeypatch, sim, "b", *extra) == 0
+    assert (sim / "gf.txt").read_text() != gf
+    for name in ("microsynteny_chr01_1000_20500.tsv", "microsynteny_chr01_1000_20500.pdf"):
+        assert (sim / "a" / name).read_bytes() == (sim / "b" / name).read_bytes()
 
 
 def test_outputs_without_the_options_are_unchanged(sim, monkeypatch):
