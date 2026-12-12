@@ -886,9 +886,13 @@ the gene-tree node, not the retention pattern; with incomplete lineage sorting u
 - GD types under incomplete lineage sorting: a duplication whose copies were both kept in both
   lineages is often reported as AXBB or AABX (simulated WGDs, true gene trees: 0.69-0.96 correct
   by condition, in one condition below the trivial 'always AABB'; 100 % on the true locus tree).
-  ``--ils_check`` labels were correct in 0.945-1.000 of the duplications they label (0.989
-  pooled), leaving 3-17 % ``uncertain``; it reads lineage-specific small duplications as retained
-  copies. Families whose duplication is not placed at the WGD node (about 44 % of simulated
+  ``--ils_check`` labels were correct in 0.966-1.000 of the duplications they label (0.995
+  pooled), leaving 3-17 % ``uncertain``. It counts a lineage as carrying both copies when one of
+  its species has two copies inside the GD clade, where a clade of genes of a single species
+  counts as one copy (monophyly masking, Yang & Smith 2014): sister genes of one species are a
+  species-specific duplication, which incomplete lineage sorting cannot produce. With frequent
+  small-scale duplications the check was 1.000 correct (0.945 without the masking); a small
+  duplication shared by several species of one lineage is still read as a retained copy. Families whose duplication is not placed at the WGD node (about 44 % of simulated
   families with a WGD signal under strong incomplete lineage sorting) get no type at that node;
   the check does not change detection.
 - A duplication older than the outgroup split whose outgroup copy was lost is placed on the
@@ -1114,7 +1118,9 @@ species a gene position table (6 columns, WGDI style) and a chromosome table (WG
      - Species tree (bifurcating).
    * - ``--species_a``, ``--species_b``
      - required
-     - The two species compared (names as in the map); B is drawn on the y axis.
+     - The two species compared (names as in the map); B is drawn on the y axis. A is the
+       diploid parent, B the polyploid: with the roles inverted no projection is confident
+       (a warning is logged when A has 2-4x the chromosomes of B or equals ``--hyb_sps``).
    * - ``--species_a_gff``, ``--species_b_gff``
      - required
      - Gene position tables: chromosome, gene ID, start, end, strand, gene order (6
@@ -1171,8 +1177,9 @@ are reported with a warning and the trees are kept.
   17 columns: ``<A>_gene``, ``<B>_gene``, ``<A>_chr``, ``<B>_chr``, ``<A>_start``, ``<A>_end``,
   ``<B>_start``, ``<B>_end``, ``Raw_pair_color``, ``Pair_color``, ``Projection_type``
   (``primary``, ``homeologous``, ``ambiguous`` or ``.``), ``Pair_type`` (``Orthologs`` for red,
-  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (a heuristic label;
-  ``.`` = not inferred), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
+  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (``B_to_A`` / ``A_to_B``
+  only for signal-colour pairs inside a ``Gene_conversion_zone`` of a primary / homeologous
+  projection; ``.`` for every other pair, including single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
 - ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured
@@ -1238,7 +1245,8 @@ of peanut regions (both parents, whole-genome synteny) were the top 0.2 % of 1,2
    5_revision/46_subgenome_tree_synteny (gene-tree votes pooled over synteny blocks). Fill in from
    its OUTCOME.md: the rule as implemented (see 40_haplofinder_subgenome_assignment DOCS_TODO item 1:
    walk from the gene to speciation nodes, sister clade with exactly one parental species;
-   duplication nodes skipped; trees lacking a parent give no call), labels follow the parental
+   duplication nodes and nodes added to resolve polytomies skipped, so a polytomy with both parents
+   gives no call in any input order; trees lacking a parent give no call), labels follow the parental
    names sorted as text (ARD = A, ARI = B), the outputs split_assignment.tsv,
    split_subgenome_<X>.fasta, split_summary.txt, and the accuracy statement: with chromosome-level
    assemblies whose chromosomes carry subgenome labels, chromosome position was more accurate

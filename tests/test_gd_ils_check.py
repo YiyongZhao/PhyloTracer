@@ -51,14 +51,29 @@ def test_true_single_copy_lineage_stays_aabx():
     assert _type(gt, sp, gt, [gt])[:2] == ("AABX", "-")
 
 
-def test_both_copies_of_a_species_in_one_child_count_as_retained():
-    # ILS put both B1 copies into child 1: release AABX, ILS check AABB
+def test_sister_genes_of_one_species_are_one_copy():
+    # B1_1 and B1_2 are sisters: a species-specific (terminal) duplication, which ILS between the two
+    # WGD copies cannot produce under DLCoal. Monophyly masking counts them as one copy: AABX stays.
     gt, sp = _tree("((A1_1,(B1_1,B1_2)),(A1_2,A2_1));")
+    assert classify_gd_relaxed(gt, sp)[0] == "AABX"
+    assert _type(gt, sp, gt, [gt]) == ("AABX", "-", [])
+
+
+def test_two_copies_of_a_species_in_one_child_count_as_retained():
+    # B1_1 and B1_2 are both in child 1 but not sisters (B2_1 lies between them): two copies -> AABB
+    gt, sp = _tree("((A1_1,(B1_1,(B2_1,B1_2))),(A1_2,A2_1));")
     assert classify_gd_relaxed(gt, sp)[0] == "AABX"
     label, note, lineages = _type(gt, sp, gt, [gt])
     assert (label, note) == ("AABB", "second_copy_in_gd_clade")
     lineage_b = sp.get_common_ancestor("B1", "B2").name
     assert lineages == [lineage_b]
+
+
+def test_single_species_clade_counts_once_next_to_a_second_copy():
+    # B1 has a sister pair (one copy) plus a non-sister gene: two copies in child 1 -> AABB
+    gt, sp = _tree("((A1_1,((B1_1,B1_2),(B2_1,B1_3))),(A1_2,A2_1));")
+    assert classify_gd_relaxed(gt, sp)[0] == "AABX"
+    assert _type(gt, sp, gt, [gt])[:2] == ("AABB", "second_copy_in_gd_clade")
 
 
 def test_genes_just_outside_the_gd_node_make_the_type_uncertain():
@@ -90,7 +105,7 @@ def test_inner_duplication_of_the_same_level_is_uncertain():
 
 # ---------------------------------------------------------------- CLI: opt-in columns only
 
-GENE = "((A1_1:1,(B1_1:1,B1_2:1)100:1)100:1,(A1_2:1,A2_1:1)100:1);"
+GENE = "((A1_1:1,(B1_1:1,(B2_1:1,B1_2:1)100:1)100:1)100:1,(A1_2:1,A2_1:1)100:1);"
 IMAP = "A1_1\tA1\nA1_2\tA1\nA2_1\tA2\nB1_1\tB1\nB1_2\tB1\nB2_1\tB2\n"
 
 
@@ -119,9 +134,12 @@ def test_gd_detector_columns_only_with_the_option(tmp_path):
     checked = pd.read_csv(out2 / "gd_result_relaxed.txt", sep="\t", dtype=str)
     assert list(checked.columns[:len(plain.columns)]) == list(plain.columns)
     assert checked[plain.columns].equals(plain)
-    assert set(checked["gd_type"]) == {"AABX"}
-    assert set(checked["gd_type_ils_checked"]) == {"AABB"}
-    assert checked["ils_check_note"].str.startswith("second_copy_in_gd_clade:").all()
+    # the GD at the species-tree root (holds A1); the nested B-lineage GD is a separate row group
+    (gd_id,) = checked.loc[checked["species"] == "A1", "gd_id"].unique()
+    top = checked[checked["gd_id"] == gd_id]
+    assert set(top["gd_type"]) == {"AABX"}
+    assert set(top["gd_type_ils_checked"]) == {"AABB"}
+    assert top["ils_check_note"].str.startswith("second_copy_in_gd_clade:").all()
     assert (out / "gd_type_relaxed.tsv").read_text() == (out2 / "gd_type_relaxed.tsv").read_text()
 
 

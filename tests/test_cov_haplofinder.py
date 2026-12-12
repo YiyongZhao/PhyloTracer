@@ -26,7 +26,6 @@ from phylotracer.HaploFinder import (
     _normalize_chr_num,
     assign_colors_by_alignment,
     assign_hybrid_subgenome,
-    calculate_he_direction,
     find_gene_pair_info,
     get_chromosome_subgenome,
     infer_homolog_pairs_from_collinearity,
@@ -108,8 +107,12 @@ def test_table_projection_and_exchange_zone(sim, monkeypatch):
         r = by_pair[(f"ARD_c1g{i:02d}", f"ARH_c3g{i:02d}")]
         assert (r["Raw_pair_color"], r["Pair_type"], r["Homeologous_exchange_direction"]) == (
             "red", "Orthologs", "A_to_B")
-    # swapped locus 3: ARD is sister of the B-located copy
-    assert by_pair[("ARD_c1g03", "ARH_c1g03")]["Homeologous_exchange_direction"] == "B_to_A"
+    # swapped locus 3: ARD is sister of the B-located copy, a single pair outside every zone -> no direction
+    assert by_pair[("ARD_c1g03", "ARH_c1g03")]["Homeologous_exchange_direction"] == "."
+    # directions only on signal pairs inside a zone
+    for r in rows:
+        if r["Homeologous_exchange_direction"] != ".":
+            assert r["Gene_conversion_zone"] != "."
     # one conversion zone on chr01 & chr03 around the exchanged block
     zone = {_order(r["ARH_gene"])[1] for r in rows if r["Gene_conversion_zone"] != "."}
     assert {8, 9, 10, 11, 12} <= zone <= set(range(6, 15))
@@ -374,20 +377,6 @@ def test_chromosome_numbers_and_mode():
     assert _detect_mode(lens2[:5], lens2[:6]) == ("inter", 5)
     assert _detect_mode([["chrX", 1]], lens2) == ("inter", 10)
     assert [get_chromosome_subgenome(c, 5) for c in ("chr03", "chr08", "chr11", "chrX")] == ["A", "B", None, None]
-
-
-@pytest.mark.parametrize("chr_a, chr_b, color, mode, expected", [
-    ("chr01", "chr01", "blue", "intra", "B_to_A"),
-    ("chr01", "chr01", "red", "intra", "."),
-    ("chr01", "chr11", "red", "intra", "A_to_B"),
-    ("chr01", "chr11", "blue", "intra", "."),
-    ("chr12", "chr12", "blue", "intra", "."),     # donor chromosome outside 1..10
-    ("chr01", "chr05", "red", "inter", "A_to_B"),
-    ("chr01", "chr05", "blue", "inter", "."),
-    ("chrX", "chr01", "red", "inter", "."),
-])
-def test_exchange_direction_by_chromosome_numbers(chr_a, chr_b, color, mode, expected):
-    assert calculate_he_direction(chr_a, chr_b, color, mode=mode, chrs_per_subgenome=10) == expected
 
 
 def test_pairs_and_chromosome_pair_support():
