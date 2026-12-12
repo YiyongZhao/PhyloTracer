@@ -69,8 +69,20 @@ target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = ["E501"]
+# Only rules that find bugs; style rules are not checked. CI runs "ruff check ." with this list.
+#   E9, F7, F63, F82  syntax errors, undefined names, invalid comparisons
+#   F402, F50, F52    import shadowed by a loop variable; %- and .format() argument mismatches
+#   F601, F602, B033  repeated keys in a dict literal, repeated items in a set literal
+#   F811, F841        redefinition of an unused name, unused local variable
+#   B006, B008        mutable or computed default argument (shared between calls)
+#   B012              return/break/continue in finally (swallows the exception)
+#   B015, B018        comparison or expression whose result is discarded
+#   B017              pytest.raises(Exception) (passes on any error)
+#   B020, B023        loop variable overrides the iterable; closure binds a loop variable late
+#   B026              star-argument after a keyword argument
+#   B904              raise inside except without "from" (the cause is not chained)
+select = ["E9", "F7", "F63", "F82", "F402", "F50", "F52", "F601", "F602", "F811", "F841",
+          "B006", "B008", "B012", "B015", "B017", "B018", "B020", "B023", "B026", "B033", "B904"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -104,7 +104,7 @@ def simulate_cell(data_dir, n_trees, tips, seed):
         nwk = grow(sp, tips, rng, names, leaf_counts)
         names = [f"{n.split('_')[0]}_t{t}g{n.split('_')[1]}" for n in names]
         it = iter(names)
-        nwk = re.sub(r"Sp\d{3}_\d+", lambda _m: next(it), nwk)
+        nwk = re.sub(r"Sp\d{3}_\d+", lambda _m: next(it), nwk)  # noqa: B023 (called at once, in this iteration)
         tree_id = f"OG{t:04d}"
         path = os.path.join(data_dir, "trees", f"{tree_id}.nwk")
         with open(path, "w") as fh:
