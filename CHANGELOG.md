@@ -139,6 +139,13 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Format tools no longer invent support values** (smoke test 2026-12-12). For a tree without any
+  support value, ete3 holds its default support 1.0 on every internal node; `PhyloSupport_Scaler` wrote
+  it as `100`, and `BranchLength_NumericConverter` and `PhyloTree_CollapseExpand` as `1`. The absence of
+  supports is now decided from the input Newick text (no numeric internal label, including fields of
+  `SH/UFBoot` labels; new helpers `source_has_no_supports` and `newick_format_for_source`), and such
+  trees are written without supports, with a warning from the Scaler and CollapseExpand. Trees that
+  have supports are written exactly as before.
 - **Support equal to a cutoff now passes it** (smoke test 2026-12-12, `5_revision/24_untested_modules_smoke`).
   A 0-1 support was converted to percent by a floating-point multiplication (0.29 * 100 =
   28.999999999999996), so it was read as below the equal integer cutoff: `PhyloTree_CollapseExpand

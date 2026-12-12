@@ -20,6 +20,7 @@ from phylotracer import (
     infer_support_scale,
     get_node_support_percent,
     normalize_support_threshold,
+    source_has_no_supports,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
 
@@ -126,6 +127,9 @@ def collapse_expand_main(
         try:
             pbar.set_description(f"Processing {tree_id}")
             tree = read_tree(tree_path)
+            if source_has_no_supports(tree_path):
+                logger.warning("%s: the tree has no support values; no node is collapsed and "
+                               "the tree is written without supports.", tree_id)
             collapsed_tree = collapse_nodes(tree, support_value)
             if revert:
                 collapsed_tree.resolve_polytomy(recursive=True)
@@ -134,6 +138,7 @@ def collapse_expand_main(
                 collapsed_tree,
                 source_tree_path=tree_path,
                 fmt=0,
+                omit_supports_if_source_has_none=True,
             )
             write_tree_to_newick(tree_str, tree_id, dir_path)
         except Exception as exc:

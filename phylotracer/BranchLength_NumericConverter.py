@@ -14,19 +14,20 @@ logger = logging.getLogger(__name__)
 from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
-from phylotracer import read_tree, strip_lengths_if_source_has_none
+from phylotracer import newick_format_for_source, read_tree, strip_lengths_if_source_has_none
 
 # =========================
 # Low-Level Tree Utilities
 # =========================
 
 
-def trans_branch_length(phylo_tree: object, decimal_places: int = 10) -> str:
+def trans_branch_length(phylo_tree: object, decimal_places: int = 10, fmt: int = 0) -> str:
     """Convert a phylogenetic tree to a Newick string with formatted branch lengths.
 
     Args:
         phylo_tree (object): Phylogenetic tree object that provides a ``write`` method.
         decimal_places (int): Number of decimal places for branch lengths.
+        fmt (int): ete3 Newick format (0: with supports; 5: without supports).
 
     Returns:
         str: Newick string representation of the tree with formatted branch lengths.
@@ -45,7 +46,7 @@ def trans_branch_length(phylo_tree: object, decimal_places: int = 10) -> str:
         raise AttributeError("phylo_tree must have a 'write' method.")
     try:
         tree_str = phylo_tree.write(
-            format=0,
+            format=fmt,
             dist_formatter="%.{}f".format(decimal_places),
         )
     except Exception as exc:
@@ -127,10 +128,13 @@ def branch_length_numeric_converter_main(
         try:
             pbar.set_description(f"Processing {tree_id}")
             tree = read_tree(tree_path)
+            # a tree without support values is written without them (ete3
+            # would write its default support 1 on every internal node)
+            fmt = newick_format_for_source(tree_path, 0)
             if decimal_places is None:
-                tree_str = trans_branch_length(tree)
+                tree_str = trans_branch_length(tree, fmt=fmt)
             else:
-                tree_str = trans_branch_length(tree, decimal_places)
+                tree_str = trans_branch_length(tree, decimal_places, fmt=fmt)
             write_tree_to_newick(strip_lengths_if_source_has_none(tree_str, tree_path), tree_id, dir_path)
         except Exception as exc:
             record_skipped_tree(tree_id, tree_path, "BranchLength_NumericConverter", describe_exception(exc))
