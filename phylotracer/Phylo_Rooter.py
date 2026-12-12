@@ -26,6 +26,7 @@ from phylotracer import (
     get_species_list,
     get_species_set,
     map_species_set_to_node,
+    num_sptree,
     read_phylo_tree,
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
@@ -80,6 +81,26 @@ def rename_output_tre(
     )
     write_tree_to_newick(tree_str, tree_id, output_dir)
     
+
+def numbered_species_tree(species_tree: object) -> object:
+    """Species tree whose internal nodes have unique names, for GD detection.
+
+    ``annotate_gene_tree`` stores the mapped species-tree node by name and
+    ``find_dup_node`` looks it up again with ``species_tree & name``. With
+    unnamed internal nodes (the usual Newick species tree) every internal map
+    is ``""`` and the lookup returns the root, so a duplication that maps
+    below the root fails the depth test and is not counted. GD_Detector,
+    GD_Loss_Tracker and Hybrid_Tracer therefore name the internal nodes S0,
+    S1, ... (``num_sptree``) first; this function does the same on a copy.
+    The tree is returned as it is when every node name is already unique and
+    non-empty, so names given by the user are never changed (they do not
+    appear in any Phylo_Rooter output).
+    """
+    names = [node.name for node in species_tree.traverse()]
+    if all(names) and len(set(names)) == len(names):
+        return species_tree
+    return num_sptree(species_tree.copy())
+
 
 def get_species_tree_basal_set(species_tree_obj: object) -> set:
     """Select a basal species set from the species tree.
@@ -1193,6 +1214,7 @@ def root_one_tree(
 
     # 3. Canonical starting tree (independent of the input's root),
     #    depth annotation & basal filtering
+    renamed_species_tree = numbered_species_tree(renamed_species_tree)
     Phylo_t2 = rename_input_tre(_canonical_start_tree(Phylo_t0), gene_to_new_name)
     Phylo_t2 = annotate_gene_tree(Phylo_t2, renamed_species_tree)
 
@@ -1481,6 +1503,8 @@ def root_main(
         Input trees are readable Newick files and species labels are consistent.
     """
     root_mode = normalize_root_mode(root_mode)
+    # internal species-tree nodes need unique names for GD detection (a copy; the caller's tree is unchanged)
+    renamed_species_tree = numbered_species_tree(renamed_species_tree)
     cwd = os.getcwd()
     explicit_output_dir = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT", "0") == "1"
     default_dir = "rooted_trees"

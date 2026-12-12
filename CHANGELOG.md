@@ -202,6 +202,21 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Phylo_Rooter counted only duplications at the species-tree root** (2026-12-12). GD detection
+  stores the mapped species-tree node by name and looks it up by name; Phylo_Rooter passed the species
+  tree as read, so every internal node was named "" and every lookup returned the root. A duplication
+  mapped two or more levels below the root failed the depth test and was not counted (200-tip simulated
+  trees: 1-10 GDs instead of 19-29). Phylo_Rooter now names the internal nodes of a copy of the species
+  tree S0, S1, ... as GD_Detector does (`num_sptree`); names given in the species tree are not changed
+  (they appear in no Phylo_Rooter output). Affected: the GD, SO and GD_consistency criteria and the GD
+  candidate roots, i.e. the root in `--root_mode composite` and on the `composite_fallback` path, and the
+  `GD`, `species_overlap` and `gd_consistency` columns of `stat_matrix.csv` in every mode. Roots chosen
+  on the outgroup branch or by the outgroup rule do not change (example 01: 100 rooted trees identical;
+  `stat_matrix.csv` GD total 12 -> 242). SimPhy benchmark (4,436 trees, correct root): default
+  `outgroup_first` unchanged on every tree; `composite` 0.544 -> 0.528 (L input), 0.693 -> 0.662 (K),
+  0.557 -> 0.580 (LO1); scoring with no outgroup (`composite_fallback`) 0.316 -> 0.298 (L), 0.216 ->
+  0.181 (K), 0.295 -> 0.312 (LO1). GD_Detector, GD_Loss_Tracker, Hybrid_Tracer and Tree_Visualizer number
+  the species tree before GD detection; HaploFinder does not use the mapped node; they are unchanged.
 - **TreeTopology_Summarizer lists multi-copy and one-species trees in `skipped_trees.tsv`** (smoke test
   2026-12-12). A multi-copy tree gave only a log warning and a tree with one species was dropped without
   any message, so `skipped_trees.tsv` did not account for all trees left out of the counts. They are now
