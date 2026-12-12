@@ -281,6 +281,10 @@ modules give different (corrected) results; see Changed and Fixed.
   per tree, GD, node and type; accumulate: affected species), terminal branches included; on the
   bundled example they equal `gd_loss_node_summary.tsv` in both modes. The `GD loss pattern`
   fallback (internal nodes only, with a warning) is used only when both files are missing.
+- **PhyloSupport_Scaler infers the input scale like every other command** (audit round 2). It used
+  the maximum support over all nodes, root included, so a 0-1 tree whose root carries a label
+  above 1 was taken as 0-100 and not scaled; it now uses `infer_support_scale` (non-root internal
+  nodes only). Other trees are scaled as before.
 
 ### Notes
 - Bundled outputs under `example_data/*/` were regenerated with this version
