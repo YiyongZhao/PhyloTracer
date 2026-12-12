@@ -875,9 +875,13 @@ the gene-tree node, not the retention pattern; with incomplete lineage sorting u
 - GD types under incomplete lineage sorting: a duplication whose copies were both kept in both
   lineages is often reported as AXBB or AABX (simulated WGDs, true gene trees: 0.69-0.96 correct
   by condition, in one condition below the trivial 'always AABB'; 100 % on the true locus tree).
-  ``--ils_check`` labels were correct in 0.945-1.000 of the duplications they label (0.989
-  pooled), leaving 3-17 % ``uncertain``; it reads lineage-specific small duplications as retained
-  copies. Families whose duplication is not placed at the WGD node (about 44 % of simulated
+  ``--ils_check`` labels were correct in 0.966-1.000 of the duplications they label (0.995
+  pooled), leaving 3-17 % ``uncertain``. It counts a lineage as carrying both copies when one of
+  its species has two copies inside the GD clade, where a clade of genes of a single species
+  counts as one copy (monophyly masking, Yang & Smith 2014): sister genes of one species are a
+  species-specific duplication, which incomplete lineage sorting cannot produce. With frequent
+  small-scale duplications the check was 1.000 correct (0.945 without the masking); a small
+  duplication shared by several species of one lineage is still read as a retained copy. Families whose duplication is not placed at the WGD node (about 44 % of simulated
   families with a WGD signal under strong incomplete lineage sorting) get no type at that node;
   the check does not change detection.
 - A duplication older than the outgroup split whose outgroup copy was lost is placed on the

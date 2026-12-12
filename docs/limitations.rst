@@ -33,7 +33,7 @@ Gene duplications (GD_Detector)
 - Not detectable: duplications followed by complementary loss (no species keeps both copies), and
   duplications shared by fewer than ``--dup_species_num`` species.
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
-  ``--ils_check`` (0.945-1.000 correct on the events it labels, 3-17 % left ``uncertain``).
+  ``--ils_check`` (0.966-1.000 correct on the events it labels, 3-17 % left ``uncertain``).
 - Counts per node depend on the thresholds; report them together.
 
 Loss of duplicated copies (GD_Loss_Tracker)
