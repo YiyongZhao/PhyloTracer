@@ -8,6 +8,7 @@ or hit the time limit are drawn as open circles at their limit and listed in the
 """
 
 import csv
+import math
 import sys
 from collections import defaultdict
 
@@ -15,6 +16,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 
 # ordinal blue ramp (light -> dark) for 10, 50, 100, 200 trees
 TREE_COLOURS = {10: "#84b9f3", 50: "#338ced", 100: "#1b64be", 200: "#0e3d7e"}
@@ -38,7 +40,7 @@ def draw(rows, column, ylabel, out_png):
     names = panels(rows)
     ncol = 5
     nrow = -(-len(names) // ncol)
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.6 * nrow), sharex=True, squeeze=False)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.6 * nrow), squeeze=False)
     series = defaultdict(list)
     for r in rows:
         key = r["command"] + ("" if r["variant"] == "-" else f" ({r['variant']})")
@@ -58,15 +60,25 @@ def draw(rows, column, ylabel, out_png):
                         markerfacecolor="none", color=TREE_COLOURS.get(trees, "#555555"))
         ax.set_title(name, fontsize=9)
         ax.set_xscale("log")
+        ax.set_xlim(7, 3000)
         ax.set_yscale("log")
         ax.grid(True, which="major", color="#e5e5e5", linewidth=0.6)
         ax.tick_params(labelsize=7)
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:g}"))
+            axis.set_minor_formatter(NullFormatter())
+        low, high = ax.get_ylim()
+        if math.floor(math.log10(high)) == math.floor(math.log10(low)):
+            # no power of ten inside the range: label the minor ticks
+            ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _pos: f"{v:g}"))
+        ax.tick_params(which="both", labelsize=7)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     for ax in list(axes.flat)[len(names):]:
         ax.set_visible(False)
-    for ax in axes[-1]:
-        ax.set_xlabel("tips per tree", fontsize=8)
+    for col in range(ncol):
+        shown = [ax for ax in axes[:, col] if ax.get_visible()]
+        shown[-1].set_xlabel("tips per tree", fontsize=8)
     for ax in axes[:, 0]:
         ax.set_ylabel(ylabel, fontsize=8)
     handles = [plt.Line2D([], [], color=c, linewidth=2, marker="o", markersize=4, label=f"{t} trees")

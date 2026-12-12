@@ -35,6 +35,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -241,16 +242,19 @@ def run_group(args, cell, group, commands, cpus, threads):
         tag = f"{group}_{command}{'_' + variant if variant else ''}"
         time_file = os.path.join(log_dir, f"{tag}.time")
         load_before = os.getloadavg()[0]
-        try:
-            with open(os.path.join(log_dir, f"{tag}.out"), "w") as out:
-                proc = subprocess.run(["/usr/bin/time", "-v", "-o", time_file, "taskset", "-c", cpus, args.python,
-                                       "-m", "phylotracer.Phylo_Tracer", command, *cli],
-                                      cwd=os.path.join(args.workdir, "run", f"t{n_trees}_n{tips}"), env=env,
-                                      stdout=out, stderr=subprocess.STDOUT, timeout=args.timeout)
-            code = proc.returncode
-            status = "ok" if code == 0 else "failed"
-        except subprocess.TimeoutExpired:
-            code, status = "NA", "timeout"
+        with open(os.path.join(log_dir, f"{tag}.out"), "w") as out:
+            # own session, so that a run over the time limit is stopped with all its worker processes
+            proc = subprocess.Popen(["/usr/bin/time", "-v", "-o", time_file, "taskset", "-c", cpus, args.python,
+                                     "-m", "phylotracer.Phylo_Tracer", command, *cli],
+                                    cwd=os.path.join(args.workdir, "run", f"t{n_trees}_n{tips}"), env=env,
+                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                code = proc.wait(timeout=args.timeout)
+                status = "ok" if code == 0 else "failed"
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                code, status = "NA", "timeout"
         wall, rss = parse_time_v(open(time_file).read()) if os.path.exists(time_file) else (None, None)
         if status == "timeout":
             wall = args.timeout
