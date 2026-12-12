@@ -28,6 +28,14 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter: outgroup layers, `--outgroup FILE` and a second-layer check** (rooter step 3, 2026-12-12).
+  `get_outgroup_layers` returns the outgroup layers of a family, outermost first; `get_dynamic_basal_set` is its
+  first layer (identical to before on every species subset of four test species trees). `--outgroup FILE` roots
+  families that contain the listed species on them; other families fall back to their first layer. `root_basis.tsv`
+  gains `outgroup_layer`, `outgroup_source` and `outgroup_conflict` (1 when the second layer does not split off from
+  the remaining genes). Rooted trees are unchanged (example 01: 100/100 identical; 61 of its trees have
+  `outgroup_conflict` = 1, mostly a duplicate copy without the single second-layer species). The example no longer
+  ships `run_info.json` and `skipped_trees.tsv`, which the previous commit added by mistake.
 - **Phylo_Rooter: `--root_mode {outgroup_first, composite}`; trees without a clean outgroup branch are rooted
   among the outgroup candidates** (rooter step 2, 2026-12-12). `composite` is the six-criterion score over outgroup,
   duplication-node and statistical candidates (the earlier behaviour); `score` is still accepted as its former name,

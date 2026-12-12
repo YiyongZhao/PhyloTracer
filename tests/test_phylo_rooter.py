@@ -221,3 +221,108 @@ def test_step2_without_a_clean_branch_only_outgroup_candidates_compete(tmp_path,
     else:
         assert seen[0] == expected
         assert record["root_basis"] == "outgroup_candidates"
+
+
+# ---- step 3: outgroup layers, --outgroup FILE, second-layer consistency ----
+
+def _old_dynamic_basal_set(species, node):
+    """get_dynamic_basal_set before step 3 (reference for the compatibility test)."""
+    if node.is_leaf():
+        return {node.name}
+    children = node.get_children()
+    sets = [set(c.get_leaf_names()) for c in children]
+    flags = [not species.isdisjoint(s) for s in sets]
+    if sum(flags) >= 2:
+        valid = sorted([(children[i], len(sets[i])) for i, f in enumerate(flags) if f], key=lambda x: x[1])
+        return set(valid[0][0].get_leaf_names())
+    if sum(flags) == 1:
+        return _old_dynamic_basal_set(species, children[flags.index(True)])
+    return set()
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step3_layers_of_the_acceptance_species_tree():
+    from phylotracer.Phylo_Rooter import get_outgroup_layers
+    sp = Tree("(((A,B),O2),O1);")
+    assert get_outgroup_layers({"A", "B", "O2", "O1"}, sp) == [{"O1"}, {"O2"}, {"A"}]
+    assert get_outgroup_layers({"A", "B", "O2"}, sp) == [{"O2"}, {"A"}]
+    assert get_outgroup_layers({"A", "O1"}, sp) == [{"O1"}]
+    assert get_outgroup_layers({"A"}, sp) == []
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step3_dynamic_basal_set_is_the_first_layer_and_unchanged():
+    import itertools
+    from phylotracer.Phylo_Rooter import get_outgroup_layers
+    for nwk in ("(((A,B),O2),O1);", "(O1,(O2,(((A,B),(C,D)),((E,F),(G,H)))));", "((A,B,C),(D,(E,F)));",
+                "((((A,B),C),D),((E,F),(G,(H,I))));"):
+        sp = Tree(nwk)
+        names = sp.get_leaf_names()
+        for k in range(1, len(names) + 1):
+            for sub in itertools.combinations(names, k):
+                sub = set(sub)
+                assert get_dynamic_basal_set(sub, sp) == _old_dynamic_basal_set(sub, sp)
+                layers = get_outgroup_layers(sub, sp)
+                if layers:
+                    assert get_dynamic_basal_set(sub, sp) == layers[0]
+
+
+def _basis_rows(out):
+    import csv
+    with open(out / "root_basis.tsv") as fh:
+        return {r["tree_id"]: r for r in csv.DictReader(fh, delimiter="\t")}
+
+
+_SP_L = "(((A,B),O2),O1);"
+_CONSISTENT = "((O2_1:1,(A_1:1,B_1:1):1):1,O1_1:3);"
+_NESTED_O2 = "((A_1:1,(O2_1:1,B_1:1):1):1,O1_1:3);"
+_NO_O1 = "((A_1:1,B_1:1):1,(A_2:1,B_2:1):1,O2_1:3);"
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step3_first_layer_roots_and_second_layer_is_checked(tmp_path):
+    out = _rooter(tmp_path, {"OK": _CONSISTENT, "NEST": _NESTED_O2, "NOO1": _NO_O1}, _SP_L, "outgroup_first", "og")
+    rows = _basis_rows(out)
+    assert ["O1_1"] in _root_sides(out / "OK.nwk") and ["O1_1"] in _root_sides(out / "NEST.nwk")
+    assert (rows["OK"]["outgroup_layer"], rows["OK"]["outgroup_conflict"]) == ("1", "0")
+    assert (rows["NEST"]["outgroup_layer"], rows["NEST"]["outgroup_conflict"]) == ("1", "1")
+    assert ["O2_1"] in _root_sides(out / "NOO1.nwk")
+    assert rows["NOO1"]["outgroup_layer"] == "2" and rows["NOO1"]["outgroup_source"] == "dynamic"
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step3_manual_outgroup_file(tmp_path):
+    (tmp_path / "og.txt").write_text("O2\n")
+    _write_inputs(tmp_path, {"OK": _CONSISTENT}, species_tree=_SP_L)
+    p = _cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
+             "sp.nwk", "--outgroup", "og.txt", "--output_dir", "man")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert ["O2_1"] in _root_sides(tmp_path / "man" / "OK.nwk")           # manual O2 instead of O1
+    assert _basis_rows(tmp_path / "man")["OK"]["outgroup_layer"] == "manual"
+    (tmp_path / "og1.txt").write_text("O1\n")
+    _write_inputs(tmp_path, {"NOO1": _NO_O1}, species_tree=_SP_L)
+    p = _cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
+             "sp.nwk", "--outgroup", "og1.txt", "--output_dir", "absent")
+    assert p.returncode == 0, p.stderr[-1500:]
+    row = _basis_rows(tmp_path / "absent")["NOO1"]
+    assert (row["outgroup_source"], row["outgroup_layer"]) == ("manual_absent", "2")
+    assert ["O2_1"] in _root_sides(tmp_path / "absent" / "NOO1.nwk")
+    (tmp_path / "bad.txt").write_text("Z\n")
+    p = _cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
+             "sp.nwk", "--outgroup", "bad.txt", "--output_dir", "bad")
+    assert p.returncode != 0 and "not in the species tree" in (p.stderr + p.stdout)
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_step3_conflict_rule_on_duplications():
+    from phylotracer.Phylo_Rooter import outgroup_layer_conflict
+    o1, o2 = {"O1"}, {"O2"}
+    # duplication before the O2 split, both copies keep O2: consistent
+    t = Tree("((O1_1,(O2_1,(A_1,B_1))),(O1_2,(O2_2,(A_2,B_2))));")
+    assert outgroup_layer_conflict(t, o1, o2) == 0
+    t = Tree("(O1_1,((O2_1,(A_1,B_1)),(O2_2,(A_2,B_2))));")
+    assert outgroup_layer_conflict(t, o1, o2) == 0
+    # one copy lost its O2 gene: reported
+    t = Tree("(O1_1,((O2_1,(A_1,B_1)),(A_2,B_2)));")
+    assert outgroup_layer_conflict(t, o1, o2) == 1
+    assert outgroup_layer_conflict(Tree("(O1_1,(A_1,B_1));"), o1, None) == "NA"
