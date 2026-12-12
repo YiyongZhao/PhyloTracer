@@ -300,6 +300,9 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
         raise
 
 
+_SPECIES_NODE_NAME = re.compile(r"^S[1-9][0-9]$")
+
+
 def generate_sps_voucher(sps_num: int) -> List[str]:
     """Generate unique three-character vouchers for species labeling.
 
@@ -320,11 +323,17 @@ def generate_sps_voucher(sps_num: int) -> List[str]:
     )
 
     vouchers: Set[str] = set()
-    max_possible = len(characters) * (len(characters) - 1) * (len(characters) - 2)
+    # "S" + digit 1-9 + another digit (81 codes) is excluded: num_sptree names
+    # species-tree internal nodes S0, S1, ..., and a species voucher such as
+    # "S74" would be read as that node (wrong GD levels for >= 335 species).
+    max_possible = len(characters) * (len(characters) - 1) * (len(characters) - 2) - 81
     if sps_num > max_possible:  # prevent infinite loop
         raise ValueError(f"Cannot generate {sps_num} unique vouchers from {len(characters)} characters (max={max_possible})")
     while len(vouchers) < sps_num:
-        vouchers.add("".join(random.sample(characters, 3)))
+        voucher = "".join(random.sample(characters, 3))
+        if _SPECIES_NODE_NAME.match(voucher):
+            continue
+        vouchers.add(voucher)
 
     return sorted(vouchers)
 
