@@ -24,3 +24,10 @@ def test_known_target_species_still_filter(tmp_path):
     assert p.returncode == 0, p.stderr[-1500:]
     rows = (tmp_path / "out" / "gd_loss.csv").read_text().splitlines()
     assert len(rows) > 1
+
+
+def test_gd_node_with_one_species_twice_is_an_input_error(tmp_path):
+    """ete3 returns the root as the MRCA of one species twice, so 'A,A' kept the root GD events only."""
+    p = _run(tmp_path, "--gd_node", "A,A")
+    assert p.returncode == 2 and no_traceback(p)
+    assert "--gd_node: 'A,A' names one species twice" in p.stderr

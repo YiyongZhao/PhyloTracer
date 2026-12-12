@@ -1030,7 +1030,7 @@ Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
 ``Zscore``, ``Pvalue``, ``Gamma`` and the site-pattern counts), ``hyde_filtered_out.txt`` (tests
 rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 over
 all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
-nodes, events, triples and the filter used), ``hyde_event_assignments.tsv`` (which duplication
+nodes, events, triples and the filter used; per node a ``note`` saying why it gave no HyDe test), ``hyde_event_assignments.tsv`` (which duplication
 went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
 
 **Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates

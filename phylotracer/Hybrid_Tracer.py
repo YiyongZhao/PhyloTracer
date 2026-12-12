@@ -8,6 +8,7 @@ interpretation.
 
 from __future__ import annotations
 
+import difflib
 import math
 import logging
 import os
@@ -32,6 +33,7 @@ from phylotracer import (
     rename_input_tre,
 )
 from phylotracer.GD_Detector import get_model as detector_get_model, normalize_model
+from phylotracer.input_checks import InputError
 
 # ======================================================
 # Section 1: Species Tree and Sequence Utilities
@@ -520,11 +522,12 @@ def write_summary_report(summary_path, overall_stats, per_node_stats):
         ]:
             out.write(f"{key}\t{overall_stats.get(key, 0)}\n")
         out.write(f"hyde_filter\tBenjamini-Hochberg FDR q={HYDE_FDR_Q} over all tests of the run\n")
-        out.write("\nnode	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples\n")
+        out.write("\nnode	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples	note\n")
         for node_name, stats in per_node_stats.items():
             out.write(
                 f"{node_name}\t{stats.get('gd_events', 0)}\t{stats.get('skipped_no_outgroup', 0)}\t"
-                f"{stats.get('hyde_triples', 0)}\t{stats.get('filtered_triples', 0)}\n"
+                f"{stats.get('hyde_triples', 0)}\t{stats.get('filtered_triples', 0)}\t"
+                f"{'; '.join(stats.get('notes', [])) or '-'}\n"
             )
 
 
@@ -534,6 +537,32 @@ def write_event_assignment_report(assignments_path, event_assignments):
         out.write("gd_node\tgd_event_id\ttree_id\tstatus\toutgroup\tcandidates\n")
         for row in event_assignments:
             out.write("\t".join(row) + "\n")
+
+
+def check_node_options(rename_sptree, voucher2taxa_dic, target_node, outgroup_voucher, outgroup_requested):
+    """Stop with an input error when --outgroup_species cannot be used for the --mrca_node clade.
+
+    Both cases gave empty tables with exit code 0: an --outgroup_species that is not a species of
+    the data, and an --outgroup_species inside the selected clade.
+    """
+    if target_node is None or not outgroup_voucher:
+        return
+    species = {leaf: voucher2taxa_dic[leaf] for leaf in rename_sptree.get_leaf_names() if leaf in voucher2taxa_dic}
+    if outgroup_voucher not in species:
+        names = sorted(species.values())
+        close = difflib.get_close_matches(outgroup_requested, names, n=3)
+        raise InputError(
+            f"--outgroup_species '{outgroup_requested}' is not a species of --input_imap and the species tree"
+            + (f" (closest: {', '.join(close)})" if close else "")
+            + f"; species ({len(names)}): {', '.join(names)}"
+        )
+    clade = rename_sptree & target_node
+    if outgroup_voucher in clade.get_leaf_names():
+        raise InputError(
+            f"--outgroup_species '{species[outgroup_voucher]}' lies inside the --mrca_node clade "
+            f"{target_node} ({', '.join(sorted(species.get(leaf, leaf) for leaf in clade.get_leaf_names()))}); "
+            "choose a species outside it"
+        )
 
 
 def hyde_main(
@@ -589,14 +618,16 @@ def hyde_main(
     }
     per_node_stats = {}
     event_assignments = []
+    requested_outgroup_voucher = normalize_requested_outgroup_species(
+        requested_outgroup_species,
+        voucher2taxa_dic,
+    )
+    check_node_options(rename_sptree, voucher2taxa_dic, target_node, requested_outgroup_voucher,
+                       requested_outgroup_species)
     gd_count_dic, gd_type_dic = get_gd_count_dic_and_gd_type_dic(
         tre_dic,
         gene2new_named_gene_dic,
         rename_sptree,
-    )
-    requested_outgroup_voucher = normalize_requested_outgroup_species(
-        requested_outgroup_species,
-        voucher2taxa_dic,
     )
     if requested_outgroup_voucher:
         logger.info(
@@ -629,6 +660,7 @@ def hyde_main(
             "skipped_no_outgroup": 0,
             "hyde_triples": 0,
             "filtered_triples": 0,
+            "notes": [],
         }
 
         split_gds = np.array_split(gds, gd_group)
@@ -640,6 +672,7 @@ def hyde_main(
                 "[Hybrid_Tracer][Skip] GD node %s has no sister-branch "
                 "outgroup candidates. All events are skipped.", gd_name
             )
+            per_node_stats[gd_name]["notes"].append("no sister-branch outgroup species; HyDe not run")
             continue
         logger.info(
             "[Hybrid_Tracer] GD node %s outgroup candidates (nearest first): %s",
@@ -670,6 +703,7 @@ def hyde_main(
             overall_stats["hyde_triples_tested"] += len(hyde_result_lst)
             per_node_stats[gd_name]["skipped_no_outgroup"] += group_stats.get("skipped_no_outgroup", 0)
             per_node_stats[gd_name]["hyde_triples"] += len(hyde_result_lst)
+            per_node_stats[gd_name]["notes"].extend(group_stats.get("notes", []))
     # One Benjamini-Hochberg correction over every test of this run (all GD
     # nodes, --split_groups batches and outgroup species together).
     passed = filter_hyde_results(hyde_tuple_lst)
@@ -741,7 +775,7 @@ def process_gd_group(
     -----------
     Outgroup selection uses ``get_outgroup_gene`` heuristics.
     """
-    group_stats = {"skipped_no_outgroup": 0}
+    group_stats = {"skipped_no_outgroup": 0, "notes": []}
     event_assignments = []
     gene_matrices_data = []  # Collect gene matrix data
     target_node_name = target_node if target_node else gd_name
@@ -841,6 +875,16 @@ def process_gd_group(
         merged_matrix = merged_matrix.fillna("-")
         clean_matrix = clean_matrix_by_dash_count(merged_matrix, min_species_per_column=min_species_per_column)
         outgroup_original = voucher2taxa_dic.get(outgroup_species, outgroup_species)
+        if clean_matrix.shape[1] == 0:
+            # no column has enough species: HyDe is not run (this was silent before)
+            n_rows = merged_matrix.shape[0]
+            note = (
+                f"outgroup {outgroup_original}: no column of the {len(matrices)}-event matrix has "
+                f">= {min(min_species_per_column, n_rows)} of its {n_rows} species; HyDe not run"
+            )
+            logger.warning("[Hybrid_Tracer] GD node %s: %s", gd_name, note)
+            group_stats["notes"].append(note)
+            continue
         logger.info(
             "[Hybrid_Tracer] GD node %s: running HyDe with outgroup species %s across %d GD events",
             gd_name,
@@ -970,7 +1014,8 @@ def clean_matrix_by_dash_count(matrix: pd.DataFrame, min_species_per_column: int
         Input gene matrix.
     min_species_per_column : int, optional
         Minimum number of non-dash species required per column.
-        Default 4 (keeps columns with ≥4 species present).
+        Default 4 (keeps columns with ≥4 species present). With fewer rows
+        than this, columns with every species present are kept.
 
     Returns
     -------
@@ -983,9 +1028,10 @@ def clean_matrix_by_dash_count(matrix: pd.DataFrame, min_species_per_column: int
     """
     matrix = matrix.T.drop_duplicates().T
     n_species = matrix.shape[0]
-    max_allowed_dashes = n_species - min_species_per_column
-    if max_allowed_dashes < 0:
-        max_allowed_dashes = n_species - 1
+    # Fewer rows than required: keep columns with every species present (the
+    # closest the data allow). The fallback kept every column with >= 1 species
+    # before, i.e. the weakest filter exactly when the requirement was strictest.
+    max_allowed_dashes = max(n_species - min_species_per_column, 0)
     dash_counts = (matrix == "-").sum(axis=0)
     matrix = matrix.loc[:, dash_counts <= max_allowed_dashes]
 
