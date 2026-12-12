@@ -69,7 +69,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
 5. **BranchLength_NumericConverter:** Standardizes branch-length representation to user-defined decimal precision while preserving the original notation style (decimal or scientific).
 6. **OrthoFilter_LB:** Removes abnormally long branches that may cause phylogenetic artifacts (e.g., long-branch attraction). Each tip is evaluated by two ratios: one measuring deviation from the tree-wide average (RRBR), the other measuring asymmetry relative to its sister lineage (SRBR). Users can require both or either to exceed the cutoff before removal.
-7. **OrthoFilter_Mono:** Iteratively removes tips that break expected monophyly (e.g., a Brassicaceae gene nested inside Fabaceae). Candidates are ranked by how distant, how deeply inserted, and how isolated they are relative to the dominant lineage, and pruning stops once the target purity or removal cap is reached.
+7. **OrthoFilter_Mono:** Removes genes that sit inside another predefined lineage (e.g., a Brassicaceae gene nested inside Fabaceae). By default each gene is judged on its own: it is removed when its sister and aunt subtrees both belong to one other lineage and the nesting split is supported, whatever the size of that lineage. Nested clades of several genes are reported and removed only on request. The earlier dominant-lineage purity rule remains available as `--method purity`.
 8. **TreeTopology_Summarizer:** Summarizes frequencies of absolute and relative topologies across gene trees or predefined clades. Visualization outputs are vector PDFs: each topology panel is rendered at A4 width and merged in a single-column, top-to-bottom layout (no PNG rasterization).
 9. **Tree_Visualizer:** Renders multi-layer gene trees with tip annotations, optional expression heatmaps, and GD-node overlays; also maps duplication counts onto species trees. All outputs are publication-ready vector PDFs with deterministic, label-stable coloring.
 10. **GD_Detector:** Identifies gene duplication events by reconciling gene trees with the species tree. Each duplication is further classified into a retention model—AABB (both child lineages retain genes from both sides of the species tree), AXBB or AABX (child lineage A or B of the mapped species-tree node keeps only one copy; the lineage is also named in the output), or Complex—providing insight into post-duplication evolutionary fate. Supports relaxed and strict detection modes.
@@ -541,7 +541,11 @@ Usage:
 
 **Required parameters (CLI):** `--input_GF_list`, `--input_taxa`, `--input_imap`, `--input_sps_tree`
 
-**Scoring logic (current implementation concept):**
+**Default rule (`--method nested`):** a gene X of lineage b is removed when the rest of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain lineage a only (a != b), the parent split has support >= `--support_cutoff` (default 70; 0-1 supports are read as fractions; splits added to resolve polytomies count as unsupported), and the species tree does not place lineage b inside lineage a. The test is repeated on the pruned tree until nothing changes. A clade of two or more genes that sits inside another lineage the same way is written to `delete_gene/` with `removed_flag` 0, and removed only with `--remove_clusters` (and only when it is smaller than the host lineage and either displaced from the rest of its own lineage or smaller than the host genes beside it): a nested clade cannot be told apart from genuine gene-tree discordance (incomplete lineage sorting, hidden paralogy) by topology alone. Gene trees should be rooted with an outgroup (e.g. `Phylo_Rooter --root_mode outgroup_first`); the rule reads nesting from the rooted tree.
+
+Injection test (5_revision/12_mono_prototype_compare): one gene moved into another lineage was removed in 97-99 % of cases whatever the host lineage size, against 0-53 % for the purity rule, which removes a single misplaced gene only when the host lineage has 9-18 genes. Several misplaced genes in one small lineage are found less often (about 0.3-0.4).
+
+**Legacy rule (`--method purity`), scoring logic:**
 
 **1. Dominant Lineage Purity**
 
@@ -617,8 +621,11 @@ Required parameters:
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
-    --purity_cutoff         Target purity for dominant lineage, default = 0.95
-    --max_remove_fraction   Maximum fraction of tips allowed to be removed, default = 0.5
+    --method                nested: remove a gene whose sister and aunt subtrees both belong to one other lineage (per gene, independent of lineage size); purity: legacy dominant-lineage purity rule, default = nested
+    --support_cutoff        nested only: minimum support (0-100) of the split that nests a gene, default = 70
+    --remove_clusters       nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False
+    --purity_cutoff         purity only: target purity for dominant lineage, default = 0.95
+    --max_remove_fraction   purity only: maximum fraction of tips allowed to be removed, default = 0.5
     --visual                If set, export before/after pruning visualization PDFs, default = False
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:

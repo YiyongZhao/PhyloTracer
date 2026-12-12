@@ -24,6 +24,14 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **OrthoFilter_Mono decides per gene by default** (`--method nested`). The purity rule examined a lineage
+  only at purity >= 0.9 and stopped at `--purity_cutoff` 0.95, so one misplaced gene was removed only when
+  its host lineage had 9-18 genes (injection test: 0 of 4,500 in small simulated lineages, 53 % on the example).
+  Now a gene whose sister and aunt subtrees both belong to one other lineage is removed when the nesting split
+  has support >= `--support_cutoff` (default 70) and the species tree does not place its lineage inside the
+  host (97-99 % found, whatever the host size). Nested clades are reported (`removed_flag` 0) and removed only
+  with `--remove_clusters`. `delete_gene/*.tsv` has new columns for this rule. The old rule is
+  `--method purity` and gives the same output as before. Results of OrthoFilter_Mono change.
 - **Python 3.12 only** (was 3.9–3.12). 3.13 and later cannot import ete3 (the `cgi` module was removed);
   3.9 and 3.10 have reached end of life. One supported version keeps testing and support simple; the
   conda environment and Docker image provide it.

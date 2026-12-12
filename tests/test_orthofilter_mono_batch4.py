@@ -40,7 +40,7 @@ def _run(tmp_path, tag, gene_nwk, genes, sptree):
     p = subprocess.run(
         [sys.executable, "-m", "phylotracer.Phylo_Tracer", "OrthoFilter_Mono",
          "--input_GF_list", "gf.list", "--input_imap", "imap", "--input_taxa", "taxa",
-         "--input_sps_tree", "sptree.nwk", "--output_dir", "out"],
+         "--input_sps_tree", "sptree.nwk", "--output_dir", "out", "--method", "purity"],
         cwd=d, env=dict(os.environ, PYTHONPATH=REPO, PYTHONHASHSEED="0"), capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-1500:]
     pf = glob.glob(str(d / "out" / "pruned_tree" / "GF1*"))

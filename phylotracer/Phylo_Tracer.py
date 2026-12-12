@@ -246,8 +246,11 @@ OrthoFilter_Mono_parser = subparsers.add_parser('OrthoFilter_Mono', help='Prune 
 OrthoFilter_Mono_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 OrthoFilter_Mono_parser.add_argument('--input_taxa', metavar='TAXA_LIST', required=True, help='Two-column mapping file (gene_id<TAB>clade_or_lineage_label)')
 OrthoFilter_Mono_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.95, help='Target purity for dominant lineage, default = 0.95')
-OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='Maximum fraction of tips allowed to be removed, default = 0.5')
+OrthoFilter_Mono_parser.add_argument('--method', choices=['nested', 'purity'], default='nested', help='nested: remove a gene whose sister and aunt subtrees both belong to one other lineage (per gene, independent of lineage size); purity: legacy dominant-lineage purity rule, default = nested')
+OrthoFilter_Mono_parser.add_argument('--support_cutoff', metavar='FLOAT', type=bounded_float(0.0, 100.0), default=70.0, help='nested only: minimum support (0-100) of the split that nests a gene, default = 70')
+OrthoFilter_Mono_parser.add_argument('--remove_clusters', action='store_true', help='nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False')
+OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.95, help='purity only: target purity for dominant lineage, default = 0.95')
+OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips allowed to be removed, default = 0.5')
 OrthoFilter_Mono_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='If set, export before/after pruning visualization PDFs, default = False')
 OrthoFilter_Mono_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
@@ -613,6 +616,8 @@ def handle_ortho_filter_mono(cli_args):
         and cli_args.purity_cutoff is not None
         and cli_args.max_remove_fraction is not None
     ):
+        if cli_args.remove_clusters and cli_args.method != "nested":
+            raise InputError("--remove_clusters applies only to --method nested.")
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
@@ -628,6 +633,9 @@ def handle_ortho_filter_mono(cli_args):
             new_named_gene2gene_dic,
             gene2new_named_gene_dic,
             visual=cli_args.visual,
+            method=cli_args.method,
+            support_cutoff=cli_args.support_cutoff,
+            remove_clusters=cli_args.remove_clusters,
         )
         report_execution_time(start_time)
     else:

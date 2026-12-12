@@ -1,3 +1,2 @@
-tre_ID	target_clade	dominant_root_id	dominant_root_leaf_count	dominant_target_count	dominant_total_count	dominant_purity	candidate_id	candidate_type	candidate_leaf_count	phylo_distance	alien_coverage	alien_deepvar	removal_rank	removed_flag	removed_tips_original
-OG0002450_101	Polypodiopsida	N44	10	9	10	0.9	MAR_0013042	tip	1	2	0.1	1	1	1	MAR_0013042
-OG0002450_101	Polypodiopsida	N45	10	9	10	0.9	GIN_0027573	tip	1	1	0.1	1	1	1	GIN_0027573
+tre_ID	host_clade	candidate_id	candidate_type	candidate_leaf_count	candidate_clades	nesting_support	round	removed_flag	removed_tips_original
+OG0002450_101	Magnoliopsida	N48	cluster	14	Ginkgopsida,Marchantiopsida,Polypodiopsida	93	1	0	CER_0001896,CER_0046116,CER_0046117,CER_0046118,CER_0046119,CER_0055619,CER_0055620,CER_0055621,CER_0055622,GIN_0002676,GIN_0009544,GIN_0009545,GIN_0027573,MAR_0013042

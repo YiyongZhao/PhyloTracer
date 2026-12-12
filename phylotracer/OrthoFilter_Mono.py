@@ -1,17 +1,24 @@
 """
-Monophyletic ortholog pruning guided by dominant-lineage purity in PhyloTracer.
+Removal of genes that break the expected monophyly of predefined lineages in PhyloTracer.
 
-This module detects dominant Brassicaceae lineages in gene trees and removes
-alien tips using species-tree distance, coverage, and insertion depth metrics.
-It optionally renders diagnostic PDFs and writes pruned trees for downstream
-orthology inference.
+Default rule (``--method nested``): a gene, or optionally a clade of genes, whose sister subtree and whose
+aunt subtree (the rest of its grandparent) both belong to one other lineage sits *inside* that lineage. It is
+removed when the split that nests it has support >= ``--support_cutoff`` and the species tree does not place
+its lineage inside the host lineage. The decision is per gene and does not depend on the size of the host
+lineage. Nested clades of two or more genes are reported, and removed only with ``--remove_clusters`` (and
+only when they are smaller than the host lineage), because a nested clade cannot be told apart from genuine
+gene-tree discordance by topology alone.
+
+Legacy rule (``--method purity``): dominant lineages (purity >= 0.9) are purified to ``--purity_cutoff`` by
+removing ranked alien tips (species-tree distance, coverage, insertion depth); kept for reproducing earlier
+results.
 
 Long-branch filtering is intentionally excluded and handled in a separate module.
 """
 
 import os
 import shutil
-from collections import Counter
+from collections import Counter, defaultdict
 
 import numpy as np
 try:
@@ -34,10 +41,13 @@ from phylotracer.input_checks import (
 )
 from phylotracer import (
     read_tree,
+    get_node_support_percent,
+    infer_support_scale,
     num_tre_node,
     rename_input_tre,
     serialize_tree_by_input_branch_length_style,
     stable_color_for_label,
+    support_passes,
 )
 from phylotracer.BranchLength_NumericConverter import (
     write_tree_to_newick,
@@ -751,6 +761,177 @@ def prune_one_clade_in_tree(
     return removal_set
 
 # --------------------------
+# 3b. Nested-gene rule (default, --method nested)
+# --------------------------
+
+NESTED_LOG_HEADER = (
+    "tre_ID\thost_clade\tcandidate_id\tcandidate_type\tcandidate_leaf_count\tcandidate_clades\t"
+    "nesting_support\tround\tremoved_flag\tremoved_tips_original\n"
+)
+
+
+def leaf_to_original_gene(leaf_name: str, new_named_gene2gene_dic: dict) -> str:
+    """Return the original gene name of a leaf named ``clade_voucher_index``."""
+    clade, gene_id = parse_leaf_components(leaf_name)
+    if clade:
+        return new_named_gene2gene_dic.get(gene_id, gene_id)
+    return new_named_gene2gene_dic.get(leaf_name, leaf_name)
+
+
+def expected_nested_clade_pairs(species_tree: object, taxa_dic: dict, gene2new_named_gene_dic: dict) -> set:
+    """Return pairs (host, inner) of lineage labels where the species tree places ``inner`` inside ``host``.
+
+    The species of a lineage are the species of its genes; ``inner`` is inside ``host`` when one of its
+    species lies under the species-tree MRCA of the host's species (the host lineage is paraphyletic with
+    respect to it). Genes of ``inner`` nested in ``host`` are then expected and never removed.
+    """
+    names = set(species_tree.get_leaf_names())
+    species_by_clade = defaultdict(set)
+    for gene, clade in taxa_dic.items():
+        new_name = gene2new_named_gene_dic.get(gene)
+        if new_name is None:
+            continue
+        voucher = new_name.rsplit("_", 1)[0]
+        if voucher in names:
+            species_by_clade[clade].add(voucher)
+    pairs = set()
+    for host, host_species in species_by_clade.items():
+        if len(host_species) > 1:
+            mrca = species_tree.get_common_ancestor(sorted(host_species))
+        else:
+            mrca = species_tree.search_nodes(name=next(iter(host_species)))[0]
+        under = set(mrca.get_leaf_names())
+        for inner, inner_species in species_by_clade.items():
+            if inner != host and inner_species & under:
+                pairs.add((host, inner))
+    return pairs
+
+
+def find_nested_candidates(
+    t: object,
+    leaf_to_clade: dict,
+    support_cutoff: float,
+    scale: float,
+    expected_pairs: set,
+    remove_clusters: bool,
+) -> list:
+    """Return the subtrees that sit inside another lineage in the current tree.
+
+    A subtree X (a leaf or a clade) qualifies when X holds no gene of lineage ``a``, the rest of X's parent
+    (sister set) and the rest of X's grandparent (aunt set) are both lineage ``a`` only, the parent split
+    has support >= ``support_cutoff``, and the species tree does not place a lineage of X inside ``a``.
+    Leaves are always removed. A clade qualifies only when it is smaller than lineage ``a`` in the tree and
+    either its lineage(s) still have genes outside the nesting region or it is smaller than its sister set
+    (when groups interleave, the smaller, displaced one is taken as misplaced); it is removed only with
+    ``remove_clusters``.
+    Candidates are disjoint by construction.
+    """
+    counts, leaves = {}, {}
+    for node in t.traverse("postorder"):
+        if node.is_leaf():
+            counts[node] = Counter([leaf_to_clade.get(node.name, "")])
+            leaves[node] = [node.name]
+        else:
+            c, names = Counter(), []
+            for child in node.children:
+                c.update(counts[child])
+                names += leaves[child]
+            counts[node], leaves[node] = c, names
+    total = counts[t]
+    candidates = []
+    for node in t.traverse("preorder"):
+        parent = node.up
+        if parent is None or parent.up is None:
+            continue
+        inner = counts[node]
+        if "" in inner:
+            continue
+        sister = counts[parent] - inner
+        if len(sister) != 1:
+            continue
+        host = next(iter(sister))
+        if not host or host in inner:
+            continue
+        aunt = counts[parent.up] - counts[parent]
+        if set(aunt) != {host}:
+            continue
+        if any((host, clade) in expected_pairs for clade in inner):
+            continue
+        if not support_passes(parent, support_cutoff, scale):
+            continue
+        size = sum(inner.values())
+        if size > 1:
+            # parsimony for clades: the clade must be smaller than its host lineage, and either displaced from
+            # the rest of its own lineage(s) or smaller than the host genes next to it; otherwise the host
+            # genes beside it are the simpler explanation (e.g. one host gene placed next to a whole lineage)
+            if size >= total[host]:
+                continue
+            home = total - counts[parent] - aunt
+            if not (all(home[clade] > 0 for clade in inner) or size < sum(sister.values())):
+                continue
+        candidates.append({
+            "node": node,
+            "leaf_names": sorted(leaves[node]),
+            "host": host,
+            "clades": sorted(inner),
+            "type": "tip" if size == 1 else "cluster",
+            "support": get_node_support_percent(parent, scale),
+            "remove": size == 1 or remove_clusters,
+        })
+    return candidates
+
+
+def prune_nested_genes(
+    Phylo_t: object,
+    taxa_dic: dict,
+    new_named_gene2gene_dic: dict,
+    support_cutoff: float,
+    remove_clusters: bool,
+    expected_pairs: set,
+    log_handle,
+    tre_ID: str,
+) -> object:
+    """Remove nested genes (and, optionally, nested clades) round by round until none is left.
+
+    One row per candidate is written to ``log_handle``; a nested clade that is only reported has
+    ``removed_flag`` 0 and is written once.
+    """
+    t = Phylo_t.copy()
+    scale = infer_support_scale(t)
+    reported = set()
+    round_no = 0
+    while True:
+        round_no += 1
+        leaf_to_clade, _ = build_leaf_annotations(t, taxa_dic, new_named_gene2gene_dic)
+        remove = set()
+        for cand in find_nested_candidates(t, leaf_to_clade, support_cutoff, scale, expected_pairs, remove_clusters):
+            key = tuple(cand["leaf_names"])
+            if not cand["remove"]:
+                if key in reported:
+                    continue
+                reported.add(key)
+            node = cand["node"]
+            originals = sorted(leaf_to_original_gene(n, new_named_gene2gene_dic) for n in cand["leaf_names"])
+            cand_id = originals[0] if node.is_leaf() else (node.name or "NA")
+            log_handle.write(
+                f"{tre_ID}\t{cand['host']}\t{cand_id}\t{cand['type']}\t{len(originals)}\t"
+                f"{','.join(cand['clades'])}\t{cand['support']:g}\t{round_no}\t{int(cand['remove'])}\t"
+                f"{','.join(originals)}\n"
+            )
+            if cand["remove"]:
+                remove.update(cand["leaf_names"])
+        if not remove:
+            break
+        keep = [name for name in t.get_leaf_names() if name not in remove]
+        if len(keep) < 2:
+            import logging
+            logging.warning("All but %d tips marked for removal in %s; tree left unpruned in this round", len(keep), tre_ID)
+            break
+        t.prune(keep, preserve_branch_length=True)
+    return t
+
+
+# --------------------------
 # 4. Visualization Utilities (Optional)
 # --------------------------
 
@@ -869,8 +1050,11 @@ def prune_main_Mono(
     new_named_gene2gene_dic: dict,
     gene2new_named_gene_dic: dict,
     visual: bool = False,
+    method: str = "nested",
+    support_cutoff: float = 70.0,
+    remove_clusters: bool = False,
 ) -> None:
-    """Run the dominant-lineage mono-copy pruning pipeline.
+    """Run the monophyly filter (``method`` "nested", the default, or the legacy "purity").
 
     Args:
         tre_dic (dict): Mapping from tree IDs to file paths.
@@ -881,6 +1065,9 @@ def prune_main_Mono(
         new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
         gene2new_named_gene_dic (dict): Mapping from original gene names to renamed identifiers.
         visual (bool, optional): Whether to generate before/after PDF visualizations.
+        method (str): "nested" (per-gene nesting rule) or "purity" (legacy dominant-lineage purity).
+        support_cutoff (float): nested rule only; minimum support (0-100) of the split that nests a gene.
+        remove_clusters (bool): nested rule only; also remove nested clades of two or more genes.
 
     Returns:
         None
@@ -888,7 +1075,12 @@ def prune_main_Mono(
     Assumptions:
         Input trees are valid and compatible with identifier mappings.
     """
+    if method not in ("nested", "purity"):
+        raise ValueError(f"method must be 'nested' or 'purity', got {method!r}")
     color_dic = get_color_dict(taxa_dic)
+    expected_pairs = (
+        expected_nested_clade_pairs(species_tree, taxa_dic, gene2new_named_gene_dic) if method == "nested" else set()
+    )
 
     base_dir = os.getcwd()
     explicit_output_dir = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT", "0") == "1"
@@ -926,30 +1118,45 @@ def prune_main_Mono(
             num_tre_node(t)
             rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
             with open(os.path.join(out_delete_gene_dir, f"{tre_ID}.delete_gene.tsv"), "w") as log:
-                log.write(
-                    "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
-                    "dominant_target_count\tdominant_total_count\tdominant_purity\t"
-                    "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
-                    "phylo_distance\talien_coverage\t"
-                    "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
-                )
+                if method == "nested":
+                    log.write(NESTED_LOG_HEADER)
+                else:
+                    log.write(
+                        "tre_ID\ttarget_clade\tdominant_root_id\tdominant_root_leaf_count\t"
+                        "dominant_target_count\tdominant_total_count\tdominant_purity\t"
+                        "candidate_id\tcandidate_type\tcandidate_leaf_count\t"
+                        "phylo_distance\talien_coverage\t"
+                        "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
+                    )
 
                 if visual:
                     set_style(t, color_dic, new_named_gene2gene_dic)
                     generate_pdf(tre_ID, t, "before")
 
-                t1 = prune_all_clades(
-                    Phylo_t=t,
-                    species_tree=species_tree,
-                    taxa_dic=taxa_dic,
-                    new_named_gene2gene_dic=new_named_gene2gene_dic,
-                    final_purity=purity_cutoff,
-                    max_remove_fraction=max_remove_fraction,
-                    log_handle=log,
-                    tre_ID=tre_ID,
-                    dominant_purity=0.9,
-                    min_tips_per_clade=2,
-                )
+                if method == "nested":
+                    t1 = prune_nested_genes(
+                        Phylo_t=t,
+                        taxa_dic=taxa_dic,
+                        new_named_gene2gene_dic=new_named_gene2gene_dic,
+                        support_cutoff=support_cutoff,
+                        remove_clusters=remove_clusters,
+                        expected_pairs=expected_pairs,
+                        log_handle=log,
+                        tre_ID=tre_ID,
+                    )
+                else:
+                    t1 = prune_all_clades(
+                        Phylo_t=t,
+                        species_tree=species_tree,
+                        taxa_dic=taxa_dic,
+                        new_named_gene2gene_dic=new_named_gene2gene_dic,
+                        final_purity=purity_cutoff,
+                        max_remove_fraction=max_remove_fraction,
+                        log_handle=log,
+                        tre_ID=tre_ID,
+                        dominant_purity=0.9,
+                        min_tips_per_clade=2,
+                    )
 
                 if visual:
                     generate_pdf(tre_ID, t1, "after")
