@@ -669,7 +669,7 @@ Optional parameters:
     --visual_gd             If set, overlay predicted GD nodes on gene-tree figures, default = False
     --gd_support            Minimum support of a GD candidate node used by --visual_gd (range: 0-100), default = 50
     --subclade_support      Minimum support required in GD child subclades used by --visual_gd (range: 0-100), default = 0
-    --dup_species_proportion  Minimum overlap ratio of duplicated species between GD child clades used by --visual_gd (range: 0-1), default = 0.2
+    --dup_species_proportion  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd (range: 0-1), default = 0
     --dup_species_num       Minimum number of overlapping duplicated species under a GD node used by --visual_gd, default = 2
     --deepvar               Maximum depth difference used by --visual_gd (same meaning as in GD_Detector), default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
@@ -769,6 +769,9 @@ Example data layout:
     `example_data/13_GD_Loss_Visualizer/accumulate/` each contain the rendered
     PDF plus the exact `gd_loss.csv`, `gd_loss_node_summary.tsv`, and
     `numed_sptree.nwk` files used for that mode.
+    Keep `gd_loss_node_summary.tsv` next to `gd_loss.csv`: node-loss counts are read from it.
+    Without it, parsimony counts come from the `GD loss pattern` column, which lists internal
+    nodes only, so losses on terminal branches are not drawn (a warning is logged).
 ### Ortho_Retriever
 ```
 Description:

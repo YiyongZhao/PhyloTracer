@@ -285,7 +285,7 @@ Optional Parameters:
     - ``--visual_gd``       Visualize GD nodes of gene family trees.
     - ``--gd_support``      Minimum support of a GD candidate node used by ``--visual_gd`` (range: 0-100, default is 50).
     - ``--subclade_support``  Minimum support required in GD child subclades used by ``--visual_gd`` (range: 0-100, default is 0).
-    - ``--dup_species_proportion``  Minimum overlap ratio of duplicated species between GD child clades used by ``--visual_gd`` (range: 0-1, default is 0.2).
+    - ``--dup_species_proportion``  Minimum number of shared species divided by the number of species under the mapped species-tree node, used by ``--visual_gd`` (range: 0-1, default is 0).
     - ``--dup_species_num``  Minimum number of overlapping duplicated species under a GD node used by ``--visual_gd`` (default is 2).
     - ``--deepvar``         Maximum depth difference used by ``--visual_gd``, same meaning as in GD_Detector (default is 1).
     - ``--output_dir``      Output directory (default: current working directory).
@@ -444,6 +444,10 @@ Output:
     - Example outputs may be stored in paired ``parsimony/`` and
       ``accumulate/`` folders so each PDF stays next to the exact
       ``gd_loss.csv`` and ``gd_loss_node_summary.tsv`` used to render it.
+    - Node-loss counts are read from ``gd_loss_node_summary.tsv`` in the same
+      folder as ``gd_loss.csv``. Without it, parsimony counts fall back to the
+      ``GD loss pattern`` column, which lists internal nodes only, so losses on
+      terminal branches are not drawn (a warning is logged).
 
 Example:
     .. code-block:: bash

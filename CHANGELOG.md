@@ -85,6 +85,26 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **Mapping files are read as text** (single-agent audit, 2026-12-11). `read_and_return_dict`
+  let pandas guess types, so numeric IDs broke matching: gene IDs such as `001` became `1.0`,
+  species given as taxon IDs (`3702`) became integers, family IDs lost leading zeros (`007` ->
+  `7`) and `NA` became missing. With numeric species or gene IDs every tree was skipped as an
+  unexpected error (`Node not found`, exit 1). Ortho_Retriever converts gene lengths to numbers
+  itself and stops with an input error on a non-numeric length.
+- **Trees without branch lengths stay without branch lengths** (single-agent audit). ete3 gives
+  missing lengths the value 1, so PhyloTree_CollapseExpand, PhyloSupport_Scaler,
+  BranchLength_NumericConverter, Phylo_Rooter and OrthoFilter_LB wrote `:1` on every branch of a
+  cladogram. Inputs with lengths, including zero lengths, are written as before.
+- **GD_Loss_Tracker parsimony gates are checked** (single-agent audit).
+  `--parsimony_min_support_ratio` must lie in [0, 1] and `--parsimony_min_support_species` must
+  be at least 1; before, a ratio of 1.5 silently removed every loss assigned to an internal clade.
+- **GD_Loss_Visualizer warns when it cannot show terminal losses** (single-agent audit). Without
+  `gd_loss_node_summary.tsv` next to `gd_loss.csv`, parsimony counts come from `GD loss pattern`,
+  which lists internal nodes only; losses on terminal branches were dropped without notice.
+- **Docs** (single-agent audit): `--dup_species_proportion` is the number of shared species
+  divided by the number of species under the mapped species-tree node (not the union of the two
+  children); Tree_Visualizer's default is 0, not 0.2; an invalid `--gd_node` pair stops
+  GD_Loss_Tracker with exit 2 (it is not skipped).
 - **Readers**: after the format-1 fallback, plain numeric labels are read as
   supports and `x/y` labels use the first available value (also `/95`).
   GD_Loss_Tracker, OrthoFilter_LB, OrthoFilter_Mono and MulRF_Distance now read

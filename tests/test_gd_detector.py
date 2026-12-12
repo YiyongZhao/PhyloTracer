@@ -95,16 +95,18 @@ class TestGetModel:
         assert model == "AABB"
 
     def test_axbb_pattern(self):
-        """Left clade has only A-species, right has both."""
+        """Left clade has only A-species, right has both: lineage B kept one copy."""
         gene_tree = PhyloTree("((A_1:1,A_2:1)0.9:1,(A_3:1,B_1:1)0.9:1)1.0;", format=1)
         sp_tree = PhyloTree("(A:1,B:1);")
         num_tre_node(gene_tree)
         num_tre_node(sp_tree)
         annotate_gene_tree(gene_tree, sp_tree)
         model = get_model(gene_tree, sp_tree)
-        # One side has A only, other side has A and B
-        assert "A" in model
-        assert "B" in model
+        # slots copy1-A, copy2-A, copy1-B, copy2-B: {A} | {A,B} -> AAXB -> AABX
+        # (the earlier assertion only required "A" and "B" somewhere in the code,
+        # which also accepted the wrong asymmetric class)
+        assert model == "AAXB"
+        assert normalize_model(model) == "AABX"
 
     def test_model_with_four_species(self):
         gene_tree = PhyloTree("((A_1:1,B_1:1)0.9:1,(C_1:1,D_1:1)0.9:1)1.0;", format=1)

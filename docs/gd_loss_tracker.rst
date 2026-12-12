@@ -62,8 +62,9 @@ such as ``S20`` are not accepted by this option.
 Hybrid_Tracer's separate ``--mrca_node`` option is unchanged.
 
 Check the log's exact-MRCA message and the output ``GD burst node`` values.
-Existing behavior skips invalid pairs; if no valid pair remains, no GD-origin
-restriction is applied. This documentation change does not change that behavior.
+A pair that is not of the form ``SpeciesA,SpeciesB`` or names a species that is
+not in the species tree stops the run before any output (exit code 2), also when
+other pairs are valid; the requested restriction is never dropped silently.
 
 This filter does not apply GD_Detector strict-event matching or any paper-specific
 selection. A restricted rerun need not reproduce the event count of an independently
@@ -252,8 +253,8 @@ the visualizer can use that adjacent table to choose mode-specific counts.
 
 本模块保留 ``--mrca_node`` 作为旧名兼容别名，Hybrid_Tracer 的同名参数不变。
 检查日志中的 EXACT MRCA 信息和结果中的 ``GD burst node``。
-现有实现会跳过无效物种对；若全部无效，就不限制 GD 起源。
-本次仅改参数命名和说明，没有改变这一既有行为。
+任何一个格式不对、或含物种树中不存在的物种的物种对都会使程序在输出前
+停止（退出码 2），即使其他物种对有效；不会静默放弃所要求的限制。
 
 指定节点不会自动采用 GD_Detector strict 匹配或论文使用的额外筛选。
 若要保持既有事件集，直接在其 CSV 中按 ``GD burst node`` 筛选，并保留原
