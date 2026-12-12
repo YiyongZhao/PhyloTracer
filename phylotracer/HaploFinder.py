@@ -11,11 +11,11 @@ Key changes vs original
 2. Chromosome-pair projection inference — inferred from collinear-block coverage instead
    of the chr1*ratio==chr2 numeric rule.
 3. Candidate conversion-like zones (not independently validated) — runs of
-   signal-colour pairs (red→blue→red polarity, from the projection) at least
-   --min_conv_run genes long, with background on both sides; no significance
-   test.
-4. Gene-pair sorting — pairs are sorted along species_a; species_b position
-   only breaks ties.
+   signal-colour pairs (red→blue→red polarity, from the projection) inside
+   collinear chains, at least --min_conv_run genes long, with background on
+   both sides; no significance test (see find_conversion_zones_with_ids_to_file).
+4. Gene-pair sorting — pairs are sorted along species_a and split into
+   chains that are collinear on both genomes before zone scanning.
 5. Duplication nodes — handles arbitrary subtree sizes (removes len==3/4 cap),
    emits a WARNING for skipped trees.
 """
@@ -762,7 +762,7 @@ def write_unified_output(
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
         f"# Homeologous_exchange_direction: backward-compatible direction label; in polyploid mode it denotes inferred exchange between subgenomes, while in inter-species mode it is only a donor-to-recipient signal heuristic; . means not inferred.\n"
-        f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs, in genes (min of distinct species_a and species_b genes).\n"
+        f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
     )
@@ -1395,6 +1395,12 @@ def read_homolog_pair_map(
 # ======================================================
 
 
+#: Largest step, in genes on either genome (all genes of the gene table count,
+#: not only genes with pairs), between consecutive pairs of one collinear chain
+#: used by the conversion-zone scanner. 50 genes is about 2 Mb in peanut.
+CONV_MAX_GAP_GENES = 50
+
+
 def find_gene_conversion(
     dict_gd: dict,
     dict_gff1: dict,
@@ -1406,8 +1412,8 @@ def find_gene_conversion(
     """Collect the chromosome pairs to scan for candidate conversion-like zones.
 
     A zone is defined downstream (``find_conversion_zones_with_ids_to_file``)
-    as a local run of signal-colour pairs whose background has the expected
-    colour (red→blue→red). This function therefore does not
+    as a local run of signal-colour pairs inside a collinear chain whose
+    background has the expected colour. This function therefore does not
     require chromosome-wide blue enrichment: such a filter would discard the
     expected red-dominant chromosome pairs before local runs can be scanned.
 
@@ -1474,7 +1480,7 @@ def find_gene_conversion(
             red_ratio=red_ratio, blue_ratio=blue_ratio,
         )
         logger.info(
-            "%s<->%s  red=%d blue=%d  blue_ratio=%.3f  queued for red-blue-red scan",
+            "%s<->%s  red=%d blue=%d  blue_ratio=%.3f  queued for conversion-zone scan",
             chr_a, chr_b, red_count, blue_count, blue_ratio,
         )
         block_list.append(block)
@@ -1493,7 +1499,8 @@ def find_gene_pair_info(
 
     Pairs are sorted by (chr_a, start_a, chr_b, start_b), i.e. along
     species_a, with species_b position only as a tie-breaker. This order is
-    not guaranteed to be collinear on species_b.
+    not collinear on species_b; ``find_conversion_zones_with_ids_to_file``
+    builds collinear chains from it before scanning.
     """
     # Build set of target chromosome pairs for faster filtering
     target_chr_pairs = {(block["chr_a"], block["chr_b"]) for block in gene_conversion_list}
@@ -1521,6 +1528,57 @@ def find_gene_pair_info(
     return sort_lst
 
 
+def _gene_ranks(dict_gff: dict) -> Dict[str, int]:
+    """Rank of every gene along its chromosome (0-based, by start, end, id)."""
+    by_chr: Dict[str, list] = defaultdict(list)
+    for gene, info in dict_gff.items():
+        if not info:
+            continue
+        try:
+            start, end = int(info[1]), int(info[2])
+        except (TypeError, ValueError, IndexError):
+            continue
+        by_chr[info[0]].append((start, end, gene))
+    ranks: Dict[str, int] = {}
+    for rows in by_chr.values():
+        rows.sort()
+        for rank, (_, _, gene) in enumerate(rows):
+            ranks[gene] = rank
+    return ranks
+
+
+def collinear_chains(points: list, max_gap: int = CONV_MAX_GAP_GENES) -> List[list]:
+    """Split the pairs of one chromosome pair into collinear chains.
+
+    ``points`` is a list of (rank_a, rank_b) gene ranks. Pairs are visited in
+    species_a order (rank_a, then rank_b); a pair extends the chain whose last
+    pair is at most ``max_gap`` genes away on BOTH genomes (nearest such chain,
+    by the summed rank distance; either orientation on species_b), otherwise it
+    starts a new chain. Returns lists of indices into ``points``, each in chain
+    order.
+    """
+    order = sorted(range(len(points)), key=lambda i: (points[i][0], points[i][1], i))
+    chains: List[list] = []
+    active: List[int] = []
+    for idx in order:
+        ra, rb = points[idx]
+        active = [c for c in active if ra - points[chains[c][-1]][0] <= max_gap]
+        best = None
+        for c in active:
+            la, lb = points[chains[c][-1]]
+            da, db = ra - la, abs(rb - lb)
+            if da <= max_gap and db <= max_gap:
+                score = da + db
+                if best is None or score < best[0]:
+                    best = (score, c)
+        if best is None:
+            chains.append([idx])
+            active.append(len(chains) - 1)
+        else:
+            chains[best[1]].append(idx)
+    return chains
+
+
 def find_conversion_zones_with_ids_to_file(
     data: list,
     dict_gff1: dict,
@@ -1530,170 +1588,99 @@ def find_conversion_zones_with_ids_to_file(
     chrs_per_subgenome: int = 10,
     projection_map: dict = None,
     min_run: int = 5,
+    max_gap: int = CONV_MAX_GAP_GENES,
 ) -> list:
-    """Scan for gene conversion zones using the corrected red→blue→red pattern.
+    """Scan for candidate conversion-like zones (not independently validated).
 
-    A signal run is reported when it holds at least ``min_run`` genes
-    (``--min_conv_run``), counted as min(distinct species_a genes, distinct
-    species_b genes), so one gene with several partners counts once.
+    Rule, per chromosome pair: the pairs are split into collinear chains
+    (``collinear_chains``: consecutive pairs of a chain are at most
+    ``max_gap`` genes apart on BOTH genomes). Within a chain, a zone is a run
+    of consecutive signal-colour pairs whose length, counted as
+    min(distinct species_a genes, distinct species_b genes), is at least
+    ``min_run`` (``--min_conv_run``), with at least one background-colour pair
+    of the same chain immediately before AND after it. Background/signal
+    colours: red/blue on a primary projection (speciation pairs expected),
+    blue/red on a homeologous one; without a projection, from the mode and
+    chromosome numbers as before. No significance test is made. A zone record
+    lists the signal pairs plus the flanking background pair on each side.
 
-    Original code scanned blue→red→blue, which is the inverted signal.
-
-    Gene conversion causes a donor-sequence island to interrupt the expected
-    collinear (red) background, producing a local enrichment of blue (cross-clade)
-    pairs flanked by red (in-clade) pairs on both sides.
-
-    Corrected pattern
-    -----------------
-        red … red   |   blue … blue   |   red … red
-        (normal)        (converted)        (normal)
-
-    Each chromosome pair is scanned independently to avoid fragmentation
-    when multiple homolog pairs coexist (e.g. chr01↔chr01 + chr01↔chr11).
+    Blind spots: a run that reaches a chain end (a chromosome end or a break
+    in collinearity) has background on one side only and is not reported; only the
+    chromosome pairs passed in are scanned; regions without gene pairs cannot
+    be seen.
     """
+    ranks_a = _gene_ranks(dict_gff1)
+    ranks_b = _gene_ranks(dict_gff2)
 
-    def _consume_color_run(data, start_idx, expected_color, chrom1, chrom2, dict_gff1, dict_gff2):
-        """Consume consecutive pairs of the same color on the same chromosome pair.
-
-        Returns (end_idx, run_length) where end_idx is the last valid index.
-        """
-        i = start_idx
-        n = len(data)
-        while i < n:
-            g1, g2, c = data[i]
-            if c != expected_color:
-                break
-            gff1 = dict_gff1.get(g1)
-            gff2 = dict_gff2.get(g2)
-            if not gff1 or not gff2 or gff1[0] != chrom1 or gff2[0] != chrom2:
-                break
-            i += 1
-        return i - 1, i - start_idx
-
-    def _scan_chromosome_pair(pairs: list, chrom1: str, chrom2: str,
-                               zone_id_start: int,
-                               mode: str = "auto",
-                               chrs_per_subgenome: int = 10,
-                               min_run: int = 5) -> list:
-        """Scan a single chromosome pair for conversion zones.
-
-        Detects two biological patterns depending on mode:
-
-        intra mode (polyploid subgenome):
-            Same-subgenome (chr_b 1..chrs_per_subgenome, expected red background):
-                red … red | blue … blue | red … red  →  blue island = B→A conversion
-            Cross-subgenome (chr_b chrs_per_subgenome+1..2*chrs_per_subgenome):
-                blue … blue | red … red | blue … blue  →  red island = A→B conversion
-
-        inter mode (different species):
-            All pairs = cross-subgenome (donor vs recipient).
-            expected blue background, red islands = A→B conversion.
-        """
+    def _colours(chrom1: str, chrom2: str):
         chr_b_num = _normalize_chr_num(chrom2)
         projection = (projection_map or {}).get((chrom1, chrom2))
-
         if projection in ("primary", "homeologous"):
             # The inferred projection says which background to expect: speciation
             # (red) pairs on the donor's own subgenome, duplication (blue) pairs on
             # the other one. Chromosome numbers alone get this wrong when the
             # B-parent is species_a.
-            bg_color, sig_color = ("red", "blue") if projection == "primary" else ("blue", "red")
-        elif mode == "inter":
-            # All pairs cross-subgenome: blue background, red signal
-            bg_color, sig_color = "blue", "red"
-        elif mode == "intra" and chr_b_num is not None:
-            if 1 <= chr_b_num <= chrs_per_subgenome:
-                bg_color, sig_color = "red", "blue"                      # same-subgenome
-            elif chrs_per_subgenome + 1 <= chr_b_num <= 2 * chrs_per_subgenome:
-                bg_color, sig_color = "blue", "red"                      # cross-subgenome
-            else:
-                return []
-        else:
-            # auto or unknown: fallback to chr_b_num pattern detection
-            if chr_b_num is None:
-                return []
-            if 1 <= chr_b_num <= chrs_per_subgenome:
-                bg_color, sig_color = "red", "blue"
-            elif chrs_per_subgenome + 1 <= chr_b_num <= 2 * chrs_per_subgenome:
-                bg_color, sig_color = "blue", "red"
-            else:
-                return []
+            return ("red", "blue") if projection == "primary" else ("blue", "red")
+        if mode == "inter":
+            return "blue", "red"
+        if chr_b_num is None:
+            return None
+        if 1 <= chr_b_num <= chrs_per_subgenome:
+            return "red", "blue"
+        if chrs_per_subgenome + 1 <= chr_b_num <= 2 * chrs_per_subgenome:
+            return "blue", "red"
+        return None
 
-        label = "blue_run" if sig_color == "blue" else "red_run"
+    def _run_length(pairs: list) -> int:
+        return min(len({g1 for g1, _, _ in pairs}), len({g2 for _, g2, _ in pairs}))
 
-        pair_zones = []
-        n = len(pairs)
-        i = 0
-        while i < n - 1:
-            gene1_start, gene2_start, color = pairs[i]
-
-            if color != bg_color:
-                i += 1
-                continue
-
-            # Consume leading background run
-            end_bg1, _ = _consume_color_run(pairs, i, bg_color, chrom1, chrom2, dict_gff1, dict_gff2)
-            i = end_bg1 + 1
-
-            if i >= n or pairs[i][2] != sig_color:
-                continue
-
-            # Consume signal (converted) run
-            start_sig = i
-            end_sig, sig_run_len = _consume_color_run(pairs, i, sig_color, chrom1, chrom2, dict_gff1, dict_gff2)
-            i = end_sig + 1
-
-            if i >= n or pairs[i][2] != bg_color:
-                i = start_sig
-                continue
-
-            # Consume trailing background run
-            start_bg2 = i
-            end_bg2, _ = _consume_color_run(pairs, i, bg_color, chrom1, chrom2, dict_gff1, dict_gff2)
-            i = end_bg2 + 1
-
-            sig_pairs = pairs[start_sig:end_sig + 1]
-            sig_genes = min(len({p[0] for p in sig_pairs}), len({p[1] for p in sig_pairs}))
-            if sig_run_len >= 1 and sig_genes >= min_run:
-                local_start = end_bg1
-                local_end = start_bg2
-                pair_zones.append((local_start, local_end, start_sig, end_sig, sig_genes, label))
-
-            i = start_bg2
-
-        return pair_zones
-
-    # ── Group pairs by chromosome pair ────────────────────────────
+    # ── Group pairs by chromosome pair (keep their global indices) ──────────
     chr_groups: Dict[Tuple[str, str], list] = defaultdict(list)
     for global_idx, (g1, g2, c) in enumerate(data):
         gff1 = dict_gff1.get(g1)
         gff2 = dict_gff2.get(g2)
-        if gff1 and gff2:
+        if gff1 and gff2 and g1 in ranks_a and g2 in ranks_b:
             chr_groups[(gff1[0], gff2[0])].append((global_idx, g1, g2, c))
 
-    # ── Scan each chromosome pair independently ──────────────────
-    all_conversion_zones = []  # (zone_id, chromosome-pair-local global indices, signal length)
+    all_conversion_zones = []  # (zone_id, global indices, signal run in genes)
     zone_id = 1
-
     for (chrom1, chrom2), indexed_pairs in chr_groups.items():
-        # Build local list (global_idx, gene_a, gene_b, color)
-        local_data = [(g1, g2, c) for _, g1, g2, c in indexed_pairs]
-        local_zones = _scan_chromosome_pair(local_data, chrom1, chrom2, zone_id, mode=mode,
-                                            chrs_per_subgenome=chrs_per_subgenome, min_run=min_run)
-
-        for l_start, l_end, l_sb, l_eb, blen, label in local_zones:
-            # Keep only indices belonging to this chromosome pair. A global
-            # start:end slice would include interleaved rows from other target
-            # chromosomes and incorrectly assign them to this zone.
-            zone_indices = [
-                indexed_pairs[local_idx][0]
-                for local_idx in range(l_start, l_end + 1)
-            ]
-            all_conversion_zones.append((zone_id, zone_indices, blen))
-            # log the id the zone gets in the output table
+        colours = _colours(chrom1, chrom2)
+        if colours is None:
+            continue
+        bg_color, sig_color = colours
+        label = "blue_run" if sig_color == "blue" else "red_run"
+        points = [(ranks_a[g1], ranks_b[g2]) for _, g1, g2, _ in indexed_pairs]
+        found = []  # (sort key, global indices, run length)
+        for chain in collinear_chains(points, max_gap):
+            # colour runs along the chain: [colour, [local indices]]
+            runs: List[list] = []
+            for local in chain:
+                c = indexed_pairs[local][3]
+                if runs and runs[-1][0] == c:
+                    runs[-1][1].append(local)
+                else:
+                    runs.append([c, [local]])
+            for j, (c, members) in enumerate(runs):
+                if c != sig_color:
+                    continue
+                left = runs[j - 1] if j > 0 else None
+                right = runs[j + 1] if j + 1 < len(runs) else None
+                left_bg = left is not None and left[0] == bg_color
+                right_bg = right is not None and right[0] == bg_color
+                if not (left_bg and right_bg):
+                    continue
+                sig_pairs = [indexed_pairs[i][1:] for i in members]
+                run_len = _run_length(sig_pairs)
+                if run_len < min_run:
+                    continue
+                zone_locals = ([left[1][-1]] if left_bg else []) + members + ([right[1][0]] if right_bg else [])
+                found.append((points[members[0]], [indexed_pairs[i][0] for i in zone_locals], run_len))
+        for _, zone_indices, run_len in sorted(found, key=lambda z: z[0]):
+            all_conversion_zones.append((zone_id, zone_indices, run_len))
             logger.info(
-                "Conversion zone %d: %s&%s  %s=%d genes  [idx %d-%d]",
-                zone_id, chrom1, chrom2, label, blen, l_sb, l_eb,
+                "Conversion zone %d: %s&%s  %s=%d genes",
+                zone_id, chrom1, chrom2, label, run_len,
             )
             zone_id += 1
 
