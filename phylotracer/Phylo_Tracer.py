@@ -194,6 +194,7 @@ Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', re
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Phylo_Rooter_parser.add_argument('--weights',nargs=6,type=bounded_float(0.0, 1.0),metavar=('OD', 'BLV', 'GD', 'SO', 'GDC', 'RF'),default=[0.30, 0.10, 0.30, 0.10, 0.10, 0.10],help='Weights in fixed order: OD BLV GD SO GD_consistency RF; six values must sum to 1, default = 0.30 0.10 0.30 0.10 0.10 0.10',)
+Phylo_Rooter_parser.add_argument('--root_mode', choices=['score', 'outgroup_first'], default='score', help='score (default): choose every root by the six-criterion score. outgroup_first: if one branch separates exactly the genes of the outgroup species (the smaller species clade at the deepest species-tree split present in the gene tree), root there; score only the other trees. Writes root_basis.tsv (outgroup / score / unscored / skipped per tree)')
 Phylo_Rooter_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 Phylo_Rooter_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -536,6 +537,7 @@ def handle_phylo_rooter(cli_args):
             renamed_sptree,
             stage1_weights=stage1_weights,
             threads=cli_args.threads,
+            root_mode=cli_args.root_mode,
         )
         report_execution_time(start_time)
     else:

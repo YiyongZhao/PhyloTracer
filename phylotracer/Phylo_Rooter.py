@@ -497,6 +497,36 @@ def _outgroup_candidate_descriptors(tree: object, basal_species_set: set) -> lis
     return candidates
 
 
+def _clean_outgroup_candidate(tree: object, basal_species_set: set):
+    """Candidate for the branch that separates exactly the outgroup genes, or ``None``.
+
+    The outgroup is ``basal_species_set``: the smaller species clade at the
+    deepest species-tree split spanned by the gene tree. A candidate is
+    returned only when one branch of the (unrooted) gene tree has every gene
+    of these species on one side and every other gene on the other side.
+    When the outgroup genes fall into several clades (for example outgroup
+    paralogs from a duplication before the split, or gene-tree error), no
+    such branch exists and ``None`` is returned.
+    """
+    leaves = tree.get_leaf_names()
+    basal = frozenset(
+        name for name in leaves
+        if (name.split('_')[0] if '_' in name else name) in basal_species_set
+    )
+    rest = frozenset(leaves) - basal
+    if not basal or not rest:
+        return None
+    content = tree.get_cached_content(store_attr="name")
+    for target in (basal, rest):          # prefer the outgroup side for a deterministic orientation
+        for node in tree.traverse("preorder"):
+            if not node.is_root() and frozenset(content[node]) == target:
+                return _candidate_from_leaf_names("outgroup", sorted(target))
+    return None
+
+
+ROOT_MODES = ("score", "outgroup_first")
+
+
 def _select_statistical_root_candidate_descriptors(
     base_tree: object,
     max_candidates: int = 20,
@@ -849,11 +879,17 @@ def root_one_tree(
     renamed_species_tree: object,
     stage1_weights: dict,
     dir_path: str,
+    root_mode: str = "score",
 ):
     """Root one gene tree, write ``<tree_id>.nwk`` and return its statistics row.
 
     Returns ``None`` for trees written without scoring (one species, at most
     three genes, or no root candidate).
+
+    ``root_mode="outgroup_first"``: if one branch separates exactly the genes
+    of the outgroup species, the tree is rooted there without scoring
+    (``root_basis`` = ``outgroup``); otherwise the six-criterion score decides
+    (``root_basis`` = ``score``). ``root_mode="score"`` (default) always scores.
     """
 
     # 1. Read and initial processing
@@ -879,6 +915,31 @@ def root_one_tree(
 
     current_gene_species = set(get_species_list(Phylo_t2))
     dynamic_basal_set = get_dynamic_basal_set(current_gene_species, renamed_species_tree)
+    if root_mode == "outgroup_first":
+        clean = _clean_outgroup_candidate(Phylo_t2, dynamic_basal_set)
+        if clean is not None:
+            best_tree = _materialize_root_candidate(Phylo_t2, clean)
+            best_tree.resolve_polytomy(recursive=True)
+            deep, var, GD, species_overlap, gd_consistency, RF = calculate_tree_statistics(
+                tree=best_tree,
+                species_tree=renamed_species_tree,
+            )
+            rename_output_tre(
+                best_tree,
+                new_name_to_gene,
+                tree_id,
+                dir_path,
+                source_tree_path=tree_path,
+            )
+            return {
+                "Tree": f"{tree_id}_1", "score": np.nan,
+                "deep": deep, "var": var, "GD": GD,
+                "species_overlap": species_overlap,
+                "gd_consistency": gd_consistency,
+                "RF": RF,
+                "root_basis": "outgroup",
+            }
+
     outgroup_root_list = _outgroup_candidate_descriptors(Phylo_t2, dynamic_basal_set)
 
     gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
@@ -960,13 +1021,17 @@ def root_one_tree(
         source_tree_path=tree_path,
     )
 
-    return best_row.to_dict()
+    record = best_row.to_dict()
+    if root_mode == "outgroup_first":
+        record["root_basis"] = "score"
+    return record
 
 
 _ROOTING_CONTEXT: dict = {}
 
 
-def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path):
+def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path,
+                         root_mode="score"):
     """Store what every tree needs; runs once per worker process."""
     _ROOTING_CONTEXT.clear()
     _ROOTING_CONTEXT.update(
@@ -975,6 +1040,7 @@ def _init_rooting_worker(gene_to_new_name, new_name_to_gene, renamed_species_tre
         renamed_species_tree=renamed_species_tree,
         stage1_weights=stage1_weights,
         dir_path=dir_path,
+        root_mode=root_mode,
     )
 
 
@@ -991,6 +1057,7 @@ def _root_tree_task(item):
             context["renamed_species_tree"],
             context["stage1_weights"],
             context["dir_path"],
+            context.get("root_mode", "score"),
         )
     except Exception as exc:
         # one unusable tree must not stop the batch
@@ -1006,6 +1073,7 @@ def root_main(
     renamed_species_tree: object,
     stage1_weights: dict = None,
     threads: int = 1,
+    root_mode: str = "score",
 ) -> None:
     """Root gene trees and select optimal candidates using staged scoring.
 
@@ -1019,6 +1087,10 @@ def root_main(
         threads (int): Number of worker processes. Each tree is rooted
             independently and results are collected in input order, so the
             output does not depend on this value.
+        root_mode (str): ``"score"`` (default) or ``"outgroup_first"``; see
+            ``root_one_tree``. With ``"outgroup_first"`` the run also writes
+            ``root_basis.tsv`` (one row per input tree) and a ``root_basis``
+            column in ``stat_matrix.csv``.
 
     Returns:
         None
@@ -1026,6 +1098,8 @@ def root_main(
     Assumptions:
         Input trees are readable Newick files and species labels are consistent.
     """
+    if root_mode not in ROOT_MODES:
+        raise ValueError(f"root_mode must be one of {ROOT_MODES}, got {root_mode!r}")
     cwd = os.getcwd()
     explicit_output_dir = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT", "0") == "1"
     default_dir = "rooted_trees"
@@ -1071,21 +1145,39 @@ def root_main(
             list(tree_dict.items()),
             threads=threads,
             initializer=_init_rooting_worker,
-            initargs=(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path),
+            initargs=(gene_to_new_name, new_name_to_gene, renamed_species_tree, stage1_weights, dir_path, root_mode),
         )
+        basis_rows = []
         for tree_id, tree_path, record, skip_reason in results:
             pbar.set_description(f"Processed {tree_id}")
             if skip_reason is not None:
                 record_skipped_tree(tree_id, tree_path, "Phylo_Rooter", skip_reason)
+                basis_rows.append((tree_id, "skipped"))
             elif record is not None:
                 stat_matrix.append(record)
+                basis_rows.append((tree_id, record.get("root_basis", "score")))
+            else:
+                basis_rows.append((tree_id, "unscored"))
             pbar.update(1)
+
+        if root_mode == "outgroup_first":
+            with open(os.path.join(dir_path, "root_basis.tsv"), "w") as handle:
+                handle.write("tree_id\troot_basis\n")
+                for tree_id, basis in basis_rows:
+                    handle.write(f"{tree_id}\t{basis}\n")
+            counts = {b: sum(1 for _, x in basis_rows if x == b) for b in ("outgroup", "score", "unscored", "skipped")}
+            logger.info(
+                "Root basis: outgroup %d, score %d, unscored %d, skipped %d (root_basis.tsv)",
+                counts["outgroup"], counts["score"], counts["unscored"], counts["skipped"],
+            )
 
         # Save report
         stat_df = pd.DataFrame(stat_matrix)
         if not stat_df.empty:
             stat_df["tree_id"] = stat_df["Tree"].apply(lambda x: "_".join(x.split("_")[:-1]))
             cols = ["Tree", "score", "deep", "var", "GD", "species_overlap", "gd_consistency", "RF"]
+            if root_mode == "outgroup_first":
+                cols.append("root_basis")
             stat_df = stat_df.sort_values(by=["tree_id", "score"], ascending=[True, False])[cols]
             stat_df.to_csv(os.path.join(dir_path, "stat_matrix.csv"), index=False)  # save to dir_path not CWD
 

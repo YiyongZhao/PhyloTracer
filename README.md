@@ -364,6 +364,12 @@ where $\widetilde{m} \in [0,1]$ is the direction-corrected normalized value of m
 
 - The candidate with the **highest** composite score is selected as the optimal root.
 
+**5. Outgroup-first mode and a known limitation of the score**
+
+For each gene tree the outgroup is the smaller species clade at the deepest split of the species tree that the gene tree's species span (a tree without the first-diverging lineage uses the next one). With `--root_mode outgroup_first`, a tree in which one branch separates exactly the genes of these species from all other genes is rooted on that branch, as in plain outgroup rooting; only the other trees, where the outgroup genes fall into several clades (outgroup paralogs from a duplication before the split, or gene-tree error), are rooted by the score. `root_basis.tsv` records for every tree whether its root came from the outgroup branch (`outgroup`), the score (`score`), was not scored (`unscored`: one species or at most three genes; written midpoint-rooted) or the tree was skipped (`skipped`).
+
+Use `outgroup_first` whenever such an outgroup branch can be expected. In the 30-species plant data set of the PhyloTracer paper (9,871 gene families that could be scored), the outgroup branch existed in 8,829 trees; in 3,635 of them the default score chose another root, always at a duplication node and always at a higher duplication + loss cost than the outgroup root (4.4 more events on average). The score has no gene-loss term and rewards species overlap at the largest duplication, which favours roots at duplication nodes. On trees without an outgroup branch there is no reference to say which root is right; the score's choice there has not been validated. The default stays `score` so that results of earlier versions can be reproduced.
+
 ### Phylo_Rooter
 ```
 Description:
@@ -374,10 +380,11 @@ Required parameters:
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
     --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
+    --root_mode             score (default): choose every root by the six-metric score. outgroup_first: root on the branch that separates exactly the outgroup genes when one exists, score only the other trees; writes root_basis.tsv. Recommended; see "Outgroup-first mode" above
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
-    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
+    PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
 ```
 ### SpeciesCluster_Distance
 ```

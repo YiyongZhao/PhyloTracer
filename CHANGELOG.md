@@ -10,6 +10,11 @@ keep their names and order except where inserted as noted below. Several
 modules give different (corrected) results; see Changed and Fixed.
 
 ### Added
+- **Phylo_Rooter `--root_mode outgroup_first`**: a tree with a branch that separates exactly the
+  genes of the outgroup species is rooted on it; only the other trees are scored. `root_basis.tsv`
+  records the basis of every root. The default (`score`) is unchanged. README section "Outgroup-first
+  mode" documents why: on the paper's 30-species data the score departed from an available outgroup
+  root in 3,635 of 8,829 trees, always at a higher duplication + loss cost.
 - **GD_Loss_Tracker copy-resolved outputs**: `gd_loss.csv` gains `Lost copy`,
   `Retained copy path` and `GD loss pattern by copy` (inserted after
   `Species final loss type`; the final `GD loss path` column is unchanged; see
