@@ -88,6 +88,12 @@ def test_inner_duplication_of_the_same_level_is_uncertain():
     assert _type(gt, sp, inner, [gt, inner])[:2] == ("uncertain", "nested_same_level")
 
 
+# ---------------------------------------------------------------- CLI: opt-in columns only
+
+GENE = "((A1_1:1,(B1_1:1,B1_2:1)100:1)100:1,(A1_2:1,A2_1:1)100:1);"
+IMAP = "A1_1\tA1\nA1_2\tA1\nA2_1\tA2\nB1_1\tB1\nB1_2\tB1\nB2_1\tB2\n"
+
+
 def _run(tmp_path, command, *extra):
     (tmp_path / "t.nwk").write_text(GENE + "\n")
     (tmp_path / "gf.tsv").write_text(f"F1\t{tmp_path / 't.nwk'}\n")
