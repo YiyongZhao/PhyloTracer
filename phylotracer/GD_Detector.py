@@ -37,6 +37,20 @@ from phylotracer.gd_ils_check import classify_gd_ils_checked
 # ======================================================
 
 
+def drop_species_specific_duplications(dup_nodes, species_tree) -> list:
+    """Remove duplications that map to a species-tree leaf.
+
+    A GD in PhyloTracer is a duplication mapped to an internal species-tree
+    node: its type (A/B descendant lineages) and its loss paths (traced from
+    the mapped node to the descendant species) are defined only there. A node
+    mapped to a leaf is a species-specific duplication (only one species below
+    it), which ``find_dup_node`` can return when ``--dup_species_num`` is 1.
+    GD_Detector and GD_Loss_Tracker both apply this rule, so they report the
+    same duplications for the same trees and thresholds.
+    """
+    return [n for n in dup_nodes if not (species_tree & n.map).is_leaf()]
+
+
 def write_gene_duplication_results(
     output_file: str,
     tree_paths: dict,
@@ -296,6 +310,7 @@ def analyse_gene_tree(
         max_topology_distance,
         support_scale_mode="auto",
     )
+    dup_node_list = drop_species_specific_duplications(dup_node_list, species_tree)
     support_scale = infer_support_scale(gene_tree)
 
     clade_levels = []
@@ -324,11 +339,6 @@ def analyse_gene_tree(
         child_a, child_b = clade.get_children()
         dup_species_count = len(get_species_set(child_a) & get_species_set(child_b))
         dup_ratio = dup_species_count / len(species_set) if species_set else 0
-
-        mapped_parent = species_tree & clade.map
-
-        if mapped_parent.is_leaf():  # check is_leaf BEFORE get_model to avoid crash
-            continue
 
         if gdtype_mode == "strict":
             gd_type_for_output, single_copy_lineage = classify_gd_strict(

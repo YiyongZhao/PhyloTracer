@@ -167,3 +167,27 @@ def test_unconfident_matching_still_labels_everything_ambiguous():
     red = {k: 1.0 for k in counts}
     _, proj = infer_projection_color_map(*_fixture(DONORS, ["Aalpha", "Abeta"], counts, red), min_shared_pairs=5)
     assert set(proj.values()) == {"ambiguous"}
+
+
+# ---------------------------------------------------------------------------
+# Disjoint chromosome suffixes (5_revision/56): 1S/2S vs 1A/1B/2A/2B
+# ---------------------------------------------------------------------------
+
+def test_disjoint_suffixes_fall_back_to_density_matching():
+    """Donor suffix S shares no letter with target suffixes A/B (subgenome labels of the polyploid):
+    the suffixes say nothing about which target is primary. Before the fix the suffix path found no
+    same-suffix pair and called every pair ambiguous; now the one-to-one density path is used, the same
+    as for names without suffixes."""
+    suffixed = ("1S", "2S", "1A", "2A", "1B", "2B")
+    roman = ("chrI", "chrII", "AchrI", "AchrII", "BchrI", "BchrII")
+    pmap_suf, _ = _zones(*_translocation_layout(suffixed))
+    pmap_rom, _ = _zones(*_translocation_layout(roman))
+    assert pmap_suf[("1S", "1A")] == "primary" and pmap_suf[("1S", "1B")] == "homeologous", pmap_suf
+    rename = dict(zip(suffixed, roman))
+    assert {(rename[a], rename[b]): v for (a, b), v in pmap_suf.items()} == pmap_rom
+
+
+def test_shared_suffix_still_uses_suffix_path():
+    """Control: a donor suffix shared with the targets (1A/2A vs 1A/1B/2A/2B) keeps the suffix path."""
+    pmap, _ = _zones(*_translocation_layout(("1A", "2A", "1A", "2A", "1B", "2B")))
+    assert pmap[("1A", "1A")] == "primary" and pmap[("1A", "1B")] == "homeologous", pmap

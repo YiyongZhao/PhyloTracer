@@ -859,7 +859,9 @@ the gene-tree node, not the retention pattern; with incomplete lineage sorting u
 - *Complementary loss*: if every species kept only one of the two copies, the children share no
   species and the duplication is never detected.
 - *Few species with both copies*: fewer than ``--dup_species_num`` shared species (with the
-  default this includes every species-specific duplication).
+  default this includes every species-specific duplication). A species-specific duplication
+  (mapped to a species-tree leaf) is never reported by GD_Detector or GD_Loss_Tracker, also with
+  ``--dup_species_num 1``: GD types and loss paths are defined only at internal species-tree nodes.
 - *Ladder-like loss*: the species that kept both copies sit more than ``--deepvar`` levels below
   the mapped node.
 
@@ -1080,7 +1082,8 @@ children with support >= ``--gd_support``; of nested duplication nodes the indep
 innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
 colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
 ``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
-order, explicit A/B/D chromosome suffixes (support from at least 60 % of donor chromosomes),
+order, explicit A/B/D chromosome suffixes shared by both genomes (support from at least 60 % of donor
+chromosomes; disjoint suffixes such as 1S vs 1A/1B are treated like names without suffixes),
 numeric ``N -> kN`` chromosome numbering (whole-genome offsets), and otherwise normalized anchor
 coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
 unmatched is ``homeologous`` only to the species-A chromosome with the most shared anchors, if
