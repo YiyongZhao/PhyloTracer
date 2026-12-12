@@ -1002,8 +1002,8 @@ Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
 
 **Outputs.** ``hyde_out.txt`` (every HyDe test: ``Outgroup``, ``P1``, ``Hybrid``, ``P2``,
 ``Zscore``, ``Pvalue``, ``Gamma`` and the site-pattern counts), ``hyde_filtered_out.txt`` (tests
-rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 over all tests of
-the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
+rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 over
+all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
 nodes, events, triples and the filter used), ``hyde_event_assignments.tsv`` (which duplication
 went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
 
