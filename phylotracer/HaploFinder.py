@@ -248,7 +248,9 @@ def infer_projection_color_map(
     coverage. Anchors are unique gene IDs, so one-to-many gene pairs cannot
     inflate support. Explicit genome suffixes are interpreted first, numeric
     ``N -> kN`` systems are interpreted by whole-genome offset groups, and
-    remaining labels use a global one-to-one matching. An inferred mapping is
+    remaining labels use a global one-to-one matching (matched pairs are
+    primary; a target chromosome left unmatched is homeologous only to its
+    clearly best-supported donor, all other pairs are ambiguous). An inferred mapping is
     explicit suffix mapping is accepted when at least 60% of donor chromosomes
     have supported same-number/same-suffix targets. Density-based mappings are
     accepted only when the top score is at least 1.15 times the runner-up and
@@ -452,11 +454,37 @@ def infer_projection_color_map(
             confident = _log_and_check(
                 used_method, scores, "matching", {pair[0] for pair in selected}
             )
+            # Homeologous pairs, consistent with the numeric-offset path where
+            # every target chromosome belongs to exactly one donor: a target
+            # chromosome not used by the matching is homeologous to the donor
+            # with the highest all-anchor coverage score (red and blue anchors;
+            # duplication anchors are what connect a donor to its other
+            # subgenome), if that score is at least min_score_ratio times the
+            # runner-up donor's. Every other supported pair, e.g. a donor with
+            # a non-homeologous translocation partner or a second donor on a
+            # matched target, is "ambiguous" and is not scanned.
+            homeologous = set()
+            if confident:
+                matched_targets = {pair[1] for pair in selected}
+                by_target = defaultdict(list)
+                for (chr_a, chr_b), data in candidates.items():
+                    if chr_b in matched_targets:
+                        continue
+                    chromosome_scale = (
+                        max(gene_count_a[chr_a], 1) * max(gene_count_b[chr_b], 1)
+                    ) ** 0.5
+                    by_target[chr_b].append((data["support"] / chromosome_scale, chr_a))
+                for chr_b, donor_scores in by_target.items():
+                    donor_scores.sort(reverse=True)
+                    best_score, best_donor = donor_scores[0]
+                    runner = donor_scores[1][0] if len(donor_scores) > 1 else 0.0
+                    if runner == 0 or best_score >= min_score_ratio * runner:
+                        homeologous.add((best_donor, chr_b))
             for chr_pair in candidates:
-                if confident:
-                    projection_map[chr_pair] = (
-                        "primary" if chr_pair in selected else "homeologous"
-                    )
+                if confident and chr_pair in selected:
+                    projection_map[chr_pair] = "primary"
+                elif confident and chr_pair in homeologous:
+                    projection_map[chr_pair] = "homeologous"
                 else:
                     projection_map[chr_pair] = "ambiguous"
 
