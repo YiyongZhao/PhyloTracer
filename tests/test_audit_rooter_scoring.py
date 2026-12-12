@@ -59,8 +59,8 @@ def test_all_constant_columns_tie_and_tie_rule_decides():
     assert scores == pytest.approx([0.5, 0.5])
     C = namedtuple("C", "method leaf_names")
     # tied optimum: the documented source priority decides, not the input position
-    assert PR._select_best_candidate(scores, [C("MAD", ("a",)), C("GD", ("b",))]) == 1
-    assert PR._select_best_candidate(scores, [C("GD", ("b",)), C("MAD", ("a",))]) == 0
+    assert PR._select_best_candidate(scores, [C("TipDev", ("a",)), C("GD", ("b",))]) == 1
+    assert PR._select_best_candidate(scores, [C("GD", ("b",)), C("TipDev", ("a",))]) == 0
 
 
 def test_best_candidate_is_the_hand_optimum():

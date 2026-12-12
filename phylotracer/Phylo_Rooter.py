@@ -250,7 +250,7 @@ def _unroot_keep_lengths(tree: object) -> object:
 def _canonical_start_tree(tree: object) -> object:
     """Starting tree for candidate generation that depends only on the unrooted input.
 
-    Candidate roots (outgroup monophyly, duplication nodes, MAD/MinVar ranking)
+    Candidate roots (outgroup monophyly, duplication nodes, TipDev/MinVar ranking)
     are computed on a rooted starting tree. Using the input's own root made the
     result depend on where the input file happened to be rooted; the input is
     therefore unrooted and midpoint-rooted first.
@@ -316,8 +316,8 @@ def _root_to_tip_distances(tree: object) -> list:
     return distances
 
 
-def _mad_of_distances(distances: list) -> float:
-    """Mean absolute deviation from the median."""
+def _meandev_of_distances(distances: list) -> float:
+    """Mean absolute deviation of the distances from their median."""
     if len(distances) < 2:
         return 0.0
     median_val = float(np.median(distances))
@@ -329,20 +329,25 @@ def _variance_of_distances(distances: list) -> float:
     return float(np.var(distances)) if len(distances) > 1 else 0.0
 
 
-def _tip_distance_mad(tree: object) -> float:
-    """Compute mean absolute deviation of root-to-tip distances."""
-    return _mad_of_distances(_root_to_tip_distances(tree))
+def _tip_distance_meandev(tree: object) -> float:
+    """Mean absolute deviation of the root-to-tip distances from their median.
+
+    Used to rank TipDev candidate roots. This is not the minimal ancestor
+    deviation (MAD) rooting of Tria et al. 2017, which scores ancestor
+    deviations of all leaf pairs.
+    """
+    return _meandev_of_distances(_root_to_tip_distances(tree))
 
 
 def _select_statistical_root_candidates(base_tree: object, max_candidates: int = 20) -> tuple:
-    """Generate MAD/MinVar root candidates from internal-node rerooting.
+    """Generate TipDev/MinVar root candidates from internal-node rerooting.
 
     Args:
         base_tree (object): Input rooted tree in renamed ID space.
         max_candidates (int): Max candidates kept per strategy.
 
     Returns:
-        tuple: (mad_candidates, minvar_candidates)
+        tuple: (tipdev_candidates, minvar_candidates)
     """
     internal_nodes = [n for n in base_tree.traverse() if (not n.is_leaf() and not n.is_root())]
     if not internal_nodes:
@@ -356,9 +361,9 @@ def _select_statistical_root_candidates(base_tree: object, max_candidates: int =
         max_candidates = 1
     keep_n = min(max_candidates, len(all_candidates))
 
-    mad_ranked = sorted(all_candidates, key=_tip_distance_mad)
+    tipdev_ranked = sorted(all_candidates, key=_tip_distance_meandev)
     var_ranked = sorted(all_candidates, key=compute_tip_to_root_branch_length_variance)
-    return mad_ranked[:keep_n], var_ranked[:keep_n]
+    return tipdev_ranked[:keep_n], var_ranked[:keep_n]
 
 
 @dataclass(frozen=True)
@@ -532,7 +537,7 @@ def _select_statistical_root_candidate_descriptors(
     base_tree: object,
     max_candidates: int = 20,
 ) -> tuple:
-    """Select MAD/MinVar descriptors without retaining all rerooted trees."""
+    """Select TipDev/MinVar descriptors without retaining all rerooted trees."""
     internal_nodes = [n for n in base_tree.traverse() if (not n.is_leaf() and not n.is_root())]
     if not internal_nodes:
         return [], []
@@ -554,7 +559,7 @@ def _select_statistical_root_candidate_descriptors(
             distances = _root_to_tip_distances(tree)
             scored.append(
                 (
-                    _mad_of_distances(distances),
+                    _meandev_of_distances(distances),
                     _variance_of_distances(distances),
                     order,
                     candidate,
@@ -574,15 +579,15 @@ def _select_statistical_root_candidate_descriptors(
 
     # Ties are broken by the candidate's leaf names, not by traversal order,
     # so the selected set does not depend on how the input tree is written.
-    mad_candidates = [
-        _candidate_from_leaf_names("MAD", item[3].leaf_names)
+    tipdev_candidates = [
+        _candidate_from_leaf_names("TipDev", item[3].leaf_names)
         for item in sorted(scored, key=lambda x: (x[0], x[3].leaf_names))[:keep_n]
     ]
     minvar_candidates = [
         _candidate_from_leaf_names("MinVar", item[3].leaf_names)
         for item in sorted(scored, key=lambda x: (x[1], x[3].leaf_names))[:keep_n]
     ]
-    return mad_candidates, minvar_candidates
+    return tipdev_candidates, minvar_candidates
 
 
 def _merge_unique_root_candidate_descriptors(
@@ -607,7 +612,7 @@ def _merge_unique_root_candidate_descriptors(
     return merged
 
 
-_METHOD_PRIORITY = {"outgroup": 0, "GD": 1, "MAD": 2, "MinVar": 3}
+_METHOD_PRIORITY = {"outgroup": 0, "GD": 1, "TipDev": 2, "MinVar": 3}
 _SCORE_TIE_TOLERANCE = 1e-9
 
 
@@ -617,7 +622,7 @@ def _select_best_candidate(scores, candidates) -> int:
     Scores within ``_SCORE_TIE_TOLERANCE`` of the maximum are ties (exact ties
     are common because criteria are min-max scaled within each tree, and
     floating-point noise must not decide them). Ties go to the candidate source
-    listed first in Methods (outgroup, duplication node, MAD, MinVar) and then to
+    listed first in Methods (outgroup, duplication node, TipDev, MinVar) and then to
     the smallest sorted leaf-name tuple, which does not depend on input order.
     """
     scores = [float(sc) for sc in scores]
@@ -945,16 +950,16 @@ def root_one_tree(
 
     gd_nodes = find_dup_node(Phylo_t2, renamed_species_tree, support_scale_mode="auto")
     gd_root_list = _candidate_descriptors_by_node_set(Phylo_t2, gd_nodes, "GD")
-    # A tree without branch lengths (ete3 reads every length as 1): MAD, MinVar
+    # A tree without branch lengths (ete3 reads every length as 1): TipDev, MinVar
     # and BLV would measure node counts, which places the root badly, so the
-    # tree gets no MAD/MinVar candidates and BLV is left out of its score
+    # tree gets no TipDev/MinVar candidates and BLV is left out of its score
     # (design choice 2026-12-12; simulated S4 trees: outgroup-present recovery
     # 0.64 -> 0.99, the value reached with branch lengths).
     no_branch_lengths = source_has_no_branch_lengths(tree_path)
     if no_branch_lengths:
-        mad_root_list, minvar_root_list = [], []
+        tipdev_root_list, minvar_root_list = [], []
     else:
-        mad_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
+        tipdev_root_list, minvar_root_list = _select_statistical_root_candidate_descriptors(
             Phylo_t2, max_candidates=3
         )
 
@@ -962,18 +967,18 @@ def root_one_tree(
         Phylo_t2,
         outgroup_root_list,
         gd_root_list,
-        mad_root_list,
+        tipdev_root_list,
         minvar_root_list,
     )
     logger.debug(
         (
             "%s: candidate roots from outgroup=%d, from GD_nodes=%d, "
-            "from MAD=%d, from MinVar=%d, merged=%d"
+            "from TipDev=%d, from MinVar=%d, merged=%d"
         ),
         tree_id,
         len(outgroup_root_list),
         len(gd_root_list),
-        len(mad_root_list),
+        len(tipdev_root_list),
         len(minvar_root_list),
         len(root_list),
     )
@@ -1063,7 +1068,7 @@ def _warn_input_caveats(tree_dict: dict) -> tuple:
     if no_lengths:
         logger.warning(
             "%d gene tree(s) have no branch lengths (first: %s): for them BLV is left out "
-            "of the score (the other weights are renormalized) and no MAD/MinVar candidate "
+            "of the score (the other weights are renormalized) and no TipDev/MinVar candidate "
             "roots are added.",
             len(no_lengths), ", ".join(no_lengths[:5]),
         )
@@ -1161,9 +1166,6 @@ def root_main(
         shutil.rmtree(dir_path)
     os.makedirs(dir_path, exist_ok=True)
 
-    # Pre-processing: Get basal taxa
-    basal_species_set = get_species_tree_basal_set(renamed_species_tree)
-    logger.info("Basal Filter: %d species", len(basal_species_set))
 
     pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree", dynamic_ncols=True)
     stat_matrix = []

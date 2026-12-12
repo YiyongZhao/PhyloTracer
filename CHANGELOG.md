@@ -28,6 +28,11 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Phylo_Rooter: TipDev instead of MAD** (rooter step 1, 2026-12-12). The statistical candidate
+  ranked by the mean absolute deviation of root-to-tip distances from their median was labelled
+  MAD, but it is not the minimal ancestor deviation rooting of Tria et al. 2017; helper and label
+  are renamed (`_tip_distance_meandev`, `TipDev`). `root_main` no longer computes a species-tree
+  basal set that was only logged. Rooted trees are unchanged.
 - **GD_Loss_Tracker `--parsimony_min_support_ratio` removed** (design choice 2026-12-12). The
   parsimony clade cover selects only clades whose species are all affected, so the affected
   fraction was always 1 and the option changed nothing; passing it is now an error (exit 2).

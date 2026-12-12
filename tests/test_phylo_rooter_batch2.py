@@ -128,12 +128,12 @@ def test_root_choice_does_not_depend_on_how_the_input_is_rooted(tmp_path, newick
 
 def test_exact_ties_follow_the_documented_candidate_order_not_float_noise():
     C = PR._candidate_from_leaf_names
-    cands = [C("MAD", ["x_1", "y_1"]), C("outgroup", ["g_1"]), C("MinVar", ["a_1"])]
+    cands = [C("TipDev", ["x_1", "y_1"]), C("outgroup", ["g_1"]), C("MinVar", ["a_1"])]
     # 0.4 vs 0.4 + 1e-16: a tie; the outgroup candidate must win
     assert PR._select_best_candidate([0.4 + 1e-16, 0.4, 0.1], cands) == 1
     # a real difference still wins
     assert PR._select_best_candidate([0.41, 0.4, 0.1], cands) == 0
     # ties within one source are broken by leaf names, independent of list order
-    c2 = [C("MAD", ["b_1"]), C("MAD", ["a_1"])]
+    c2 = [C("TipDev", ["b_1"]), C("TipDev", ["a_1"])]
     assert PR._select_best_candidate([0.3, 0.3], c2) == 1
     assert PR._select_best_candidate([0.3, 0.3], c2[::-1]) == 0

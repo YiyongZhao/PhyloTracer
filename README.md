@@ -63,7 +63,7 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 
 PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
 
-1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, MAD, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
+1. **Phylo_Rooter:** Automatically finds the best root for each gene tree. Generates candidates from four strategies (outgroup-based, GD-node-based, TipDev, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
 2. **SpeciesCluster_Distance** (called `MulRF_Distance` in earlier versions; the old name still works as a deprecated alias): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree). Works with both single-copy and multi-copy gene families by comparing at the species level rather than the gene level (normalized species-cluster distance; clusters of copies of one species are not counted as conflict).
 3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally resolve the polytomies again into an arbitrary binary order (`--revert`; this is not the input tree).
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
@@ -87,7 +87,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 ## Features
 
 - **Multi-criterion rooting** (via `Phylo_Rooter`):  
-  Evaluates candidate roots from four strategies (outgroup, GD-node, MAD, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, RF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
+  Evaluates candidate roots from four strategies (outgroup, GD-node, TipDev, MinVar) using a six-metric composite score (OD, BLV, GD, SO, GDC, RF) with direction-aware normalization and configurable weights, producing more robust roots than single-metric approaches.
 
 - **Topology statistics** (via `TreeTopology_Summarizer`):  
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
@@ -348,7 +348,7 @@ This section follows an OrthoFinder-like CLI reference style with compact layout
 
 - Outgroup-based candidates
 - GD-node-based candidates
-- MAD candidates
+- TipDev candidates (lowest mean absolute deviation of root-to-tip distances from their median; not the MAD rooting of Tria et al. 2017)
 - MinVar candidates
 
 **2. Root quality metrics**
@@ -398,7 +398,7 @@ Optional parameters:
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --root_mode outgroup_first
 ```
-Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the MAD/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no MAD/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
+Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the TipDev/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no TipDev/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
 ### SpeciesCluster_Distance
 ```
 Description:

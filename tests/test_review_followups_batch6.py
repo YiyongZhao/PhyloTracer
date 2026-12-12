@@ -83,5 +83,5 @@ def test_gd_detector_accepts_fractional_cutoffs(tmp_path):
 def test_root_selection_ignores_nan_scores():
     import phylotracer.Phylo_Rooter as PR
     C = PR._candidate_from_leaf_names
-    assert PR._select_best_candidate([float("nan"), 0.3], [C("outgroup", ["a"]), C("MAD", ["b"])]) == 1
+    assert PR._select_best_candidate([float("nan"), 0.3], [C("outgroup", ["a"]), C("TipDev", ["b"])]) == 1
     assert PR._select_best_candidate([float("nan")], [C("outgroup", ["a"])]) == 0
