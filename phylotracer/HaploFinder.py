@@ -11,8 +11,9 @@ Key changes vs original
 2. Chromosome-pair projection inference — inferred from collinear-block coverage instead
    of the chr1*ratio==chr2 numeric rule.
 3. Candidate conversion-like zones (not independently validated) — runs of
-   >= 3 signal-colour pairs (red→blue→red polarity, from the projection) with
-   background on both sides; no significance test.
+   signal-colour pairs (red→blue→red polarity, from the projection) at least
+   --min_conv_run genes long, with background on both sides; no significance
+   test.
 4. Gene-pair sorting — pairs are sorted along species_a; species_b position
    only breaks ties.
 5. Duplication nodes — handles arbitrary subtree sizes (removes len==3/4 cap),
@@ -761,7 +762,7 @@ def write_unified_output(
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
         f"# Homeologous_exchange_direction: backward-compatible direction label; in polyploid mode it denotes inferred exchange between subgenomes, while in inter-species mode it is only a donor-to-recipient signal heuristic; . means not inferred.\n"
-        f"# Gene_conversion_signal_run: number of consecutive signal-colored pairs supporting the conversion zone.\n"
+        f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
     )
@@ -827,6 +828,7 @@ def generate_dotplot(
     file_name, target_chr1=None, target_chr2=None, size=None,
     min_pairs: int = 10,
     min_shared_pairs: int = 5,
+    min_conv_run: int = 5,
     pair_source_dict: dict = None,
     arh_subgenome_dict: dict = None,
     output_dir: str = ".",
@@ -835,7 +837,7 @@ def generate_dotplot(
     chrs_per_subgenome: int = 10,
     homolog_pair_map: str = None,
 ):
-    """Generate dotplot and run gene-conversion detection.
+    """Generate dotplot and scan for candidate conversion-like zones.
 
     If chr_pair is specified (format "ChrA,ChrB"), filter to that single
     chromosome pair, increase dot size, and highlight conversion zones.
@@ -936,6 +938,7 @@ def generate_dotplot(
         result_conversion, dict_gff1, dict_gff2, mode=mode,
         chrs_per_subgenome=chrs_per_subgenome,
         projection_map=projection_map,
+        min_run=min_conv_run,
     )
 
     # Write unified output if pair_source_dict is provided
@@ -1526,8 +1529,13 @@ def find_conversion_zones_with_ids_to_file(
     mode: str = "auto",
     chrs_per_subgenome: int = 10,
     projection_map: dict = None,
+    min_run: int = 5,
 ) -> list:
     """Scan for gene conversion zones using the corrected red→blue→red pattern.
+
+    A signal run is reported when it holds at least ``min_run`` genes
+    (``--min_conv_run``), counted as min(distinct species_a genes, distinct
+    species_b genes), so one gene with several partners counts once.
 
     Original code scanned blue→red→blue, which is the inverted signal.
 
@@ -1565,7 +1573,8 @@ def find_conversion_zones_with_ids_to_file(
     def _scan_chromosome_pair(pairs: list, chrom1: str, chrom2: str,
                                zone_id_start: int,
                                mode: str = "auto",
-                               chrs_per_subgenome: int = 10) -> list:
+                               chrs_per_subgenome: int = 10,
+                               min_run: int = 5) -> list:
         """Scan a single chromosome pair for conversion zones.
 
         Detects two biological patterns depending on mode:
@@ -1643,10 +1652,12 @@ def find_conversion_zones_with_ids_to_file(
             end_bg2, _ = _consume_color_run(pairs, i, bg_color, chrom1, chrom2, dict_gff1, dict_gff2)
             i = end_bg2 + 1
 
-            if sig_run_len >= 3:
+            sig_pairs = pairs[start_sig:end_sig + 1]
+            sig_genes = min(len({p[0] for p in sig_pairs}), len({p[1] for p in sig_pairs}))
+            if sig_run_len >= 1 and sig_genes >= min_run:
                 local_start = end_bg1
                 local_end = start_bg2
-                pair_zones.append((local_start, local_end, start_sig, end_sig, sig_run_len, label))
+                pair_zones.append((local_start, local_end, start_sig, end_sig, sig_genes, label))
 
             i = start_bg2
 
@@ -1668,7 +1679,7 @@ def find_conversion_zones_with_ids_to_file(
         # Build local list (global_idx, gene_a, gene_b, color)
         local_data = [(g1, g2, c) for _, g1, g2, c in indexed_pairs]
         local_zones = _scan_chromosome_pair(local_data, chrom1, chrom2, zone_id, mode=mode,
-                                            chrs_per_subgenome=chrs_per_subgenome)
+                                            chrs_per_subgenome=chrs_per_subgenome, min_run=min_run)
 
         for l_start, l_end, l_sb, l_eb, blen, label in local_zones:
             # Keep only indices belonging to this chromosome pair. A global
@@ -1681,7 +1692,7 @@ def find_conversion_zones_with_ids_to_file(
             all_conversion_zones.append((zone_id, zone_indices, blen))
             # log the id the zone gets in the output table
             logger.info(
-                "Conversion zone %d: %s&%s  %s=%d  [idx %d-%d]",
+                "Conversion zone %d: %s&%s  %s=%d genes  [idx %d-%d]",
                 zone_id, chrom1, chrom2, label, blen, l_sb, l_eb,
             )
             zone_id += 1

@@ -1,10 +1,12 @@
 """Conversion-zone scanner on hand-built colour sequences (audit round 2).
 
-HaploFinder reports a zone when a run of at least three signal pairs is
-flanked by background pairs on both sides (intra mode, same subgenome:
-background red, signal blue); the zone lists the run plus one flanking pair
-on each side. No statistical test is involved (the binomial and permutation
-helpers are not called by the scanner). Expected zones were derived by hand.
+HaploFinder reports a zone when a run of signal pairs of at least
+``min_run`` genes is flanked by background pairs on both sides (intra mode,
+same subgenome: background red, signal blue); the zone lists the run plus one
+flanking pair on each side. No statistical test is involved. These patterns
+test the flank rule with ``min_run=3`` (the default is 5 genes since
+5_revision/21; every pair here has distinct, collinear genes, so 3 pairs are
+3 genes). Expected zones were derived by hand.
 """
 
 import pytest
@@ -20,7 +22,8 @@ def _zones(pattern, tmp_path, monkeypatch):
         data.append((a, b, {"R": "red", "B": "blue"}[c]))
         gff_a[a] = ["Chr1", str(i + 1), str(i + 1), "+", "."]
         gff_b[b] = ["Chr1", str(i + 1), str(i + 1), "+", "."]
-    records = find_conversion_zones_with_ids_to_file(data, gff_a, gff_b, mode="intra", chrs_per_subgenome=10)
+    records = find_conversion_zones_with_ids_to_file(data, gff_a, gff_b, mode="intra", chrs_per_subgenome=10,
+                                                    min_run=3)
     zones = {}
     for r in records:
         zones.setdefault(r["zone_id"], []).append(int(r["gene1"][1:]))
