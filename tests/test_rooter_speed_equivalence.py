@@ -165,3 +165,32 @@ def test_species_cluster_rf_with_cached_species_side():
         assert repr(PR._species_cluster_rf(tree, species_tree)) == repr(expected)
         values.add(expected)
     assert len(values) > 5
+
+
+# --- A5: light tree copy ---------------------------------------------------------------------------
+
+def _node_state(tree):
+    out = []
+    for node in tree.traverse("preorder"):
+        attrs = {k: v for k, v in node.__dict__.items() if k not in ("_up", "_children")}
+        values = [repr(sorted(attrs[k])) if isinstance(attrs[k], set) else repr(attrs[k]) for k in sorted(attrs)]
+        out.append((sorted(attrs), values, len(node.children),
+                    node.up.name if node.up is not None else None))
+    return out
+
+
+def test_light_copy_equals_pickle_copy():
+    from phylotracer import annotate_gene_tree, num_sptree
+    rng = random.Random("a5")
+    species_tree = num_sptree(PhyloTree("((S0x,S1x),((S2x,S3x),(S4x,(S5x,(S6x,S7x)))));"))
+    for k in range(40):
+        tree = annotate_gene_tree(PR._canonical_start_tree(_random_tree(rng, rng.choice([3, 10, 50]))), species_tree)
+        light, deep = PR._light_copy(tree), tree.copy()
+        assert _node_state(light) == _node_state(deep)
+        assert light.write(format=1, features=[]) == deep.write(format=1, features=[]) == tree.write(format=1, features=[])
+        assert all(a is not b for a, b in zip(light.traverse(), tree.traverse()))
+        # re-rooting the copy leaves the original unchanged
+        before = tree.write(format=1, features=[])
+        target = rng.choice([n for n in light.traverse() if not n.is_root()])
+        light.set_outgroup(target)
+        assert tree.write(format=1, features=[]) == before
