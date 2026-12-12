@@ -295,13 +295,15 @@ def read_two_columns(path: str, option: str, what: str, path_column: bool = Fals
 
     Blank lines are ignored, and with ``skip_comments`` lines starting with
     ``#`` as well (``skip_first_line``: a header line). Columns are split by
-    :func:`split_columns`. A line with fewer or more than two columns, or with
+    :func:`split_columns` (fields stripped of white space); a UTF-8 byte-order
+    mark is removed. This is the one parser of two-column inputs: the checks
+    before a run and the commands read the same keys and values. A line with fewer or more than two columns, or with
     an empty column, stops the run (:class:`InputError` naming file and line),
     and so does a file without any entry.
     """
     check_readable_file(path, option)
     entries = []
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
             if skip_first_line and line_no == 1:
@@ -349,7 +351,7 @@ def check_matrix_columns(path: str, sep: str, option: str = "--heatmap_matrix") 
     check_readable_file(path, option)
     name = "tab" if sep == "\t" else repr(sep)
     expected = None
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
             if not line.strip():
@@ -393,7 +395,7 @@ def read_gene_categories(path: str, option: str = "--gene_categories") -> tuple[
     twice must have the same category.
     """
     check_readable_file(path, option)
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         first_line = handle.readline().rstrip("\r\n").strip()
     first_fields = split_columns(first_line)
     has_header = len(first_fields) >= 2 and first_fields[0].strip().lower() in GENE_CATEGORY_HEADER_KEYS
@@ -410,7 +412,7 @@ def read_name_list(path: str, option: str, what: str) -> list[str]:
     """
     check_readable_file(path, option)
     names = []
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
             if not line.strip() or line.lstrip().startswith("#"):
@@ -437,7 +439,7 @@ def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, s
     """
     check_readable_file(path, option)
     mapping, first_line, empty = {}, {}, []
-    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
             if not line.strip():
@@ -469,6 +471,30 @@ def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, s
     return mapping
 
 
+def read_gene_lengths(path: str, option: str = "--input_gene_length") -> dict[str, float]:
+    """Gene to length map; lengths must be numbers.
+
+    Every line holds exactly two non-empty columns; a gene listed twice must
+    have the same length (``read_two_columns``; file and line are named).
+    """
+    lengths, first_line = {}, {}
+    for line_no, gene, value in read_two_columns(path, option, "gene_id<TAB>gene_length"):
+        try:
+            length = float(value)
+        except ValueError:
+            raise InputError(
+                f"{option}: {path}, line {line_no}: length of gene '{gene}' is not a number: {value!r}"
+            ) from None
+        if gene in lengths and lengths[gene] != length:
+            raise InputError(
+                f"{option}: {path}: gene '{gene}' has length {lengths[gene]:g} on line {first_line[gene]} "
+                f"and {length:g} on line {line_no}"
+            )
+        lengths.setdefault(gene, length)
+        first_line.setdefault(gene, line_no)
+    return lengths
+
+
 def check_unique_ids(entries, path: str, option: str, what: str) -> None:
     """Each key may be listed once; the error names both lines."""
     first_line = {}
@@ -481,8 +507,14 @@ def check_unique_ids(entries, path: str, option: str, what: str) -> None:
         first_line[key] = line_no
 
 
-def read_gene_to_species(path: str, option: str = "--input_imap") -> dict[str, str]:
-    """Gene to species map; a gene mapped to two species is an error."""
+def read_gene_to_species(path: str, option: str = "--input_imap", warn_repeats: bool = True) -> dict[str, str]:
+    """Gene to species map; a gene mapped to two species is an error.
+
+    Used by the checks before a run and by every command (``gene_id_transfer``), so
+    both see the same names: fields are stripped (``g1<TAB>A `` is species ``A``).
+    Before 52_external_review_fixes the commands re-read the file with pandas without
+    stripping, and such a tree failed later with "Node not found".
+    """
     entries = read_two_columns(path, option, "gene_id<TAB>species_name")
     mapping, first_line, repeated = {}, {}, 0
     for line_no, gene, species in entries:
@@ -496,7 +528,7 @@ def read_gene_to_species(path: str, option: str = "--input_imap") -> dict[str, s
             continue
         mapping[gene] = species
         first_line[gene] = line_no
-    if repeated:
+    if repeated and warn_repeats:
         logger.warning("%s: %s repeats %d gene line(s) with the same species; repeats are ignored.",
                        option, path, repeated)
     return mapping
@@ -612,11 +644,29 @@ class TreeProblem:
     category: str
     reason: str
     unmapped_genes: tuple = ()
+    genes_without_length: tuple = ()
+
+
+# Tree_Comparator compares rooted clusters with --metric species_rf (always) and
+# with --metric mulrf --rooted. A gene tree whose root has more than two children
+# is unrooted; read as rooted, the same topology gave 1, 3 or 0 depending on how
+# it was written (52_external_review_fixes, M14).
+UNROOTED_FOR_ROOTED_COMPARISON = (
+    "the root has {n} children (unrooted tree), but --metric {metric} compares rooted clusters, so the "
+    "result would depend on how the tree is written; root the tree first (e.g. PhyloTracer Phylo_Rooter)"
+)
 
 
 def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
-                      species_tree_species=None, species_tree_path=None):
-    """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``."""
+                      species_tree_species=None, species_tree_path=None,
+                      rooted_metric=None, gene_lengths=None):
+    """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``.
+
+    ``rooted_metric``: name of a Tree_Comparator metric that needs a rooted tree
+    (a root with more than two children is then ``unrooted_gene_tree``).
+    ``gene_lengths``: genes of the tree missing from it are returned in
+    ``genes_without_length`` (category ``missing_gene_length``; the run is stopped).
+    """
     if not os.path.exists(tree_path):
         return TreeProblem("tree_file_missing", f"tree file not found: {tree_path}")
     if not os.path.isfile(tree_path):
@@ -656,6 +706,19 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                         f"species '{species}' (gene {name}) is not in the species tree "
                         f"{species_tree_path}",
                     )
+    if rooted_metric is not None and len(tree.children) > 2:
+        return TreeProblem(
+            "unrooted_gene_tree",
+            UNROOTED_FOR_ROOTED_COMPARISON.format(n=len(tree.children), metric=rooted_metric),
+        )
+    if gene_lengths is not None:
+        without = tuple(name for name in names if name not in gene_lengths)
+        if without:
+            return TreeProblem(
+                "missing_gene_length",
+                f"{len(without)} of {len(names)} genes are not in --input_gene_length (e.g. {without[0]})",
+                genes_without_length=without,
+            )
     return None
 
 
@@ -777,6 +840,16 @@ def preflight(args) -> PreflightReport:
             needs_bifurcating = False
         species_tree = load_species_tree(species_tree_path)
         check_species_tree(species_tree, species_tree_path, command, require_bifurcating=needs_bifurcating)
+        if gene_to_species is not None:
+            # warning only: a species without genes is accepted (it may be absent from every family)
+            without_genes = sorted(set(species_tree.get_leaf_names()) - set(gene_to_species.values()))
+            if without_genes:
+                logger.warning(
+                    "%d species of the species tree %s are not in --input_imap %s (e.g. %s); no gene is "
+                    "assigned to them in this run. Check that the map is complete and that species names "
+                    "match exactly.",
+                    len(without_genes), species_tree_path, imap_path, ", ".join(without_genes[:5]),
+                )
         if reconciles:
             check_species_names_not_reserved(species_tree, species_tree_path, command)
         if needs_bifurcating and gene_to_species is not None:
@@ -821,7 +894,14 @@ def preflight(args) -> PreflightReport:
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
         report.n_trees_listed = len(entries)
         skip_unmapped = bool(getattr(args, "skip_trees_with_unmapped_genes", False))
-        kept, unmapped = [], []
+        rooted_metric = None
+        if command == "Tree_Comparator":
+            metric = getattr(args, "metric", "species_rf") or "species_rf"
+            if metric == "species_rf" or getattr(args, "rooted", False):
+                rooted_metric = metric
+        length_path = getattr(args, "input_gene_length", None) if command == "Ortho_Retriever" else None
+        gene_lengths = read_gene_lengths(length_path) if length_path else None
+        kept, unmapped, without_length = [], [], {}
         for line_no, tree_id, tree_path in entries:
             problem = inspect_gene_tree(
                 tree_path,
@@ -829,7 +909,12 @@ def preflight(args) -> PreflightReport:
                 imap_path=imap_path,
                 species_tree_species=species_tree_species,
                 species_tree_path=species_tree_path,
+                rooted_metric=rooted_metric,
+                gene_lengths=gene_lengths,
             )
+            if problem is not None and problem.genes_without_length:
+                without_length.update(dict.fromkeys(problem.genes_without_length))
+                problem = None
             if problem is None:
                 kept.append((line_no, tree_id, tree_path))
                 continue
@@ -844,6 +929,16 @@ def preflight(args) -> PreflightReport:
             )
         if unmapped and not skip_unmapped:
             raise unmapped_genes_error(unmapped, len(entries), imap_path, gf_list_user)
+        if without_length:
+            # a missing length used to count as 0 when two duplicated copies were compared
+            names = list(without_length)
+            more = f", and {len(names) - UNMAPPED_SHOWN} more" if len(names) > UNMAPPED_SHOWN else ""
+            raise InputError(
+                f"--input_gene_length: {len(names)} gene(s) of the gene trees in {gf_list_user} have no length "
+                f"in {length_path}: {', '.join(names[:UNMAPPED_SHOWN])}{more}. Ortho_Retriever compares the "
+                "mean length of duplicated copies; a missing length would count as 0. Add their lengths and "
+                "run again; nothing was written."
+            )
         report.n_trees_unmapped = len(unmapped)
         report.n_genes_unmapped = len({gene for *_, genes in unmapped for gene in genes})
         if unmapped:

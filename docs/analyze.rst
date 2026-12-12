@@ -199,6 +199,9 @@ Also accepts ``--threads``, ``--output_dir`` (default ``tree_comparator/``),
 
 **What the two metrics measure.**
 
+- ``species_rf`` (and ``mulrf --rooted``) compare rooted clusters, so a gene tree whose root
+  has more than two children (unrooted) is skipped (category ``unrooted_gene_tree``); root
+  it first, e.g. with ``Phylo_Rooter``.
 - ``species_rf``: every internal node except the root gives the set of species below it,
   restricted to the species present in both trees; sets with more than one and fewer than all
   shared species are the species clusters. The distance is the number of clusters found in
@@ -526,7 +529,10 @@ cap); it depends on the size of the host lineage and is not recommended.
      - Gene-tree list (rooted trees).
    * - ``--input_taxa FILE``
      - required
-     - ``gene_ID<TAB>lineage_label`` for every gene.
+     - ``gene_ID<TAB>lineage_label`` (labels may contain ``_``). A gene that is not listed is
+       unlabelled: it is never removed and never counted as a host lineage; a sister or aunt
+       set that holds one fails the one-lineage test, and ``--method purity`` leaves it out of
+       purity counts. It is written with its own name.
    * - ``--input_imap FILE``
      - required
      - Gene-to-species map.
@@ -659,9 +665,12 @@ compared family by family with OrthoSNAP (``-o 4``): gene-pair precision 0.978 v
 0.675 vs 0.333. The synteny filter keeps or drops a whole group by its pair fraction: it cannot
 remove a single non-syntenic gene, and at the default 0.2 it barely changed precision (0.9585
 without, 0.9588 with the filter; 369 of 399 groups holding a planted non-syntenic gene passed).
-When the two sides of a duplication tie in species and gene counts, a gene missing from
-``--input_gene_length`` counts as length 0 without a warning, and an exact tie keeps the first
-child in the input order.
+Every gene of the trees needs a length: a gene missing from ``--input_gene_length`` stops the
+run before any output (the genes are named; it used to count as length 0). An exact tie (same
+species count, gene count and mean length) keeps the side with the alphabetically first input
+gene name, and with ``--add_outgroup`` a tie between sister clades of equal size goes to the
+clade with the alphabetically last gene name, so the result does not depend on how the tree is
+written.
 
 
 TreeTopology_Summarizer
@@ -748,7 +757,9 @@ although its ``S#`` label does. Their sum is independent of the writing order.
 
 **Support values.** The support scale is decided once per gene tree: if any non-root internal
 node has a value above 1 the tree is read on a 0-100 scale, otherwise on a 0-1 scale; a tree
-without supports is treated as fully supported. Cutoffs are percentages; a value strictly
+without supports is treated as fully supported. In a tree that has supports, an internal node
+written without a label has an unknown support and fails every cutoff (at the root edge the
+labelled side is used); the number of such nodes is logged. Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
 GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule.
 

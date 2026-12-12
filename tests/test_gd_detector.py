@@ -147,26 +147,29 @@ class TestFindDupNodeIntegration:
         dup_nodes = find_dup_node(gene_tree, sp_tree, gd_support=50, clade_support=50)
         assert len(dup_nodes) == 0
 
-    def test_low_support_not_detected(self):
-        """A duplication node with low support should be filtered out."""
-        gene_tree = PhyloTree("((A_1:1,B_1:1)10:1,(A_2:1,C_1:1)10:1)20;", format=0)
+    @staticmethod
+    def _dups(support, **kwargs):
+        gene_tree = PhyloTree(f"((A_1:1,B_1:1){support}:1,(A_2:1,C_1:1){support}:1)90;", format=0)
         sp_tree = PhyloTree("((A:1,B:1):1,C:1);")
         num_tre_node(gene_tree)
         num_tre_node(sp_tree)
         annotate_gene_tree(gene_tree, sp_tree)
-        dup_nodes = find_dup_node(gene_tree, sp_tree, gd_support=50, clade_support=50)
-        assert len(dup_nodes) == 0
+        params = dict(gd_support=50, clade_support=50, dup_species_num=1, max_topology_distance=2)
+        params.update(kwargs)
+        return find_dup_node(gene_tree, sp_tree, **params)
+
+    def test_low_support_not_detected(self):
+        """A duplication node with low support should be filtered out.
+
+        Until 52_external_review_fixes this test used the default dup_species_num=2, which already removes
+        this one-species duplication, so it passed whatever the support; the control below now fails if
+        any other filter removes the node.
+        """
+        assert len(self._dups(80)) == 1      # control: same tree and filters, supported
+        assert len(self._dups(10)) == 0
 
     def test_dup_species_num_filter(self):
-        """Requiring more overlap species filters out small duplications."""
-        gene_tree = PhyloTree("((A_1:1,B_1:1)80:1,(A_2:1,C_1:1)80:1)90;", format=0)
-        sp_tree = PhyloTree("((A:1,B:1):1,C:1);")
-        num_tre_node(gene_tree)
-        num_tre_node(sp_tree)
-        annotate_gene_tree(gene_tree, sp_tree)
-        # Require at least 3 overlap species - only A overlaps, so should be filtered
-        dup_nodes = find_dup_node(
-            gene_tree, sp_tree, gd_support=50, clade_support=50,
-            dup_species_num=3
-        )
-        assert len(dup_nodes) == 0
+        """Requiring more overlap species filters out small duplications (only A overlaps)."""
+        assert len(self._dups(80, dup_species_num=1)) == 1   # control (was missing: 0 for any reason passed)
+        assert len(self._dups(80, dup_species_num=2)) == 0
+        assert len(self._dups(80, dup_species_num=3)) == 0

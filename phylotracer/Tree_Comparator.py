@@ -5,7 +5,9 @@ The algorithm is chosen with ``--metric``.
 
 species_rf (default)
 --------------------
-Both trees are read as rooted trees. For every internal node except the root,
+Both trees are read as rooted trees; a gene tree whose root has more than two
+children is skipped before the run (``unrooted_gene_tree``; the same holds for
+``mulrf --rooted``). For every internal node except the root,
 the set of species below the node is taken; in a gene tree all copies of a
 species count once, and only species present in both trees are kept. A set is
 used as a "species cluster" if it holds more than one and fewer than all of the
@@ -58,17 +60,15 @@ import numpy as np
 from ete3 import Tree
 from phylotracer import read_tree
 
-from phylotracer import read_and_return_dict
-from phylotracer.input_checks import describe_exception, record_skipped_tree
+from phylotracer.input_checks import describe_exception, read_gene_to_species, record_skipped_tree
 from phylotracer.parallel import map_ordered
 
 logger = logging.getLogger(__name__)
 
 
 def load_gene2sp_map(filepath: str) -> Dict[str, str]:
-    """Load gene-to-species mapping from a two-column text file."""
-    mapping = read_and_return_dict(filepath)
-    return mapping
+    """Load gene-to-species mapping from a two-column text file (the parser of the input checks)."""
+    return read_gene_to_species(filepath, warn_repeats=False)
 
 
 def infer_species_from_name(gene_name: str, separator: str = "_", position: str = "last") -> str:

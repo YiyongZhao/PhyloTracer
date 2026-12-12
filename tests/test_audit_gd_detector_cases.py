@@ -70,13 +70,12 @@ def test_relaxed_label_does_not_depend_on_gene_child_order(gene, raw, label):
     gt2, sp2 = _gd(_swap_children(gene))
     r1, r2 = classify_gd_relaxed(gt1, sp1), classify_gd_relaxed(gt2, sp2)
     assert r1[0] == r2[0] == label
-    lineage = {None: None}
     names1 = None if r1[1] is None else set((sp1 & r1[1]).get_leaf_names())
     names2 = None if r2[1] is None else set((sp2 & r2[1]).get_leaf_names())
     assert names1 == names2
     # the lineage that kept one copy: A for AXBB, B for AABX
     expected = {"AABB": None, "AXBB": {"A1", "A2"}, "AABX": {"B1", "B2"}}[label]
-    assert names1 == expected and lineage
+    assert names1 == expected  # (was "... and lineage", a constant non-empty dict)
 
 
 # strict typing: lineage A = ((A1,A2),(A3,A4)) is two levels deep

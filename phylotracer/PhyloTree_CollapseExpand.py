@@ -63,7 +63,7 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     # collect nodes first to avoid mutate-during-traverse (ete3 skips nodes)
     nodes_to_delete = [node for node in phylo_tree_copy.traverse()
                        if not node.is_leaf() and not node.is_root()
-                       and get_node_support_percent(node, scale) < cutoff]
+                       and not get_node_support_percent(node, scale) >= cutoff]  # unknown (NaN) is collapsed
     for node in nodes_to_delete:
         # Move the collapsed branch onto each child so every root-to-tip
         # distance is unchanged (ete3's preserve_branch_length adds it to the

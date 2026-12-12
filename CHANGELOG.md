@@ -269,6 +269,19 @@ modules give different (corrected) results; see Changed and Fixed.
   modules report identical events (25,341-tree 22-species dataset: 5,692 = 5,692).
 
 ### Fixed
+- **External review, release candidate (5_revision/52_external_review_fixes).**
+  OrthoFilter_Mono: lineage labels are kept in a table instead of the leaf names, so a label with `_`
+  (`Clade_X`) is no longer cut to `Clade` and a gene missing from `--input_taxa` is no longer read as a
+  lineage of its own (it is never removed and keeps its name); a run whose trees have no support values
+  warns that `--support_cutoff` cannot be applied to them. In a tree with support values, an internal node
+  without a label has an unknown support that fails every cutoff (it was ete3's 1.0 = 100 % on a 0-1 scale;
+  the root edge uses the labelled side), and PhyloSupport_Scaler no longer writes 100 for it.
+  Ortho_Retriever: a gene without a length stops the run (it counted as 0); exact ties no longer depend on
+  the child order of the Newick file. Tree_Comparator `species_rf` (and `mulrf --rooted`) skips gene trees
+  with an unrooted root (`unrooted_gene_tree`); example 02 now uses the rooted trees of example 01. The
+  gene-to-species map is read by one parser (fields stripped, byte-order mark removed) in the checks and in
+  every command. Species of the species tree without any gene in `--input_imap` are named in a warning.
+  Example 14: `gene2length.imap` lists all 11,513 genes (the 1,246 missing Arachis genes added with their CDS length).
 - **Phylo_Rooter counted only duplications at the species-tree root** (2026-12-12). GD detection
   stores the mapped species-tree node by name and looks it up by name; Phylo_Rooter passed the species
   tree as read, so every internal node was named "" and every lookup returned the root. A duplication

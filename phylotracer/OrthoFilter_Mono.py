@@ -16,6 +16,7 @@ results.
 Long-branch filtering is intentionally excluded and handled in a separate module.
 """
 
+import logging
 import os
 import shutil
 from collections import Counter, defaultdict
@@ -43,6 +44,7 @@ from phylotracer import (
     num_tre_node,
     rename_input_tre,
     serialize_tree_by_input_branch_length_style,
+    source_has_no_supports,
     stable_color_for_label,
     support_passes,
 )
@@ -55,52 +57,13 @@ from phylotracer.BranchLength_NumericConverter import (
 # --------------------------
 
 
-def rename_input_single_tre(
-    Phylo_t: object,
-    taxa_dic: dict,
-    new_named_gene2gene_dic: dict,
-) -> object:
-    """Prefix species names to gene identifiers on leaf nodes.
-
-    Args:
-        Phylo_t (object): ETE gene tree whose leaves will be renamed.
-        taxa_dic (dict): Mapping from gene identifiers to species names.
-        new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
-
-    Returns:
-        object: Tree with leaf names updated as ``species_gene``.
-
-    Assumptions:
-        Gene identifiers can be mapped to species using ``taxa_dic``.
-    """
-    for node in Phylo_t:
-        gene = new_named_gene2gene_dic.get(node.name, node.name)
-        lineage = taxa_dic.get(gene)
-        if lineage:
-            node.name = f"{lineage}_{node.name}"
-    return Phylo_t
-
-
 def rename_output_tre(
     Phylo_t: object,
     new_named_gene2gene_dic: dict,
 ) -> object:
-    """Restore original gene identifiers from composite leaf names.
-
-    Args:
-        Phylo_t (object): ETE gene tree whose leaves will be renamed.
-        new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
-
-    Returns:
-        object: Tree with restored gene identifiers.
-
-    Assumptions:
-        Leaf names follow the ``species|gene`` composite convention.
-    """
+    """Restore the original gene names on the leaves (renamed ``voucher_index`` IDs -> input names)."""
     for node in Phylo_t:
-        parts = node.name.split("_")
-        gene = "_".join(parts[1:])
-        node.name = new_named_gene2gene_dic.get(gene, gene)
+        node.name = new_named_gene2gene_dic.get(node.name, node.name)
     return Phylo_t
 
 
@@ -108,76 +71,11 @@ def rename_output_tre(
 # 2. Dominant-Lineage Metrics
 # --------------------------
 
-
-def parse_leaf_components(leaf_name: str) -> tuple:
-    """Parse clade and renamed-gene components from a leaf name.
-
-    Args:
-        leaf_name (str): Leaf name encoded as ``clade_renamed_gene``.
-
-    Returns:
-        tuple: (clade_label, renamed_gene_id). If no clade prefix is detected,
-            returns ("", original_name).
-
-    Assumptions:
-        The first underscore separates clade prefix from renamed gene ID.
-    """
-    parts = leaf_name.split("_")
-    if len(parts) < 2:
-        # Fallback path when no clade prefix exists.
-        return "", leaf_name
-
-    gene_id = "_".join(parts[1:])
-    clade = parts[0]
-    return clade, gene_id
-
-
-def get_leaf_clade(
-    leaf_name: str,
-    taxa_dic: dict,
-    new_named_gene2gene_dic: dict,
-) -> str:
-    """Resolve the clade label for a leaf node.
-
-    Args:
-        leaf_name (str): Leaf name encoded as ``clade_renamed_gene``.
-        taxa_dic (dict): Mapping from original gene IDs to clade labels.
-        new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
-
-    Returns:
-        str: Clade label for the leaf.
-
-    Assumptions:
-        Leaf names were prefixed with clade labels using ``rename_input_single_tre``.
-    """
-    clade, gene_id = parse_leaf_components(leaf_name)
-    if clade:
-        return clade
-
-    # Fallback path: map renamed ID back to original gene ID.
-    orig = new_named_gene2gene_dic.get(gene_id, gene_id)
-    return taxa_dic.get(orig, "")
-
-
-def get_leaf_voucher(leaf_name: str) -> str:
-    """Extract voucher code from a leaf name.
-
-    Args:
-        leaf_name (str): Leaf name encoded as ``clade_voucher_index`` or ``voucher_index``.
-
-    Returns:
-        str: Voucher code parsed from the leaf name.
-
-    Assumptions:
-        Voucher codes are the second-to-last token when a clade prefix exists,
-        or the first token when only ``voucher_index`` is present.
-    """
-    parts = leaf_name.split("_")
-    if len(parts) >= 3:
-        return parts[-2]
-    if len(parts) == 2:
-        return parts[0]
-    return leaf_name
+# Lineage labels are looked up in a dict keyed by leaf and never written into leaf
+# names: a label that contains "_" (e.g. "Clade_X") used to be cut at the first "_"
+# when it was read back from the name, and a gene without a label was read as the
+# lineage "<voucher>" (5_revision/52_external_review_fixes).
+UNLABELED = ""
 
 
 def build_leaf_annotations(
@@ -185,28 +83,23 @@ def build_leaf_annotations(
     taxa_dic: dict,
     new_named_gene2gene_dic: dict,
 ) -> tuple:
-    """Annotate leaves with clade labels and voucher codes.
+    """Lineage label and species voucher of every leaf.
 
     Args:
-        Phylo_t (object): ETE gene tree to annotate.
-        taxa_dic (dict): Mapping from original gene IDs to clade labels.
+        Phylo_t (object): ETE gene tree with renamed leaves (``voucher_index``).
+        taxa_dic (dict): Mapping from original gene IDs to lineage labels (``--input_taxa``).
         new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
 
     Returns:
-        tuple: (leaf_to_clade, leaf_to_voucher) dictionaries.
-
-    Assumptions:
-        Leaf naming follows the ``clade_voucher_index`` convention.
+        tuple: (leaf_to_clade, leaf_to_voucher) dictionaries keyed by leaf name. A gene that is
+        not in ``taxa_dic`` gets the label ``UNLABELED`` ("").
     """
     leaf_to_clade = {}
     leaf_to_voucher = {}
     for leaf in Phylo_t.iter_leaves():
-        leaf_to_clade[leaf.name] = get_leaf_clade(
-            leaf.name,
-            taxa_dic,
-            new_named_gene2gene_dic,
-        )
-        leaf_to_voucher[leaf.name] = get_leaf_voucher(leaf.name)
+        original = new_named_gene2gene_dic.get(leaf.name, leaf.name)
+        leaf_to_clade[leaf.name] = taxa_dic.get(original, UNLABELED)
+        leaf_to_voucher[leaf.name] = leaf.name.rsplit("_", 1)[0]
     return leaf_to_clade, leaf_to_voucher
 
 
@@ -290,7 +183,7 @@ def get_species_tree_depth_for_set(
 
 
 def count_clade_leaves(node: object, leaf_to_clade: dict, target_clade: str) -> tuple:
-    """Count target-clade and total leaves under a node.
+    """Count target-clade and total labelled leaves under a node.
 
     Args:
         node (object): ETE node to summarize.
@@ -298,14 +191,14 @@ def count_clade_leaves(node: object, leaf_to_clade: dict, target_clade: str) -> 
         target_clade (str): Target clade label.
 
     Returns:
-        tuple: (target_count, total_count).
-
-    Assumptions:
-        Leaf annotations are precomputed and complete.
+        tuple: (target_count, total_count). Unlabelled genes (not in ``--input_taxa``) are
+        not counted, so they do not change the purity of a lineage.
     """
     target_count = 0
     total_count = 0
     for leaf in node.iter_leaves():
+        if not leaf_to_clade.get(leaf.name):
+            continue
         total_count += 1
         if leaf_to_clade.get(leaf.name) == target_clade:
             target_count += 1
@@ -374,8 +267,8 @@ def collect_alien_lineage_candidates(
     clade_to_leaves = {}
     for leaf in dominant_root.iter_leaves():
         clade_label = leaf_to_clade.get(leaf.name)
-        if clade_label == target_clade:
-            continue
+        if clade_label == target_clade or not clade_label:
+            continue  # unlabelled genes are never removal candidates
         clade_to_leaves.setdefault(clade_label, []).append(leaf)
 
     candidates = []
@@ -444,7 +337,7 @@ def score_alien_candidates(
         Candidate lineages contain only alien tips.
     """
     dominant_leaves = dominant_root.get_leaf_names()
-    dominant_size = len(dominant_leaves)
+    dominant_size = sum(1 for name in dominant_leaves if leaf_to_clade.get(name))  # labelled genes only
     brass_species_set = {
         leaf_to_voucher[name]
         for name in dominant_leaves
@@ -546,7 +439,7 @@ def select_alien_tips_for_removal(
     alien_clade_counts = Counter(
         leaf_to_clade.get(leaf.name, "")
         for leaf in dominant_root.iter_leaves()
-        if leaf_to_clade.get(leaf.name) != target_clade
+        if leaf_to_clade.get(leaf.name) not in (target_clade, UNLABELED, None)
     )
 
     removal_set = set()
@@ -636,7 +529,7 @@ def prune_all_clades(
             t, taxa_dic, new_named_gene2gene_dic
         )
         clade_counts = Counter(leaf_to_clade.values())
-        present_clades = [c for c, n in clade_counts.items() if n >= min_tips_per_clade]
+        present_clades = [c for c, n in clade_counts.items() if c and n >= min_tips_per_clade]
         depth_cache = {}
         gene_depths = compute_gene_tree_depths(t)
 
@@ -695,13 +588,6 @@ def prune_one_clade_in_tree(
     remove_budget=None,
 ) -> set:
     def to_original_gene_name(leaf_name: str) -> str:
-        clade, gene_id = parse_leaf_components(leaf_name)
-        if clade:
-            return new_named_gene2gene_dic.get(gene_id, gene_id)
-        parts = leaf_name.split("_")
-        if len(parts) > 1:
-            fallback_gene_id = "_".join(parts[1:])
-            return new_named_gene2gene_dic.get(fallback_gene_id, fallback_gene_id)
         return new_named_gene2gene_dic.get(leaf_name, leaf_name)
 
     preorder_id = {node: idx for idx, node in enumerate(t.traverse("preorder"), start=1)}
@@ -788,10 +674,7 @@ NESTED_LOG_HEADER = (
 
 
 def leaf_to_original_gene(leaf_name: str, new_named_gene2gene_dic: dict) -> str:
-    """Return the original gene name of a leaf named ``clade_voucher_index``."""
-    clade, gene_id = parse_leaf_components(leaf_name)
-    if clade:
-        return new_named_gene2gene_dic.get(gene_id, gene_id)
+    """Return the original gene name of a leaf (renamed ``voucher_index``)."""
     return new_named_gene2gene_dic.get(leaf_name, leaf_name)
 
 
@@ -842,6 +725,11 @@ def find_nested_candidates(
     (when groups interleave, the smaller, displaced one is taken as misplaced); it is removed only with
     ``remove_clusters``.
     Candidates are disjoint by construction.
+
+    Unlabelled genes (not in ``--input_taxa``, label "") count as an unknown lineage that is never the host:
+    a subtree that holds one is never a candidate, and a sister or aunt set that holds one fails the
+    "one other lineage" test. So an unlabelled gene is never removed and never causes a removal; it can
+    only prevent one. Lineage sizes (``total``) count labelled genes only.
     """
     counts, leaves = {}, {}
     for node in t.traverse("postorder"):
@@ -972,6 +860,7 @@ def set_style(
     Phylo_t: object,
     color_dict: dict,
     new_named_gene2gene_dic: dict,
+    taxa_dic: dict = None,
 ) -> object:
     """Apply consistent node styles and colored labels for visualization.
 
@@ -983,9 +872,9 @@ def set_style(
     Returns:
         object: The styled tree object.
 
-    Assumptions:
-        Leaf names follow the ``species_gene`` composite convention.
+    Leaves are labelled ``lineage_gene`` (original gene name); unlabelled genes get no label.
     """
+    taxa_dic = taxa_dic or {}
     for node in Phylo_t.traverse():
         nstyle = NodeStyle()
         nstyle["size"] = 0
@@ -993,14 +882,11 @@ def set_style(
         nstyle["fgcolor"] = "black"
         node.set_style(nstyle)
         if node.is_leaf():
-            parts = node.name.split("_")
-            species_name = parts[0]
-            new_str = '_'.join(parts[1:]) if len(parts) > 1 else node.name
-            gene = new_named_gene2gene_dic.get(new_str, new_str)
+            gene = new_named_gene2gene_dic.get(node.name, node.name)
             color_info = color_dict.get(gene, None)
             if color_info:
                 color = color_info.split("*")[-1]
-                face = TextFace(species_name + "_" + gene, fgcolor=color, fstyle="italic")
+                face = TextFace(taxa_dic.get(gene, "") + "_" + gene, fgcolor=color, fstyle="italic")
                 node.add_face(face, column=0)
     return Phylo_t
 
@@ -1152,15 +1038,28 @@ def prune_main_Mono(
         initializer=set_worker_context,
         initargs=(__name__, context),
     )
-    for tre_ID, rows in results:
+    n_without_supports = 0
+    for tre_ID, rows, without_supports in results:
         extend_skipped_trees(rows)
+        n_without_supports += bool(without_supports)
         pbar.set_description(f"Processed {tre_ID}")
         pbar.update(1)
     pbar.close()
+    if method == "nested" and support_cutoff > 0 and n_without_supports:
+        # ete3 gives every node of a tree without support labels the support 1.0 (100 %), so the
+        # cutoff cannot be applied; nestings in these trees are removed on topology alone, as before
+        logging.getLogger(__name__).warning(
+            "%d of %d gene trees have no support values; --support_cutoff %g cannot be applied to them, so "
+            "every nesting in them counts as supported (removal on topology alone).",
+            n_without_supports, len(tre_dic), support_cutoff,
+        )
 
 
-def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> None:
-    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF."""
+def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
+    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF.
+
+    Returns True if the tree file has no support value (``--support_cutoff`` cannot be applied).
+    """
     method = context["method"]
     visual = context["visual"]
     taxa_dic = context["taxa_dic"]
@@ -1172,7 +1071,6 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> None:
 
     t = rename_input_tre(t0, context["gene2new_named_gene_dic"])
     num_tre_node(t)
-    rename_input_single_tre(t, taxa_dic, new_named_gene2gene_dic)
     with open(os.path.join(context["out_delete_gene_dir"], f"{tre_ID}.delete_gene.tsv"), "w") as log:
         if method == "nested":
             log.write(NESTED_LOG_HEADER)
@@ -1186,7 +1084,7 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> None:
             )
 
         if visual:
-            set_style(t, context["color_dic"], new_named_gene2gene_dic)
+            set_style(t, context["color_dic"], new_named_gene2gene_dic, taxa_dic)
             generate_pdf(tre_ID, t, "before")
 
         if method == "nested":
@@ -1231,13 +1129,14 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> None:
             fmt=0,
         )
         write_tree_to_newick(tree_str, tre_ID, context["out_tree_dir"])
+    return source_has_no_supports(tre_path)
 
 
 def _mono_tree_task(item):
-    """One tree in a worker process: ``(tree_id, skipped-tree rows)``."""
+    """One tree in a worker process: ``(tree_id, skipped-tree rows, tree has no supports)``."""
     tre_ID, tre_path = item
     context = worker_context(__name__)
-    _, rows = run_one_tree(
+    without_supports, rows = run_one_tree(
         lambda: prune_one_tree_Mono(tre_ID, tre_path, context),
         tre_ID, tre_path, "OrthoFilter_Mono",
         cleanup=(
@@ -1247,7 +1146,7 @@ def _mono_tree_task(item):
             f"{tre_ID}_after.pdf",
         ),
     )
-    return tre_ID, rows
+    return tre_ID, rows, without_supports
 
 # --------------------------
 # 6. CLI Entry Point

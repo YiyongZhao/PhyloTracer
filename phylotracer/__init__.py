@@ -8,6 +8,7 @@ helpers used across the project to improve reproducibility and traceability.
 import logging
 logger = logging.getLogger(__name__)
 import hashlib
+import math
 import os
 import random
 import shutil
@@ -36,6 +37,8 @@ __all__ = [
     "rename_input_tre",
     "read_tree",
     "strip_lengths_if_source_has_none",
+    "strip_unknown_supports",
+    "mark_missing_supports",
     "read_phylo_tree",
     "is_rooted",
     "root_tre_with_midpoint_outgroup",
@@ -178,13 +181,24 @@ def serialize_tree_by_input_branch_length_style(
     source file without any numeric internal label is written without support
     values (see ``newick_format_for_source``); ete3 would otherwise write its
     default support 1.0 on every internal node.
+
+    A support that is unknown (NaN, see ``mark_missing_supports``) is written as
+    no label, as in the input.
     """
     _ = precision
     if omit_supports_if_source_has_none:
         fmt = newick_format_for_source(source_tree_path, fmt)
     return strip_lengths_if_source_has_none(
-        tree.write(format=fmt, dist_formatter="%.15g"), source_tree_path
+        strip_unknown_supports(tree.write(format=fmt, dist_formatter="%.15g")), source_tree_path
     )
+
+
+_UNKNOWN_SUPPORT_TOKEN = re.compile(r"\)nan(?=[:,;)\[]|$)")
+
+
+def strip_unknown_supports(tree_str: str) -> str:
+    """Write an unknown support (NaN, ete3 writes ``nan``) as no label: ``)nan:`` -> ``):``."""
+    return _UNKNOWN_SUPPORT_TOKEN.sub(")", tree_str)
 
 
 _NEWICK_QUOTED = re.compile(r"'[^']*'")
@@ -359,8 +373,11 @@ def gene_id_transfer(
         consistent. Voucher assignment is random and therefore non-deterministic
         unless external seeding is applied.
     """
+    from phylotracer.input_checks import read_gene_to_species  # noqa: PLC0415 (import cycle)
+
     random.seed(0)
-    gene2taxa = read_and_return_dict(gene2taxa_list)
+    # the parser of the input checks (fields stripped), so the names match the checked ones
+    gene2taxa = read_gene_to_species(gene2taxa_list, warn_repeats=False)
     gene2taxa_sorted = dict(sorted(gene2taxa.items(), key=lambda x: x[1]))
 
     taxa_list = sorted(set(gene2taxa_sorted.values()))
@@ -447,6 +464,67 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
             src, named)
 
 
+def _newick_text(tree_path) -> Optional[str]:
+    """The Newick text of ``tree_path`` (a file path or a Newick string), or None."""
+    if not isinstance(tree_path, str):
+        return None
+    if os.path.isfile(tree_path):
+        try:
+            with open(tree_path, "r", encoding="utf-8", errors="replace") as handle:
+                return handle.read()
+        except OSError:
+            return None
+    return tree_path
+
+
+def _is_support_label(label: str) -> bool:
+    return any(_NEWICK_NUMBER.match(field.strip()) for field in label.split("/"))
+
+
+def mark_missing_supports(tree, tree_path) -> int:
+    """Set the support of internal nodes written without a label to NaN (unknown).
+
+    ete3 gives an internal node without a label its default support 1.0, which on a
+    0-1 scale reads as 100 %: in ``((A_1,B_1)0.3,(A_2,B_2));`` the root edge got
+    max(0.3, 1.0) = 1.0 and passed every cutoff. The labels are read from the Newick
+    text (one per closing parenthesis, in the order of a postorder traversal). Only
+    trees in which at least one non-root internal node has a numeric support are
+    changed; a tree without any support value keeps ete3's default 1.0 on every
+    node (and every support cutoff keeps its nodes), as before. Named nodes (a
+    non-numeric label) keep their documented behaviour (see
+    ``_apply_internal_label_supports``). The root label is never used.
+
+    Returns the number of non-root internal nodes set to NaN.
+    """
+    raw = _newick_text(tree_path)
+    if raw is None:
+        return 0
+    text = _NEWICK_COMMENT.sub("", _NEWICK_QUOTED.sub("''", raw))
+    labels = [label.strip() for label in _NEWICK_INTERNAL_LABEL.findall(text)]
+    internal = [node for node in tree.traverse("postorder") if not node.is_leaf()]
+    if len(labels) != len(internal):
+        return 0
+    pairs = [(node, label) for node, label in zip(internal, labels) if not node.is_root()]
+    if not any(label and _is_support_label(label) for _, label in pairs):
+        return 0
+    missing = 0
+    for node, label in pairs:
+        if not label:
+            node.support = float("nan")
+            missing += 1
+    if missing:
+        unknown = sum(
+            1 for node in tree.traverse()
+            if not node.is_leaf() and not node.is_root() and math.isnan(get_node_support(node, 1.0))
+        )
+        if unknown:
+            src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
+            logging.warning(
+                "%s: %d internal node(s) have no support value while others have one; their support "
+                "is unknown and never passes a support cutoff.", src, unknown)
+    return missing
+
+
 def read_tree(tree_path: str) -> Tree:
     """Read a Newick tree as an ete3.Tree, with format fallback.
 
@@ -454,17 +532,19 @@ def read_tree(tree_path: str) -> Tree:
         tree_path (str): Path to a Newick file or a Newick string.
 
     Returns:
-        Tree: Parsed ete3 Tree.
+        Tree: Parsed ete3 Tree. Internal nodes without a support label in a tree
+        that has support values elsewhere get support NaN (``mark_missing_supports``).
 
     Assumptions:
         The Newick string is valid; format fallback handles common variants.
     """
     try:
-        return Tree(tree_path, format=0)
+        tree = Tree(tree_path, format=0)
     except Exception:
         tree = Tree(tree_path, format=1)
         _apply_internal_label_supports(tree, tree_path)
-        return tree
+    mark_missing_supports(tree, tree_path)
+    return tree
 
 
 def read_phylo_tree(tree_path: str) -> PhyloTree:
@@ -483,15 +563,16 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
         The Newick string is valid; format fallback handles common variants.
     """
     try:
-        return PhyloTree(tree_path, format=0)
+        tree = PhyloTree(tree_path, format=0)
     except Exception:
         try:
             tree = PhyloTree(tree_path, format=1)
             _apply_internal_label_supports(tree, tree_path)
-            return tree
         except Exception as exc:
             logging.error("Failed to read tree: %s", tree_path)
             raise exc
+    mark_missing_supports(tree, tree_path)
+    return tree
 
 
 def is_rooted(tree: Tree) -> bool:
@@ -956,12 +1037,16 @@ def get_node_support(node, scale: float) -> float:
       so its support is that edge's support. Rerooting stores it on both root
       children, but trees rooted by other tools often carry it on one child
       only (the other holds ete3's default 1.0), so the larger child value is
-      used. ``root.support`` itself (ete3 default 1.0) is never used.
+      used. ``root.support`` itself (ete3 default 1.0) is never used. A child
+      whose support is unknown (NaN: no label, see ``mark_missing_supports``) is
+      ignored; if neither child has a value the root-edge support is NaN.
     * A child of the root whose sibling is a leaf: its bipartition is that
       terminal edge; returns ``scale`` (100 %).
     * A child of a bifurcating root whose sibling is internal: both root
       children define the same bipartition (the root edge), so it gets the
       root-edge support, i.e. the larger of the two children's values.
+    * Any other node: its own support; NaN (unknown) stays NaN, and NaN never
+      passes ``support_passes``.
     """
     if node.is_leaf():
         return scale
@@ -969,19 +1054,25 @@ def get_node_support(node, scale: float) -> float:
         children = node.get_children()
         if not children or any(child.is_leaf() for child in children):
             return scale
-        return max(child.support for child in children)
+        return _root_edge_support(children)
     parent = node.up
     if parent is not None and parent.is_root():
         siblings = parent.get_children()
         if any(sibling.is_leaf() for sibling in siblings if sibling is not node):
             return scale
         if len(siblings) == 2:
-            return max(child.support for child in siblings)
+            return _root_edge_support(siblings)
     return node.support
 
 
+def _root_edge_support(children) -> float:
+    """Support of the root edge: the larger labelled value of the two root children, else NaN."""
+    values = [child.support for child in children if not math.isnan(child.support)]
+    return max(values) if values else float("nan")
+
+
 def support_passes(node, cutoff: float, scale: float) -> bool:
-    """True if the bipartition support of ``node`` reaches ``cutoff``.
+    """True if the bipartition support of ``node`` reaches ``cutoff`` (an unknown support never does).
 
     ``cutoff`` is on the documented 0-100 scale (a value strictly between 0 and
     1 is read as a fraction); ``scale`` comes from ``infer_support_scale`` of

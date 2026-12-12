@@ -50,7 +50,9 @@ from phylotracer.input_checks import (
     check_heatmap_matrix,
     check_matrix_columns,
     read_gene_categories,
+    read_gene_lengths,
     read_gene_to_lineage,
+    read_gene_to_species,
     read_name_list,
     read_two_columns,
 )
@@ -762,7 +764,7 @@ def handle_tree_visualizer(cli_args):
         if species_category_list:
             gene2fam = species_category_list[0]
         if gene2fam is not None and sptree1 is not None:
-            gene2sps = read_and_return_dict(cli_args.input_imap)
+            gene2sps = read_gene_to_species(cli_args.input_imap, warn_repeats=False)
             mark_gene_to_sptree_main(
                 tre_dic,
                 species_category_list,
@@ -850,7 +852,7 @@ def handle_gd_visualizer(cli_args):
     if cli_args.input_sps_tree and cli_args.gd_result and cli_args.input_imap:
         start_time = time.time()
         sptree = read_tree(cli_args.input_sps_tree)
-        taxa = read_and_return_dict(cli_args.input_imap)
+        taxa = read_gene_to_species(cli_args.input_imap, warn_repeats=False)
         gd_visualizer_main(sptree, cli_args.gd_result, taxa, output_file=_figure_path(cli_args, "GD_Visualizer"))
         report_execution_time(start_time)
     else:
@@ -938,37 +940,12 @@ def handle_gd_loss_visualizer(cli_args):
         raise InputError("Required arguments for GD_Loss_Visualizer command are missing.")
 
 
-def _read_gene_lengths(path):
-    """Gene to length map; mapping files are read as text, lengths must be numbers.
-
-    Every line holds exactly two non-empty columns; a gene listed twice must
-    have the same length (``read_two_columns``; file and line are named).
-    """
-    option = "--input_gene_length"
-    lengths, first_line = {}, {}
-    for line_no, gene, value in read_two_columns(path, option, "gene_id<TAB>gene_length"):
-        try:
-            length = float(value)
-        except ValueError:
-            raise InputError(
-                f"{option}: {path}, line {line_no}: length of gene '{gene}' is not a number: {value!r}"
-            ) from None
-        if gene in lengths and lengths[gene] != length:
-            raise InputError(
-                f"{option}: {path}: gene '{gene}' has length {lengths[gene]:g} on line {first_line[gene]} "
-                f"and {length:g} on line {line_no}"
-            )
-        lengths.setdefault(gene, length)
-        first_line.setdefault(gene, line_no)
-    return lengths
-
-
 def handle_ortho_retriever(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_gene_length:
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, _ = gene_id_transfer(cli_args.input_imap)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        len_dic = _read_gene_lengths(cli_args.input_gene_length)
+        len_dic = read_gene_lengths(cli_args.input_gene_length)
         renamed_len_dic = rename_len_dic(len_dic, gene2new_named_gene_dic)
         split_main(
             tre_dic,
@@ -978,7 +955,7 @@ def handle_ortho_retriever(cli_args):
             synteny_blocks_path=cli_args.input_synteny_blocks,
             synteny_threshold=cli_args.synteny_threshold if cli_args.synteny_threshold is not None else 0.2,
             add_outgroup=cli_args.add_outgroup,
-            gene_to_species=read_and_return_dict(cli_args.input_imap),
+            gene_to_species=read_gene_to_species(cli_args.input_imap, warn_repeats=False),
         )
         report_execution_time(start_time)
     else:
@@ -1033,7 +1010,10 @@ def handle_hybrid_tracer(cli_args):
             logger.info("No --mrca_node provided, processing all GD nodes.")
 
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
-        seq_path_dic = read_and_return_dict(cli_args.input_Seq_GF_list)
+        seq_path_dic = {
+            key: value for _, key, value in read_two_columns(
+                cli_args.input_Seq_GF_list, "--input_Seq_GF_list", "GF_ID<TAB>alignment_path", path_column=True)
+        }
         gene2new_named_gene_dic, _, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         rename_sptree = rename_input_tre(sptree, taxa2voucher_dic)
 
@@ -1218,7 +1198,7 @@ def _rewrite_mapping_file_with_abs_paths(mapping_file: str) -> str:
     map_dir = os.path.dirname(mapping_file)
     fd, tmp_path = tempfile.mkstemp(prefix="phylotracer_absmap_", suffix=".imap")
     os.close(fd)
-    with open(mapping_file, "r", encoding="utf-8") as fin, open(
+    with open(mapping_file, "r", encoding="utf-8-sig") as fin, open(
         tmp_path, "w", encoding="utf-8"
     ) as fout:
         for raw in fin:
