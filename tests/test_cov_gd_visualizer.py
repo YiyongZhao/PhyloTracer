@@ -195,11 +195,8 @@ def test_gd_detector_output_is_drawn_at_the_three_gd_nodes(tmp_path, monkeypatch
         assert marks[node][1] == pytest.approx({"AABB": 1.0}, abs=0.002)
 
 
-@needs_qt
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG (found 2026-12-12): GD_Visualizer drops GD events whose node is not in the species tree without "
-    "a message (mark_sptree only looks up nodes of the tree), so an unnumbered species tree gives a figure "
-    "with no GD at all although the table has events."))
+# Fixed 2026-12-12 (was a strict xfail): GD events whose level is not a node of the species tree
+# were dropped without a message, so an unnumbered species tree gave a figure with no GD at all.
 def test_gd_levels_missing_from_the_species_tree_are_reported(tmp_path, monkeypatch, caplog):
     table = _gd_table(tmp_path)
     (tmp_path / "sp.nwk").write_text("((A,B),C);\n")  # not numbered: no S0/S1 nodes
@@ -207,3 +204,33 @@ def test_gd_levels_missing_from_the_species_tree_are_reported(tmp_path, monkeypa
     code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
                "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
     assert code != 0 or ("S1" in caplog.text and "S0" in caplog.text)
+
+
+def test_unnumbered_species_tree_stops_with_an_input_error_naming_the_levels(tmp_path, monkeypatch, caplog):
+    table = _gd_table(tmp_path)
+    (tmp_path / "sp.nwk").write_text("((A,B),C);\n")
+    (tmp_path / "imap").write_text("A_1\tA\n")
+    code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
+               "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
+    assert code == 2
+    # 4 events: GD 1, 2, 3 at S1 and GD 4 at S0
+    assert "4 GD events at 2 levels are not nodes of --input_sps_tree (S0, S1)" in caplog.text
+    assert "numed_sptree.nwk" in caplog.text
+    assert not (tmp_path / "gd.pdf").exists()
+
+
+def test_numbered_tree_missing_one_level_stops_and_names_only_that_level(tmp_path, monkeypatch, caplog):
+    table = _gd_table(tmp_path)
+    (tmp_path / "sp.nwk").write_text("((A:1,B:1)S1:1,C:1)Sx;\n")   # S0 is not a node name
+    (tmp_path / "imap").write_text("A_1\tA\n")
+    code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
+               "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
+    assert code == 2
+    assert "1 GD events at 1 levels are not nodes of --input_sps_tree (S0)" in caplog.text
+    assert not (tmp_path / "gd.pdf").exists()
+
+
+def test_level_check_passes_when_every_level_is_a_node():
+    from phylotracer.GD_Visualizer import check_levels_in_species_tree
+    tree = Tree("((A:1,B:1)S0:1,C:1)S1;", format=1)
+    check_levels_in_species_tree(tree, {"S0": {"AABB": 1}, "S1": {"Complex": 2}, "A": {"AABB": 1}})
