@@ -245,6 +245,8 @@ def check_input_files(args) -> None:
             check_readable_file(value, option)
     for value in getattr(args, "gene_categories", None) or []:
         check_readable_file(value, "--gene_categories")
+    for value in getattr(args, "micro_synteny", None) or []:
+        check_readable_file(value, "--micro_synteny")
     synteny = getattr(args, "input_synteny_blocks", None)
     if isinstance(synteny, str) and synteny and not os.path.exists(synteny):
         raise InputError(f"--input_synteny_blocks: file or directory not found: {synteny}")

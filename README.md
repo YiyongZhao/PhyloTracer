@@ -915,9 +915,15 @@ Labels follow the parental species names sorted as text (Python string order: ca
 
 **Microsynteny plot of one hybrid region (optional)**
 
-    PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens --micro_region chr10:1.0-1.5Mb --micro_parent2 ARI --micro_parent2_gff ARI.gff
+    PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens --micro_region chr10:1.0-1.5Mb --micro_parent2 ARI --micro_parent2_gff ARI.gff --micro_synteny ARD_ARH.collinearity ARI_ARH.anchors
 
-This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as grey boxes) and a `.tsv` listing every drawn link and how each parent region was chosen. A red link is a speciation (orthologous) pair and a blue link a pair across a gene duplication (paralogous), i.e. the raw gene-tree colour `Raw_pair_color`, not the projection colour of the dotplot. Unless `--micro_parent_region` / `--micro_parent2_region` is given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart on both genomes) on the parent chromosome with the most partners of the region's genes.
+This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as grey boxes) and a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen. Links:
+
+* red: GD ortholog, a parent gene and a hybrid gene in the same child clade of a GD node;
+* blue: GD paralog, the two genes in opposite child clades of a GD node;
+* grey: a syntenic pair from `--micro_synteny` (MCScanX `.collinearity`, JCVI `.anchors`, WGDI blocks or two-column gene pairs; pairs are matched to a parent by gene ID, so one file may hold both parents), drawn underneath.
+
+A GD node is a supported duplication node (node and both children at `--gd_support`) of the gene tree whose two children both contain the hybrid; of nested GD nodes the innermost is used. Speciation pairs outside such a node (for example in a single-copy family) are not red, so the red links are not the dotplot's red pairs. Unless `--micro_parent_region` / `--micro_parent2_region` is given, a parent region is the span of the longest collinear chain (pairs at most 50 genes apart on both genomes) on the parent chromosome with the most partners of the region's genes: syntenic partners when `--micro_synteny` pairs the region with that parent, otherwise the red and blue partners. Without `--micro_synteny` no grey links are drawn.
 
 ```
 Description:

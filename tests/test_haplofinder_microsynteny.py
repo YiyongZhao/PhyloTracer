@@ -2,8 +2,10 @@
 
 Synthetic data from ``_simhaplo``: diploids ARD and ARI (chr01-chr02, 20 genes each, gene i at
 i*1000..i*1000+500), allotetraploid ARH with the A subgenome on chr01-chr02 and the B subgenome
-on chr03-chr04. In a normal locus ARD pairs with the A copy by speciation (red) and with the B copy
-across the duplication (blue); ARI the other way round.
+on chr03-chr04. A normal locus is (((ARD,ARHa),(ARI,ARHb)),MED): its ingroup root is a GD node whose
+two children both hold ARH, so ARD-ARHa is a GD ortholog (red, same child clade) and ARD-ARHb a GD
+paralog (blue, opposite child clades); ARI the other way round. lossB and noparB loci have no such GD
+node: their ARD-ARHa speciation pair is red in the raw pair table but gets no red/blue link here.
 """
 
 import os
@@ -11,11 +13,11 @@ import os
 import pytest
 
 import phylotracer.haplofinder_microsynteny as hm
-from phylotracer.haplofinder_microsynteny import choose_parent_region, link_pairs, parse_region
+from phylotracer.haplofinder_microsynteny import choose_parent_region, gd_link_pairs, parse_region
 from _cov_helpers import run
 from _simhaplo import build
 
-CLASSES = {(1, 3): "swap", (1, 16): "swap", (2, 6): "lossA"}
+CLASSES = {(1, 3): "swap", (1, 16): "swap", (1, 8): "lossB", (1, 12): "noparB", (2, 6): "lossA"}
 
 
 @pytest.fixture
@@ -36,6 +38,20 @@ def _haplo(monkeypatch, d, out, *extra, species_a="ARD"):
 def _rows(path):
     lines = [line.rstrip("\n").split("\t") for line in open(path) if not line.startswith("#")]
     return [dict(zip(lines[0], row)) for row in lines[1:]]
+
+
+def _summary(path):
+    lines = [line.rstrip("\n").split("\t") for line in open(path) if line.startswith("# summary")]
+    return {f[1]: dict(zip(lines[0][2:], map(int, f[2:]))) for f in lines[1:]}
+
+
+def _write_synteny(d):
+    """MCScanX .collinearity for ARD (parent first) and a JCVI-style .anchors for ARI (hybrid first),
+    both pairing gene i of ARH chr01 with gene i of the parent's chr01 (i = 1..20)."""
+    rows = [f"{k:3d}-{k:3d}:\tARD_c1g{i:02d}\tARH_c1g{i:02d}\t  1e-30" for k, i in enumerate(range(1, 21))]
+    (d / "ard.collinearity").write_text("## Alignment 0: score=999.0 e_value=0 N=20 chr01&chr01 plus\n"
+                                        + "\n".join(rows) + "\n")
+    (d / "ari.anchors").write_text("###\n" + "".join(f"ARH_c1g{i:02d}\tARI_c1g{i:02d}\t500\n" for i in range(1, 21)))
 
 
 def _regions(path):
@@ -110,7 +126,7 @@ def test_auto_parent_region_known_answer_with_decoys():
     region_genes = [f"H{i}" for i in range(10, 21)]
     chrom, start, end, how = choose_parent_region(region_genes, pairs, par, hyb)
     assert (chrom, start, end) == ("chrA", 40000, 50500)
-    assert how.startswith("auto: chrA has 14 of 20 partner genes; longest collinear chain 11 genes")
+    assert how.startswith("auto from partner pairs: chrA has 14 of 20 partner genes; longest collinear chain 11 genes")
 
 
 def test_auto_parent_region_reversed_chain_and_none():
@@ -122,46 +138,101 @@ def test_auto_parent_region_reversed_chain_and_none():
     assert choose_parent_region(["H1"], pairs, par, hyb) is None
 
 
-def test_link_pairs_take_the_dotplot_colour_and_drop_other_colours():
-    lines = ["p1\th1\tred\n", "p2\th2\tblue\t.\n", "p3\th3\tgreen\n", "p4\tx\tred\n", "p1\th1\tblue\t.\n"]
-    table_p = {"p1": 1, "p2": 1, "p3": 1, "p4": 1}
-    table_h = {"h1": 1, "h2": 1, "h3": 1}
-    # the last line of a repeated pair wins, as in read_haplofinder_pairs (the dotplot input)
-    assert link_pairs(lines, table_p, table_h) == {("p1", "h1"): "blue", ("p2", "h2"): "blue"}
+def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None):
+    """gd_link_pairs on hand-written gene trees (species = leaf prefix)."""
+    leaves = set()
+    with open(tmp_path / "gf.txt", "w") as gf:
+        for k, nwk in enumerate(newicks):
+            (tmp_path / f"t{k}.nwk").write_text(nwk + "\n")
+            gf.write(f"t{k}\t{tmp_path / f't{k}.nwk'}\n")
+            leaves |= set(hm._LEAF_NAME.findall(nwk))
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(leaves)))
+    (tmp_path / "sp.nwk").write_text("(((ARH,ARI),ARD),MED);\n")
+    return gd_link_pairs(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
+                         parent, "ARH", gd_support, hybrid_genes=hybrid_genes)
+
+
+GD_TREE = "(((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,MED_1:0.5);"
+
+
+def test_speciation_pairs_outside_a_gd_are_not_red(tmp_path):
+    """1:1 family and a family whose only duplication has ARH in one child: no red, no blue."""
+    assert _gd(tmp_path, "((ARD_1:0.1,ARH_1:0.1)100:0.1,MED_1:0.5);",
+               "(((ARD_2:0.1,ARH_2:0.1)100:0.1,ARI_2:0.2)100:0.1,MED_2:0.5);",
+               "((ARD_3:0.1,(ARI_3:0.1,ARH_3:0.1)100:0.1)100:0.1,MED_3:0.5);") == {}
+
+
+def test_gd_pairs_red_within_child_clades_blue_across(tmp_path):
+    assert _gd(tmp_path, GD_TREE) == {("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue"}
+    assert _gd(tmp_path, GD_TREE, parent="ARI") == {("ARI_1", "ARH_2"): "red", ("ARI_1", "ARH_1"): "blue"}
+    # a GD child below --gd_support: no GD node, no link (the GD node itself sits on the outgroup's
+    # terminal edge, so its support is 100 %); hybrid_genes keeps only pairs of these hybrid genes
+    weak = GD_TREE.replace("ARH_2:0.1)100", "ARH_2:0.1)30")
+    assert _gd(tmp_path, weak) == {}
+    assert _gd(tmp_path, GD_TREE, hybrid_genes=["ARH_2"]) == {("ARD_1", "ARH_2"): "blue"}
+    assert _gd(tmp_path, GD_TREE, hybrid_genes=["ARH_9"]) == {}
+
+
+def test_nested_gd_pairs_are_classified_at_the_innermost_gd(tmp_path):
+    """Two GD nodes inside an outer GD: pairs are coloured within each inner GD; a pair that meets
+    only at the outer GD (ARD_1-ARH_3) gets no colour."""
+    inner1 = "((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1"
+    inner2 = "((ARD_2:0.1,ARH_3:0.1)100:0.1,(ARI_2:0.1,ARH_4:0.1)100:0.1)100:0.1"
+    assert _gd(tmp_path, f"(({inner1},{inner2})100:0.1,MED_1:0.5);") == {
+        ("ARD_1", "ARH_1"): "red", ("ARD_1", "ARH_2"): "blue",
+        ("ARD_2", "ARH_3"): "red", ("ARD_2", "ARH_4"): "blue",
+    }
+    # inner GD of parent copies only (one child without ARH) does not qualify; the outer GD is used
+    assert _gd(tmp_path, "((((ARD_1:0.1,ARH_1:0.1)100:0.1,(ARD_2:0.1,ARI_2:0.1)100:0.1)100:0.1,"
+                         "(ARI_1:0.1,ARH_2:0.1)100:0.1)100:0.1,MED_1:0.5);") == {
+        ("ARD_1", "ARH_1"): "red", ("ARD_2", "ARH_1"): "red",
+        ("ARD_1", "ARH_2"): "blue", ("ARD_2", "ARH_2"): "blue",
+    }
+
+
+def test_synteny_reader_formats_and_errors(tmp_path):
+    (tmp_path / "a.collinearity").write_text("## Alignment 0: score=9 e_value=0 N=2 a&b plus\n"
+                                             "  0-  0:\tg1\th1\t      0\n  0-  1:\tg2\th2\t  1e-89\n")
+    (tmp_path / "b.anchors").write_text("###\ng3\th3\t300\n")
+    (tmp_path / "c.txt").write_text("g4 h4\n")
+    (tmp_path / "d.wgdi").write_text("g5\t1\th5\t2\t-1\n")
+    files = [str(tmp_path / n) for n in ("a.collinearity", "b.anchors", "c.txt", "d.wgdi")]
+    assert hm.read_synteny(files) == {("g1", "h1"), ("g2", "h2"), ("g3", "h3"), ("g4", "h4"), ("g5", "h5")}
+    (tmp_path / "bad").write_text("g1 h1\nlonely\n")
+    with pytest.raises(hm.InputError, match=r"--micro_synteny: .*bad, line 2: expected a gene pair"):
+        hm.read_synteny([str(tmp_path / "bad")])
+    with pytest.raises(hm.InputError, match="--micro_synteny: file not found"):
+        hm.read_synteny([str(tmp_path / "missing")])
 
 
 # ---------------------------------------------------------------- command line
 
-def test_one_parent_layout_and_link_colours_match_the_pair_table(sim, monkeypatch):
+def test_one_parent_gd_colours_without_synteny(sim, monkeypatch, caplog):
+    caplog.set_level("INFO", logger="phylotracer.haplofinder_microsynteny")
     figures = _spy(monkeypatch)
     assert _haplo(monkeypatch, sim, "out", "--micro_region", "chr01:1k-20.5k") == 0
+    assert "no --micro_synteny file, so no grey (syntenic) links" in caplog.text
     out = sim / "out"
     tsv = out / "microsynteny_chr01_1000_20500.tsv"
     assert (out / "microsynteny_chr01_1000_20500.pdf").read_bytes()[:5] == b"%PDF-"
-    links = _rows(tsv)
-    pair_table = {(r["ARD_gene"], r["ARH_gene"]): r for r in _rows(out / "haplofinder_output.tsv")}
+    links = {(r["parent_gene"], r["hybrid_gene"]): r["colour"] for r in _rows(tsv)}
     regions = _regions(tsv)
     assert regions["hybrid"][2:7] == ["ARH", "chr01", "1000", "20500", "20"]
     assert regions["hybrid"][8] == "user"
-    p_chr, p_start, p_end = regions["parent1"][3], int(regions["parent1"][4]), int(regions["parent1"][5])
-    assert (p_chr, p_start, p_end) == ("chr01", 1000, 20500)
-    assert regions["parent1"][8].startswith("auto: chr01 has 20 of 20 partner genes")
-    # every drawn link is a pair of the table with its Raw_pair_color ...
-    for row in links:
-        assert row["parent"] == "ARD"
-        assert pair_table[(row["parent_gene"], row["hybrid_gene"])]["Raw_pair_color"] == row["colour"]
-    # ... and every red/blue pair of the table between the two regions is drawn
-    expected = {(g_a, g_b) for (g_a, g_b), r in pair_table.items()
-                if r["ARH_chr"] == "chr01" and r["ARD_chr"] == p_chr and r["Raw_pair_color"] in ("red", "blue")
-                and p_start <= int(r["ARD_start"]) and int(r["ARD_end"]) <= p_end
-                and 1000 <= int(r["ARH_start"]) and int(r["ARH_end"]) <= 20500}
-    assert {(r["parent_gene"], r["hybrid_gene"]) for r in links} == expected
-    colours = [r["colour"] for r in links]
-    # 18 normal loci: red ARD-ARHa; the two swapped loci: ARD is sister of the B-located copy
-    assert colours.count("red") == 18 and colours.count("blue") == 2
+    assert regions["parent1"][3:6] == ["chr01", "1000", "20500"]
+    assert regions["parent1"][8].startswith("auto from GD pairs: chr01 has 18 of 18 partner genes")
+    expected = {(f"ARD_c1g{i:02d}", f"ARH_c1g{i:02d}"): "red" for i in range(1, 21) if i not in (3, 8, 12, 16)}
+    expected.update({("ARD_c1g03", "ARH_c1g03"): "blue", ("ARD_c1g16", "ARH_c1g16"): "blue"})
+    assert links == expected
+    # the lossB / noparB speciation pairs are red in the raw pair table but are not GD pairs
+    raw = {(r["ARD_gene"], r["ARH_gene"]): r["Raw_pair_color"] for r in _rows(out / "haplofinder_output.tsv")}
+    assert raw[("ARD_c1g08", "ARH_c1g08")] == raw[("ARD_c1g12", "ARH_c1g12")] == "red"
+    assert _summary(tsv) == {"ARD": dict(red=16, blue=2, grey=0, red_syntenic=0, blue_syntenic=0,
+                                         red_partner_outside_region=0, blue_partner_outside_region=0)}
+    assert "Microsynteny ARD region chr01:1000-20500" in caplog.text and "links red=16 blue=2 grey=0" in caplog.text
     (fig,) = figures
     texts, drawn, genes = _artists(fig)
-    assert drawn == {"links_0_1_red": 18, "links_0_1_blue": 2}
+    assert drawn == {"links_0_1_red": 16, "links_0_1_blue": 2}
     assert genes == {"genes_0": 20, "genes_1": 20}
     assert [texts[f"label_name_{i}"].get_text() for i in (0, 1)] == ["ARD", "ARH"]
     assert texts["label_name_0"].get_style() == "italic"
@@ -169,27 +240,50 @@ def test_one_parent_layout_and_link_colours_match_the_pair_table(sim, monkeypatc
     assert texts["label_name_0"].get_position()[1] > texts["label_name_1"].get_position()[1]
 
 
-def test_two_parent_layout_matches_a_run_with_the_second_parent_as_species_a(sim, monkeypatch):
+def test_two_parents_with_synteny_grey_links_and_counts(sim, monkeypatch, caplog):
     figures = _spy(monkeypatch)
+    _write_synteny(sim)
     assert _haplo(monkeypatch, sim, "out", "--micro_region", "chr01:1000-20500", "--micro_parent2", "ARI",
-                  "--micro_parent2_gff", "ARI.gff") == 0
-    assert _haplo(monkeypatch, sim, "ari", species_a="ARI") == 0
-    links = _rows(sim / "out" / "microsynteny_chr01_1000_20500.tsv")
-    ari_table = {(r["ARI_gene"], r["ARH_gene"]): r["Raw_pair_color"] for r in _rows(sim / "ari" / "haplofinder_output.tsv")}
-    ari_links = [r for r in links if r["parent"] == "ARI"]
-    assert len(ari_links) == 20
-    for row in ari_links:
-        assert ari_table[(row["parent_gene"], row["hybrid_gene"])] == row["colour"]
-    # ARI pairs with the A copy across the duplication (blue), except at the two swapped loci
-    assert sorted(r["colour"] for r in ari_links).count("blue") == 18
-    regions = _regions(sim / "out" / "microsynteny_chr01_1000_20500.tsv")
+                  "--micro_parent2_gff", "ARI.gff", "--micro_synteny", "ard.collinearity", "ari.anchors") == 0
+    tsv = sim / "out" / "microsynteny_chr01_1000_20500.tsv"
+    rows = _rows(tsv)
+    by_parent = {p: {(r["parent_gene"], r["hybrid_gene"]): (r["colour"], r["syntenic"]) for r in rows
+                     if r["parent"] == p} for p in ("ARD", "ARI")}
+    for p, gd_colour, swap_colour in (("ARD", "red", "blue"), ("ARI", "blue", "red")):
+        for i in range(1, 21):
+            colour = swap_colour if i in (3, 16) else "grey" if i in (8, 12) else gd_colour
+            assert by_parent[p][(f"{p}_c1g{i:02d}", f"ARH_c1g{i:02d}")] == (colour, "yes")
+        assert len(by_parent[p]) == 20
+    assert _summary(tsv) == {
+        "ARD": dict(red=16, blue=2, grey=2, red_syntenic=16, blue_syntenic=2,
+                    red_partner_outside_region=0, blue_partner_outside_region=0),
+        "ARI": dict(red=2, blue=16, grey=2, red_syntenic=2, blue_syntenic=16,
+                    red_partner_outside_region=0, blue_partner_outside_region=0),
+    }
+    regions = _regions(tsv)
     assert [regions[k][2] for k in ("parent1", "hybrid", "parent2")] == ["ARD", "ARH", "ARI"]
+    assert regions["parent1"][8].startswith("auto from synteny pairs: chr01 has 20 of 20 partner genes")
+    assert regions["parent2"][8].startswith("auto from synteny pairs: chr01 has 20 of 20 partner genes")
     (fig,) = figures
     texts, drawn, genes = _artists(fig)
-    assert drawn == {"links_0_1_red": 18, "links_0_1_blue": 2, "links_1_2_red": 2, "links_1_2_blue": 18}
+    assert drawn == {"links_0_1_red": 16, "links_0_1_blue": 2, "links_0_1_grey": 2,
+                     "links_1_2_red": 2, "links_1_2_blue": 16, "links_1_2_grey": 2}
+    zorder = {c.get_gid(): c.get_zorder() for c in fig.axes[0].collections}
+    assert zorder["links_0_1_grey"] < zorder["links_0_1_red"]  # grey underneath
     assert [texts[f"label_name_{i}"].get_text() for i in range(3)] == ["ARD", "ARH", "ARI"]
     ys = [texts[f"label_name_{i}"].get_position()[1] for i in range(3)]
     assert ys[0] > ys[1] > ys[2]
+    legend = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+    assert legend == ["syntenic pair", "GD ortholog (same child clade)", "GD paralog (opposite child clades)"]
+
+
+def test_synteny_without_partners_falls_back_to_gd_pairs(sim, monkeypatch, caplog):
+    _write_synteny(sim)
+    assert _haplo(monkeypatch, sim, "out", "--micro_region", "chr01:1000-20500",
+                  "--micro_synteny", "ari.anchors") == 0
+    assert "Microsynteny ARD: no syntenic partner of the region in the --micro_synteny file(s)" in caplog.text
+    regions = _regions(sim / "out" / "microsynteny_chr01_1000_20500.tsv")
+    assert regions["parent1"][8].startswith("auto from GD pairs: chr01 has 18 of 18")
 
 
 def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
@@ -199,7 +293,7 @@ def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
     tsv = sim / "out" / "microsynteny_chr01_1000_10500.tsv"
     regions = _regions(tsv)
     assert regions["parent1"][3:9] == ["chr01", "5000", "15500", "11", "forward", "user"]
-    assert {r["parent_gene"] for r in _rows(tsv)} == {f"ARD_c1g{i:02d}" for i in range(5, 11)}
+    assert {r["parent_gene"] for r in _rows(tsv)} == {f"ARD_c1g{i:02d}" for i in range(5, 11) if i != 8}
     # an inverted parent track is drawn right to left so that links do not cross
     tracks = [dict(name="P", chrom="c", start=0, end=100, reverse=True, genes=[("p1", 10, 20), ("p2", 80, 90)]),
               dict(name="H", chrom="c", start=0, end=100, reverse=False, genes=[("h1", 10, 20), ("h2", 80, 90)])]
@@ -211,8 +305,10 @@ def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
 
 
 def test_outputs_without_the_options_are_unchanged(sim, monkeypatch):
+    _write_synteny(sim)
     assert _haplo(monkeypatch, sim, "plain") == 0
-    assert _haplo(monkeypatch, sim, "micro", "--micro_region", "chr01:1000-20500") == 0
+    assert _haplo(monkeypatch, sim, "micro", "--micro_region", "chr01:1000-20500", "--micro_parent2", "ARI",
+                  "--micro_parent2_gff", "ARI.gff", "--micro_synteny", "ard.collinearity", "ari.anchors") == 0
     plain, micro = sim / "plain", sim / "micro"
     assert not [p for p in os.listdir(plain) if p.startswith("microsynteny")]
     for name in ("haplofinder_output.tsv", "haplofinder_pairs_dotplot.png"):
@@ -222,7 +318,9 @@ def test_outputs_without_the_options_are_unchanged(sim, monkeypatch):
 @pytest.mark.parametrize("extra, message", [
     (["--micro_region", "chr99:1-100"], "chromosome 'chr99' is not in the ARH gene table"),
     (["--micro_region", "chr01:100-200"], "no ARH gene lies entirely inside the region"),
-    (["--micro_region", "chr04:6000-6500"], "has a red or blue pair with ARD"),
+    (["--micro_region", "chr04:6000-6500"], "has a syntenic or GD partner in ARD"),
+    (["--micro_region", "chr01:1000-2000", "--micro_synteny", "sptree.nwk"], "--micro_synteny: "),
+    (["--micro_region", "chr01:1000-2000", "--micro_synteny", "nofile"], "--micro_synteny: file not found"),
     (["--micro_region", "chr01:1000-2000", "--micro_parent_region", "chrX:1-5"], "chromosome 'chrX' is not in the ARD"),
     (["--micro_region", "chr01:1000-2000", "--micro_parent2", "XYZ", "--micro_parent2_gff", "ARI.gff"],
      "--micro_parent2 XYZ: no gene of this species"),
@@ -235,6 +333,7 @@ def test_clear_input_errors(sim, monkeypatch, caplog, extra, message):
 
 @pytest.mark.parametrize("extra, message", [
     (["--micro_parent2", "ARI", "--micro_parent2_gff", "ARI.gff"], "requires --micro_region"),
+    (["--micro_synteny", "ARD.gff"], "--micro_synteny requires --micro_region"),
     (["--micro_region", "chr01:1-2", "--micro_parent2", "ARI"], "go together"),
     (["--micro_region", "chr01:1-2", "--micro_parent2_region", "chr01:1-2"], "requires --micro_parent2"),
     (["--micro_region", "chr01:1-2", "--micro_parent2", "ARD", "--micro_parent2_gff", "ARD.gff"], "must differ"),
