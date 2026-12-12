@@ -7,12 +7,19 @@ stated otherwise; details are in the module sections of :doc:`analyze`.
 Rooting (Phylo_Rooter)
 ----------------------
 
-.. TODO 45: fill in from 5_revision/45_rooting_with_wgd OUTCOME.md (accuracy on held-out
-   simulations, trees no outgroup method can root, warning signs root_method = outgroup_rule /
-   ambiguous).
-
-Accuracy figures will be added after the current rooting study. All commands that reconcile gene
-trees with the species tree inherit rooting errors.
+- Simulated families with whole-genome duplications (three simulators, IQ-TREE trees,
+  5_revision/45): 0.894 correctly rooted (release 1.1.0: 0.803). Families without outgroup genes
+  and with a visible WGD: 0.769-0.920 (1.1.0: 0.363-0.450).
+- A clean branch to the outgroup at the species-tree root is always used. Where the true root is
+  elsewhere (incomplete lineage sorting, an old duplication followed by loss of an outgroup copy)
+  the root is wrong; these trees cannot be recognised from the input.
+- Roots chosen by the EBc score (``root_method`` = ``ebc``) with ``score_gap`` below 0.5 were right
+  in only 0.48 of simulated trees (2 or more: 0.95-1.00). Check them before dating duplications.
+- The score is learned from the run: about 200 families per run were tested; runs with fewer than 20
+  trees spanning the species-tree root with a clean root branch use the 1.1.0 rules, which root
+  a WGD shared with the sister lineage (sister kept one copy) correctly in only 0.094 of such
+  families.
+- All commands that reconcile gene trees with the species tree inherit rooting errors.
 
 Gene duplications (GD_Detector)
 -------------------------------

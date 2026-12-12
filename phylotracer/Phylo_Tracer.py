@@ -565,8 +565,8 @@ def handle_phylo_rooter(cli_args):
             raise InputError(
                 "Phylo_Rooter: the composite score (--root_mode composite / score, --weights) was removed in 1.1.0; "
                 "on simulated gene trees it was less accurate than rooting on the outgroup, even with re-fitted "
-                "weights. Phylo_Rooter roots every tree on its outgroup (S_IO/S_AD rule when the outgroup genes are "
-                "split; fewest duplications x 2 + losses when the rule finds no branch). Remove these options."
+                "weights. Phylo_Rooter roots a tree on its outgroup branch at the species-tree root, every other tree "
+                "by the EBc score learned from the trees of the run (see README). Remove these options."
             )
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         sptree = read_phylo_tree(cli_args.input_sps_tree)

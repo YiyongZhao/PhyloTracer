@@ -1,9 +1,10 @@
 """Phylo_Rooter on cladograms and polytomies (audit round 2).
 
 A polytomy is resolved arbitrarily in the written tree; the run says how many
-trees are affected. Branch lengths are no longer used to choose a root (the
-composite score with BLV and MAD/MinVar candidates was removed in 1.1.0,
-5_revision/41), so cladograms need no warning and are rooted like trees with lengths.
+trees are affected. The composite score with BLV and MAD/MinVar candidates was
+removed in 1.1.0 (5_revision/41). These runs have fewer than 20 trees to learn the
+EBc score (5_revision/45, which uses branch lengths) and use the 1.1.0 rules, which
+do not use branch lengths, so cladograms are rooted like trees with lengths.
 """
 
 import os

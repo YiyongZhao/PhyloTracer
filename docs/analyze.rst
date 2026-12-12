@@ -43,20 +43,44 @@ Roots every gene tree of a list on the outgroup that the species tree defines fo
 family. Trees whose outgroup genes do not form one clade are rooted by a rule; the root
 choice of each tree is recorded.
 
-.. TODO 45: rooting method, accuracy and "when the outgroup root is wrong" are pending the
-   rooting study with whole-genome duplications (5_revision/45_rooting_with_wgd). Fill in from
-   its OUTCOME.md: the root-choice flow (outgroup branch -> outgroup rule S_IO/S_AD -> fewest
-   duplications x 2 + losses), accuracy on held-out simulations, the trees no outgroup method
-   can root (~24 % in 36_rooter_hard_class), and the meaning of score_gap / ambiguous. Keep the
-   options and outputs below in sync with the code after 45.
+**How the root is chosen.**
 
-.. note::
+1. A tree of one species or with at most three genes is written midpoint-rooted (``midpoint_skipped``).
+2. A tree with genes of the outgroup at the species-tree root split (the smaller side of the root
+   split, or the ``--outgroup`` species) is rooted on the branch that separates exactly these genes,
+   when there is one (``outgroup``).
+3. Every other tree is rooted on the branch with the highest EBc score (``ebc``): the log-probability
+   of the duplication-loss reconciliation rooted there, with per-branch duplication, loss and
+   fractionation rates learned from the trees of the run that have a clean root-level outgroup
+   branch, plus a molecular-clock term (smallest root-to-tip variance); the two weights are learned
+   from the same trees by removing their outgroup genes and asking which branch recovers them.
+4. A run with fewer than 20 such trees uses the rules of release 1.1.0 instead (outgroup branch of the
+   deepest outgroup layer the tree spans, else the outgroup rule S_IO/S_AD of OrthoFinder, else the
+   fewest duplications x 2 + losses); a warning says so.
 
-   The description of how the root is chosen and how accurate it is will be added after the
-   current rooting study. The options and output files below describe release 1.1.0.
+Remaining ties go to the sorted input gene names; the written trees do not depend on the order of the
+gene-to-species map or on the child order of the input files.
+
+**Accuracy.** In a pre-registered test on simulated gene families with whole-genome duplications
+(IQ-TREE trees, three simulators, 8,499 families; 5_revision/45) 0.894 of the families were rooted
+on the true root (release 1.1.0: 0.803). The gain is in families without outgroup genes: with a
+visible WGD 0.769 vs 0.450 (one simulator) and 0.920 vs 0.363 (another); a WGD shared with the
+sister lineage that kept one copy 0.767 vs 0.094. Trees with a root-level outgroup branch keep their
+root (0.918 correct in both versions); no tested class of families was rooted worse. MinVar alone
+reached 0.667-0.917 on the WGD classes and 0.710 on SimPhy small-scale duplications. Full table:
+README, "Rooting principle".
+
+**When the root is wrong.** 0.106 of the simulated families got a wrong root. For trees rooted by EBc,
+``score_gap`` says how reliable the root is: below 0.5 (11 % of them) 0.48 were correct, from 2
+on 0.95-1.00. Families whose true root is not at the outgroup split although they have a clean
+root-level outgroup branch (incomplete lineage sorting, or an old duplication followed by loss of an
+outgroup copy) keep the outgroup root and stay wrong, as in 1.1.0. The score is learned from the
+trees of the run: runs of about 200 families were tested; a run with fewer than 20 trees that span
+the species-tree root with a clean root branch uses the 1.1.0 rules (a warning says so).
 
 **Input.** Gene-tree list, gene-to-species map, species tree (bifurcating). Gene trees may be
-rooted or unrooted; only the unrooted topology is used. Branch lengths are not used.
+rooted or unrooted; only the unrooted topology and the branch lengths are used (branch lengths only by
+the EBc score; give all trees of a run with lengths or all without).
 
 **Command.**
 
@@ -100,13 +124,13 @@ The options ``--root_mode`` and ``--weights`` of earlier versions were removed a
 - ``<family_ID>.nwk``: the rooted tree. A polytomy left in the rooted tree is resolved
   arbitrarily (inserted splits: support 0, length 0; a warning gives the number of trees).
 - ``stat_matrix.csv``: one row per input tree, sorted by tree ID. ``Tree`` (tree ID followed
-  by ``_1``), ``root_method`` (``outgroup``, ``outgroup_rule``, ``duplication_loss``,
+  by ``_1``), ``root_method`` (``outgroup``, ``ebc``, ``outgroup_rule``, ``duplication_loss``,
   ``midpoint_skipped`` = one species or at most three genes, written midpoint-rooted,
   ``not_rooted`` = skipped), ``outgroup_type`` (``single_copy``, ``monophyletic_multi``,
   ``non_monophyletic``, ``absent``), ``outgroup_species`` (``;``-separated),
-  ``outgroup_layer``, ``outgroup_conflict``, ``score_gap``, ``ambiguous``. Missing values are
-  ``NA``.
-- ``root_basis.tsv``: ``tree_id``, ``root_basis`` (``outgroup``, ``outgroup_rule``,
+  ``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` (``ebc``: best minus second-best score,
+  in simulations EBc roots with a gap below 0.5 were correct in 0.48 of trees, with a gap of 2 or more in 0.95-1.00), ``ambiguous`` (1 = exact tie, broken by gene names). Missing values are ``NA``.
+- ``root_basis.tsv``: ``tree_id``, ``root_basis`` (``outgroup``, ``ebc``, ``outgroup_rule``,
   ``duplication_loss``, ``unscored``, ``skipped``), ``outgroup_layer`` (species-tree depth of the
   outgroup split, 1 = root split; ``manual`` with ``--outgroup``), ``outgroup_source``
   (``dynamic``, ``manual``, ``manual_absent``), ``outgroup_conflict`` (0, 1, or ``NA`` without a
@@ -860,8 +884,10 @@ the gene-tree node, not the retention pattern; with incomplete lineage sorting u
   ingroup stem after outgroup rooting. Use several outgroup species before dating a WGD to the
   ingroup stem.
 
-.. TODO 45: revisit the last bullet with the WGD-near-outgroup results of
-   5_revision/45_rooting_with_wgd.
+- A WGD shared with the sister lineage, in a family without outgroup genes whose sister kept one copy,
+  looks like a younger duplication inside the other lineage when the tree is rooted between the two
+  lineages (release 1.1.0). Phylo_Rooter's EBc score roots most such families on the WGD node
+  (simulated families of this kind: correct root 0.767 vs 0.094 with 1.1.0, WGD on the true node 0.843 vs 0.088).
 
 
 GD_Loss_Tracker
