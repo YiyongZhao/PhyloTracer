@@ -1267,7 +1267,12 @@ def split_main(
 
         for tre_ID, tre_path in tre_dic.items():
             Phylo_t0 = _suppress_unary_nodes(read_phylo_tree(tre_path))
-            if len(Phylo_t0) == 0 or len(Phylo_t0.children) == 0:
+            if not Phylo_t0.children:
+                record_skipped_tree(
+                    tre_ID, tre_path, "Ortho_Retriever",
+                    "the tree has a single gene, so it has no ortholog group",
+                    category="single_species",
+                )
                 continue
             if is_rooted(Phylo_t0):
                 Phylo_t1 = Phylo_t0

@@ -830,3 +830,18 @@ def test_suppress_unary_nodes_keeps_lengths_and_child_order():
     assert (tree & "A").up.dist == 0.75 and tree.up is None and tree.dist == 0.0
     plain = PhyloTree("((A:1,B:2)70:1,C:1);")
     assert _suppress_unary_nodes(plain) is plain
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_one_gene_trees_are_recorded_as_skipped(tmp_path):
+    """Before: trees without children were skipped silently (not in skipped_trees.tsv)."""
+    from _release_helpers import TREE_GD
+
+    p = _run_ortho_retriever(tmp_path, {"GF1": TREE_GD, "GF2": "A_9;", "GF3": "(B_9:1);"})
+    assert p.returncode == 0, p.stderr[-1500:]
+    rows = [line.split("\t") for line in (tmp_path / "out" / "skipped_trees.tsv").read_text().splitlines()[1:]]
+    assert [(r[0], r[2], r[3]) for r in rows] == [
+        ("GF2", "Ortho_Retriever", "single_species"),
+        ("GF3", "Ortho_Retriever", "single_species"),
+    ]
+    assert "single gene" in rows[0][4]
