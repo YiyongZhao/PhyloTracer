@@ -53,8 +53,8 @@ modules give different (corrected) results; see Changed and Fixed.
   composite score with the default weights and 0.701 with weights re-fitted on the benchmark training set
   (cross-validated; oracle weights fitted on the test trees: 0.702); the score was better in no
   pre-registered class. As the fallback for trees without an outgroup-rule candidate (every tree forced through
-  it, outgroup not used) the score recovered 0.382 (re-fitted 0.421) against 0.745 for the fewest
-  duplications x 2 + losses. Both options now stop with an error that says so; `--root_mode outgroup_first`
+  it, outgroup not used) the score recovered 0.382 (re-fitted 0.421) against 0.75 for the fewest
+  duplications x 2 + losses (the new fallback). Both options now stop with an error that says so; `--root_mode outgroup_first`
   is still accepted (warning) and changes nothing. Removed with it: the TipDev, MinVar and duplication-node
   candidates, the six criteria and their helpers (`calculate_tree_statistics`, `normalize_and_score`,
   `calculate_species_cluster_rf` / `calculate_mulrf_rf_distance`, `numbered_species_tree`, ...) and the

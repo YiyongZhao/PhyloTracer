@@ -367,9 +367,9 @@ Versions before 1.1.0 chose every root by a weighted score of six criteria (outg
 | composite score, default weights | 0.572 | 0.654 | 0.585 | 0.667 |
 | composite score, weights re-fitted on separate training trees | 0.688 | 0.706 | 0.703 | 0.710 |
 | as fallback (outgroup not used): composite score | 0.436 | 0.195 | 0.506 | 0.429 |
-| as fallback: fewest duplications x 2 + losses (this version) | 0.758 | 0.758 | 0.729 | 0.729 |
+| as fallback: fewest duplications x 2 + losses (this version) | 0.759 | 0.759 | 0.734 | 0.734 |
 
-The composite score was not better than outgroup rooting in any pre-registered class of trees (simulation condition, outgroup type, root next to a duplication or not, true-root class), with the default or re-fitted weights; even weights chosen on the test trees themselves reached only 0.70 overall (outgroup rooting 0.76). Where the true root is not at the outgroup split although the outgroup genes form a clade (incomplete lineage sorting, or an old duplication followed by loss of an outgroup copy), every outgroup-based rule is wrong; the composite score found 4-12 % of these roots, but such trees cannot be recognised from the input.
+The composite score was not better than outgroup rooting in any pre-registered class of trees (simulation condition, outgroup type, root next to a duplication or not, true-root class), with the default or re-fitted weights; even weights chosen on the test trees themselves reached only 0.70 overall (outgroup rooting 0.76). Where the true root is not at the outgroup split although the outgroup genes form a clade (incomplete lineage sorting, or an old duplication followed by loss of an outgroup copy), every outgroup-based rule is wrong; the composite score found 4-19 % of these roots (re-fitted weights: 3-7 %), but such trees cannot be recognised from the input.
 
 **4. Accuracy on simulated gene trees**
 
