@@ -44,8 +44,8 @@ NOT_COMPARED = {
 # single files instead of a directory: {"file in run": "file in example_data"}.
 REFERENCE_MAP = {
     "m01": "01_Phylo_Rooter/rooted_trees",
-    "m02_mode1": {"species_cluster_distance_mode1.tsv": "02_MulRF_Distance/species_cluster_distance_mode1.tsv"},
-    "m02_mode2": {"species_cluster_distance_mode2.tsv": "02_MulRF_Distance/species_cluster_distance_mode2.tsv"},
+    "m02_mode1": {"species_cluster_distance_mode1.tsv": "02_SpeciesCluster_Distance/species_cluster_distance_mode1.tsv"},
+    "m02_mode2": {"species_cluster_distance_mode2.tsv": "02_SpeciesCluster_Distance/species_cluster_distance_mode2.tsv"},
     "m03": "03_PhyloTree_CollapseExpand/collapse_expand_tree",
     "m04": "04_PhyloSupport_Scaler/support_scaler_tree",
     "m05": "05_BranchLength_NumericConverter/converter_tree",

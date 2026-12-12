@@ -175,8 +175,9 @@ Output:
     - ``species_cluster_distance`` – number of species clusters found in only one of the two trees.
     - ``maximum_possible_species_cluster_distance`` – number of species clusters in both trees together.
     - ``normalized_species_cluster_distance`` – ``species_cluster_distance / maximum_possible_species_cluster_distance``.
-    - ``shared_species_bipartition_count`` – shared species-level bipartitions.
-    - ``gene_tree_1_only_bipartition_count``, ``gene_tree_2_only_bipartition_count`` – bipartitions unique to each tree.
+    - ``shared_species_cluster_count`` – species clusters found in both trees.
+    - ``gene_tree_1_only_species_cluster_count``, ``gene_tree_2_only_species_cluster_count`` – species clusters found in only one tree
+      (the deprecated command ``MulRF_Distance`` writes these columns under their 1.0 names ``*_bipartition_count``).
 
 Example:
     .. code-block:: bash

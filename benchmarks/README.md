@@ -4,7 +4,7 @@ Standalone benchmarking script for measuring performance of key PhyloTracer oper
 
 ## Requirements
 
-- Python 3.8+
+- Python 3.12
 - `ete3`
 - `numpy`
 

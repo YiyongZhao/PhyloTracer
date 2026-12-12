@@ -26,7 +26,7 @@
 [![CI](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml/badge.svg)](https://github.com/YiyongZhao/PhyloTracer/actions/workflows/ci.yml)
 [![Documentation Status](https://readthedocs.org/projects/phylotracer/badge/?version=latest)](https://phylotracer.readthedocs.io)
 [![PyPI](https://img.shields.io/pypi/v/PhyloTracer.svg)](https://pypi.python.org/pypi/PhyloTracer)
-![Python](https://img.shields.io/badge/Python-3.9--3.12-blue)
+![Python](https://img.shields.io/badge/Python-3.12-blue)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
 ---
@@ -171,7 +171,7 @@ export QT_QPA_PLATFORM=offscreen
 ---
 ## Installation
 
-> **Important: Python 3.13 is NOT supported.** PhyloTracer depends on `ete3`, which uses the `cgi` module that was removed in Python 3.13. Please use **Python 3.9–3.12** (Python 3.8 is not supported either: the dependency `phyde>=1.0.2` needs Python 3.9 or later). We recommend creating a dedicated conda environment:
+> **PhyloTracer supports Python 3.12 only.** Its dependency `ete3` uses the `cgi` module, which was removed in Python 3.13, and the dependency `phyde>=1.0.2` needs Python 3.9 or later; the test suite and the examples are run on Python 3.12. The conda commands below create a Python 3.12 environment; with another Python version, `pip install` stops with a message.
 > ```bash
 > conda create -n phylotracer python=3.12 -y
 > conda activate phylotracer
@@ -182,7 +182,7 @@ export QT_QPA_PLATFORM=offscreen
 
 ### Required dependencies:
 
-* Python 3.9–3.12 (Python 3.13+ is not supported due to the ete3 dependency; Python 3.8 is not supported because phyde>=1.0.2 requires 3.9)
+* Python 3.12 (the only supported version: Python 3.13+ cannot import ete3; the test suite and examples are run on 3.12)
 * Core modules used by PhyloTracer:
   * ete3
   * numpy
@@ -323,6 +323,14 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **The rooting metric RF and `SpeciesCluster_Distance`** are a rooted species-cluster distance, not the MulRF distance (see `SpeciesCluster_Distance` below).
 
+**Phylo_Rooter: use `--root_mode outgroup_first` when an outgroup branch exists.** The default score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost; see "Outgroup-first mode" in the rooting section.
+
+**HaploFinder assigns subgenomes from gene trees; with a chromosome-level assembly, chromosome position is more accurate.** In peanut (*Arachis hypogaea* Tifrunner), scored against 12.1 million A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), HaploFinder assigned 56 % of annotated genes, and 92.7 % of these correctly; assigning every gene by the subgenome of its chromosome gave 97.5 %, and on the genes HaploFinder assigned, 98.7 %. A rule that takes the diploid progenitor with the higher BLASTN identity gave 91.6 % on the same genes. HaploFinder is intended for polyploids without a chromosome-level assembly or with uncertain subgenome labels; agreement with chromosome labels is not a measure of its accuracy.
+
+**Placement of duplications on the species tree is affected by incomplete lineage sorting and gene-tree error.** `GD_Detector` maps each duplication to the last common ancestor of the species below it. In simulations with known whole-genome duplications, many duplication nodes were mapped above or below the true event, as expected for this mapping when gene trees differ from the species tree. Counts per species-tree branch are therefore not counts of events on that branch; a truth-based error rate is not yet available.
+
+**The filters and ortholog extraction have no truth-based error rate yet.** `OrthoFilter_LB` and `OrthoFilter_Mono` remove tips by fixed rules (branch-length ratios; lineages nested inside another clade); inspect what was removed before downstream use. `Ortho_Retriever` has not yet been compared family by family with other ortholog-extraction methods.
+
 ---
 ## Command line options
 
@@ -428,9 +436,10 @@ Output columns (species_cluster_distance.tsv):
     species_cluster_distance                    Number of species clusters found in only one of the two trees
     maximum_possible_species_cluster_distance   Number of species clusters in both trees together
     normalized_species_cluster_distance         species_cluster_distance / maximum_possible_species_cluster_distance
-    shared_species_bipartition_count   Shared species-level bipartitions
-    gene_tree_1_only_bipartition_count Bipartitions unique to tree 1
-    gene_tree_2_only_bipartition_count Bipartitions unique to tree 2
+    shared_species_cluster_count            Species clusters found in both trees
+    gene_tree_1_only_species_cluster_count  Species clusters found only in tree 1
+    gene_tree_2_only_species_cluster_count  Species clusters found only in tree 2
+    (the deprecated command MulRF_Distance writes these three columns under their 1.0 names *_bipartition_count)
 ```
 ### PhyloTree_CollapseExpand
 ```
@@ -884,7 +893,7 @@ You can report bugs or request features through our [GitHub Issues page](https:/
 
 ## Contributing
 
-If you're interested in contributing code or reporting bugs, we welcome your ideas and contributions to improve PhyloTracer! Please check out [Contribution Guidelines](https://docs.github.com/en/issues).
+If you're interested in contributing code or reporting bugs, we welcome your ideas and contributions to improve PhyloTracer! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Version History
 

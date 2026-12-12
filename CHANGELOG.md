@@ -24,6 +24,14 @@ modules give different (corrected) results; see Changed and Fixed.
   genes. A/B are the `GD subclade A/B genes` of the same GD and are local to it.
 
 ### Changed
+- **Python 3.12 only** (was 3.9–3.12). 3.13 and later cannot import ete3 (the `cgi` module was removed);
+  3.9 and 3.10 have reached end of life. One supported version keeps testing and support simple; the
+  conda environment and Docker image provide it.
+- **SpeciesCluster_Distance columns** `*_bipartition_count` are now `*_species_cluster_count`
+  (they count rooted species clusters, not bipartitions); the deprecated `MulRF_Distance` keeps the
+  old names. Example folder `02_MulRF_Distance` renamed to `02_SpeciesCluster_Distance`.
+- **README**: limitation notes for Phylo_Rooter, HaploFinder (accuracy against SNP truth in peanut),
+  GD_Detector placement, the filters and Ortho_Retriever; CONTRIBUTING.md and CODE_OF_CONDUCT.md added.
 - **Species-cluster distance** (`MulRF_Distance`, Phylo_Rooter's RF criterion):
   clusters formed by copies of one species (e.g. `(A_1,A_2)`) are no longer counted
   as conflict. Previously a multi-copy tree in full agreement with the species tree

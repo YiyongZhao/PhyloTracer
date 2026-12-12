@@ -64,7 +64,7 @@ def test_there_are_modules_to_check():
 # the declared range: one statement in every file
 # ----------------------------------------------------------------------
 
-DECLARED = ["3.9", "3.10", "3.11", "3.12"]   # versions on which the full suite and the examples were run
+DECLARED = ["3.12"]   # the one supported version: the full suite and the examples are run on it
 
 
 def _text(*parts):
@@ -76,14 +76,14 @@ def test_pyproject_declares_exactly_the_tested_versions():
     import re
 
     text = _text("pyproject.toml")
-    assert 'requires-python = ">=3.9,<3.13"' in text
+    assert 'requires-python = ">=3.12,<3.13"' in text
     assert re.findall(r'"Programming Language :: Python :: (3\.\d+)"', text) == DECLARED
-    assert 'target-version = "py39"' in text
+    assert 'target-version = "py312"' in text
 
 
 def test_other_files_state_the_same_range():
-    assert "python>=3.9,<3.13" in _text("environment.yml")
+    assert "python=3.12" in _text("environment.yml")
     readme = _text("README.md")
-    assert "Python-3.9--3.12-" in readme and "3.8–3.12" not in readme and "3.8--3.12" not in readme
-    assert "Python 3.9–3.12" in _text("docs", "installation.rst")
+    assert "Python-3.12-" in readme and "3.9–3.12" not in readme and "3.9--3.12" not in readme
+    assert "Python 3.12" in _text("docs", "installation.rst") and "3.9–3.12" not in _text("docs", "installation.rst")
     assert "3.8–3.12" not in _text("docs", "installation.rst")

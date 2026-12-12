@@ -1,4 +1,4 @@
-tre_id	gene_tree_leaf_count	gene_tree_species_count	species_cluster_distance	maximum_possible_species_cluster_distance	normalized_species_cluster_distance	shared_species_bipartition_count	gene_tree_only_bipartition_count
+tre_id	gene_tree_leaf_count	gene_tree_species_count	species_cluster_distance	maximum_possible_species_cluster_distance	normalized_species_cluster_distance	shared_species_cluster_count	gene_tree_only_species_cluster_count
 OG0001319_157	157	30	14	62	0.225806	24	10
 OG0002471_100	100	30	17	63	0.269841	23	12
 OG0004492_64	64	30	19	55	0.345455	18	9

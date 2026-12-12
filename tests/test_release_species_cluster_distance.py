@@ -14,6 +14,8 @@ from ete3 import Tree
 
 from _release_helpers import REPO, SPECIES_TREE, TREE_GD, TREE_NO_GD, cli, write_inputs
 
+from phylotracer.SpeciesCluster_Distance import LEGACY_COLUMN_NAMES
+
 NEW_COLUMNS = [
     "species_cluster_distance",
     "maximum_possible_species_cluster_distance",
@@ -46,7 +48,7 @@ def test_new_command_and_deprecated_alias_give_the_same_numbers(tmp_path, mode):
     old_header = old[0].decode().rstrip("\r\n").split("\t")
     assert [c for c in new_header if "distance" in c] == NEW_COLUMNS
     assert [c for c in old_header if "distance" in c] == OLD_COLUMNS
-    assert [c.replace("species_cluster", "mulrf") for c in new_header] == old_header
+    assert [LEGACY_COLUMN_NAMES.get(c, c) for c in new_header] == old_header
     assert new[1:] == old[1:] and len(new) > 1, "only the header line may differ"
 
     assert "deprecated name" in p_old.stderr and "SpeciesCluster_Distance" in p_old.stderr
@@ -114,10 +116,12 @@ def test_rooter_keeps_the_old_function_name_as_alias():
 
 @pytest.mark.parametrize("mode", ["1", "2"])
 def test_bundled_example_outputs_differ_from_the_old_ones_only_in_the_header(mode):
-    folder = os.path.join(REPO, "example_data", "02_MulRF_Distance")
+    folder = os.path.join(REPO, "example_data", "02_SpeciesCluster_Distance")
     with open(os.path.join(folder, f"species_cluster_distance_mode{mode}.tsv"), "rb") as handle:
         new = handle.read().splitlines(keepends=True)
     with open(os.path.join(folder, f"mulrf_mode{mode}.tsv"), "rb") as handle:
         old = handle.read().splitlines(keepends=True)
     assert new[1:] == old[1:] and len(new) > 1
-    assert new[0].replace(b"species_cluster", b"mulrf") == old[0] and new[0] != old[0]
+    new_header = new[0].decode().rstrip("\r\n").split("\t")
+    old_header = old[0].decode().rstrip("\r\n").split("\t")
+    assert [LEGACY_COLUMN_NAMES.get(c, c) for c in new_header] == old_header and new_header != old_header

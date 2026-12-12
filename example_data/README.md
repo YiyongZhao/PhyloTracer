@@ -36,18 +36,18 @@ python -m phylotracer.Phylo_Tracer Phylo_Rooter \
 ```bash
 python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
   --mode 1 \
-  --input_GF_list example_data/02_MulRF_Distance/GF_ID2path.imap \
-  --input_imap example_data/02_MulRF_Distance/gene2sps.imap \
-  --output example_data/02_MulRF_Distance/species_cluster_distance_mode1.tsv
+  --input_GF_list example_data/02_SpeciesCluster_Distance/GF_ID2path.imap \
+  --input_imap example_data/02_SpeciesCluster_Distance/gene2sps.imap \
+  --output example_data/02_SpeciesCluster_Distance/species_cluster_distance_mode1.tsv
 ```
 
 ```bash
 python -m phylotracer.Phylo_Tracer SpeciesCluster_Distance \
   --mode 2 \
-  --input_GF_list example_data/02_MulRF_Distance/GF_ID2path.imap \
-  --input_imap example_data/02_MulRF_Distance/gene2sps.imap \
-  --input_sps_tree example_data/02_MulRF_Distance/sptree.nwk \
-  --output example_data/02_MulRF_Distance/species_cluster_distance_mode2.tsv
+  --input_GF_list example_data/02_SpeciesCluster_Distance/GF_ID2path.imap \
+  --input_imap example_data/02_SpeciesCluster_Distance/gene2sps.imap \
+  --input_sps_tree example_data/02_SpeciesCluster_Distance/sptree.nwk \
+  --output example_data/02_SpeciesCluster_Distance/species_cluster_distance_mode2.tsv
 ```
 
 ### 03-17. Remaining Modules

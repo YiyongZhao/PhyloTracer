@@ -149,9 +149,9 @@ def _empty_mode1_result(
         "species_cluster_distance": None,
         "maximum_possible_species_cluster_distance": None,
         "normalized_species_cluster_distance": None,
-        "shared_species_bipartition_count": None,
-        "gene_tree_1_only_bipartition_count": None,
-        "gene_tree_2_only_bipartition_count": None,
+        "shared_species_cluster_count": None,
+        "gene_tree_1_only_species_cluster_count": None,
+        "gene_tree_2_only_species_cluster_count": None,
     }
 
 
@@ -319,9 +319,9 @@ def compute_species_cluster_distance_between_gene_trees(
         "species_cluster_distance": distance,
         "maximum_possible_species_cluster_distance": max_rf,
         "normalized_species_cluster_distance": round(normalized, 6),
-        "shared_species_bipartition_count": len(shared),
-        "gene_tree_1_only_bipartition_count": len(only_1),
-        "gene_tree_2_only_bipartition_count": len(only_2),
+        "shared_species_cluster_count": len(shared),
+        "gene_tree_1_only_species_cluster_count": len(only_1),
+        "gene_tree_2_only_species_cluster_count": len(only_2),
     }
 
 
@@ -329,6 +329,10 @@ LEGACY_COLUMN_NAMES = {
     "species_cluster_distance": "mulrf_distance",
     "maximum_possible_species_cluster_distance": "maximum_possible_mulrf_distance",
     "normalized_species_cluster_distance": "normalized_mulrf_distance",
+    "shared_species_cluster_count": "shared_species_bipartition_count",
+    "gene_tree_1_only_species_cluster_count": "gene_tree_1_only_bipartition_count",
+    "gene_tree_2_only_species_cluster_count": "gene_tree_2_only_bipartition_count",
+    "gene_tree_only_species_cluster_count": "gene_tree_only_bipartition_count",
 }
 
 
@@ -371,9 +375,9 @@ def species_cluster_distance_main(
             "species_cluster_distance",
             "maximum_possible_species_cluster_distance",
             "normalized_species_cluster_distance",
-            "shared_species_bipartition_count",
-            "gene_tree_1_only_bipartition_count",
-            "gene_tree_2_only_bipartition_count",
+            "shared_species_cluster_count",
+            "gene_tree_1_only_species_cluster_count",
+            "gene_tree_2_only_species_cluster_count",
         ]
 
         items = list(tre_dic.items())
@@ -492,8 +496,8 @@ def species_cluster_distance_main(
                     "species_cluster_distance": res.get("distance"),
                     "maximum_possible_species_cluster_distance": res.get("max_distance"),
                     "normalized_species_cluster_distance": res.get("normalized_distance"),
-                    "shared_species_bipartition_count": res.get("shared_bipartitions"),
-                    "gene_tree_only_bipartition_count": res.get("only_in_gene"),
+                    "shared_species_cluster_count": res.get("shared_bipartitions"),
+                    "gene_tree_only_species_cluster_count": res.get("only_in_gene"),
                 }
             except Exception as e:
                 # unexpected (input problems are found before the run): NA row, tree listed
@@ -505,8 +509,8 @@ def species_cluster_distance_main(
                     "species_cluster_distance": None,
                     "maximum_possible_species_cluster_distance": None,
                     "normalized_species_cluster_distance": None,
-                    "shared_species_bipartition_count": None,
-                    "gene_tree_only_bipartition_count": None,
+                    "shared_species_cluster_count": None,
+                    "gene_tree_only_species_cluster_count": None,
                 }
             rows.append(row)
     else:
@@ -520,8 +524,8 @@ def species_cluster_distance_main(
         "species_cluster_distance",
         "maximum_possible_species_cluster_distance",
         "normalized_species_cluster_distance",
-        "shared_species_bipartition_count",
-        "gene_tree_only_bipartition_count",
+        "shared_species_cluster_count",
+        "gene_tree_only_species_cluster_count",
     ]
     with open(output_file, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=columns, delimiter="\t", extrasaction="ignore")
