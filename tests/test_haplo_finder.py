@@ -433,3 +433,29 @@ class TestSequenceSplitting:
         assert "skipped_unassigned=1" in summary
         assert ">gene_a" in (tmp_path / "split_subgenome_A.fasta").read_text()
         assert ">gene_b" in (tmp_path / "split_subgenome_B.fasta").read_text()
+
+
+@pytest.mark.parametrize("extra, named", [
+    (("--hyb_sps", "POL", "--parental_sps", "PA PX"), "--parental_sps PX"),
+    (("--hyb_sps", "PY", "--parental_sps", "PA PB"), "--hyb_sps PY"),
+])
+def test_unknown_parental_or_hybrid_species_is_input_error(tmp_path, extra, named):
+    """Before: KeyError (exit 1, traceback). From 5_revision/40, test_unknown_parental_species_is_input_error."""
+    from _release_helpers import cli, no_traceback
+
+    (tmp_path / "t.nwk").write_text("(((POL_g1,PA_g1),(POL_g2,PB_g1)),OUT_g1);\n")
+    (tmp_path / "gf.txt").write_text(f"T0\t{tmp_path / 't.nwk'}\n")
+    (tmp_path / "imap.txt").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in
+                                               ("POL_g1", "POL_g2", "PA_g1", "PB_g1", "OUT_g1")))
+    (tmp_path / "sp.nwk").write_text("(((POL,PB),PA),OUT);\n")
+    for sp, rows in (("PA", ["Chr1\tPA_g1\t1\t100\t+\t1"]),
+                     ("POL", ["chr1\tPOL_g1\t1\t100\t+\t1", "chr2\tPOL_g2\t1\t100\t+\t1"])):
+        (tmp_path / f"{sp}.gff").write_text("\n".join(rows) + "\n")
+        (tmp_path / f"{sp}.lens").write_text("".join(f"{r.split()[0]}\t1\n" for r in rows))
+    p = cli(tmp_path, "HaploFinder", "--input_GF_list", "gf.txt", "--input_imap", "imap.txt",
+            "--input_sps_tree", "sp.nwk", "--species_a", "PA", "--species_b", "POL", "--species_a_gff", "PA.gff",
+            "--species_b_gff", "POL.gff", "--species_a_lens", "PA.lens", "--species_b_lens", "POL.lens",
+            *extra, "--output_dir", "out")
+    assert p.returncode == 2, (p.returncode, p.stderr[-800:])
+    assert no_traceback(p) and "species not in --input_imap" in p.stderr and named in p.stderr
+    assert not (tmp_path / "out").exists()

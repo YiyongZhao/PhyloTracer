@@ -1862,6 +1862,12 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
      voucher2taxa_dic, taxa2voucher_dic) = gene_id_transfer(imap)
+    named = [("--species_a", sp1), ("--species_b", sp2)]
+    if parental_sps and hyb_sps:
+        named += [("--hyb_sps", hyb_sps)] + [("--parental_sps", s) for s in parental_sps]
+    unknown = [f"{option} {name}" for option, name in named if name not in taxa2voucher_dic]
+    if unknown:
+        raise InputError(f"species not in --input_imap {imap}: {', '.join(unknown)}")
     rename_sp1 = taxa2voucher_dic[sp1]
     rename_sp2 = taxa2voucher_dic[sp2]
     renamed_sptree = rename_input_tre(
