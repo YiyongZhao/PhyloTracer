@@ -45,7 +45,9 @@ choice of each tree is recorded.
 
 **How the root is chosen.**
 
-1. A tree of one species or with at most three genes is written midpoint-rooted (``midpoint_skipped``).
+1. A tree with at most three genes is rooted on its outgroup genes when one branch separates them
+   (``outgroup``). A tree of one species, or with at most three genes and no such branch, is not scored:
+   a rooted input keeps its root (``kept_input_root``), an unrooted one is midpoint-rooted (``midpoint_skipped``).
 2. A tree with genes of the outgroup at the species-tree root split (the smaller side of the root
    split, or the ``--outgroup`` species) is rooted on the branch that separates exactly these genes,
    when there is one (``outgroup``).
@@ -125,7 +127,8 @@ The options ``--root_mode`` and ``--weights`` of earlier versions were removed a
   arbitrarily (inserted splits: support 0, length 0; a warning gives the number of trees).
 - ``stat_matrix.csv``: one row per input tree, sorted by tree ID. ``Tree`` (tree ID followed
   by ``_1``), ``root_method`` (``outgroup``, ``ebc``, ``outgroup_rule``, ``duplication_loss``,
-  ``midpoint_skipped`` = one species or at most three genes, written midpoint-rooted,
+  ``kept_input_root`` / ``midpoint_skipped`` = one species or at most three genes without an outgroup
+  branch, input root kept / midpoint-rooted,
   ``not_rooted`` = skipped), ``outgroup_type`` (``single_copy``, ``monophyletic_multi``,
   ``non_monophyletic``, ``absent``), ``outgroup_species`` (``;``-separated),
   ``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` (``ebc``: best minus second-best score,

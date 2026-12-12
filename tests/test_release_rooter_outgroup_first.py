@@ -69,10 +69,12 @@ def test_outgroup_root_does_not_depend_on_where_the_input_was_rooted(tmp_path):
     assert len(sides) == 1
 
 
-def test_small_trees_are_unscored(tmp_path):
-    write_inputs(tmp_path, {"TINY": "(A_1:1,B_1:1,E_1:1);", "CLEAN": CLEAN_OUT}, species_tree=SPECIES)
+def test_small_trees_are_rooted_on_their_outgroup_and_one_species_trees_are_unscored(tmp_path):
+    # minor review fix 4: a tree of at most three genes with an outgroup gene is rooted on it
+    write_inputs(tmp_path, {"TINY": "(A_1:1,B_1:1,E_1:1);", "ONE": "(A_1:1,A_2:1,A_3:1);", "CLEAN": CLEAN_OUT},
+                 species_tree=SPECIES)
     out = _run(tmp_path, None, "outgroup_first", "og")
-    assert _basis(out) == {"TINY": "unscored", "CLEAN": "outgroup"}
+    assert _basis(out) == {"TINY": "outgroup", "ONE": "unscored", "CLEAN": "outgroup"}
 
 
 def test_composite_and_other_modes_are_rejected(tmp_path):
