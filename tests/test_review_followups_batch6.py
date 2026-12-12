@@ -46,16 +46,6 @@ def test_unlabelled_node_in_a_percent_tree_is_not_treated_as_fully_supported():
     assert get_node_support(node, infer_support_scale(t)) == 1.0
 
 
-def test_deep_criterion_does_not_depend_on_child_order_when_sides_are_equal():
-    import phylotracer.Phylo_Rooter as PR
-    from phylotracer import num_sptree
-    # equal-size sides mapping to species-tree nodes of different depth
-    sp = PhyloTree("((A,B),((C,D),(E,F)));"); num_sptree(sp)
-    a = PhyloTree("((A_1,B_1),(C_1,D_1));")
-    b = PhyloTree("((C_1,D_1),(A_1,B_1));")
-    assert PR.calculate_tree_statistics(a, sp)[0] == PR.calculate_tree_statistics(b, sp)[0]
-
-
 def _write(tmp_path, newick):
     (tmp_path / "t.nwk").write_text(newick + "\n")
     (tmp_path / "gf.txt").write_text(f"t\t{tmp_path / 't.nwk'}\n")
@@ -78,10 +68,3 @@ def test_gd_detector_accepts_fractional_cutoffs(tmp_path):
              "--input_sps_tree", "sp.nwk", "--gd_support", "0.5", "--subclade_support", "0.5", "--output_dir", "out")
     assert p.returncode == 0, p.stderr[-1500:]
     assert len((tmp_path / "out" / "gd_result_relaxed.txt").read_text().splitlines()) > 1
-
-
-def test_root_selection_ignores_nan_scores():
-    import phylotracer.Phylo_Rooter as PR
-    C = PR._candidate_from_leaf_names
-    assert PR._select_best_candidate([float("nan"), 0.3], [C("outgroup", ["a"]), C("TipDev", ["b"])]) == 1
-    assert PR._select_best_candidate([float("nan")], [C("outgroup", ["a"])]) == 0

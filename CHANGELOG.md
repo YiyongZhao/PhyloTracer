@@ -45,6 +45,28 @@ modules give different (corrected) results; see Changed and Fixed.
   grouping and the PDF merge, not the per-tree reading. GD_Loss_Tracker warnings now name the GD by its
   gene-tree node (`gd node=N12`) instead of the run-wide GD number.
 
+### Removed
+- **Phylo_Rooter six-criterion composite score: `--root_mode composite` / `score` and `--weights`**
+  (2026-12-12, 5_revision/41, pre-registered held-out test). On 1,600 new simulated families (SimPhy and an
+  independent duplication-loss simulator; two species trees; low/high duplication and ILS; with and without
+  branch lengths and outgroup genes) outgroup rooting recovered 0.759 of true roots against 0.619 for the
+  composite score with the default weights and 0.701 with weights re-fitted on the benchmark training set
+  (cross-validated; oracle weights fitted on the test trees: 0.702); the score was better in no
+  pre-registered class. As the fallback for trees without an outgroup-rule candidate (every tree forced through
+  it, outgroup not used) the score recovered 0.382 (re-fitted 0.421) against 0.75 for the fewest
+  duplications x 2 + losses (the new fallback). Both options now stop with an error that says so; `--root_mode outgroup_first`
+  is still accepted (warning) and changes nothing. Removed with it: the TipDev, MinVar and duplication-node
+  candidates, the six criteria and their helpers (`calculate_tree_statistics`, `normalize_and_score`,
+  `calculate_species_cluster_rf` / `calculate_mulrf_rf_distance`, `numbered_species_tree`, ...) and the
+  no-branch-length warning (branch lengths are no longer used). `Phylo_Rooter.py` 1,950 -> 955 lines.
+- **Output changes** (trees with a clean outgroup branch or an outgroup-rule root: rooted trees and
+  `root_basis.tsv` rows byte-identical to the previous `outgroup_first` default; example 01: all 100 trees):
+  `stat_matrix.csv` loses `score` and the six criterion columns (`deep`, `var`, `GD`, `species_overlap`,
+  `gd_consistency`, `RF`); `root_method` `composite_fallback` / `composite` / `no_candidate` are replaced by
+  `duplication_loss`; `root_basis` `score` is replaced by `duplication_loss`; `score_gap` of a
+  `duplication_loss` tree is the second-lowest minus the lowest 2D+L; `root_basis.tsv` now also lists
+  skipped trees as `skipped` in every run.
+
 ### Changed
 - **GD_Visualizer and GD_Loss_Visualizer take `--output_dir`** like every other command (default
   `gd_visualizer/` and `gd_loss_visualizer/`; fixed file names `gd_visualizer.pdf` and

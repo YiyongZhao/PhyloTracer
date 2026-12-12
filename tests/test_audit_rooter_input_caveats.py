@@ -1,13 +1,9 @@
 """Phylo_Rooter on cladograms and polytomies (audit round 2).
 
-For a tree without branch lengths BLV and MAD/MinVar would measure node counts,
-and a polytomy is resolved arbitrarily before scoring and in the written tree.
-Both were silent; the run now says how many trees are affected.
-
-Design choice 2026-12-12 (user decision "按推荐改第1-3项"): for a tree without
-branch lengths BLV is left out of the score and no MAD/MinVar candidates are
-added. On 1,800 simulated S4 cladograms per case this raised the recovery of the
-true root from 0.64 to 0.99 with the outgroup gene present (with lengths: 0.99).
+A polytomy is resolved arbitrarily in the written tree; the run says how many
+trees are affected. Branch lengths are no longer used to choose a root (the
+composite score with BLV and MAD/MinVar candidates was removed in 1.1.0,
+5_revision/41), so cladograms need no warning and are rooted like trees with lengths.
 """
 
 import os
@@ -38,15 +34,14 @@ def test_rooter_reports_cladograms_and_polytomies(tmp_path):
          "--input_imap", "imap.tsv", "--input_sps_tree", "sp.nwk", "--output_dir", "o"],
         cwd=tmp_path, env=env, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-1500:]
-    assert "1 gene tree(s) have no branch lengths (first: CLAD)" in p.stderr
-    assert "BLV is left out" in p.stderr
+    assert "no branch lengths" not in p.stderr
     assert "1 gene tree(s) contain polytomies (first: POLY)" in p.stderr
     # the polytomy is written resolved, with the inserted split marked 0:0
     assert ")0:0" in (tmp_path / "o" / "POLY.nwk").read_text()
 
 
 # Simulated S4 family (S4_high_r02 F00090, IQ-TREE and true tree alike), written
-# without lengths. With BLV and MAD/MinVar on node counts the root fell between
+# without lengths. With BLV and MAD/MinVar on node counts (before 1.1.0) the root fell between
 # ((E,F),Ha_a) and (O,Ha_b); the true root separates the outgroup gene O.
 SP_S4 = "(((((P1a,P1b),(Ha,Hb)),(P2a,P2b)),(E,F)),O);"
 CLAD_S4 = "(O_F00090_O,((E_F00090_E,F_F00090_F),Ha_F00090_Ha_a),Ha_F00090_Ha_b);"

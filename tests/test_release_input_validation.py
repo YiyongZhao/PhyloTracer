@@ -222,7 +222,7 @@ def _text_outputs(directory):
 @pytest.mark.parametrize("accept", [False, True], ids=["default", "skip_trees_with_errors"])
 @pytest.mark.parametrize("command,module_name,function_name", [
     ("GD_Detector", "GD_Detector", "find_dup_node"),
-    ("Phylo_Rooter", "Phylo_Rooter", "find_dup_node"),
+    ("Phylo_Rooter", "Phylo_Rooter", "_canonical_start_tree"),
     ("GD_Loss_Tracker", "GD_Loss_Tracker", "annotate_gene_tree"),
 ])
 def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
@@ -242,8 +242,7 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
     gf = reference / "gf.txt"
     gf.write_text("".join(l for l in gf.read_text().splitlines(True) if not l.startswith("GF2\t")))
 
-    # the planted failure is in the scoring path; Phylo_Rooter's default roots clean-outgroup trees without scoring
-    mode = ["--root_mode", "score"] if command == "Phylo_Rooter" else []
+    mode = []
     assert run_main(monkeypatch, reference, command, *COMMANDS[command], *mode, "--output_dir", "out") == 0
     monkeypatch.setattr(module, function_name, _fail_on_five_leaves(getattr(module, function_name)))
     extra = ["--skip_trees_with_errors"] + mode if accept else mode
@@ -255,13 +254,16 @@ def test_a_tree_that_fails_during_processing_is_skipped_without_partial_output(
         ("GF2", command, "unexpected_error", "RuntimeError: planted failure")
     ]
     # the other two trees give exactly the output of a run without the failing tree; the Phylo_Rooter
-    # stat_matrix.csv has one row per input tree, the failing one as not_rooted (rooter step 5)
+    # stat_matrix.csv and root_basis.tsv have one row per input tree, the failing one as not_rooted / skipped
     outputs = _text_outputs(with_failure / "out")
     if command == "Phylo_Rooter":
         lines = outputs["stat_matrix.csv"].decode().splitlines(True)
         failed = [line for line in lines if line.startswith("GF2_1,")]
         assert len(failed) == 1 and ",not_rooted," in failed[0]
         outputs["stat_matrix.csv"] = "".join(line for line in lines if line not in failed).encode()
+        basis = outputs["root_basis.tsv"].decode().splitlines(True)
+        assert "GF2\tskipped\tNA\tNA\tNA\n" in basis
+        outputs["root_basis.tsv"] = "".join(line for line in basis if not line.startswith("GF2\t")).encode()
     assert outputs == _text_outputs(reference / "out")
     assert len(_text_outputs(reference / "out")) >= 2
 
@@ -342,10 +344,12 @@ def test_comment_and_blank_lines_in_the_tree_list_are_ignored(tmp_path):
 # option values: an error is an error (non-zero exit code)
 # ----------------------------------------------------------------------
 
-def test_rooter_weights_that_do_not_sum_to_one_are_refused(tmp_path):
+@pytest.mark.parametrize("args", [["--weights", "0.3", "0.1", "0.3", "0.1", "0.1", "0.1"],
+                                  ["--root_mode", "composite"], ["--root_mode", "score"]])
+def test_rooter_removed_composite_options_are_refused(tmp_path, args):
     write_inputs(tmp_path, {"GF1": TREE_GD})
-    p = run(tmp_path, "Phylo_Rooter", "--weights", "0.5", "0.5", "0.5", "0", "0", "0")
-    assert_refused(p, tmp_path, "--weights must sum to 1", "1.500000")
+    p = run(tmp_path, "Phylo_Rooter", *args)
+    assert_refused(p, tmp_path, "composite score", "removed in 1.1.0")
 
 
 def test_distance_mode_2_without_species_tree_is_refused(tmp_path):

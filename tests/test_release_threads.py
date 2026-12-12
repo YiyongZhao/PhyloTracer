@@ -70,19 +70,24 @@ def test_default_is_one_process_and_zero_is_rejected(tmp_path):
 
 @pytest.mark.skipif(multiprocessing.get_start_method() != "fork",
                     reason="the planted failure reaches the workers only when they are forked")
-@pytest.mark.parametrize("command,module_name", [("Phylo_Rooter", "Phylo_Rooter"), ("GD_Detector", "GD_Detector")])
-def test_a_tree_that_fails_in_a_worker_is_skipped_like_in_a_single_process(tmp_path, monkeypatch, command, module_name):
+@pytest.mark.parametrize("command,module_name,function_name", [
+    ("Phylo_Rooter", "Phylo_Rooter", "_canonical_start_tree"),
+    ("GD_Detector", "GD_Detector", "find_dup_node"),
+])
+def test_a_tree_that_fails_in_a_worker_is_skipped_like_in_a_single_process(
+    tmp_path, monkeypatch, command, module_name, function_name
+):
     import importlib
 
     module = importlib.import_module(f"phylotracer.{module_name}")
-    original = module.find_dup_node
+    original = getattr(module, function_name)
 
     def patched(tree, *args, **kwargs):
         if len(tree) == 5:
             raise RuntimeError("planted failure")
         return original(tree, *args, **kwargs)
 
-    monkeypatch.setattr(module, "find_dup_node", patched)
+    monkeypatch.setattr(module, function_name, patched)
     families = {k: v for k, v in _families().items() if k != "UNROOTED"}
     for threads in (1, 3):
         work = tmp_path / f"t{threads}"

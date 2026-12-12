@@ -37,7 +37,7 @@ An integrated phylogenomics toolkit designed for comprehensive post–gene-tree 
 ---
 ## What does PhyloTracer do?
 
-`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It roots gene trees on species-tree-defined outgroups (with OrthoFinder's S_IO/S_AD rule for outgroup paralogs and an optional six-metric composite score), identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, summarizes HyDe tests on GD-derived gene sets (descriptive; not evidence of hybrid origin on its own), and assigns genes of allopolyploids to subgenomes, with chromosomal synteny dotplots and candidate conversion-like zones (not independently validated).
+`PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It roots gene trees on species-tree-defined outgroups (with OrthoFinder's S_IO/S_AD rule for outgroup paralogs), identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, summarizes HyDe tests on GD-derived gene sets (descriptive; not evidence of hybrid origin on its own), and assigns genes of allopolyploids to subgenomes, with chromosomal synteny dotplots and candidate conversion-like zones (not independently validated).
 All 17 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
 
 ---
@@ -63,7 +63,7 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 
 PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
 
-1. **Phylo_Rooter:** Roots each gene tree on its outgroup layer from the species tree, using OrthoFinder's S_IO/S_AD rule when the outgroup genes are split by old duplications. An optional composite mode (`--root_mode composite`) generates candidates from four strategies (outgroup-based, GD-node-based, TipDev, MinVar) and scores them with six complementary metrics—covering outgroup position, branch-length balance, duplication parsimony, species overlap, GD consistency, and topological concordance—then selects the top-ranked root.
+1. **Phylo_Rooter:** Roots each gene tree on its outgroup layer from the species tree, using OrthoFinder's S_IO/S_AD rule when the outgroup genes are split by old duplications. A tree for which the rule finds no branch is rooted on the branch with the fewest duplications and losses.
 2. **Tree_Comparator** (called `SpeciesCluster_Distance`, and before that `MulRF_Distance`, in earlier versions): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree), for single-copy and multi-copy gene families. `--metric species_rf` (default) compares species sets (copies of a species count once); `--metric mulrf` compares the gene copies (RF, MulRF, or an edge-side multiset distance for two multi-copy trees) and, against the species tree, splits MulRF into a species-level term and a duplication (copy-structure) term. Values are comparable between families only for `species_rf` and only at similar copy numbers.
 3. **PhyloTree_CollapseExpand:** Collapses weakly supported internal branches into polytomies based on a user-defined threshold, and can optionally resolve the polytomies again into an arbitrary binary order (`--revert`; this is not the input tree).
 4. **PhyloSupport_Scaler:** Recalibrates branch support values (bootstrap or posterior probability) to standardized scales ([0–1] or [1–100]) for consistent computational compatibility.
@@ -87,7 +87,7 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 ## Features
 
 - **Outgroup-first rooting** (via `Phylo_Rooter`):  
-  Roots each gene tree on its outgroup layer from the species tree; trees whose outgroup genes are split by old duplications are rooted by the S_IO/S_AD rule of OrthoFinder, ties flagged as ambiguous. An optional mode (`--root_mode composite`) scores outgroup, GD-node, TipDev and MinVar candidates with a six-metric composite score (OD, BLV, GD, SO, GDC, RF).
+  Roots each gene tree on its outgroup layer from the species tree; trees whose outgroup genes are split by old duplications are rooted by the S_IO/S_AD rule of OrthoFinder, ties flagged as ambiguous.
 
 - **Topology statistics** (via `TreeTopology_Summarizer`):  
   Computes absolute and relative topology frequencies for single-copy gene trees, with optional clade-level grouping and merged vector PDF visualization.
@@ -289,7 +289,7 @@ Most modules generate task-specific outputs in either the current working direct
 - the species tree cannot be read, names a species twice, or shares no species with the map;
 - the species tree is not strictly bifurcating (a polytomy, a root with three children, a node with one child) and the command reconciles gene trees with it: `Phylo_Rooter`, `OrthoFilter_Mono`, `GD_Detector`, `GD_Loss_Tracker`, `Hybrid_Tracer`, `HaploFinder`, and `Tree_Visualizer --visual_gd`. Resolve or root the species tree first. `Tree_Comparator` and the other visualizers accept polytomies;
 - a species is named `S` followed by a number (`S1`, `S12`) and the command is one of those listed above (`Tree_Visualizer` with or without `--visual_gd`): these commands name the internal nodes of the species tree `S0`, `S1`, ... and would confuse the two. Rename such species;
-- an option value cannot be used (for example `--weights` that do not sum to 1, `--mode 2` without `--input_sps_tree`, a `--gd_node` species that is not in the species tree).
+- an option value cannot be used (for example `--mode 2` without `--input_sps_tree`, a `--gd_node` species that is not in the species tree).
 
 **Skipped trees.** A problem of a single gene tree does not stop the run. The tree is skipped, the other trees are processed, and the tree is listed in `skipped_trees.tsv` in the output directory (columns `tree_id`, `tree_path`, `stage`, `category`, `reason`). The file is written by every run that takes a gene-tree list and holds only the header when nothing was skipped. The run ends with one summary line, for example `Skipped trees: 2 of 40 listed gene trees were skipped (tree_file_missing: 1, unrooted_gene_tree: 1); reasons are in ...` (or `Skipped trees: 0 of 40 listed gene trees.`), and `run_info.json` holds the same counts (`n_trees_skipped_by_category`). A tree is skipped when its file is missing, empty or not Newick, when a gene appears twice, when one of its species is not in the species tree (commands that reconcile with the species tree), when the command cannot use it (for example an unrooted tree in `GD_Detector`), when an error occurs while it is processed, and, only with `--skip_trees_with_unmapped_genes`, when a gene is not in the gene-to-species map. One exception keeps earlier behaviour: `HaploFinder` warns about species that are not in the species tree and keeps the trees. Lines starting with `#` in the gene-tree list are ignored.
 
@@ -325,9 +325,9 @@ Counts of duplications per species-tree node are therefore lower bounds under th
 
 **Relative topology groups are an assignment, not topology frequencies.** `TreeTopology_Summarizer` forms the groups of `relative_topology.txt` greedily. Trees are taken in a fixed order: more species first, then the topology string, then the tree ID. The first unassigned tree is the seed of a group; every unassigned tree that has the same rooted topology as the seed on the species they share (Robinson-Foulds distance 0) joins the group, and the seed is the representative shown. The groups therefore do not depend on the order of the gene-tree list (in earlier versions they did, and a group's representative could disagree with most of its members). On trees that all contain the same species the groups are the absolute topologies of `absolute_topology.txt`. When trees cover different species, a partial tree that agrees with several seeds joins the first of them in this order, so group sizes are a deterministic but arbitrary assignment of partial trees; do not report them as support for a topology. Topologies are compared as rooted trees: a single-copy tree whose root has more than two children is skipped and listed in `skipped_trees.tsv`. Only single-copy trees are summarized: a tree with more than one gene of a species (`not_single_copy`) or with one species only (`single_species`) is skipped and listed there as well, so the counts cover the listed trees minus those in `skipped_trees.tsv`.
 
-**The rooting metric RF and `Tree_Comparator --metric species_rf`** are a rooted species-cluster distance, not the MulRF distance; `--metric mulrf` gives MulRF (see `Tree_Comparator` below).
+**`Tree_Comparator --metric species_rf`** is a rooted species-cluster distance, not the MulRF distance; `--metric mulrf` gives MulRF (see `Tree_Comparator` below).
 
-**Phylo_Rooter roots on the outgroup branch by default (`--root_mode outgroup_first`).** The six-criterion score departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (`outgroup_first`: 0.999-1.000); see "Rooting principle". Trees without such a branch are rooted by the outgroup rule of OrthoFinder (S_IO/S_AD, Emms & Kelly 2019). `--root_mode composite` (formerly `score`) restores the earlier behaviour.
+**Phylo_Rooter roots on the outgroup branch.** The six-criterion score of earlier versions departed from an available outgroup root in 3,635 of 8,829 plant gene families (41 %), always at a higher duplication + loss cost, and in simulation it lost 12-14 % of identifiable roots when the outgroup species was absent from a family (outgroup rooting: 0.999-1.000); see "Rooting principle". Trees without such a branch are rooted by the outgroup rule of OrthoFinder (S_IO/S_AD, Emms & Kelly 2019). The score (`--root_mode composite`/`score`, `--weights`) was removed in 1.1.0: on held-out simulations it was less accurate than outgroup rooting in every tested class of trees, also with weights re-fitted on separate training trees.
 
 **HaploFinder assigns subgenomes from gene trees; with a chromosome-level assembly, chromosome position is more accurate.** In peanut (*Arachis hypogaea* Tifrunner), scored against 12.1 million A/B diagnostic SNPs (Bertioli et al. 2019, *Nat. Genet.*), HaploFinder assigned 56 % of annotated genes, and 92.7 % of these correctly; assigning every gene by the subgenome of its chromosome gave 97.5 %, and on the genes HaploFinder assigned, 98.7 %. A rule that takes the diploid progenitor with the higher BLASTN identity gave 91.6 % on the same genes. HaploFinder is intended for polyploids without a chromosome-level assembly or with uncertain subgenome labels; agreement with chromosome labels is not a measure of its accuracy.
 
@@ -344,46 +344,32 @@ This section follows an OrthoFinder-like CLI reference style with compact layout
 
 ### Rooting principle (for `Phylo_Rooter`)
 
-`Phylo_Rooter` roots each gene tree on its outgroup (default, `--root_mode outgroup_first`). The six-criterion composite score of earlier versions is an optional mode (`--root_mode composite`) and the fallback for a tree in which the outgroup gives no root.
+`Phylo_Rooter` roots each gene tree on its outgroup. The six-criterion composite score of earlier versions (`--root_mode composite`/`score`, `--weights`) was removed in 1.1.0 (see 3).
 
 **1. The outgroup of a gene tree (outgroup layers)**
 
 Going down the species tree, each split spanned by the family's species gives its smaller side as one outgroup layer, outermost first (for the species tree `(((A,B),O2),O1)`: L1 = O1, L2 = O2, L3 = A; a family without O1 starts with L1 = O2). L1 is the outgroup. L2 is used as a consistency check: `outgroup_conflict` = 1 marks a tree whose L2 genes do not split off from the rest of the non-L1 genes (an L2 gene nested among ingroup genes, or one copy of a duplication without an L2 gene). `--outgroup FILE` (one species per line) replaces L1 by the listed species in every family that contains any of them; a family without them is rooted on its own L1 (`outgroup_source` = `manual_absent`).
 
-**2. Default flow (`--root_mode outgroup_first`)**
+**2. Flow**
 
-1. A tree of one species or with at most three genes is written midpoint-rooted and not scored (`midpoint_skipped`).
+1. A tree of one species or with at most three genes is written midpoint-rooted (`midpoint_skipped`).
 2. If one branch separates exactly the outgroup genes from all other genes, the tree is rooted on it, as in plain outgroup rooting (`outgroup`).
 3. Otherwise the outgroup genes fall into several clades (outgroup paralogs from a duplication before the outgroup split, or gene-tree error), and the tree is rooted by the outgroup rule of OrthoFinder (`outgroup_rule`), re-implemented from its description (Emms & Kelly 2019, *Genome Biol.* 20:238; OrthoFinder 2.3.8 behaviour, no OrthoFinder code). Genes are labelled outgroup or ingroup. At a node whose three sides are pure outgroup, pure ingroup and mixed, the branch to the mixed side is a candidate root; at a node with two or more mixed sides, the branch to each mixed side is a candidate. Each candidate is scored with max(S_AD, S_IO), which measure how well the branch fits a duplication older than the outgroup split (S_AD) or the outgroup/ingroup split itself (S_IO). Ties go to the lower duplication + loss cost (2D+L of the LCA reconciliation), then to the sorted leaf names, and the tree is flagged `ambiguous` = 1. An ingroup gene nested inside the outgroup clade is therefore read as part of an old duplication with losses, not as a misplaced gene (an ingroup gene just outside the outgroup clade leaves a clean outgroup branch, step 2). Branch lengths are not used.
-4. Only a tree in which the rule finds no candidate is rooted by the six-criterion score over duplication-node and statistical candidates (`composite_fallback`; see 3).
+4. Only a tree in which the rule finds no candidate (in practice a tree whose outgroup genes sit at polytomies: the rule scores only nodes with three sides) is rooted on the branch with the fewest duplications x 2 + losses (2D+L of the LCA reconciliation with the species tree; `duplication_loss`); ties go to the sorted leaf names and set `ambiguous` = 1. Branch lengths are not used.
 
-**3. Optional six-criterion composite score (`--root_mode composite`)**
+**3. The removed six-criterion composite score**
 
-`--root_mode composite` (called `score` before 1.1.0; the old name is still accepted) chooses every root by the six-criterion score, as earlier versions did, and reproduces their roots. Candidate roots come from four sources:
+Versions before 1.1.0 chose every root by a weighted score of six criteria (outgroup depth, branch-length variance, duplication count, species overlap, duplication consistency, species-cluster distance) over outgroup, duplication-node, TipDev and MinVar candidates. In the 30-species plant data set of the PhyloTracer paper it chose another root than the clean outgroup branch in 3,635 of 8,829 trees, always at a higher duplication + loss cost. A pre-registered held-out test (5_revision/41: SimPhy and an independent duplication-loss simulator, two species trees, low/high duplication and incomplete lineage sorting, new seeds; 1,600 families, each with and without branch lengths and with and without its outgroup genes; true gene trees) gave these fractions of correctly rooted trees:
 
-- Outgroup-based candidates (every outgroup gene, the MRCA of every pair of outgroup genes, the MRCA of all outgroup genes)
-- GD-node-based candidates
-- TipDev candidates (lowest mean absolute deviation of root-to-tip distances from their median; not the MAD rooting of Tria et al. 2017)
-- MinVar candidates
+| | with outgroup genes, branch lengths | no branch lengths | outgroup genes removed | removed, no lengths |
+|---|---|---|---|---|
+| outgroup rooting (this version) | 0.773 | 0.773 | 0.742 | 0.742 |
+| composite score, default weights | 0.572 | 0.654 | 0.585 | 0.667 |
+| composite score, weights re-fitted on separate training trees | 0.688 | 0.706 | 0.703 | 0.710 |
+| as fallback (outgroup not used): composite score | 0.436 | 0.195 | 0.506 | 0.429 |
+| as fallback: fewest duplications x 2 + losses (this version) | 0.759 | 0.759 | 0.734 | 0.734 |
 
-All six metrics are normalized to [0, 1] (higher = better) via direction-aware min-max normalization before weighting:
-
-| Metric | Full name | Direction | Biological rationale |
-|--------|-----------|-----------|----------------------|
-| `OD` | Outgroup Depth | lower = better | Smaller topological distance from species-tree root = more basal outgroup |
-| `BLV` | Branch Length Variance | lower = better | More balanced branch lengths after rooting |
-| `GD` | Gene Duplication count | lower = better | Parsimony: fewer inferred GD events |
-| `SO` | Species Overlap (largest GD node) | higher = better | High overlap indicates true duplications, not artefacts |
-| `GDC` | GD Consistency | higher = better | Mean (size_symmetry × Jaccard) across GD nodes |
-| `RF` | Normalized species-cluster distance to the species tree (see `Tree_Comparator`; called "MulRF" in earlier versions, but it is not the MulRF distance) | lower = better | Topological concordance with species tree |
-
-$$
-\text{score} = \sum_{m} w_m \cdot \widetilde{m}
-$$
-
-where $\widetilde{m} \in [0,1]$ is the direction-corrected normalized value of metric $m$ (higher is always better), and $w_m$ is the weight for that metric (`--weights`). The candidate with the **highest** composite score is selected.
-
-A known limitation of the score: in the 30-species plant data set of the PhyloTracer paper (9,871 gene families that could be scored), a clean outgroup branch existed in 8,829 trees; in 3,635 of them the score chose another root, always at a duplication node and always at a higher duplication + loss cost than the outgroup root (4.4 more events on average). The score has no gene-loss term and rewards species overlap at the largest duplication, which favours roots at duplication nodes.
+The composite score was not better than outgroup rooting in any pre-registered class of trees (simulation condition, outgroup type, root next to a duplication or not, true-root class), with the default or re-fitted weights; even weights chosen on the test trees themselves reached only 0.70 overall (outgroup rooting 0.76). Where the true root is not at the outgroup split although the outgroup genes form a clade (incomplete lineage sorting, or an old duplication followed by loss of an outgroup copy), every outgroup-based rule is wrong; the composite score found 4-19 % of these roots (re-fitted weights: 3-7 %), but such trees cannot be recognised from the input.
 
 **4. Accuracy on simulated gene trees**
 
@@ -391,7 +377,7 @@ SimPhy 1.0.2 gene trees with known roots (2026-12-12; species tree of 8 ingroup 
 
 | Mode | true root at the outgroup split (n = 1,021) | outgroup duplication older than the outgroup split (n = 198) | one root side with outgroup and ingroup genes (n = 381) | all (n = 1,600) |
 |------|------|------|------|------|
-| `composite` (= earlier default) | 0.733 [0.70, 0.76] | 0.374 [0.31, 0.44] | 0.129 [0.10, 0.17] | 0.544 [0.52, 0.57] |
+| `composite` (earlier default, removed in 1.1.0) | 0.733 [0.70, 0.76] | 0.374 [0.31, 0.44] | 0.129 [0.10, 0.17] | 0.544 [0.52, 0.57] |
 | `outgroup_first`, outgroup candidates scored (1.1.0 development) | 1.000 | 0.374 [0.31, 0.44] | 0.026 [0.01, 0.05] | 0.691 [0.67, 0.71] |
 | `outgroup_first`, outgroup rule (this version) | 1.000 | 0.742 [0.68, 0.80] | 0.000 [0.00, 0.01] | 0.730 [0.71, 0.75] |
 | OrthoFinder 2.3.8 | 1.000 | 0.722 [0.66, 0.78] | 0.000 [0.00, 0.01] | 0.728 [0.71, 0.75] |
@@ -400,28 +386,26 @@ Without branch lengths `outgroup_first` gives the same roots; with the oldest ou
 
 **5. Outputs**
 
-`root_basis.tsv` (`outgroup_first` only) records for every tree whether its root came from the outgroup branch (`outgroup`), the outgroup rule (`outgroup_rule`), the six-criterion score over duplication-node and statistical candidates (`score`), was not scored (`unscored`: one species or at most three genes, written midpoint-rooted; or no candidate) or the tree was skipped (`skipped`), and the columns `outgroup_layer` (species-tree depth of the outgroup split, 1 = root split; `manual` for `--outgroup`), `outgroup_source` (`dynamic`, `manual`, `manual_absent`) and `outgroup_conflict` (0, 1, or NA without a second layer).
+`root_basis.tsv` records for every tree whether its root came from the outgroup branch (`outgroup`), the outgroup rule (`outgroup_rule`), the fewest duplications x 2 + losses (`duplication_loss`), was not chosen by a rule (`unscored`: one species or at most three genes, written midpoint-rooted) or the tree was skipped (`skipped`), and the columns `outgroup_layer` (species-tree depth of the outgroup split, 1 = root split; `manual` for `--outgroup`), `outgroup_source` (`dynamic`, `manual`, `manual_absent`) and `outgroup_conflict` (0, 1, or NA without a second layer).
 
-`stat_matrix.csv` (both modes) has exactly one row per input tree, sorted by tree ID: the six criteria of the written root (empty where not computed), then `root_method` (`outgroup`, `outgroup_rule`, `composite`, `composite_fallback` = six-criterion score in `outgroup_first` mode when the outgroup rule has no candidate, `midpoint_skipped` = one species or at most three genes, written midpoint-rooted, `no_candidate` = written as read, `not_rooted` = skipped, see `skipped_trees.tsv`), `outgroup_type` (`single_copy`, `monophyletic_multi`, `non_monophyletic`, `absent`), `outgroup_species` (`;`-separated), `outgroup_layer`, `outgroup_conflict`, `score_gap` (best minus second-best candidate score, outgroup-rule or six-criterion; NA with one candidate or for a clean outgroup branch) and `ambiguous` (1 when the best score is tied: the root was then chosen by 2D+L and leaf names, or by the candidate-source order for the six-criterion score). Missing values are `NA`.
+`stat_matrix.csv` has exactly one row per input tree, sorted by tree ID: `Tree`, `root_method` (`outgroup`, `outgroup_rule`, `duplication_loss`, `midpoint_skipped` = one species or at most three genes, written midpoint-rooted, `not_rooted` = skipped, see `skipped_trees.tsv`), `outgroup_type` (`single_copy`, `monophyletic_multi`, `non_monophyletic`, `absent`), `outgroup_species` (`;`-separated), `outgroup_layer`, `outgroup_conflict`, `score_gap` (outgroup rule: best minus second-best S_IO/S_AD score; `duplication_loss`: second-lowest minus lowest 2D+L; 0 for a tie, NA with one candidate or for a clean outgroup branch) and `ambiguous` (1 when the best candidate is tied: the root was then chosen by 2D+L and leaf names, or by leaf names). The six criterion columns and `score` of earlier versions are gone. Missing values are `NA`.
 
 ### Phylo_Rooter
 ```
 Description:
-    Roots gene trees on the outgroup defined by the species tree (default), with OrthoFinder's S_IO/S_AD rule for trees whose outgroup genes form several clades; --root_mode composite uses the six-metric composite score (OD, BLV, GD, SO, GDC, RF).
+    Roots gene trees on the outgroup defined by the species tree, with OrthoFinder's S_IO/S_AD rule for trees whose outgroup genes form several clades, and the fewest duplications x 2 + losses for a tree for which the rule finds no branch.
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
     --input_sps_tree        Species tree file in Newick format
 Optional parameters:
-    --weights               Weights for the six scoring metrics, in fixed order:OD  BLV  GD  SO  GDC  RF. Enter exactly six floats that sum to 1.0.Default: 0.30 0.10 0.30 0.10 0.10 0.10. The high default weights for OD and GD reflect a preference, for roots with a basal outgroup position and minimal inferred duplications. If outgroup taxa are unavailable, consider reducing OD and increasing GDC or MulRF accordingly
-    --root_mode             outgroup_first (default): root on the branch that separates exactly the outgroup genes when one exists; otherwise root by the OrthoFinder outgroup rule (S_IO/S_AD), and score duplication-node and statistical candidates only for trees where that rule finds no candidate; writes root_basis.tsv. composite: choose every root by the six-metric score over all candidates (the only mode before 1.1.0; score is its former name, still accepted); see "Rooting principle" above
     --outgroup              Outgroup species, one name per line (names as in --input_imap or the species tree). Families containing any of them are rooted on these species instead of their first outgroup layer; a family with none of them uses its own layer (outgroup_source = manual_absent)
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
     PhyloTracer Phylo_Rooter --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk
 ```
-Trees without branch lengths: ete3 reads every branch as length 1, so BLV and the TipDev/MinVar candidates would measure node counts. For such a tree BLV is left out of the score (the other weights are renormalized, whatever `--weights` gives BLV) and no TipDev/MinVar candidate roots are added; a warning gives the number of such trees. On simulated gene trees (one WGD, 1,800 trees per case) this raised the recovery of the true root from 0.64 to 0.99 when the outgroup gene is present (0.99 with branch lengths), and from 0.68 to 0.80 when it is missing. Polytomies: candidate roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily before scoring and in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees).
+Branch lengths are not used to choose a root (trees with and without them get the same roots). Polytomies: roots are existing branches, but a polytomy left in the rooted tree is resolved arbitrarily in the written tree; the inserted splits carry support 0 and length 0 (a warning gives the number of such trees). A tree whose outgroup genes sit at polytomies may get no outgroup-rule candidate and is then rooted by duplication + loss (`duplication_loss`), which is often wrong for such trees (held-out simulation with short branches collapsed: 7 of 59 such trees correct; the removed composite score: 9 of 59).
 ### Tree_Comparator
 ```
 Description:
@@ -601,7 +585,7 @@ Usage:
 
 **Required parameters (CLI):** `--input_GF_list`, `--input_taxa`, `--input_imap`, `--input_sps_tree`
 
-**Default rule (`--method nested`):** a gene X of lineage b is removed when the rest of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain lineage a only (a != b), the parent split has support >= `--support_cutoff` (default 70; 0-1 supports are read as fractions; splits added to resolve polytomies count as unsupported), and the species tree does not place lineage b inside lineage a. The test is repeated on the pruned tree until nothing changes. A clade of two or more genes that sits inside another lineage the same way is written to `delete_gene/` with `removed_flag` 0, and removed only with `--remove_clusters` (and only when it is smaller than the host lineage and either displaced from the rest of its own lineage or smaller than the host genes beside it): a nested clade cannot be told apart from genuine gene-tree discordance (incomplete lineage sorting, hidden paralogy) by topology alone. Gene trees should be rooted with an outgroup (e.g. `Phylo_Rooter --root_mode outgroup_first`); the rule reads nesting from the rooted tree.
+**Default rule (`--method nested`):** a gene X of lineage b is removed when the rest of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain lineage a only (a != b), the parent split has support >= `--support_cutoff` (default 70; 0-1 supports are read as fractions; splits added to resolve polytomies count as unsupported), and the species tree does not place lineage b inside lineage a. The test is repeated on the pruned tree until nothing changes. A clade of two or more genes that sits inside another lineage the same way is written to `delete_gene/` with `removed_flag` 0, and removed only with `--remove_clusters` (and only when it is smaller than the host lineage and either displaced from the rest of its own lineage or smaller than the host genes beside it): a nested clade cannot be told apart from genuine gene-tree discordance (incomplete lineage sorting, hidden paralogy) by topology alone. Gene trees should be rooted with an outgroup (e.g. `Phylo_Rooter`); the rule reads nesting from the rooted tree.
 
 Injection test (5_revision/12_mono_prototype_compare): one gene moved into another lineage was removed in 97-99 % of cases whatever the host lineage size, against 0-53 % for the purity rule, which removes a single misplaced gene only when the host lineage has 9-18 genes. Several misplaced genes in one small lineage are found less often (about 0.3-0.4).
 
