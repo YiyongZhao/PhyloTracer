@@ -281,7 +281,7 @@ modules give different (corrected) results; see Changed and Fixed.
   with an unrooted root (`unrooted_gene_tree`); example 02 now uses the rooted trees of example 01. The
   gene-to-species map is read by one parser (fields stripped, byte-order mark removed) in the checks and in
   every command. Species of the species tree without any gene in `--input_imap` are named in a warning.
-  Example 14: `gene2length.imap` lists all 11,513 genes (ungapped length in the bundled alignments).
+  Example 14: `gene2length.imap` lists all 11,513 genes (the 1,246 missing Arachis genes added with their CDS length).
 - **Phylo_Rooter counted only duplications at the species-tree root** (2026-12-12). GD detection
   stores the mapped species-tree node by name and looks it up by name; Phylo_Rooter passed the species
   tree as read, so every internal node was named "" and every lookup returned the root. A duplication
