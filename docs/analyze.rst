@@ -1068,7 +1068,8 @@ children with support >= ``--gd_support``; of nested duplication nodes the indep
 innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
 colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
 ``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
-order, explicit A/B/D chromosome suffixes (support from at least 60 % of donor chromosomes),
+order, explicit A/B/D chromosome suffixes shared by both genomes (support from at least 60 % of donor
+chromosomes; disjoint suffixes such as 1S vs 1A/1B are treated like names without suffixes),
 numeric ``N -> kN`` chromosome numbering (whole-genome offsets), and otherwise normalized anchor
 coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
 unmatched is ``homeologous`` only to the species-A chromosome with the most shared anchors, if

@@ -289,7 +289,9 @@ def infer_projection_color_map(
 
     A chromosome-pair score is the geometric mean of donor and target anchor
     coverage. Anchors are unique gene IDs, so one-to-many gene pairs cannot
-    inflate support. Explicit genome suffixes are interpreted first, numeric
+    inflate support. Explicit genome suffixes are interpreted first when the
+    two genomes share a suffix letter (disjoint suffixes such as 1S vs 1A/1B
+    are treated like names without suffixes), numeric
     ``N -> kN`` systems are interpreted by whole-genome offset groups, and
     remaining labels use a global one-to-one matching (matched pairs are
     primary; a target chromosome left unmatched is homeologous only to its
@@ -387,12 +389,21 @@ def infer_projection_color_map(
                 and coverage >= min_donor_coverage
             )
 
-        # Level 1: explicit genome suffixes, e.g. 1A/1B/1D.
-        suffix_donors = [c for c in chr_order_a if _chr_genome_suffix(c)]
-        suffix_targets = [c for c in chr_order_b if _chr_genome_suffix(c)]
+        # Level 1: explicit genome suffixes, e.g. 1A/1B/1D. Used only when the
+        # donor and target share a suffix letter; disjoint suffix sets (e.g.
+        # 1S vs 1A/1B) say nothing about correspondence and fall through to
+        # the density-based paths below.
+        suffixes_a = {_chr_genome_suffix(c) for c in chr_order_a} - {None}
+        suffixes_b = {_chr_genome_suffix(c) for c in chr_order_b} - {None}
         used_method = None
         confident = False
-        if suffix_donors and suffix_targets:
+        if suffixes_a and suffixes_b and not suffixes_a & suffixes_b:
+            logger.info(
+                "Chromosome suffixes of the two genomes share no letter (%s vs %s); "
+                "projection uses anchor density instead",
+                ",".join(sorted(suffixes_a)), ",".join(sorted(suffixes_b)),
+            )
+        if suffixes_a & suffixes_b:
             scores = defaultdict(float)
             matched_donors = set()
             for (chr_a, chr_b), data in candidates.items():
