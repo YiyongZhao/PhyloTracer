@@ -164,21 +164,9 @@ def expectation(command, case):
     return "strict"
 
 
-# Combinations that fail today (FINDINGS.md of 5_revision/57_watchdog_r1).
-KNOWN = {
-    ("OrthoFilter_LB", "negative_branch_length"): "WD1-06",
-    ("OrthoFilter_LB", "unrooted_gene_tree"): "WD1-07",
-    ("OrthoFilter_Mono", "unrooted_gene_tree"): "WD1-07",
-    ("Phylo_Rooter", "negative_branch_length"): "WD1-08",
-    ("OrthoFilter_Mono", "support_above_100"): "WD1-09",
-    ("OrthoFilter_Mono", "support_mixed_scale"): "WD1-09",
-    ("PhyloTree_CollapseExpand", "support_above_100"): "WD1-09",
-    ("PhyloTree_CollapseExpand", "support_mixed_scale"): "WD1-09",
-    ("Tree_Comparator", "unknown_species"): "WD1-10",
-    ("Tree_Comparator", "species_case_differs"): "WD1-10",
-    ("Tree_Comparator", "non_utf8_imap"): "WD1-10",
-    ("Tree_Comparator", "sptree_unrooted"): "WD1-11",
-}
+# Combinations that fail today (FINDINGS.md of 5_revision/57_watchdog_r1). WD1-06 to WD1-11 were
+# fixed in 5_revision/58_watchdog_r1_fixes (preflight warnings / skips / errors).
+KNOWN = {}
 
 
 def _warnings(text):
@@ -262,11 +250,10 @@ def test_malformed_input_is_not_silent(command, case, tmp_path_factory):
         f"{command}/{case}: {outcome}, exit {proc.returncode}; stderr: {proc.stderr[-600:]}")
 
 
-@pytest.mark.xfail(strict=True, reason="WD1-12")
 def test_duplication_inside_a_gene_tree_polytomy_is_reported_or_warned(tmp_path):
     """A and B both have two copies under one polytomy: every binary resolution has a duplication,
-    the most parsimonious one ((A_1,B_1),(A_2,B_2)) a duplication shared by two species. Today no GD
-    is written for GF1 and nothing is said."""
+    the most parsimonious one ((A_1,B_1),(A_2,B_2)) a duplication shared by two species. No GD is
+    written for GF1 (polytomies are not resolved), so the run must warn (WD1-12, fixed in 58)."""
     write_clean(str(tmp_path))
     CASES["polytomy_gene_tree"](str(tmp_path))
     proc = run_cli(tmp_path, [*COMMANDS["GD_Detector"], "--output_dir", "out"])

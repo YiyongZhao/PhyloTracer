@@ -656,16 +656,106 @@ UNROOTED_FOR_ROOTED_COMPARISON = (
     "result would depend on how the tree is written; root the tree first (e.g. PhyloTracer Phylo_Rooter)"
 )
 
+# OrthoFilter_LB (root-to-tip ratios) and OrthoFilter_Mono (sister and aunt subtrees)
+# measure from the root. An unrooted tree used to be read with its root wherever the file
+# put it: the 100 example families written unrooted from another position changed the
+# LB removals in 31/100 families and the Mono removals in 5/100; midpoint rooting instead
+# of the Phylo_Rooter root changed LB in 26/100 (36 -> 16 genes removed) and Mono in 2/100
+# (58_watchdog_r1_fixes, WD1-07). Such trees are skipped like in GD_Detector.
+COMMANDS_NEEDING_ROOTED_GENE_TREES = {
+    "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
+    "OrthoFilter_Mono": "sister and aunt subtrees",
+}
+
+
+def skip_if_unrooted(tree, tree_id, tree_path, command) -> bool:
+    """Record ``unrooted_gene_tree`` and return True when the root has more than two children."""
+    if len(tree.children) <= 2:
+        return False
+    record_skipped_tree(
+        tree_id, tree_path, command,
+        f"the root has {len(tree.children)} children (unrooted tree), but {command} uses "
+        f"{COMMANDS_NEEDING_ROOTED_GENE_TREES[command]} measured from the root, so the result would depend "
+        "on how the tree is written; root the tree first (e.g. PhyloTracer Phylo_Rooter)",
+        category="unrooted_gene_tree",
+    )
+    return True
+
+# Commands whose duplications are called only at bifurcating gene-tree nodes (WD1-12).
+COMMANDS_CALLING_GDS = ("GD_Detector", "GD_Loss_Tracker")
+
+
+def note_tree_values(tree, gene_to_species=None) -> dict:
+    """Counts of accepted values that may change a result; ``preflight`` warns once per run.
+
+    * ``negative_branch_length``: branches shorter than 0 (used as given by every command
+      that reads branch lengths).
+    * ``support_above_100``: internal nodes with a support above 100.
+    * ``support_mixed_scale``: in a tree on the 0-100 scale (a support above 1), internal
+      nodes with a support strictly between 0 and 1. The scale is decided once per tree
+      (``phylotracer.infer_support_scale``), so 0.9 is read as 0.9 %, not 90 %.
+    * ``polytomy_duplicated_species`` (only with ``gene_to_species``): non-root nodes with more
+      than two children in which one species occurs in two or more child subtrees. Every
+      binary resolution has a duplication there, but GDs are called at bifurcating nodes only.
+
+    The root is left out (ete3 gives it length 0 and support 1.0).
+    """
+    internal = [node for node in tree.traverse() if not node.is_leaf() and not node.is_root()]
+    supports = [node.support for node in internal]
+    notes = {
+        "negative_branch_length": sum(1 for node in tree.traverse() if not node.is_root() and node.dist < 0),
+        "support_above_100": sum(1 for value in supports if value > 100),
+        "support_mixed_scale": (sum(1 for value in supports if 0 < value < 1)
+                                if any(value > 1 for value in supports) else 0),
+    }
+    if gene_to_species is not None:
+        polytomies = 0
+        for node in internal:
+            if len(node.children) <= 2:
+                continue
+            seen = set()
+            for child in node.children:
+                species = {gene_to_species[name] for name in child.get_leaf_names()}
+                if species & seen:
+                    polytomies += 1
+                    break
+                seen |= species
+        notes["polytomy_duplicated_species"] = polytomies
+    return notes
+
+
+# preflight warnings, one per run: (key, text). {n_trees}, {n_items}, {examples} are filled in.
+TREE_VALUE_WARNINGS = (
+    ("negative_branch_length",
+     "{n_trees} gene tree(s) have {n_items} branch(es) with a negative length (e.g. {examples}); they are "
+     "used as given (root-to-tip distances, rooting scores, midpoint roots). Set them to 0 or re-infer "
+     "the trees."),
+    ("support_above_100",
+     "{n_trees} gene tree(s) have {n_items} support value(s) above 100 (e.g. {examples}); supports are "
+     "read on a 0-100 scale, so these pass every cutoff. Check the internal labels."),
+    ("support_mixed_scale",
+     "{n_trees} gene tree(s) on the 0-100 support scale also hold {n_items} value(s) between 0 and 1 "
+     "(e.g. {examples}); the scale is decided once per tree, so such a value is read as a percentage "
+     "(0.9 = 0.9 %, below usual cutoffs). Put all supports of a tree on one scale "
+     "(e.g. PhyloTracer PhyloSupport_Scaler)."),
+    ("polytomy_duplicated_species",
+     "{n_trees} gene tree(s) have {n_items} polytomous node(s) in which one species occurs in two or more "
+     "child subtrees (e.g. {examples}); every binary resolution of such a node has a duplication, but GDs "
+     "are called only at bifurcating nodes, so possible GDs inside these polytomies are not reported."),
+)
+
 
 def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                       species_tree_species=None, species_tree_path=None,
-                      rooted_metric=None, gene_lengths=None):
+                      rooted_metric=None, gene_lengths=None, notes=None, count_polytomies=False):
     """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``.
 
     ``rooted_metric``: name of a Tree_Comparator metric that needs a rooted tree
     (a root with more than two children is then ``unrooted_gene_tree``).
     ``gene_lengths``: genes of the tree missing from it are returned in
     ``genes_without_length`` (category ``missing_gene_length``; the run is stopped).
+    ``notes``: a dict updated with :func:`note_tree_values` of a usable tree (the
+    polytomy count only with ``count_polytomies`` and a gene to species map).
     """
     if not os.path.exists(tree_path):
         return TreeProblem("tree_file_missing", f"tree file not found: {tree_path}")
@@ -711,6 +801,8 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
             "unrooted_gene_tree",
             UNROOTED_FOR_ROOTED_COMPARISON.format(n=len(tree.children), metric=rooted_metric),
         )
+    if notes is not None:
+        notes.update(note_tree_values(tree, gene_to_species if count_polytomies else None))
     if gene_lengths is not None:
         without = tuple(name for name in names if name not in gene_lengths)
         if without:
@@ -783,6 +875,50 @@ def unmapped_genes_error(unmapped, n_trees_listed: int, imap_path: str, gf_list_
         f"Add the genes to the map, or run again with {SKIP_UNMAPPED_OPTION} to skip these trees "
         "(they are then listed in skipped_trees.tsv)."
     )
+
+
+def check_species_tree_for_comparison(species_tree, species_tree_path, args, gene_to_species, imap_path) -> None:
+    """Tree_Comparator --mode 2: the species tree must be rooted for rooted distances (WD1-11),
+    and species of the map that are not in it are named (WD1-10).
+
+    A root with more than two children is an unrooted tree (ASTRAL writes species trees this
+    way); read as rooted, ``(((A,B),C),D,E)`` gave species_rf 1 to a gene tree that agrees with
+    it. ``--metric mulrf`` without ``--rooted`` compares unrooted splits and accepts it.
+    Polytomies below the root are allowed (RF to a non-binary tree is defined).
+    """
+    metric = getattr(args, "metric", "species_rf") or "species_rf"
+    rooted = metric == "species_rf" or bool(getattr(args, "rooted", False))
+    n_root = len(species_tree.children)
+    if rooted and n_root > 2:
+        raise InputError(
+            f"--input_sps_tree: {species_tree_path}: the root has {n_root} children (an unrooted species tree), "
+            f"but --metric {metric}{' --rooted' if metric != 'species_rf' else ''} compares rooted clusters, so "
+            "the distances would depend on where the file puts the root. Root the species tree (e.g. on the "
+            "outgroup) and run again, or use --metric mulrf without --rooted (unrooted splits)."
+        )
+    if gene_to_species is None:
+        return
+    absent = sorted(set(gene_to_species.values()) - set(species_tree.get_leaf_names()))
+    if absent:
+        logger.warning(
+            "%d species in --input_imap %s are not leaves of the species tree %s: %s%s. Tree_Comparator "
+            "--mode 2 compares each gene tree on the species it shares with the species tree, so genes "
+            "of these species are left out (see column shared_species_count). Species names must match exactly.",
+            len(absent), imap_path, species_tree_path, ", ".join(absent[:UNMAPPED_SHOWN]),
+            f", and {len(absent) - UNMAPPED_SHOWN} more" if len(absent) > UNMAPPED_SHOWN else "",
+        )
+
+
+def warn_tree_values(observed) -> None:
+    """One warning per kind of value counted by :func:`note_tree_values` (``observed``:
+    key -> list of ``(tree_id, count)`` of the trees that hold it)."""
+    for key, text in TREE_VALUE_WARNINGS:
+        trees = observed.get(key)
+        if not trees:
+            continue
+        examples = ", ".join(f"{tree_id} ({count})" for tree_id, count in trees[:5])
+        logger.warning(text.format(n_trees=len(trees), n_items=sum(count for _, count in trees),
+                                   examples=examples + (", ..." if len(trees) > 5 else "")))
 
 
 @dataclass
@@ -872,6 +1008,8 @@ def preflight(args) -> PreflightReport:
                 )
             if tolerated:
                 species_tree_species = None
+        if command == "Tree_Comparator" and str(getattr(args, "mode", "")) == "2":
+            check_species_tree_for_comparison(species_tree, species_tree_path, args, gene_to_species, imap_path)
 
     # alignment list (Hybrid_Tracer): only the list itself is checked here; a
     # family without an alignment is handled by the module (its GDs are skipped)
@@ -902,7 +1040,9 @@ def preflight(args) -> PreflightReport:
         length_path = getattr(args, "input_gene_length", None) if command == "Ortho_Retriever" else None
         gene_lengths = read_gene_lengths(length_path) if length_path else None
         kept, unmapped, without_length = [], [], {}
+        observed = {}
         for line_no, tree_id, tree_path in entries:
+            notes = {}
             problem = inspect_gene_tree(
                 tree_path,
                 gene_to_species=gene_to_species,
@@ -911,12 +1051,17 @@ def preflight(args) -> PreflightReport:
                 species_tree_path=species_tree_path,
                 rooted_metric=rooted_metric,
                 gene_lengths=gene_lengths,
+                notes=notes,
+                count_polytomies=command in COMMANDS_CALLING_GDS,
             )
             if problem is not None and problem.genes_without_length:
                 without_length.update(dict.fromkeys(problem.genes_without_length))
                 problem = None
             if problem is None:
                 kept.append((line_no, tree_id, tree_path))
+                for key, count in notes.items():
+                    if count:
+                        observed.setdefault(key, []).append((tree_id, count))
                 continue
             if problem.unmapped_genes:
                 unmapped.append((line_no, tree_id, tree_path, problem.unmapped_genes))
@@ -939,6 +1084,7 @@ def preflight(args) -> PreflightReport:
                 "mean length of duplicated copies; a missing length would count as 0. Add their lengths and "
                 "run again; nothing was written."
             )
+        warn_tree_values(observed)
         report.n_trees_unmapped = len(unmapped)
         report.n_genes_unmapped = len({gene for *_, genes in unmapped for gene in genes})
         if unmapped:

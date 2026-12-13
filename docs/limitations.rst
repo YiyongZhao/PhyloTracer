@@ -35,6 +35,10 @@ Gene duplications (GD_Detector)
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
   ``--ils_check`` (0.966-1.000 correct on the events it labels, 3-17 % left ``uncertain``).
 - Counts per node depend on the thresholds; report them together.
+- Duplications are called only at bifurcating nodes. A gene-tree polytomy (for example after
+  ``PhyloTree_CollapseExpand``) in which one species occurs in two or more child subtrees, such as
+  ``(A_1,B_1,A_2,B_2)``, holds a duplication in every resolution but gives no GD; the run warns with
+  the number of such nodes (GD_Detector and GD_Loss_Tracker). Polytomies are not resolved.
 
 Loss of duplicated copies (GD_Loss_Tracker)
 -------------------------------------------
@@ -62,6 +66,10 @@ Filters
 - OrthoFilter_LB removes gross contaminants only (about 4x the mean root-to-tip distance: 87-100 %
   found); contaminants at 2x (12-26 %) and 10-fold stretched terminal branches (11-45 %) are mostly
   kept. It can remove true long branches of a lone fast-evolving lineage.
+- Both filters measure from the root (root-to-tip ratios; sister and aunt subtrees) and skip
+  unrooted trees (``unrooted_gene_tree``). Midpoint rooting is not used instead: on the 100 example
+  families it changed the LB removals in 26 families (36 -> 16 genes) compared with the
+  Phylo_Rooter roots.
 - OrthoFilter_Mono removes single misplaced genes well (97-99 %), several misplaced genes of one
   small lineage less often (about 0.3-0.4). Nested clades of several genes are only reported unless
   ``--remove_clusters`` is given.

@@ -26,6 +26,7 @@ from tqdm import tqdm
 from phylotracer.input_checks import (
     extend_skipped_trees,
     record_skipped_tree,
+    skip_if_unrooted,
 )
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
@@ -465,6 +466,8 @@ def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
     visual = context["visual"]
     renamed2gene = context["renamed2gene"]
     tree = read_tree(tree_path)
+    if skip_if_unrooted(tree, tree_id, tree_path, "OrthoFilter_LB"):
+        return
     tree.ladderize()
     tree.resolve_polytomy(recursive=True)
     tree.sort_descendants("support")
