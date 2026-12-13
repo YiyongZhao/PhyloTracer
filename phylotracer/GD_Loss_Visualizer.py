@@ -104,7 +104,7 @@ def parse_node_loss_events(node_events_str: str):
 
 def _read_summary_rows(filepath: str):
     delimiter = "," if str(filepath).lower().endswith(".csv") else "\t"
-    with open(filepath, 'r', newline='') as handle:
+    with open(filepath, 'r', newline='', encoding='utf-8-sig') as handle:
         reader = csv.reader(handle, delimiter=delimiter)
         header = next(reader, [])
         header_idx = {name: idx for idx, name in enumerate(header)}
@@ -151,7 +151,7 @@ def load_loss_events_counts(events_file: str, requested_mode: str | None = None)
     ``(counts, resolved_mode, used)`` like :func:`load_node_summary_counts`.
     """
     requested_mode = normalize_visualizer_mode(requested_mode, default=None)
-    with open(events_file, "r", newline="") as handle:
+    with open(events_file, "r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fieldnames = set(reader.fieldnames or [])
         rows = list(reader)
@@ -197,7 +197,7 @@ def load_node_summary_counts(node_summary_file: str, requested_mode: str | None 
         ``2_0/2_1/1_0/total`` counts.
     """
     requested_mode = normalize_visualizer_mode(requested_mode, default=None)
-    with open(node_summary_file, "r", newline="") as handle:
+    with open(node_summary_file, "r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fieldnames = list(reader.fieldnames or [])
         rows = list(reader)
@@ -492,6 +492,24 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
     return dict(parsimony_counts)
 
 
+def warn_species_not_in_tree(filepath: str, sptree) -> None:
+    """One warning for the rows of ``filepath`` whose species is not a leaf of ``sptree``;
+    their losses cannot be drawn on the tree (WD2-04)."""
+    leaves = set(sptree.get_leaf_names())
+    absent = defaultdict(int)
+    for cols, idx in _read_summary_rows(filepath):
+        species_i = _find_col(idx, 'Species', 'species')
+        if species_i is not None and species_i < len(cols) and cols[species_i] not in leaves:
+            absent[cols[species_i]] += 1
+    if absent:
+        names = sorted(absent)
+        logger.warning(
+            "GD_Loss_Visualizer: %d row(s) of %s name a species that is not a leaf of the species tree and "
+            "are not drawn (e.g. %s%s). Species names must match exactly.",
+            sum(absent.values()), filepath, ", ".join(names[:5]), ", ..." if len(names) > 5 else "",
+        )
+
+
 def format_event_birth_summary(gd_birth_count: int) -> str:
     return f"B={gd_birth_count}"
 
@@ -526,6 +544,7 @@ def visualizer_sptree(
 
     visualizer_mode = infer_visualizer_mode(filepath)
     gd_births, event_loss_data = get_event_stats(filepath)
+    warn_species_not_in_tree(filepath, sptree)
 
     node_loss_source = filepath
     node_loss_counts = {}

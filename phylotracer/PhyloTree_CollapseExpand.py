@@ -60,9 +60,14 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     # per tree); a cutoff strictly between 0 and 1 is read as a fraction.
     scale = infer_support_scale(phylo_tree_copy)
     cutoff = normalize_support_threshold(node_support_value)
+    # The two children of a bifurcating root carry one split (its support is written on
+    # both); collapsing them would make the rooted tree multifurcating at the root, i.e.
+    # unrooted, so they are kept (WD2-01). The children of a multifurcating root are
+    # separate splits and are collapsed like any other node.
+    keep = set(phylo_tree_copy.children) if len(phylo_tree_copy.children) == 2 else set()
     # collect nodes first to avoid mutate-during-traverse (ete3 skips nodes)
     nodes_to_delete = [node for node in phylo_tree_copy.traverse()
-                       if not node.is_leaf() and not node.is_root()
+                       if not node.is_leaf() and not node.is_root() and node not in keep
                        and not get_node_support_percent(node, scale) >= cutoff]  # unknown (NaN) is collapsed
     for node in nodes_to_delete:
         # Move the collapsed branch onto each child so every root-to-tip

@@ -766,7 +766,7 @@ def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny
     the reported mean anchor score, not filtering.
     """
     seen = {}
-    with open(synteny_blocks_path, "r", encoding="utf-8") as handle:
+    with open(synteny_blocks_path, "r", encoding="utf-8-sig") as handle:
         for line_number, raw_line in enumerate(handle, 1):
             line = raw_line.strip()
             if not line or line.startswith("#"):

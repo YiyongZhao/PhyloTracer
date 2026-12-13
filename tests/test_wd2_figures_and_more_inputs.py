@@ -185,7 +185,7 @@ NO_SPECIES_TREE = {"Tree_Visualizer", "TreeTopology_Summarizer"}
 # without a species tree the species names of the map are labels (another name is other valid input);
 # a figure also shows the supports as written
 VALID_FIGURE = {"unknown_species", "species_case_differs", "non_utf8_imap", "support_0_1"}
-KNOWN_G3 = {("Tree_Visualizer", "support_missing_some"): "WD2-02"}
+KNOWN_G3 = {}
 
 
 def _classify(clean, work, proc):
@@ -295,10 +295,7 @@ TABLE_CASES = {
 }
 SAME_EXPECTED = {"crlf", "bom"}
 VALID_TABLE = {"header_only"}  # no rows = nothing to draw; an empty figure is a correct figure
-KNOWN_TABLES = {("GD_Loss_Visualizer", "bom"): "WD2-03", ("Hybrid_Visualizer", "bom"): "WD2-03",
-                ("GD_Loss_Visualizer", "species_not_in_tree"): "WD2-04",
-                ("Hybrid_Visualizer", "unknown_species"): "WD2-04",
-                ("Hybrid_Visualizer", "non_numeric"): "WD2-05"}
+KNOWN_TABLES = {}
 
 
 @needs_pdftoppm
@@ -336,7 +333,6 @@ def test_visualizer_tables_are_not_silent(command, case, tmp_path):
 
 # --- WD2-01: rooted gene tree with a collapsed root -------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="WD2-01")
 def test_collapsing_does_not_turn_a_rooted_tree_into_an_unrooted_one(tmp_path):
     """A rooted gene tree whose two root children have support 80 (a rooted tree repeats the root
     split's support on both children), collapsed at 85: the root then has more than two children,

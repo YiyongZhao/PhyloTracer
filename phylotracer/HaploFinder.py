@@ -93,7 +93,7 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
         gene_dict maps gene_id → [chr, start, end, strand, order]
     """
     data, data_dict, first_line = [], {}, {}
-    with open(fn, "r", encoding="utf-8") as f:
+    with open(fn, "r", encoding="utf-8-sig") as f:
         for line_no, line in enumerate(f, start=1):
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
@@ -136,7 +136,7 @@ def read_lens(fn: str, chrs: Optional[str] = None, option: str = "lens file",
     """
     data, first_line = [], {}
     chrs_lst = set(read_name_list(chrs, chrs_option, "chromosome")) if chrs else None
-    with open(fn, "r", encoding="utf-8") as fp:
+    with open(fn, "r", encoding="utf-8-sig") as fp:
         for line_no, row in enumerate(fp, start=1):
             stripped = row.strip()
             if not stripped or stripped.startswith("#"):
@@ -1432,7 +1432,7 @@ def read_homolog_pair_map(
     homolog_pairs: List[Tuple[str, str]] = []
     first_line = True
 
-    with open(map_path, encoding="utf-8") as handle:
+    with open(map_path, encoding="utf-8-sig") as handle:
         for line_no, raw in enumerate(handle, start=1):
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -2169,7 +2169,7 @@ def split_sequences(
         arh_sub = {}
         gene_col = None
         subgenome_col = None
-        with open(haplofinder_tsv, "r") as fh:
+        with open(haplofinder_tsv, "r", encoding="utf-8-sig") as fh:
             for line in fh:
                 if line.startswith("#"):
                     if line.startswith("# Columns:"):

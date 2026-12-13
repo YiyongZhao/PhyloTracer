@@ -156,7 +156,7 @@ def check_region(option: str, text: str, gff_path: str, species: str) -> Tuple[s
 def species_in_imap(imap_path: str) -> set:
     """Species names (second column) of a gene-to-species map."""
     names = set()
-    with open(imap_path, encoding="utf-8") as handle:
+    with open(imap_path, encoding="utf-8-sig") as handle:
         for line in handle:
             parts = line.strip().split()
             if len(parts) >= 2 and not parts[0].startswith("#"):
