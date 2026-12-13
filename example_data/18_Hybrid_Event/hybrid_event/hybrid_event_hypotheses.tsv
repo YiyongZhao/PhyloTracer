@@ -1,4 +1,4 @@
-rank	hypothesis	class	support	in_confidence_set	composite_loglik	delta_loglik	parameters	parameter_values	description
+rank	hypothesis	class	support	in_support_set	composite_loglik	delta_loglik	parameters	parameter_values	description
 1	allo	allopolyploid_P1xP2	0.990	yes	-474.8353	0.0000	a(P1,X) b(P2,Y) W(PP->dup) c	0.8544,1.327,2.145,1.254	one copy (X) from the P1 lineage, the other (Y) from the P2 lineage; one shared duplication
 2	dip2_2w	no_hybrid_specific_event	0.004	no	-480.3401	-5.5048	a(P2,H) w2(PP->dup2) W1(dup2->dup1) c	0.5649,0.4701,3.258,1.201	no event of H; H sister to P2; copies from two shared duplications
 3	dip1_2w	no_hybrid_specific_event	0.004	no	-482.1967	-7.3613	a(P1,H) w2(PP->dup2) W1(dup2->dup1) c	0.2004,0.6717,3.242,1.202	no event of H; H sister to P1; copies from two shared duplications

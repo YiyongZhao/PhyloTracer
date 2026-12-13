@@ -27,10 +27,11 @@ hypothesis (Nelder-Mead, several starts).
 Support and call. Families (or, with ``--gene_blocks``, blocks of linked families)
 are resampled with replacement ``--n_boot`` times at the fitted parameters; the
 support of a hypothesis is the fraction of resamples in which it has the highest
-composite log-likelihood. The confidence set is the smallest set of hypotheses, in
+composite log-likelihood. The support set is the smallest set of hypotheses, in
 order of support, whose supports add up to at least 0.95. The call is the class of
-the confidence set when all its members belong to one class, otherwise
-"undetermined".
+the support set when all its members belong to one class, otherwise
+"undetermined". (The resamples are not refitted and the set has no coverage
+guarantee, so it is not called a confidence set; Duet R3-31.)
 
 Not identifiable in principle (whatever the number of families):
 - a duplication shared by P1, P2 and H in which P1 and P2 have lost the second copy
@@ -506,7 +507,7 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
     order = sorted(names, key=lambda n: (-sup[n], -cll[n], n))
     conf = set(res["confidence_set"])
     with open(os.path.join(output_dir, "hybrid_event_hypotheses.tsv"), "w") as fh:
-        fh.write("rank\thypothesis\tclass\tsupport\tin_confidence_set\tcomposite_loglik\tdelta_loglik\t"
+        fh.write("rank\thypothesis\tclass\tsupport\tin_support_set\tcomposite_loglik\tdelta_loglik\t"
                  "parameters\tparameter_values\tdescription\n")
         for i, n in enumerate(order, 1):
             h = base_of(n)
@@ -524,7 +525,7 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
             skipped[st] += 1
     with open(os.path.join(output_dir, "hybrid_event_call.txt"), "w") as fh:
         fh.write("call\t%s\n" % res["call"])
-        fh.write("confidence_set\t%s\n" % ",".join(res["confidence_set"]))
+        fh.write("support_set\t%s\t(cumulative support >= %.2f)\n" % (",".join(res["confidence_set"]), SUPPORT_LEVEL))
         fh.write("best_hypothesis\t%s\n" % order[0])
         fh.write("hybrid\t%s\nparent1\t%s\nparent2\t%s\noutgroup\t%s\n" % (
             meta["hybrid"], meta["parent1"], meta["parent2"], meta["outgroup"]))
@@ -547,5 +548,6 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
         fh.write("note\tA duplication shared by P1, P2 and H with the second copy lost in P1 and P2 cannot be told "
                  "apart from an unsampled parent attached at the same point (classes no_hybrid_specific_event and "
                  "one_parent_unsampled).\n")
-    logger.info("Hybrid_Event call: %s (confidence set: %s; %d families)", res["call"],
+    logger.info("Hybrid_Event call: %s (support set, cumulative support >= %.2f: %s; %d families)", res["call"],
+                SUPPORT_LEVEL,
                 ", ".join(res["confidence_set"]), res["n_families"])

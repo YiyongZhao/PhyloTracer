@@ -432,8 +432,8 @@ Hybrid_Event_parser = subparsers.add_parser(
     description='Compare event histories of one candidate hybrid species with two candidate parent species by a composite\n'
                 'likelihood of rooted quintet topologies (two hybrid genes, one gene of each parent, one outgroup gene)\n'
                 'under the multispecies coalescent. Families are selected by copy number, not by duplication nodes.\n'
-                'Output: hypotheses ranked by resampling support, a 95% confidence set and a call, which is\n'
-                '"undetermined" unless the confidence set lies in one class. Gene trees must be rooted, or give --root_species.',
+                'Output: hypotheses ranked by resampling support, the support set (cumulative support >= 0.95)\n'
+                'and a call, which is "undetermined" unless the support set lies in one class. Gene trees must be rooted, or give --root_species.',
     formatter_class=CustomHelpFormatter,
     epilog='Example:\n  PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha '
            '--parents P1a P2a --outgroup_species E --root_species O')

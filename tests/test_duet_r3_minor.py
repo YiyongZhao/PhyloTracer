@@ -302,3 +302,61 @@ def test_r3_29_oriented_descriptions_define_x_and_y():
     assert {_x_sister_lineage(h) for h in ("ghost2", "p2stem")} == {"P2"}
     for h in set(he.DESCRIPTIONS) - set(he.ORIENTED):
         assert "(X)" not in he.DESCRIPTIONS[h]
+
+
+# ---------------------------------------------------------------- R3-31: "support set", not "confidence set"
+
+def test_r3_31_outputs_say_support_set(tmp_path, monkeypatch, he_stub):
+    _he_inputs(tmp_path, HE_TREES)
+    assert _he_cli(monkeypatch, tmp_path, "--n_boot", "100") == 0
+    header = (tmp_path / "out" / "hybrid_event_hypotheses.tsv").read_text().splitlines()[0].split("\t")
+    assert header[4] == "in_support_set"                             # was in_confidence_set
+    call = (tmp_path / "out" / "hybrid_event_call.txt").read_text()
+    assert "support_set\tallo\t(cumulative support >= 0.95)\n" in call
+    assert "confidence" not in call
+
+
+# ---------------------------------------------------------------- Hybrid_Event helpers (fit replaced by a stub)
+
+HE_TREES = {
+    "F1": "((((H_a1,P_a1),(H_b1,Q_a1)),E_a1),O_a1);",
+    "F2": "((((H_a2,P_a2),((H_b2,Q_a2),Q_b2)),E_a2),O_a2);",
+    "F3": "(((H_a3,(P_a3,(H_b3,Q_a3))),E_a3),O_a3);",
+}
+
+
+@pytest.fixture
+def he_stub(monkeypatch):
+    from phylotracer import Hybrid_Event as he
+
+    seen = {}
+
+    def stub(families, labelled=False, blocks=None, **kw):
+        seen.update(families=families)
+        names = [n for n, _, _ in he.hypothesis_list(labelled)]
+        return {"names": names, "cll": {n: 0.0 for n in names},
+                "params": {n: [1.0] * he.NPAR[he.base_of(n)] for n in names},
+                "support": {n: (1.0 if n == names[0] else 0.0) for n in names}, "confidence_set": [names[0]],
+                "call": "undetermined", "n_families": len(families), "n_units": len(families)}
+
+    monkeypatch.setattr(he, "analyse", stub)
+    return seen
+
+
+def _he_inputs(tmp_path, trees):
+    rows, genes = [], set()
+    for fam, nwk in trees.items():
+        (tmp_path / f"{fam}.nwk").write_text(nwk + "\n")
+        rows.append(f"{fam}\t{tmp_path / (fam + '.nwk')}")
+        genes |= set(read_tree(nwk).get_leaf_names())
+    (tmp_path / "gf.txt").write_text("\n".join(rows) + "\n")
+    (tmp_path / "imap.txt").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(genes)))
+    return str(tmp_path / "gf.txt"), str(tmp_path / "imap.txt")
+
+
+def _he_cli(monkeypatch, tmp_path, *extra):
+    from _release_helpers import run_main
+
+    return run_main(monkeypatch, tmp_path, "Hybrid_Event", "--input_GF_list", "gf.txt", "--input_imap", "imap.txt",
+                    "--hybrid", "H", "--parents", "P", "Q", "--outgroup_species", "E", "--root_species", "O",
+                    "--output_dir", "out", *extra)
