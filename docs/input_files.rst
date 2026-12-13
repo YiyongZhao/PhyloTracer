@@ -14,7 +14,8 @@ Two-column tables
 The gene-tree list, the gene-to-species map and the other ``.imap`` files below have exactly two
 columns, separated by a tab (a line without a tab is split on white space). Blank lines are
 ignored, and lines starting with ``#`` in the gene-tree list. A line with fewer or more than two
-columns or an empty column stops the run with a message that names the file and the line.
+columns or an empty column stops the run with a message that names the file and the line. All
+tables may be saved as UTF-8 with a byte-order mark (Excel "CSV UTF-8").
 
 Gene-tree list (``--input_GF_list``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -47,7 +48,9 @@ commands that number the species tree.
 Gene lengths (``Ortho_Retriever --input_gene_length``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``gene_ID<TAB>length`` (bp or amino acids; used only to break ties).
+``gene_ID<TAB>length`` (bp or amino acids; used only to break ties). Every gene of the gene trees
+must be listed (a missing gene is an input error), and all lengths must be on one basis (all CDS
+bp or all protein lengths).
 
 Annotation maps (``Tree_Visualizer --gene_categories``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -68,7 +71,9 @@ Trees
 
 - **Gene trees**: Newick, one per file, leaf names = gene IDs. Support values on internal nodes
   (0-1 or 0-100) are optional; branch lengths are needed by OrthoFilter_LB. Commands that
-  reconcile with the species tree need rooted gene trees (root on Phylo_Rooter first).
+  reconcile with the species tree, OrthoFilter_LB and OrthoFilter_Mono need rooted gene trees
+  (root with Phylo_Rooter first). Phylo_Rooter's EBc score reads a missing branch length as 1, so
+  give all trees of a run with lengths or all without.
 - **Species tree** (``--input_sps_tree``): Newick, leaf names = species of the map. It must be
   strictly bifurcating for Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
   Hybrid_Tracer, HaploFinder and ``Tree_Visualizer --visual_gd``; Tree_Comparator and the other
@@ -90,11 +95,28 @@ get the top colour); empty cells are white. Example:
 Synteny files
 -------------
 
-``Ortho_Retriever --input_synteny_blocks`` and ``HaploFinder --micro_synteny`` read gene pairs
-from MCScanX ``.collinearity`` files, JCVI ``.anchors`` files, WGDI collinearity blocks, or plain
-two-column gene pairs (an optional third column is a score). For Ortho_Retriever the input may also
-be a directory of ``SpeciesA.SpeciesB.anchors`` files. Example:
+PhyloTracer reads synteny but does not compute it. ``Ortho_Retriever --input_synteny_blocks``
+(filtered with ``--synteny_threshold``, default 0.2) and ``HaploFinder --micro_synteny`` read gene
+pairs from MCScanX ``.collinearity`` files (``0-  0:  gene1  gene2  evalue``; the e-value is the
+score), JCVI ``.anchors`` files, WGDI collinearity rows (``gene1 <number> gene2 ...``) or plain
+two-column gene pairs (``gene1 gene2 [score]``). Lines starting with ``#`` are skipped; a pair
+listed twice with different scores gives a warning (the last score is used). Gene IDs must be
+those of the gene trees. For Ortho_Retriever the input may also be a directory of
+``SpeciesA.SpeciesB.anchors`` files, one per species pair. Example:
 ``example_data/14_Ortho_Retriever/collinearity`` (WGDI style).
+
+One recipe per species pair, with MCScanX (BLASTP on proteins works the same way):
+
+.. code-block:: bash
+
+   makeblastdb -in B.cds.fa -dbtype nucl -out B_db
+   blastn -task megablast -query A.cds.fa -db B_db -evalue 1e-10 -max_target_seqs 5 -outfmt 6 > AB.blast
+   cat A.gff B.gff > AB.gff   # 4 columns: chromosome with a species prefix (aa01, bb01), gene, start, end
+   MCScanX AB                 # reads AB.blast and AB.gff, writes AB.collinearity
+
+These BLAST settings were used for the peanut microsynteny figures. Alternative: JCVI
+(``python -m jcvi.compara.catalog ortholog A B --no_strip_names`` from ``A.bed``/``A.cds`` and
+``B.bed``/``B.cds``) writes ``A.B.anchors``.
 
 HaploFinder gene positions and chromosome tables
 ------------------------------------------------
@@ -106,6 +128,15 @@ HaploFinder gene positions and chromosome tables
   IDs). An end before the start stops the run.
 - ``--species_a_lens`` / ``--species_b_lens``: WGDI lens, ``chromosome<TAB>number of genes``. A gene
   order larger than its chromosome's number of genes stops the run (lens of another assembly).
+- Every line is checked: six non-empty columns, integer start and end, a numeric gene order and one
+  set of values per gene; in a lens file a positive number per chromosome and each chromosome once.
+  A malformed line stops the run before the gene-tree step (exit code 2, file and line named).
+  ``--visual_chr_a`` / ``--visual_chr_b``: one chromosome per line; lines starting with ``#`` are
+  ignored; a line with a tab or a list without names is refused.
+- ``--micro_parent2_gff``: the same six-column table for the second parent of the microsynteny plot;
+  no lens file is needed.
+- The strand column must be ``+`` or ``-`` (the microsynteny plot colours genes by it; other values
+  are drawn mid grey).
 
 .. code-block:: text
 
@@ -113,9 +144,11 @@ HaploFinder gene positions and chromosome tables
    chr01   3418                                                             (lens)
 
 Example: ``example_data/17_Haplofinder/arh.gff``, ``arh.lens``. Only chromosomes listed in the lens
-file are drawn.
+file are analysed and drawn: a chromosome missing from it gets projection ``.`` and is not scanned
+for conversion-like zones (a lens file may leave out unplaced scaffolds on purpose).
 
 Outgroup list (``Phylo_Rooter --outgroup``)
 -------------------------------------------
 
-One species per line.
+One species per line (names as in ``--input_imap``); blank lines and lines starting with ``#`` are
+ignored, and a line with a tab stops the run.

@@ -16,8 +16,6 @@ import glob
 import os
 import re
 
-import pytest
-
 from phylotracer.Phylo_Tracer import _parser
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,7 +106,6 @@ def _missing_from_readme():
     return out
 
 
-@pytest.mark.xfail(strict=True, reason="WD1-D1")
 def test_every_option_is_listed_in_its_readme_block():
     assert _missing_from_readme() == []
 
@@ -253,7 +250,6 @@ def _rst_missing_options():
     return out
 
 
-@pytest.mark.xfail(strict=True, reason="WD1-D2")
 def test_every_option_is_named_in_its_rst_section():
     assert _rst_missing_options() == []
 
@@ -314,6 +310,5 @@ def _required_heading_mismatches():
     return out
 
 
-@pytest.mark.xfail(strict=True, reason="WD1-D3")
 def test_readme_required_headings_match_argparse():
     assert _required_heading_mismatches() == []

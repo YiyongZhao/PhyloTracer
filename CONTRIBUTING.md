@@ -13,7 +13,7 @@ Open an issue at https://github.com/YiyongZhao/PhyloTracer/issues with
 1. Fork the repository and create a branch from `main`.
 2. Install the development environment: `pip install -e ".[dev]"`.
 3. Add or update tests in `tests/` for every behaviour you change.
-4. Run `pytest` and `bash example_data/run_all_examples.sh`; bundled example outputs must not change unless the
+4. Run `pytest`, `ruff check .` and `bash example_data/run_all_examples.sh`; bundled example outputs must not change unless the
    change is intended, and then the pull request must say which outputs change and why.
 5. Describe in the pull request what changes for users (options, defaults, output columns) and add a line to `CHANGELOG.md`.
 
@@ -21,7 +21,7 @@ Changes to scientific defaults (thresholds, scoring weights, rooting rules) need
 known answer, compared with the current behaviour.
 
 ## Code style
-Python 3.9 or later; follow the style of the surrounding code; keep outputs deterministic (no unseeded randomness,
+Python 3.12; follow the style of the surrounding code; keep outputs deterministic (no unseeded randomness,
 no dependence on dictionary or file order).
 
 By contributing you agree that your contribution is released under the project's MIT licence and that you will

@@ -99,6 +99,9 @@ PhyloTracer is also available as a Docker image for fully reproducible environme
     # Run PhyloTracer
     docker run --rm -v $(pwd):/data phylotracer --help
 
+The example lists use paths such as ``../01_Phylo_Rooter/...``, so mount the whole
+``example_data/`` folder (or the repository), not a single example folder.
+
 Troubleshooting
 ---------------
 

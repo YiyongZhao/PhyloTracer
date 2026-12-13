@@ -35,10 +35,15 @@ option, the file and the line:
   polytomies;
 - a species is named ``S`` followed by a number (``S1``, ``S12``) and the command
   is one of those listed above (``Tree_Visualizer`` with or without
-  ``--visual_gd``): they name the internal nodes of the species tree ``S0``,
-  ``S1``, ... and would confuse the two. Rename such species;
+  ``--visual_gd``): the numbered species tree (``numed_sptree.nwk``) and the node
+  columns name internal nodes ``S0``, ``S1``, ..., and the two would be confused
+  (Phylo_Rooter refuses such names as well). Rename such species;
 - an option value cannot be used (for example ``Tree_Comparator --mode 2`` without
   ``--input_sps_tree``, or ``GD_Detector --ils_check`` with ``--gdtype_mode strict``).
+
+One warning at the start (the run continues) names species of the species tree
+that are not in ``--input_imap``: no gene is assigned to them, which is often a
+spelling difference. Input tables may carry a UTF-8 byte-order mark.
 
 Skipped trees
 -------------
@@ -54,7 +59,9 @@ line, for example ``Skipped trees: 2 of 40 listed gene trees were skipped
 same counts (``n_trees_skipped_by_category``). A tree is skipped when its file is missing,
 empty or not Newick, when a gene appears twice, when one of its species is not
 in the species tree (commands that reconcile with the species tree), when the
-command cannot use it (for example an unrooted tree in ``GD_Detector``), when an
+command cannot use it (for example an unrooted tree in ``GD_Detector``,
+``OrthoFilter_LB`` or ``OrthoFilter_Mono``; root it first, e.g. with
+``Phylo_Rooter``), when an
 error occurs while it is processed, and, only with
 ``--skip_trees_with_unmapped_genes``, when a gene is not in the gene-to-species
 map. ``HaploFinder`` keeps its earlier behaviour for species that are not in the
@@ -108,9 +115,10 @@ Several processes
 
 ``Phylo_Rooter``, ``Tree_Comparator``, ``PhyloTree_CollapseExpand``,
 ``PhyloSupport_Scaler``, ``BranchLength_NumericConverter``, ``OrthoFilter_LB``,
-``OrthoFilter_Mono``, ``GD_Detector`` and ``GD_Loss_Tracker`` accept ``--threads N``
-(default 1). Each gene tree is processed independently and results are collected in
-the order of the gene-tree list, so all output files are byte-identical for any ``N``.
+``OrthoFilter_Mono``, ``GD_Detector``, ``GD_Loss_Tracker`` and ``Hybrid_Event`` accept
+``--threads N`` (default 1). Each gene tree (Hybrid_Event: each model fit) is processed
+independently and results are collected in input order, so all output files are
+byte-identical for any ``N``.
 ``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The other
 commands run in one process.
 
@@ -120,3 +128,23 @@ Output directory
 Each command writes into its own folder in the current directory (for example
 ``gd_detector/``; the names are given in :doc:`analyze`). ``--output_dir DIR`` writes
 all files directly into ``DIR`` instead.
+
+Row order
+---------
+
+Text outputs do not depend on ``PYTHONHASHSEED`` or ``--threads``: the same input
+gives the same bytes. They do depend on the order of the input, and the content is
+the same after sorting:
+
+- rows and running numbers (GD IDs of GD_Detector and GD_Loss_Tracker, Ortho_Retriever
+  T# numbers, Tree_Comparator mode-1 pairs, TreeTopology_Summarizer ID lists) follow the
+  order of the gene-tree list;
+- gene-tree node names (N#), the gene1/gene2 order of a GD pair, the A/B copies of
+  GD_Loss_Tracker, Hybrid_Tracer event numbers and the order of removed genes in
+  OrthoFilter_LB follow the child order of the Newick files (Phylo_Rooter writes its trees in a
+  canonical child order);
+- species-tree node names (S#, ``numed_sptree.nwk``), the rows of
+  ``gd_loss_node_summary.tsv`` and AXBB/AABX follow the child order of the species tree.
+
+Join tables of different runs on family ID and gene names (GD_Detector and
+GD_Loss_Tracker: ``Tree ID`` + gene-tree node), not on running numbers.
