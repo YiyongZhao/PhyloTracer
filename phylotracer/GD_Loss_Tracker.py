@@ -211,28 +211,6 @@ def infer_loss_node_from_path(path_str: str) -> str:
     return LOSS_TYPE_NA
 
 
-def identify_loss_detail(path_str: str):
-    """Parse one loss path and return node-level copy-loss transitions.
-
-    Returns tuples of ``(node_name, loss_type)`` where ``loss_type`` is one of
-    ``2_0``, ``2_1`` or ``1_0``. The node is the node reached after the copy
-    number decreases.
-    """
-    parsed_steps = parse_loss_path(path_str)
-    if not parsed_steps:
-        return []
-
-    losses = []
-    for idx in range(1, len(parsed_steps)):
-        _, prev_copy = parsed_steps[idx - 1]
-        curr_node, curr_copy = parsed_steps[idx]
-
-        loss_type = classify_copy_transition(prev_copy, curr_copy)
-        if loss_type != LOSS_TYPE_NA:
-            losses.append((curr_node, loss_type))
-    return losses
-
-
 def compute_copy_presence_steps(
     raw_path_str: str,
     display_path_str: str,

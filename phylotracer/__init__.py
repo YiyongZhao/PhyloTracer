@@ -696,19 +696,18 @@ def calculate_deepvar(node_a, node_b) -> int:
         node_b: ete3 node.
 
     Returns:
-        int: Absolute difference in topology-only distances via their LCA.
+        int: Absolute difference of the two nodes' depths (edges from the root);
+        for an ancestor-descendant pair, the number of edges between them.
 
     Assumptions:
         Nodes belong to the same tree.
     """
-    if node_a in node_b.iter_ancestors() or node_b in node_a.iter_ancestors():
-        return node_a.get_distance(node_b, topology_only=True)
+    def depth(node) -> int:
+        return sum(1 for _ in node.iter_ancestors())
 
-    ca = node_a.get_common_ancestor(node_b)
-    return abs(
-        node_a.get_distance(ca, topology_only=True)
-        - node_b.get_distance(ca, topology_only=True)
-    )
+    # |d(a, lca) - d(b, lca)| equals the depth difference for every pair,
+    # including ancestor-descendant pairs (R59-B1).
+    return abs(depth(node_a) - depth(node_b))
 
 
 # =========================

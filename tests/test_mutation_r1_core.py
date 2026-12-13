@@ -17,7 +17,8 @@ from phylotracer import (
     num_tre_node,
 )
 from phylotracer.GD_Detector import _raw_model
-from phylotracer.GD_Loss_Tracker import classify_copy_transition, identify_loss_detail
+from phylotracer.GD_Loss_Tracker import classify_copy_transition
+from phylotracer.GD_Loss_Visualizer import identify_loss_detail
 from phylotracer.gd_ils_check import _type_from_levels, classify_gd_ils_checked
 
 
@@ -61,9 +62,6 @@ def test_calculate_deepvar_unrelated_nodes_is_depth_difference_to_lca():
     assert calculate_deepvar(A, t) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="R59-B1: calculate_deepvar(ancestor, descendant) counts one edge less "
-                                       "than calculate_deepvar(descendant, ancestor) (ete3 topology_only "
-                                       "distance is asymmetric); function unused in the package")
 def test_calculate_deepvar_is_symmetric_for_ancestor_pairs():
     # docstring: |d(a, LCA) - d(b, LCA)|; for R ancestor of A, LCA = R -> |0 - 2| = 2 in both orders
     t = Tree("((A,B)X,C)R;", format=1)
@@ -109,8 +107,7 @@ def test_classify_copy_transition_table(prev, curr, label):
     assert classify_copy_transition(prev, curr) == label
 
 
-def test_identify_loss_detail_of_the_tracker_module():
-    # GD_Loss_Tracker keeps its own copy of identify_loss_detail (GD_Loss_Visualizer has another one).
+def test_identify_loss_detail():
     # S4(2)->S3(2)->S1(1)->S0(0): drops at S1 (2->1) and S0 (1->0); the node is the one reached after the drop
     assert identify_loss_detail("S4(2)->S3(2)->S1(1)->S0(0)->X(0)") == [("S1", "2_1"), ("S0", "1_0")]
     assert identify_loss_detail("S4(2)->S0(0)") == [("S0", "2_0")]
