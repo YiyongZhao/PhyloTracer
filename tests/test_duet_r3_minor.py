@@ -141,3 +141,17 @@ def test_r3_34_gd_support_nan_is_a_usage_error(tmp_path):
             "--input_sps_tree", "sp.nwk", "--gd_support", "nan", "--output_dir", "out")
     assert p.returncode == 2 and "finite" in p.stderr          # was exit 0 with an empty result
     assert not (tmp_path / "out").exists()
+
+
+# ---------------------------------------------------------------- R3-19: --root_mode warning text
+
+def test_r3_19_root_mode_warning_says_what_happens(tmp_path):
+    from _release_helpers import TREE_GD
+
+    write_inputs(tmp_path, {"F": TREE_GD})
+    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--root_mode", "outgroup_first", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    # was "outgroup_first is the only rooting rule since 1.1.0" (trees without an outgroup use EBc)
+    assert "--root_mode is ignored" in p.stderr and "EBc" in p.stderr
+    assert "only rooting rule" not in p.stderr

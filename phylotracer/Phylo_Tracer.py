@@ -603,7 +603,10 @@ def handle_phylo_rooter(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_sps_tree:
         start_time = time.time()
         if cli_args.root_mode == "outgroup_first" and cli_args.weights is None:
-            logger.warning("--root_mode is no longer needed: outgroup_first is the only rooting rule since 1.1.0.")
+            logger.warning(
+                "--root_mode is ignored (removed in 1.1.0; --root_mode outgroup_first is still accepted so that "
+                "old scripts run, and changes nothing). Phylo_Rooter roots a tree on its outgroup branch at the "
+                "species-tree root, every other tree by the EBc score learned from the trees of the run (see README).")
         elif cli_args.root_mode is not None or cli_args.weights is not None:
             raise InputError(
                 "Phylo_Rooter: the composite score (--root_mode composite / score, --weights) was removed in 1.1.0; "
