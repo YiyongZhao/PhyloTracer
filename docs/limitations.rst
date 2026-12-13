@@ -24,6 +24,11 @@ Rooting (Phylo_Rooter)
   trees spanning the species-tree root with a clean root branch use the outgroup rules, which root
   a WGD shared with the sister lineage (sister kept one copy) correctly in only 0.094 of such
   families.
+- Trees rooted by EBc (no outgroup branch at the species-tree root) depend on the other trees of the
+  run: the rates and weights are learned from the trees of one run, split into halves by sorted tree
+  ID. Adding, removing or renaming families can move some roots (1 of 190 EBc-rooted trees changed
+  when only the tree IDs of a 300-tree run were changed). Root all families of a study in one run and
+  keep the tree IDs; trees rooted on their outgroup are not affected.
 - Accuracy was measured on simulated families with a known, correct species tree; real data with a
   possibly wrong species tree will be rooted less accurately.
 - Without branch lengths the EBc clock term measures node depth (every branch is read as length 1):
@@ -41,6 +46,19 @@ Gene duplications (GD_Detector)
   events at strong incomplete lineage sorting). WGD events at the exact node: 0.34-0.82.
 - With ``--deepvar 1`` only 9-44 % of families carrying a simulated WGD reported an event at the WGD
   node. Raising it adds true duplications and tree-error duplications.
+- An allopolyploid duplication maps to the last common ancestor of the hybrid and both parents. When
+  the hybrid lineage sits two or more species-tree levels below that node, the default
+  ``--deepvar 1`` drops it. In one simulated design (pre-registered test, 2026-12-13: six-species
+  clade with a two-species hybrid lineage two levels below that node) the defaults found allopolyploid
+  duplications at that node in 30 of 60 replicates (203 events); ``--deepvar 2`` found them in all 60
+  (5,131 events) but also raised the duplications that no simulated duplication explains from 9,127
+  to 14,250 in the 120 replicates without an allopolyploid origin. Relaxed settings find these
+  duplications but place them at the parents' ancestor (next item).
+- When an allopolyploid duplication is detected (relaxed ``--deepvar`` / ``--dup_species_num``), it
+  is placed at the last common ancestor of the hybrid and its parents and typed like a WGD in that
+  ancestor followed by loss on one side (for example AABX); GD_Loss_Tracker then infers losses that
+  never happened. A duplication there in a clade with a candidate polyploid is not evidence of a WGD
+  in the parents' ancestor; test the origin with Hybrid_Event.
 - Not detectable: duplications followed by complementary loss (no species keeps both copies), and
   duplications shared by fewer than ``--dup_species_num`` species.
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
@@ -58,6 +76,9 @@ Loss of duplicated copies (GD_Loss_Tracker)
   counting the genes of each species gave precision 1.000, recall 0.994. Use gene counts to decide
   whether a species lost a copy.
 - Which copy was lost (A or B) was right about half of the time under incomplete lineage sorting.
+- Losses inferred after an allopolyploid duplication are false: such a duplication is placed at the
+  last common ancestor of the hybrid and its parents and read as a WGD there followed by loss on one
+  side (see GD_Detector above). Test the origin of a candidate polyploid with Hybrid_Event first.
 - By default species absent from the whole family are classified (``Species in family`` = ``no``);
   with incomplete genomes or transcriptomes use ``--no-include_unobserved_species``.
 
@@ -139,6 +160,12 @@ Hybridization (Hybrid_Tracer)
   these histories; read any allopolyploid signal from gene-tree topologies, including Hybrid_Tracer
   calls, with introgression as the alternative. Hybrid_Event returned ``undetermined`` in these
   cases (one replicate per case, descriptive).
+- A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
+  allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
+  20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
+  (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in
+  35/60 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two
+  introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
 
 Origin of a candidate polyploid (Hybrid_Event)
 ----------------------------------------------
@@ -168,9 +195,14 @@ families that pass the copy-number rule. Known limits:
   (up to 8 log-likelihood units); calls with support near 0.95 can change between runs of different
   implementations. An independent implementation of the likelihood gave the same call in 587 of 600
   analyses (0.978; the pre-registered bar of 0.98 was not met).
+- **Fitted values are not branch-length estimates.** The fitted parameter values in
+  ``hybrid_event_hypotheses.tsv`` are not branch-length estimates: every hypothesis contains one
+  duplication shared by the two copies, some histories (for example an allopolyploid without an older
+  shared duplication) lie outside every hypothesis's parameter family, and fitted lengths can sit at
+  their bounds. Read the ranking and the call, not the lengths.
 - **Copy number.** Families with more than ``--max_copies`` (default 4) genes of H, a parent or the
   outgroup are skipped, because the number of quintets is the product of the copy numbers. In peanut
-  this skipped about 3,200 of 10,000 families.
+  3,232 of the 7,440 families with at least one quintet (43 %) were skipped.
 
 HaploFinder
 -----------

@@ -114,6 +114,27 @@
 - **OrthoFilter_LB: RRBR bound (Duet R3-21).** RRBR is at most n_leaves - 1, so the default
   `--rrbr_cutoff 5` cannot remove a tip in trees with 6 or fewer leaves; the unvalidated advice to
   relax the cutoff to 8-10 (or tighten it to 3) was removed from the help text and README.
+- **Phylo_Rooter: EBc roots depend on the run (Duet R3-17).** Rates and weights are learned from the
+  trees of one run, split into halves by sorted tree ID, so adding, removing or renaming families can
+  move some EBc roots (1 of 190 changed when only the tree IDs of a 300-tree run were changed). Root
+  all families of a study in one run and keep the tree IDs; outgroup roots are not affected.
+- **Hybrid_Event fitted lengths (Duet R3-30)** in `hybrid_event_hypotheses.tsv` are not branch-length
+  estimates (one shared duplication in every hypothesis, histories outside every parameter family,
+  values at their bounds); read the ranking and the call.
+- **Allopolyploid duplications in GD_Detector and GD_Loss_Tracker (watchdog folder 81 M2).** With the
+  default `--deepvar 1` an allopolyploid duplication is dropped when the hybrid lineage sits two or
+  more levels below the last common ancestor of the hybrid and its parents (simulation, folder 76:
+  found in 30 of 60 replicates; `--deepvar 2`: all 60, with more duplications that no simulated
+  duplication explains). When detected it is placed at that ancestor and typed like a WGD there with
+  loss on one side, and GD_Loss_Tracker infers losses that never happened; test the origin with
+  Hybrid_Event.
+- **Hybrid_Tracer: third simulation test (folder 76).** At the defaults, calls in 68/120 (six-species
+  clade) and 70/120 (three-species clade) replicates without an allopolyploid origin, the true hybrid
+  in 35/60 and 38/60 with one, a wrong hybrid in 32 and 5 of these 60; introgression scenarios gave
+  calls in 19-20 of 20 replicates (docs/limitations.rst).
+- Number corrections (Duet R3-37, watchdog folder 81): WGD events at the exact node 0.34-0.82 in the
+  README (as in the docs); Hybrid_Event `--max_copies` in peanut skipped 3,232 of the 7,440 families
+  with at least one quintet.
 
 ## 1.1.0
 
@@ -259,8 +280,9 @@ Behaviour changes users must know:
   more species).
 
 ### Removed
-- Phylo_Rooter six-criterion composite score with `--root_mode` and `--weights` (refused with a
-  message). In a pre-registered held-out test (1,600 simulated families) it was less accurate than
+- Phylo_Rooter six-criterion composite score: `--weights` and `--root_mode composite` / `score` are
+  refused with a message; `--root_mode outgroup_first` is accepted with a warning and changes nothing,
+  so 1.0 scripts keep working. In a pre-registered held-out test (1,600 simulated families) it was less accurate than
   outgroup rooting in every tested class (0.57-0.67 vs 0.74-0.77 correctly rooted; 0.69-0.71 with re-fitted weights).
 - Command names `MulRF_Distance` and `SpeciesCluster_Distance` (use `Tree_Comparator`).
 - HaploFinder `--cluster_file`, `--n_permutations`, `--p_threshold` (they had no effect).

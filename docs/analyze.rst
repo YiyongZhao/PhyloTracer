@@ -138,12 +138,16 @@ overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the
 
 Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
-The options ``--root_mode`` and ``--weights`` of earlier versions were removed and are refused.
+The composite score of earlier versions was removed: ``--weights`` and ``--root_mode composite`` /
+``score`` are refused; ``--root_mode outgroup_first`` is accepted with a warning and changes nothing,
+so 1.0 scripts keep working.
 
 **Outputs** (in ``rooted_trees/``).
 
 - ``<family_ID>.nwk``: the rooted tree. A polytomy left in the rooted tree is resolved
-  arbitrarily (inserted splits: support 0, length 0; a warning gives the number of trees).
+  arbitrarily (inserted splits: support 0, length 0; a warning gives the number of trees). An EBc
+  root depends on the other trees of the run (rates and weights are learned from them; see
+  :doc:`limitations`): root all families of a study in one run and keep the tree IDs.
 - ``stat_matrix.csv``: one row per input tree, sorted by tree ID. ``Tree`` (tree ID followed
   by ``_1``), ``root_method`` (``outgroup``, ``ebc``, ``outgroup_rule``, ``duplication_loss``,
   ``kept_input_root`` / ``midpoint_skipped`` = one species or at most three genes without an outgroup
@@ -1300,6 +1304,13 @@ on the same gene trees: calls in 19/20 instead of 15/20 replicates with and 20/5
 19/20 and 21/50 instead of 19/20 and 19/50 for a three-species clade (one hybrid species). The
 relaxed settings trade specificity for sensitivity; the defaults are unchanged.
 
+A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
+allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
+20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
+(three-species clade) replicates without an allopolyploid origin; the true hybrid was named in 35/60
+and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two introgression
+scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
+
 
 Hybrid_Event
 ~~~~~~~~~~~~
@@ -1393,7 +1404,8 @@ Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_wit
 
 **Outputs.** ``hybrid_event_call.txt`` (call, confidence set, best hypothesis, families used and
 skipped, bootstrap; a ``warning`` line below 20 resampling units, i.e. used families or ``--gene_blocks`` blocks, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
-in_confidence_set, composite_loglik, delta_loglik, fitted lengths, description),
+in_confidence_set, composite_loglik, delta_loglik, fitted lengths, description; the fitted lengths are
+not branch-length estimates, see :doc:`limitations`),
 ``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
 
 **Tested.** Pre-registered simulation test (15 histories x 20 replicates x 1,000 families; true and
