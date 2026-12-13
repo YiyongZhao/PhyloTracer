@@ -27,6 +27,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from phylotracer import (
+    _root_edge_support,
     get_species_list,
     get_species_set,
     is_rooted,
@@ -236,9 +237,10 @@ def _unroot_keep_lengths(tree: object) -> object:
     a, b = tree.children
     inner, other = (a, b) if not a.is_leaf() else (b, a)
     other.dist += inner.dist
-    # the merged edge keeps a support label that sat on either root child
+    # the merged edge keeps a support label that sat on either root child; an
+    # unknown (NaN) side is ignored, whichever child comes first (Duet R3-01)
     if not other.is_leaf():
-        other.support = max(other.support, inner.support)
+        other.support = _root_edge_support((other, inner))
     inner.delete(preserve_branch_length=False)
     return tree
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Phylo_Rooter: support of the former root edge (Duet R3-01).** When the input root is removed, the
+  two root branches become one edge. Its support was `max` of the two root children, which depended on
+  their order when one of them had no label (unknown support): `((A,B)95,(C,D));` gave an unknown
+  support, `((C,D),(A,B)95);` gave 95. The labelled value is now used in both orders (the same rule
+  as the root-edge support elsewhere); with two labels the larger one, with none it stays unknown.
+
 ## 1.1.0
 
 Net change from 1.0.x. Many commands give different (corrected) results and several output
