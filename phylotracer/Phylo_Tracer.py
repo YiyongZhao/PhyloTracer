@@ -430,6 +430,7 @@ Hybrid_Event_parser.add_argument('--outgroup_species', metavar='SPECIES', requir
 Hybrid_Event_parser.add_argument('--root_species', metavar='SPECIES', default=None, help='Root every gene tree on the genes of this species (they must form one clade; otherwise the family is skipped). Default: the trees are used as rooted')
 Hybrid_Event_parser.add_argument('--subgenome_labels', metavar='FILE', default=None, help='gene_id<TAB>label for genes of --hybrid, exactly two label values (e.g. subgenomes from synteny). Only pairs of hybrid genes with different labels are used and the labels are kept in the topology')
 Hybrid_Event_parser.add_argument('--gene_blocks', metavar='FILE', default=None, help='gene_id<TAB>block_id (e.g. synteny blocks). A family is put in the block of its first hybrid gene and blocks are resampled as units, so that linked families do not count as independent. Default: families are resampled')
+Hybrid_Event_parser.add_argument('--max_copies', metavar='INT', type=bounded_int(2), default=4, help='Skip families with more than INT genes of the hybrid, of either parent or of the outgroup (large families hold older duplications the hypotheses do not model, and their quintets grow as the product of the copy numbers), default = 4')
 Hybrid_Event_parser.add_argument('--n_boot', metavar='INT', type=bounded_int(100), default=500, help='Number of resamples for the support values, default = 500')
 Hybrid_Event_parser.add_argument('--seed', metavar='INT', type=bounded_int(0), default=1, help='Random seed (optimiser starts and resampling), default = 1')
 Hybrid_Event_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes (one hypothesis each), default = 1. The output files are byte-identical for any value')
@@ -1093,6 +1094,7 @@ def handle_hybrid_event(cli_args):
         root_species=cli_args.root_species,
         subgenome_labels=cli_args.subgenome_labels,
         gene_blocks=cli_args.gene_blocks,
+        max_copies=cli_args.max_copies,
         n_boot=cli_args.n_boot,
         seed=cli_args.seed,
         threads=cli_args.threads,

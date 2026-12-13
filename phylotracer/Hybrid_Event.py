@@ -261,7 +261,8 @@ def _root(tree, gene2sp, root_species):
     return tree, None
 
 
-def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species=None, labels=None):
+def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species=None, labels=None,
+                    max_copies=None):
     """(list of repr(topology) of all quintets, None) or ([], reason)."""
     tree, why = _root(tree, gene2sp, root_species)
     if tree is None:
@@ -275,6 +276,9 @@ def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_spec
     if len(hs) < 2 or not by[parent1] or not by[parent2] or not by[outgroup]:
         return [], "copy number (needs >= 2 %s%s genes and >= 1 gene of each parent and the outgroup)" % (
             hybrid, " labelled" if labels is not None else "")
+    if max_copies is not None and max(len(by[hybrid]), len(by[parent1]), len(by[parent2]),
+                                      len(by[outgroup])) > max_copies:
+        return [], "copy number above --max_copies (%d)" % max_copies
     if any(len(n.children) > 2 for n in tree.traverse()):
         return [], "polytomy"
     full = _to_tuple(tree)
@@ -410,7 +414,7 @@ def _read_blocks(path):
 
 
 def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_dir, root_species=None,
-                      subgenome_labels=None, gene_blocks=None, n_boot=500, seed=1, threads=1):
+                      subgenome_labels=None, gene_blocks=None, max_copies=4, n_boot=500, seed=1, threads=1):
     names = [hybrid, parent1, parent2, outgroup]
     if len(set(names)) != len(names):
         raise InputError("Hybrid_Event: --hybrid, --parents and --outgroup_species must be four different species")
@@ -436,7 +440,8 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
         if unmapped:
             raise InputError(f"Hybrid_Event: tree {fam} ({path}) has genes missing from --input_imap: "
                              f"{', '.join(unmapped[:5])}")
-        q, why = family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species, labels)
+        q, why = family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species, labels,
+                                 max_copies)
         if q:
             families[fam] = q
             status[fam] = ("used", len(q))

@@ -103,6 +103,14 @@ def test_copy_number_and_polytomy_skips():
     assert q == [] and why == "polytomy"
 
 
+def test_max_copies_skips_large_families():
+    t = _tree("((((H_1,P_1),(H_2,Q_1)),((H_3,Q_2),E_1)),O_1);")
+    q, why = he.family_quintets(t, G2S, "H", "P", "Q", "E", root_species="O", max_copies=2)
+    assert q == [] and why.startswith("copy number above --max_copies")
+    q, why = he.family_quintets(t, G2S, "H", "P", "Q", "E", root_species="O", max_copies=3)
+    assert why is None and len(q) == 6
+
+
 def test_root_species_must_be_monophyletic():
     g2s = dict(G2S, O_2="O")
     t = _tree("((((H_1,P_1),O_2),(H_2,Q_1)),(E_1,O_1));")
