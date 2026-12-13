@@ -155,3 +155,16 @@ def test_r3_19_root_mode_warning_says_what_happens(tmp_path):
     # was "outgroup_first is the only rooting rule since 1.1.0" (trees without an outgroup use EBc)
     assert "--root_mode is ignored" in p.stderr and "EBc" in p.stderr
     assert "only rooting rule" not in p.stderr
+
+
+# ---------------------------------------------------------------- watchdog 81 m2: --outgroup checked against the species tree
+
+@pytest.mark.parametrize("outgroup, warned", [("D", True), ("E", False), ("A\nE", True)])
+def test_m2_rooter_outgroup_not_at_the_species_tree_root_is_warned(tmp_path, outgroup, warned):
+    write_inputs(tmp_path, {"F": "((((A_1:1,B_1:1)90:1,C_1:1)90:1,D_1:1)90:1,E_1:1);"},
+                 species_tree="((((A,B),C),D),E);")
+    (tmp_path / "out.txt").write_text(outgroup + "\n")
+    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--outgroup", "out.txt", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert ("not one side of the species-tree root" in p.stderr) is warned   # was never warned

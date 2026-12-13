@@ -627,6 +627,21 @@ def handle_phylo_rooter(cli_args):
             if missing:
                 raise InputError("--outgroup: species not in the species tree: " + ", ".join(missing[:10]))
             manual_outgroup = set(ids.values())
+            # watchdog 81, m2: an outgroup that is not whole clades at the species-tree root (e.g. an ingroup
+            # species) roots the trees against the species tree without any message
+            leaves = set(renamed_sptree.get_leaf_names())
+            at_root = set()
+            for child in renamed_sptree.children:
+                side = set(child.get_leaf_names())
+                if side <= manual_outgroup:
+                    at_root |= side
+            if at_root != manual_outgroup or manual_outgroup >= leaves:
+                logger.warning(
+                    "--outgroup %s: the species %s are not one side of the species-tree root; trees that contain "
+                    "them are rooted on them anyway, so these roots disagree with the species tree (and "
+                    "outgroup_conflict does not flag it). Give the species of one side of the species-tree root.",
+                    cli_args.outgroup, ", ".join(sorted(names)[:10]),
+                )
         root_main(
             tre_dic,
             gene2new_named_gene_dic,
