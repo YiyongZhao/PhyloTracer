@@ -609,6 +609,8 @@ Usage:
 
 Injection test: one gene moved into another lineage was removed in 97-99 % of cases whatever the host lineage size, against 0-53 % for the purity rule, which removes a single misplaced gene only when the host lineage has 9-18 genes. Several misplaced genes in one small lineage are found less often (about 0.3-0.4).
 
+**Before hybridization analyses.** A gene that sits inside another lineage can also be a real copy of a hybrid: an allopolyploid copy inherited from a parent inside that lineage. When the hybrid lineage has a single gene on that side (one species, or the other species lost the copy), `--method nested` removes it like a contaminant (toy trees: a single hybrid gene nested in a subclade of the parental lineage was removed; a hybrid copy sister to the whole parental lineage, or a nested hybrid clade of several genes, was kept). Do not filter trees for Hybrid_Tracer, Hybrid_Event or HaploFinder with `--method nested`, or check `delete_gene/` for genes of the candidate hybrid first.
+
 **Legacy rule (`--method purity`):** the dominant-lineage purity rule of earlier versions with a removal cap; it depends on the size of the host lineage and is not recommended. Its scoring is described in [docs/analyze.rst](docs/analyze.rst) (OrthoFilter_Mono).
 
 ```

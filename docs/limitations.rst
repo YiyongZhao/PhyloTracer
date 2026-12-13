@@ -76,6 +76,10 @@ Filters
 - OrthoFilter_Mono removes single misplaced genes well (97-99 %), several misplaced genes of one
   small lineage less often (about 0.3-0.4). Nested clades of several genes are only reported unless
   ``--remove_clusters`` is given.
+- OrthoFilter_Mono (``--method nested``) cannot tell a single misplaced gene from a hybrid copy
+  inherited from a parent inside another lineage: such a copy is removed when the hybrid lineage has
+  one gene on that side. Do not use it on trees meant for hybridization analyses, or check
+  ``delete_gene/`` for genes of the candidate hybrid first.
 
 Orthologs (Ortho_Retriever)
 ---------------------------
