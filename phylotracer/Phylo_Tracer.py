@@ -481,7 +481,7 @@ haplofinder_parser.add_argument('--micro_parent2_region', metavar='CHR:START-END
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
     'Phylo_Rooter', 'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
-    'Hybrid_Tracer', 'HaploFinder',
+    'Hybrid_Tracer', 'HaploFinder', 'Hybrid_Event',
 )
 for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
     subparsers.choices[_command_name].add_argument(
