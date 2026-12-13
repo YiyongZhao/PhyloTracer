@@ -7,18 +7,21 @@ stated otherwise; details are in the module sections of :doc:`analyze`.
 Rooting (Phylo_Rooter)
 ----------------------
 
-- Simulated families with whole-genome duplications (three simulators, IQ-TREE trees,
-  5_revision/45): 0.894 correctly rooted (release 1.1.0: 0.803). Families without outgroup genes
-  and with a visible WGD: 0.769-0.920 (1.1.0: 0.363-0.450).
+- Simulated families with whole-genome duplications (three simulators, IQ-TREE trees): 0.894
+  correctly rooted (outgroup rules alone: 0.803). Families without outgroup genes and with a visible
+  WGD: 0.769-0.920 (outgroup rules: 0.363-0.450).
 - A clean branch to the outgroup at the species-tree root is always used. Where the true root is
   elsewhere (incomplete lineage sorting, an old duplication followed by loss of an outgroup copy)
-  the root is wrong; these trees cannot be recognised from the input.
+  the root is wrong; these trees cannot be recognised from the input. In simulation they were
+  1.5-44 % of the trees, more with higher duplication-loss rates.
 - Roots chosen by the EBc score (``root_method`` = ``ebc``) with ``score_gap`` below 0.5 were right
   in only 0.48 of simulated trees (2 or more: 0.95-1.00). Check them before dating duplications.
 - The score is learned from the run: about 200 families per run were tested; runs with fewer than 20
-  trees spanning the species-tree root with a clean root branch use the 1.1.0 rules, which root
+  trees spanning the species-tree root with a clean root branch use the outgroup rules, which root
   a WGD shared with the sister lineage (sister kept one copy) correctly in only 0.094 of such
   families.
+- Accuracy was measured on simulated families with a known, correct species tree; real data with a
+  possibly wrong species tree will be rooted less accurately.
 - All commands that reconcile gene trees with the species tree inherit rooting errors.
 
 Gene duplications (GD_Detector)
@@ -85,12 +88,25 @@ Topology summary (TreeTopology_Summarizer)
 
 - Relative topology groups are a greedy assignment; do not read their sizes as topology frequencies.
 
+Row order and node labels
+-------------------------
+
+- Output rows and running numbers follow the order of the gene-tree list; gene-tree node names
+  (N#), gene1/gene2 and the A/B copies of GD_Loss_Tracker follow the child order of the Newick
+  files; species-tree node names (S#) and AXBB/AABX follow the child order of the species tree.
+  The content is the same after sorting; compare runs by family ID and gene names (see
+  :doc:`run_behaviour`).
+
 Hybridization (Hybrid_Tracer)
 -----------------------------
 
 - Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
+- Counting which candidate parent is sister to each duplicated copy, as an un-anchored species-level
+  count (not tied to a duplication node), was tested as a test of hybrid origin and is not
+  provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
+  sorting and after introgression. Hybrid_Event models these cases.
 
 Origin of a candidate polyploid (Hybrid_Event)
 ----------------------------------------------
@@ -117,7 +133,8 @@ families that pass the copy-number rule. Known limits:
   (IQ-TREE trees) did not raise the error rate in the test.
 - **Local optima.** In 0.3 % of fits the optimizer (Nelder-Mead, 6 starts) stopped in a worse optimum
   (up to 8 log-likelihood units); calls with support near 0.95 can change between runs of different
-  implementations.
+  implementations. An independent implementation of the likelihood gave the same call in 587 of 600
+  analyses (0.978; the pre-registered bar of 0.98 was not met).
 - **Copy number.** Families with more than ``--max_copies`` (default 4) genes of H, a parent or the
   outgroup are skipped, because the number of quintets is the product of the copy numbers. In peanut
   this skipped about 3,200 of 10,000 families.
@@ -133,13 +150,16 @@ HaploFinder
   are not scanned.
 - Microsynteny showcase figures are the cleanest windows (top 0.2 %); the genome-wide median colour
   purity was 0.750.
+- Subgenome assignment: with a chromosome-level assembly whose chromosomes are labelled by
+  subgenome, chromosome position is more accurate. Peanut (SNP truth): HaploFinder called 56 % of
+  genes, 92.7 % correctly; position 97.5 % on all genes. Held-out simulation: HaploFinder plus
+  position fallback 1.2-3.1 points below position; better only when homoeologous exchanges move
+  more than about 2-5 % of genes. Without chromosome labels it was not better than the progenitor
+  with the higher sequence identity (3-5 points lower over all genes).
 - Subgenome assignment needs the progenitor (parental) lineages in the gene trees. After an ancient
-  WGD whose progenitors are extinct there is no A/B signal to assign; differences in gene retention
-  between subgenomes did not give a better assignment than taking the larger block as dominant.
-
-.. TODO 46: add the subgenome-assignment accuracy from 5_revision/46_subgenome_tree_synteny
-   OUTCOME.md (and the 40 result: chromosome position was more accurate with labelled
-   chromosome-level assemblies).
+  WGD whose progenitors are extinct, red/blue pair counts per block separate the subgenomes only
+  when one progenitor is clearly closer to the reference and incomplete lineage sorting is low;
+  differences in gene retention between subgenomes did not assign subgenomes.
 
 Visualizers
 -----------

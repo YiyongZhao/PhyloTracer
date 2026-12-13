@@ -66,6 +66,10 @@ examples in `example_data/` are real data but come in one size each.
 
 ## Results
 
+These numbers were measured with the code of commit fd8a82be. Phylo_Rooter (now rooted by outgroup
+branch or EBc score) and Ortho_Retriever (each tree now read once) were changed afterwards; their times
+below were not re-measured.
+
 All 400 runs finished with exit code 0 except 7 Phylo_Rooter runs stopped at the 3 h limit
 (1000 tips x 100 and 200 trees with 1 thread; 2000 tips x 50, 100, 200 trees with 1 thread;
 2000 tips x 100 and 200 trees with 8 threads).
