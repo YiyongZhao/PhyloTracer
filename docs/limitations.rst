@@ -80,7 +80,7 @@ Filters
 Orthologs (Ortho_Retriever)
 ---------------------------
 
-- Recall 0.675 at precision 0.978 on simulated WGD families (OrthoSNAP: 0.333 / 0.968).
+- Recall 0.674 at precision 0.977 on simulated WGD families (OrthoSNAP: 0.333 / 0.968).
 - The synteny filter keeps or drops whole groups; at the default 0.2 it barely changed precision.
 
 Topology summary (TreeTopology_Summarizer)

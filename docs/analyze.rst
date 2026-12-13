@@ -843,8 +843,8 @@ Also accepts ``--output_dir`` (default ``ortho_retriever/``) and
 - ``skipped_trees.tsv``: a tree with a single gene is listed with category ``single_species``.
 
 **Tested limits.** On simulated families with one whole-genome duplication (IQ-TREE trees),
-compared family by family with OrthoSNAP (``-o 4``): gene-pair precision 0.978 vs 0.968, recall
-0.675 vs 0.333. The synteny filter keeps or drops a whole group by its pair fraction: it cannot
+compared family by family with OrthoSNAP (``-o 4``): gene-pair precision 0.977 vs 0.968, recall
+0.674 vs 0.333. The synteny filter keeps or drops a whole group by its pair fraction: it cannot
 remove a single non-syntenic gene, and at the default 0.2 it barely changed precision (0.9585
 without, 0.9588 with the filter; 369 of 399 groups holding a planted non-syntenic gene passed).
 Every gene of the trees needs a length: a gene missing from ``--input_gene_length`` stops the
