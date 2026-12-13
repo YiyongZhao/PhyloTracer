@@ -45,6 +45,10 @@ FILE_OPTIONS = (
     ("visual_chr_b", "--visual_chr_b"),
     ("micro_parent2_gff", "--micro_parent2_gff"),
     ("input_synteny_blocks", "--input_synteny_blocks"),
+    # added after Duet R3-35 (run_info.json lacked them although the docs say "every input file")
+    ("outgroup", "--outgroup"),                    # Phylo_Rooter species list
+    ("subgenome_labels", "--subgenome_labels"),    # Hybrid_Event
+    ("gene_blocks", "--gene_blocks"),              # Hybrid_Event
 )
 # options that name a two-column list of files (argparse attribute of the user's file, option)
 LIST_OPTIONS = (

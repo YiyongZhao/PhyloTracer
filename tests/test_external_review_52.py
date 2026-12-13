@@ -133,11 +133,12 @@ def test_missing_support_is_unknown_not_one():
     assert not support_passes(t, 50, 1.0)
 
 
-def test_missing_inner_support_never_passes(caplog):
+def test_missing_inner_support_passes_no_positive_cutoff(caplog):
     t = read_tree("(((A,B),C)0.9,(D,E)0.9);")
     ab = t.get_common_ancestor("A", "B")
     assert math.isnan(get_node_support(ab, 1.0))
-    assert not support_passes(ab, 0, 1.0)
+    assert not support_passes(ab, 0.01, 1.0) and not support_passes(ab, 50, 1.0)
+    assert support_passes(ab, 0, 1.0)              # cutoff 0 = no filter (watchdog 81 M1)
     assert "1 internal node(s) have no support value" in caplog.text
 
 
@@ -204,7 +205,8 @@ def test_ortho_retriever_tie_does_not_depend_on_child_order(tmp_path):
         outs.append(open(d / "out" / "ortho_retriever_summary.txt").read())
     # b2485e6e: the first-written copy (A_1,B_1 in a, A_2,B_2 in b) went with C_1
     assert outs[0] == outs[1]
-    assert "f1_T1_3\t(C_1:1,(A_1:1,B_1:1)1:2);" in outs[0]
+    # the input has no supports, so none is written (Duet R3-20; was "(A_1:1,B_1:1)1:2")
+    assert "f1_T1_3\t(C_1:1,(A_1:1,B_1:1):2);" in outs[0]
 
 
 def test_sister_subclade_tie_does_not_depend_on_child_order():

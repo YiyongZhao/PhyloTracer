@@ -7,6 +7,7 @@ hybridization analyses, and visualization workflows.
 """
 
 import argparse
+import math
 import logging
 import os
 import sys
@@ -165,9 +166,15 @@ def bounded_int(min_value: int = None, max_value: int = None):
 
 
 def bounded_float(min_value: float = None, max_value: float = None):
-    """Create an argparse float type with inclusive bounds."""
+    """Create an argparse float type with inclusive bounds; nan and inf are refused.
+
+    ``float("nan")`` passed both bound checks (every comparison with nan is false), so
+    ``--gd_support nan`` ran and returned an empty result with exit 0 (Duet R3-34).
+    """
     def _validator(value: str) -> float:
         parsed = float(value)
+        if not math.isfinite(parsed):
+            raise argparse.ArgumentTypeError(f"must be a finite number, not {value}")
         if min_value is not None and parsed < min_value:
             raise argparse.ArgumentTypeError(f"must be >= {min_value}")
         if max_value is not None and parsed > max_value:
@@ -425,8 +432,8 @@ Hybrid_Event_parser = subparsers.add_parser(
     description='Compare event histories of one candidate hybrid species with two candidate parent species by a composite\n'
                 'likelihood of rooted quintet topologies (two hybrid genes, one gene of each parent, one outgroup gene)\n'
                 'under the multispecies coalescent. Families are selected by copy number, not by duplication nodes.\n'
-                'Output: hypotheses ranked by resampling support, a 95% confidence set and a call, which is\n'
-                '"undetermined" unless the confidence set lies in one class. Gene trees must be rooted, or give --root_species.',
+                'Output: hypotheses ranked by resampling support, the support set (cumulative support >= 0.95)\n'
+                'and a call, which is "undetermined" unless the support set lies in one class. Gene trees must be rooted, or give --root_species.',
     formatter_class=CustomHelpFormatter,
     epilog='Example:\n  PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha '
            '--parents P1a P2a --outgroup_species E --root_species O')
@@ -596,7 +603,10 @@ def handle_phylo_rooter(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_sps_tree:
         start_time = time.time()
         if cli_args.root_mode == "outgroup_first" and cli_args.weights is None:
-            logger.warning("--root_mode is no longer needed: outgroup_first is the only rooting rule since 1.1.0.")
+            logger.warning(
+                "--root_mode is ignored (removed in 1.1.0; --root_mode outgroup_first is still accepted so that "
+                "old scripts run, and changes nothing). Phylo_Rooter roots a tree on its outgroup branch at the "
+                "species-tree root, every other tree by the EBc score learned from the trees of the run (see README).")
         elif cli_args.root_mode is not None or cli_args.weights is not None:
             raise InputError(
                 "Phylo_Rooter: the composite score (--root_mode composite / score, --weights) was removed in 1.1.0; "
@@ -617,6 +627,21 @@ def handle_phylo_rooter(cli_args):
             if missing:
                 raise InputError("--outgroup: species not in the species tree: " + ", ".join(missing[:10]))
             manual_outgroup = set(ids.values())
+            # watchdog 81, m2: an outgroup that is not whole clades at the species-tree root (e.g. an ingroup
+            # species) roots the trees against the species tree without any message
+            leaves = set(renamed_sptree.get_leaf_names())
+            at_root = set()
+            for child in renamed_sptree.children:
+                side = set(child.get_leaf_names())
+                if side <= manual_outgroup:
+                    at_root |= side
+            if at_root != manual_outgroup or manual_outgroup >= leaves:
+                logger.warning(
+                    "--outgroup %s: the species %s are not one side of the species-tree root; trees that contain "
+                    "them are rooted on them anyway, so these roots disagree with the species tree (and "
+                    "outgroup_conflict does not flag it). Give the species of one side of the species-tree root.",
+                    cli_args.outgroup, ", ".join(sorted(names)[:10]),
+                )
         root_main(
             tre_dic,
             gene2new_named_gene_dic,

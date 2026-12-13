@@ -41,6 +41,7 @@ __all__ = [
     "strip_unknown_supports",
     "mark_missing_supports",
     "read_phylo_tree",
+    "suppress_unary_nodes",
     "is_rooted",
     "root_tre_with_midpoint_outgroup",
     "num_sptree",
@@ -161,7 +162,7 @@ def serialize_tree_by_input_branch_length_style(
     source_tree_path: Optional[str] = None,
     fmt: int = 0,
     precision: int = 15,
-    omit_supports_if_source_has_none: bool = False,
+    omit_supports_if_source_has_none: bool = True,
 ) -> str:
     """Serialize a tree without losing branch-length precision.
 
@@ -178,10 +179,14 @@ def serialize_tree_by_input_branch_length_style(
     output has none either: ete3 gives such branches its default length 1.0,
     and writing it would invent lengths (zero lengths are kept).
 
-    With ``omit_supports_if_source_has_none`` (used by the format tools), a
-    source file without any numeric internal label is written without support
-    values (see ``newick_format_for_source``); ete3 would otherwise write its
-    default support 1.0 on every internal node.
+    With ``omit_supports_if_source_has_none`` (the default), a source file
+    without any numeric internal label is written without support values (see
+    ``newick_format_for_source``); ete3 would otherwise write its default
+    support 1.0 on every internal node. Before Duet R3-20 only the format tools
+    asked for this; Phylo_Rooter, OrthoFilter_LB, OrthoFilter_Mono and
+    Ortho_Retriever wrote ``1`` on every internal node of such a tree, and a
+    downstream OrthoFilter_Mono then no longer warned that the tree had no
+    supports.
 
     A support that is unknown (NaN, see ``mark_missing_supports``) is written as
     no label, as in the input.
@@ -535,9 +540,11 @@ def mark_missing_supports(tree, tree_path) -> int:
             node.support = float("nan")
             missing += 1
     if missing:
+        # nodes with one child are removed by the readers (``suppress_unary_nodes``)
         unknown = sum(
             1 for node in tree.traverse()
-            if not node.is_leaf() and not node.is_root() and math.isnan(get_node_support(node, 1.0))
+            if not node.is_leaf() and not node.is_root() and len(node.children) != 1
+            and math.isnan(get_node_support(node, 1.0))
         )
         if unknown:
             src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
@@ -545,6 +552,38 @@ def mark_missing_supports(tree, tree_path) -> int:
                 "%s: %d internal node(s) have no support value while others have one; their support "
                 "is unknown and never passes a support cutoff.", src, unknown)
     return missing
+
+
+def suppress_unary_nodes(tree):
+    """Remove nodes with a single child; return the (possibly new) root.
+
+    The child takes the node's place among its parent's children and its
+    branch length grows by the node's (ete3 ``delete(preserve_branch_length=True)``,
+    but without moving the child to the end); the child keeps its own support
+    and name. A root with a single child is replaced by that child. A tree
+    without such nodes is returned unchanged.
+
+    The shared readers (``read_tree``, ``read_phylo_tree``) call it: a node with
+    one child does not define a bipartition of its own, but read as an internal
+    node it had an unknown support (no label) and blocked the duplication above
+    it (Duet R3-18: ``((((a1,b1)90):0.2,(a2,b2)90)90,o1)`` gave 0 GDs), and
+    HaploFinder failed with an IndexError (R3-25).
+    """
+    for node in list(tree.traverse("postorder")):
+        if len(node.children) != 1 or node.up is None:
+            continue
+        child, parent = node.children[0], node.up
+        child.dist += node.dist
+        siblings = parent.children
+        siblings[next(i for i, n in enumerate(siblings) if n is node)] = child
+        child.up = parent
+        node.children = []
+        node.up = None
+    while len(tree.children) == 1:
+        tree = tree.children[0]
+        tree.up = None
+        tree.dist = 0.0  # as the root of a parsed tree
+    return tree
 
 
 def read_tree(tree_path: str) -> Tree:
@@ -556,6 +595,7 @@ def read_tree(tree_path: str) -> Tree:
     Returns:
         Tree: Parsed ete3 Tree. Internal nodes without a support label in a tree
         that has support values elsewhere get support NaN (``mark_missing_supports``).
+        Nodes with a single child are removed (``suppress_unary_nodes``).
 
     Assumptions:
         The Newick string is valid; format fallback handles common variants.
@@ -566,7 +606,7 @@ def read_tree(tree_path: str) -> Tree:
         tree = Tree(tree_path, format=1)
         _apply_internal_label_supports(tree, tree_path)
     mark_missing_supports(tree, tree_path)
-    return tree
+    return suppress_unary_nodes(tree)
 
 
 def read_phylo_tree(tree_path: str) -> PhyloTree:
@@ -576,7 +616,8 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
         tree_path (str): Path to a Newick file or a Newick string.
 
     Returns:
-        PhyloTree: Parsed ete3 PhyloTree.
+        PhyloTree: Parsed ete3 PhyloTree; supports as in ``read_tree``, nodes
+        with a single child removed (``suppress_unary_nodes``).
 
     Raises:
         Exception: Propagates parsing errors after logging.
@@ -594,7 +635,7 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
             logging.error("Failed to read tree: %s", tree_path)
             raise exc
     mark_missing_supports(tree, tree_path)
-    return tree
+    return suppress_unary_nodes(tree)
 
 
 def is_rooted(tree: Tree) -> bool:
@@ -1100,8 +1141,14 @@ def support_passes(node, cutoff: float, scale: float) -> bool:
     ``cutoff`` is on the documented 0-100 scale (a value strictly between 0 and
     1 is read as a fraction); ``scale`` comes from ``infer_support_scale`` of
     the tree that contains ``node``.
+
+    A cutoff of 0 (or below) means "no support filter" and accepts every node, also one whose
+    support is unknown (NaN >= 0 is false, so the default ``--subclade_support 0`` dropped a GD
+    whose child clade had no label or a name; watchdog 81, M1). A positive cutoff never accepts
+    an unknown support.
     """
-    return get_node_support_percent(node, scale) >= normalize_support_threshold(cutoff)
+    threshold = normalize_support_threshold(cutoff)
+    return threshold <= 0 or get_node_support_percent(node, scale) >= threshold
 
 
 # Supports and cutoffs are compared in percent after rounding to this many
@@ -1321,7 +1368,8 @@ def find_dup_node(
         clade_cutoff = normalize_support_threshold(clade_support)
 
         def passes(n, cutoff):
-            return get_node_support_percent(n, scale) >= cutoff
+            # as support_passes: a cutoff <= 0 is no filter (also for an unknown support)
+            return cutoff <= 0 or get_node_support_percent(n, scale) >= cutoff
     else:
         def passes(n, cutoff):
             return judge_support(n.support, cutoff)

@@ -1,5 +1,5 @@
 call	allopolyploid_P1xP2
-confidence_set	allo
+support_set	allo	(cumulative support >= 0.95)
 best_hypothesis	allo
 hybrid	Ha
 parent1	P1a

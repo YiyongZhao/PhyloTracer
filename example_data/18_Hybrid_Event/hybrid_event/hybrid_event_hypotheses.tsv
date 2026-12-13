@@ -1,11 +1,11 @@
-rank	hypothesis	class	support	in_confidence_set	composite_loglik	delta_loglik	parameters	parameter_values	description
-1	allo	allopolyploid_P1xP2	0.990	yes	-474.8353	0.0000	a(P1,X) b(P2,Y) W(PP->dup) c	0.8544,1.327,2.145,1.254	one copy from the P1 lineage, the other from the P2 lineage; one shared duplication
+rank	hypothesis	class	support	in_support_set	composite_loglik	delta_loglik	parameters	parameter_values	description
+1	allo	allopolyploid_P1xP2	0.990	yes	-474.8353	0.0000	a(P1,X) b(P2,Y) W(PP->dup) c	0.8544,1.327,2.145,1.254	one copy (X) from the P1 lineage, the other (Y) from the P2 lineage; one shared duplication
 2	dip2_2w	no_hybrid_specific_event	0.004	no	-480.3401	-5.5048	a(P2,H) w2(PP->dup2) W1(dup2->dup1) c	0.5649,0.4701,3.258,1.201	no event of H; H sister to P2; copies from two shared duplications
 3	dip1_2w	no_hybrid_specific_event	0.004	no	-482.1967	-7.3613	a(P1,H) w2(PP->dup2) W1(dup2->dup1) c	0.2004,0.6717,3.242,1.202	no event of H; H sister to P1; copies from two shared duplications
-4	p2stem	one_parent_unsampled	0.002	no	-481.5057	-6.6704	a1(P2,X) a2(->Y) W(PP->dup) c	0.6193,0.0009119,3.395,1.203	one copy from the P2 lineage, the other from an unsampled lineage sister to (P2, that copy); one shared duplication
-5	ghost2	one_parent_unsampled	0.000	no	-481.5058	-6.6705	a(P2,X) h(PP->Y) dW(Y->dup) c	0.6205,0.0009119,3.396,1.203	one copy from the P2 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication
-6	ghost1	one_parent_unsampled	0.000	no	-484.5926	-9.7573	a(P1,X) h(PP->Y) dW(Y->dup) c	0.2896,0.0009119,3.388,1.207	one copy from the P1 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication
-7	p1stem	one_parent_unsampled	0.000	no	-484.6016	-9.7663	a1(P1,X) a2(->Y) W(PP->dup) c	0.2883,0.0009119,3.386,1.207	one copy from the P1 lineage, the other from an unsampled lineage sister to (P1, that copy); one shared duplication
+4	p2stem	one_parent_unsampled	0.002	no	-481.5057	-6.6704	a1(P2,X) a2(->Y) W(PP->dup) c	0.6193,0.0009119,3.395,1.203	one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage sister to (P2, X); one shared duplication
+5	ghost2	one_parent_unsampled	0.000	no	-481.5058	-6.6705	a(P2,X) h(PP->Y) dW(Y->dup) c	0.6205,0.0009119,3.396,1.203	one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication
+6	ghost1	one_parent_unsampled	0.000	no	-484.5926	-9.7573	a(P1,X) h(PP->Y) dW(Y->dup) c	0.2896,0.0009119,3.388,1.207	one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication
+7	p1stem	one_parent_unsampled	0.000	no	-484.6016	-9.7663	a1(P1,X) a2(->Y) W(PP->dup) c	0.2883,0.0009119,3.386,1.207	one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage sister to (P1, X); one shared duplication
 8	auto2	autopolyploid	0.000	no	-485.2384	-10.4031	d(X,Y) a(->P2) W(PP->dup) c	0.0009119,0.09863,3.141,1.217	both copies from one duplication of H; H sister to P2; one shared duplication
 9	dip2	no_hybrid_specific_event	0.000	no	-485.4758	-10.6405	a(P2,H) W(PP->dup) c	0.2038,0.5635,1.633	no event of H; H sister to P2; copies from one shared duplication
 10	auto1	autopolyploid	0.000	no	-485.9705	-11.1352	d(X,Y) a(->P1) W(PP->dup) c	0.0009119,0.0009119,3.329,1.212	both copies from one duplication of H; H sister to P1; one shared duplication

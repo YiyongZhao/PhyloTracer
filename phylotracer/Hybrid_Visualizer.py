@@ -128,6 +128,30 @@ def warn_rows_not_in_tree(rows, sptree, filename):
             len(absent), filename, ", ".join(names[:5]), ", ..." if len(names) > 5 else "")
 
 
+def check_rows_to_draw(rows, sptree, filename, mode):
+    """Duet R3-27: say when nothing can be drawn; refuse hybrids that are not in the species tree.
+
+    A table without a usable data row (header only, or no row with 0 < Gamma < 1 and a P value)
+    ended with exit 0 and no message. In leaf mode a hybrid that is not a leaf of the species tree
+    got a figure of the species tree in which nothing is highlighted; that is an input error.
+    """
+    if not rows:
+        logger.warning(
+            "Hybrid_Visualizer: %s has no data row that can be drawn (header only, or no row with "
+            "0 < Gamma < 1 and a P value)%s.", filename,
+            "; nothing was drawn" if mode == "leaf" else "; every node panel is a placeholder")
+        return
+    if mode != "leaf":
+        return
+    leaves = set(sptree.get_leaf_names())
+    absent = sorted({row[1] for row in rows} - leaves)
+    if absent:
+        raise InputError(
+            f"--hyde_out {filename}: hybrid(s) {', '.join(absent[:10])}{' ...' if len(absent) > 10 else ''} "
+            "are not leaves of the species tree (--input_sps_tree), so their figures cannot mark them. "
+            "Species names must match exactly; use the species tree of the Hybrid_Tracer run.")
+
+
 def calculate_three_tup(hyde_out_lst):
     """
     Group HyDe outputs by triplet key.
@@ -939,6 +963,7 @@ def hyde_visual_leaf_main(out_file_name, sptree, output_dir=None):
     if output_dir is None:
         output_dir = os.getcwd()
     out1 = parse_hyde_out(out_file_name)
+    check_rows_to_draw(out1, sptree, out_file_name, "leaf")
     warn_rows_not_in_tree(out1, sptree, out_file_name)
     result1 = calculate_three_tup(out1)
     hybrid_dic1 = get_hybrid_dic(result1)
@@ -977,6 +1002,7 @@ def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
     if output_dir is None:
         output_dir = os.getcwd()
     out1 = parse_hyde_out(out_file_name)
+    check_rows_to_draw(out1, sptree, out_file_name, "node")
     warn_rows_not_in_tree(out1, sptree, out_file_name)
     result1 = calculate_three_tup(out1)
     hybrid_dic1 = get_hybrid_dic(result1)

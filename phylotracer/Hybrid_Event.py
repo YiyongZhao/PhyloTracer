@@ -27,10 +27,11 @@ hypothesis (Nelder-Mead, several starts).
 Support and call. Families (or, with ``--gene_blocks``, blocks of linked families)
 are resampled with replacement ``--n_boot`` times at the fitted parameters; the
 support of a hypothesis is the fraction of resamples in which it has the highest
-composite log-likelihood. The confidence set is the smallest set of hypotheses, in
+composite log-likelihood. The support set is the smallest set of hypotheses, in
 order of support, whose supports add up to at least 0.95. The call is the class of
-the confidence set when all its members belong to one class, otherwise
-"undetermined".
+the support set when all its members belong to one class, otherwise
+"undetermined". (The resamples are not refitted and the set has no coverage
+guarantee, so it is not called a confidence set; Duet R3-31.)
 
 Not identifiable in principle (whatever the number of families):
 - a duplication shared by P1, P2 and H in which P1 and P2 have lost the second copy
@@ -56,7 +57,13 @@ from scipy.optimize import minimize
 
 from phylotracer import read_tree
 from phylotracer.hybrid_event_msc import INF, gene_tree_dist, observed, pair, relabel_prune
-from phylotracer.input_checks import InputError, read_gene_to_species, read_two_column_map, read_two_columns
+from phylotracer.input_checks import (
+    InputError,
+    read_gene_to_species,
+    read_two_column_map,
+    read_two_columns,
+    record_skipped_tree,
+)
 
 logger = logging.getLogger("phylotracer.Hybrid_Event")
 
@@ -75,12 +82,15 @@ CLASSES = {
     "dip1_2w": "no_hybrid_specific_event",
     "dip2_2w": "no_hybrid_specific_event",
 }
+# X and Y name the two H copies of the oriented hypotheses (ORIENTED): X is the copy whose sister
+# is P1 in allo, ghost1 and p1stem but P2 in ghost2 and p2stem (``_world``); with subgenome labels
+# "[A=X]" means the copy labelled A is X (Duet R3-29).
 DESCRIPTIONS = {
-    "allo": "one copy from the P1 lineage, the other from the P2 lineage; one shared duplication",
-    "ghost1": "one copy from the P1 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication",
-    "ghost2": "one copy from the P2 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication",
-    "p1stem": "one copy from the P1 lineage, the other from an unsampled lineage sister to (P1, that copy); one shared duplication",
-    "p2stem": "one copy from the P2 lineage, the other from an unsampled lineage sister to (P2, that copy); one shared duplication",
+    "allo": "one copy (X) from the P1 lineage, the other (Y) from the P2 lineage; one shared duplication",
+    "ghost1": "one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication",
+    "ghost2": "one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication",
+    "p1stem": "one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage sister to (P1, X); one shared duplication",
+    "p2stem": "one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage sister to (P2, X); one shared duplication",
     "auto1": "both copies from one duplication of H; H sister to P1; one shared duplication",
     "auto2": "both copies from one duplication of H; H sister to P2; one shared duplication",
     "dip1": "no event of H; H sister to P1; copies from one shared duplication",
@@ -267,6 +277,25 @@ def _root(tree, gene2sp, root_species):
     return tree, None
 
 
+def skip_category(reason):
+    """``skipped_trees.tsv`` category of a family that cannot be used whatever its copy numbers.
+
+    Families left out by the selection rule (copy number, --max_copies, no labelled pair) are not
+    skipped trees: they are listed in hybrid_event_families.tsv only. Before Duet R3-32 the
+    structural reasons below were not in skipped_trees.tsv and the log said "Skipped 0".
+    The two --root_species categories are expected input problems (exit code 0) but are not yet
+    in input_checks.EXPECTED_SKIP_CATEGORIES: every category listed there must be named in
+    README.md and docs/run_behaviour.rst (test_release_skip_summary); move them there with the docs.
+    """
+    if reason.startswith("unrooted"):
+        return "unrooted_gene_tree"
+    return {
+        "polytomy": "polytomy_in_gene_tree",
+        "no gene of --root_species": "no_root_species_gene",
+        "--root_species genes not monophyletic": "root_species_not_monophyletic",
+    }.get(reason)
+
+
 def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species=None, labels=None,
                     max_copies=None):
     """(list of repr(topology) of all quintets, None) or ([], reason)."""
@@ -408,6 +437,15 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
 def _read_labels(path, hybrid, gene2sp):
     rows = read_two_column_map(path, "--subgenome_labels", "gene_id<TAB>subgenome_label", "gene", "label")
     raw = {g: lab for g, lab in rows.items() if gene2sp.get(g) == hybrid}
+    unknown = sorted(g for g in rows if g not in gene2sp)
+    other = sorted(g for g in rows if g in gene2sp and gene2sp[g] != hybrid)
+    if unknown or other:
+        # these lines were ignored without a message (Duet R3-33)
+        logger.warning(
+            "--subgenome_labels: %d of %d listed genes are ignored: %d are genes of other species than %s "
+            "(e.g. %s) and %d are not in --input_imap (e.g. %s). Only genes of --hybrid carry labels.",
+            len(unknown) + len(other), len(rows), len(other), hybrid, ", ".join(other[:3]) or "-",
+            len(unknown), ", ".join(unknown[:3]) or "-")
     values = sorted(set(raw.values()))
     if len(values) != 2:
         raise InputError(
@@ -462,6 +500,9 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
                 no_block += b is None
         else:
             status[fam] = (why, 0)
+            category = skip_category(why)
+            if category is not None:
+                record_skipped_tree(fam, path, "Hybrid_Event", why, category=category)
     if not families:
         reasons = defaultdict(int)
         for why, _ in status.values():
@@ -503,7 +544,7 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
     order = sorted(names, key=lambda n: (-sup[n], -cll[n], n))
     conf = set(res["confidence_set"])
     with open(os.path.join(output_dir, "hybrid_event_hypotheses.tsv"), "w") as fh:
-        fh.write("rank\thypothesis\tclass\tsupport\tin_confidence_set\tcomposite_loglik\tdelta_loglik\t"
+        fh.write("rank\thypothesis\tclass\tsupport\tin_support_set\tcomposite_loglik\tdelta_loglik\t"
                  "parameters\tparameter_values\tdescription\n")
         for i, n in enumerate(order, 1):
             h = base_of(n)
@@ -521,7 +562,7 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
             skipped[st] += 1
     with open(os.path.join(output_dir, "hybrid_event_call.txt"), "w") as fh:
         fh.write("call\t%s\n" % res["call"])
-        fh.write("confidence_set\t%s\n" % ",".join(res["confidence_set"]))
+        fh.write("support_set\t%s\t(cumulative support >= %.2f)\n" % (",".join(res["confidence_set"]), SUPPORT_LEVEL))
         fh.write("best_hypothesis\t%s\n" % order[0])
         fh.write("hybrid\t%s\nparent1\t%s\nparent2\t%s\noutgroup\t%s\n" % (
             meta["hybrid"], meta["parent1"], meta["parent2"], meta["outgroup"]))
@@ -544,5 +585,6 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
         fh.write("note\tA duplication shared by P1, P2 and H with the second copy lost in P1 and P2 cannot be told "
                  "apart from an unsampled parent attached at the same point (classes no_hybrid_specific_event and "
                  "one_parent_unsampled).\n")
-    logger.info("Hybrid_Event call: %s (confidence set: %s; %d families)", res["call"],
+    logger.info("Hybrid_Event call: %s (support set, cumulative support >= %.2f: %s; %d families)", res["call"],
+                SUPPORT_LEVEL,
                 ", ".join(res["confidence_set"]), res["n_families"])

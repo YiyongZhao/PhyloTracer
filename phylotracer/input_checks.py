@@ -641,6 +641,18 @@ def check_species_tree(tree, path: str, command: str, require_bifurcating: bool 
 # ----------------------------------------------------------------------
 
 
+# Characters that ete3 replaces by "_" when it writes a leaf name (ete3.parser.newick
+# _ILEGAL_NEWICK_CHARS). Of these only "=" (and "[", "]" outside a comment) survive reading;
+# "A=1" was written as "A_1", so a tree holding A=1 and A_1 got two leaves A_1 in the output
+# trees of OrthoFilter_LB / Ortho_Retriever (Duet R3-16).
+NEWICK_REWRITTEN_CHARS = ":;(),[]=\t\n\r"
+
+
+def rewritten_characters(name: str) -> str:
+    """The characters of ``name`` that ete3 would write as ``_`` (empty if none)."""
+    return "".join(sorted({c for c in name if c in NEWICK_REWRITTEN_CHARS}))
+
+
 @dataclass
 class TreeProblem:
     """Why one gene tree cannot be used; ``unmapped_genes`` lists genes missing from the map."""
@@ -649,6 +661,7 @@ class TreeProblem:
     reason: str
     unmapped_genes: tuple = ()
     genes_without_length: tuple = ()
+    rewritten_names: tuple = ()
 
 
 # Tree_Comparator compares rooted clusters with --metric species_rf (always) and
@@ -700,6 +713,8 @@ def note_tree_values(tree, gene_to_species=None) -> dict:
     * ``negative_branch_length``: branches shorter than 0 (used as given by every command
       that reads branch lengths).
     * ``support_above_100``: internal nodes with a support above 100.
+    * ``support_negative``: internal nodes with a support below 0 (Duet R3-23: no warning before;
+      PhyloSupport_Scaler --scale_to 1 wrote -5 as -0.05).
     * ``support_mixed_scale``: in a tree on the 0-100 scale (a support above 1), internal
       nodes with a support strictly between 0 and 1. The scale is decided once per tree
       (``phylotracer.infer_support_scale``), so 0.9 is read as 0.9 %, not 90 %.
@@ -714,6 +729,7 @@ def note_tree_values(tree, gene_to_species=None) -> dict:
     notes = {
         "negative_branch_length": sum(1 for node in tree.traverse() if not node.is_root() and node.dist < 0),
         "support_above_100": sum(1 for value in supports if value > 100),
+        "support_negative": sum(1 for value in supports if value < 0),
         "support_mixed_scale": (sum(1 for value in supports if 0 < value < 1)
                                 if any(value > 1 for value in supports) else 0),
     }
@@ -741,7 +757,11 @@ TREE_VALUE_WARNINGS = (
      "the trees."),
     ("support_above_100",
      "{n_trees} gene tree(s) have {n_items} support value(s) above 100 (e.g. {examples}); supports are "
-     "read on a 0-100 scale, so these pass every cutoff. Check the internal labels."),
+     "read on a 0-100 scale, so these pass every cutoff, and PhyloSupport_Scaler scales them as given "
+     "(150 -> 1.5). Check the internal labels."),
+    ("support_negative",
+     "{n_trees} gene tree(s) have {n_items} negative support value(s) (e.g. {examples}); they fail every "
+     "cutoff, and PhyloSupport_Scaler scales them as given (-5 -> -0.05). Check the internal labels."),
     ("support_mixed_scale",
      "{n_trees} gene tree(s) on the 0-100 support scale also hold {n_items} value(s) between 0 and 1 "
      "(e.g. {examples}); the scale is decided once per tree, so such a value is read as a percentage "
@@ -787,6 +807,10 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                 break
             seen.add(name)
         return TreeProblem("duplicate_gene", f"gene '{repeated}' is a leaf more than once")
+    rewritten = tuple(name for name in names if rewritten_characters(name))
+    if rewritten:
+        return TreeProblem("rewritten_gene_name", f"gene names with characters ete3 rewrites: {rewritten[0]}",
+                           rewritten_names=rewritten)
     if gene_to_species is not None:
         missing = [name for name in names if name not in gene_to_species]
         if missing:
@@ -1048,7 +1072,7 @@ def preflight(args) -> PreflightReport:
                 rooted_metric = metric
         length_path = getattr(args, "input_gene_length", None) if command == "Ortho_Retriever" else None
         gene_lengths = read_gene_lengths(length_path) if length_path else None
-        kept, unmapped, without_length = [], [], {}
+        kept, unmapped, without_length, rewritten = [], [], {}, []
         observed = {}
         for line_no, tree_id, tree_path in entries:
             notes = {}
@@ -1066,6 +1090,9 @@ def preflight(args) -> PreflightReport:
             if problem is not None and problem.genes_without_length:
                 without_length.update(dict.fromkeys(problem.genes_without_length))
                 problem = None
+            if problem is not None and problem.rewritten_names:
+                rewritten.append((tree_id, problem.rewritten_names))
+                continue  # the run is stopped below, after every tree was checked
             if problem is None:
                 kept.append((line_no, tree_id, tree_path))
                 for key, count in notes.items():
@@ -1080,6 +1107,19 @@ def preflight(args) -> PreflightReport:
                 tree_id, tree_path, PREFLIGHT_STAGE,
                 f"{problem.reason} [{gf_list_user}, line {line_no}]",
                 category=problem.category,
+            )
+        if rewritten:
+            names = [name for _, tree_names in rewritten for name in tree_names]
+            chars = rewritten_characters("".join(names))
+            shown = ", ".join(f"{tree_id} ({', '.join(tree_names[:3])}{', ...' if len(tree_names) > 3 else ''})"
+                              for tree_id, tree_names in rewritten[:UNMAPPED_SHOWN])
+            more = f", and {len(rewritten) - UNMAPPED_SHOWN} more" if len(rewritten) > UNMAPPED_SHOWN else ""
+            raise InputError(
+                f"--input_GF_list: {len(rewritten)} gene tree(s) in {gf_list_user} have gene names containing "
+                f"{' '.join(repr(c) for c in chars)}: {shown}{more}. These characters are written as '_' in "
+                "output trees (A=1 becomes A_1), so two genes could get the same name. Rename these genes "
+                "(in the trees and in the maps) without any of "
+                f"{' '.join(repr(c) for c in NEWICK_REWRITTEN_CHARS)}; nothing was written."
             )
         if unmapped and not skip_unmapped:
             raise unmapped_genes_error(unmapped, len(entries), imap_path, gf_list_user)
