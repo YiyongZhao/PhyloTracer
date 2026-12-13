@@ -49,7 +49,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     support_passes,
 )
-from phylotracer.input_checks import InputError, read_name_list, skip_if_unrooted
+from phylotracer.input_checks import InputError, read_name_list, record_skipped_tree, skip_if_unrooted
 from phylotracer.Ortho_Retriever import (
     extract_tree,
     iterator,
@@ -1982,6 +1982,16 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         n_lines_before = len(processed_lines)
         Phylo_t0 = read_phylo_tree(tre_path)
         if skip_if_unrooted(Phylo_t0, tre_ID, tre_path, "HaploFinder"):
+            continue
+        unary = next((n for n in Phylo_t0.traverse() if len(n.children) == 1), None)
+        if unary is not None:
+            # ete3's event detection needs two children at every internal node (Duet R3-25)
+            record_skipped_tree(
+                tre_ID, tre_path, "HaploFinder",
+                f"a node above [{', '.join(unary.get_leaf_names()[:3])}] has a single child; "
+                "remove such nodes (e.g. PhyloTracer Phylo_Rooter writes trees without them)",
+                category="unary_node_in_gene_tree",
+            )
             continue
         resolve_polytomy_marking_new_nodes(Phylo_t0)
         Phylo_t0.sort_descendants()

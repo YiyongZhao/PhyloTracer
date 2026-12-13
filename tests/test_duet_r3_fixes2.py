@@ -412,3 +412,30 @@ def test_numeric_offset_system_still_uses_offsets():
     _, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
     assert projection[("chr2", "chr2")] == "primary" and projection[("chr2", "chr7")] == "homeologous"
 
+
+
+# --- R3-25: HaploFinder gene tree with a node of one child -----------------------------------------
+# ete3's event detection indexed the second child of every internal node: one such tree stopped the
+# whole run (IndexError). The tree is now skipped and recorded (category unary_node_in_gene_tree).
+
+from phylotracer.input_checks import reset_skipped_trees, skipped_trees  # noqa: E402
+
+UNARY_OK = "((((ARD_1:1,ARH_1:1)100:1,(ARI_1:1,ARH_2:1)100:1)100:1,MED_1:1)100:1,GLY_1:1);"
+UNARY = "(((((ARD_5:1,ARH_5:1)100:1)100:1,(ARI_5:1,ARH_6:1)100:1)100:1,MED_5:1)100:1,GLY_5:1);"
+
+
+def test_haplofinder_skips_and_records_a_tree_with_a_unary_node(tmp_path):
+    lines = []
+    for k, nwk in enumerate((UNARY_OK, UNARY)):
+        (tmp_path / f"t{k}.nwk").write_text(nwk + "\n")
+        lines.append(f"t{k}\t{tmp_path / f't{k}.nwk'}\n")
+    (tmp_path / "gf.txt").write_text("".join(lines))
+    genes = sorted(set(re.findall(r"[A-Z]{3}_\d+", UNARY_OK + UNARY)))
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g[:3]}\n" for g in genes))
+    (tmp_path / "sp.nwk").write_text("((((ARH,ARI),ARD),MED),GLY);\n")
+    reset_skipped_trees()
+    pairs, _, _ = process_gd_result(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
+                                    "ARD", "ARH", 50, 50, parental_sps=["ARD", "ARI"], hyb_sps="ARH")
+    assert any(line.startswith("ARD_1\tARH_1\t") for line in pairs)
+    assert not any("ARD_5" in line for line in pairs)
+    assert [(r[0], r[2], r[3]) for r in skipped_trees()] == [("t1", "HaploFinder", "unary_node_in_gene_tree")]
