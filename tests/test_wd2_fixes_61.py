@@ -206,3 +206,15 @@ def test_hyde_table_without_outgroup_column_is_read_by_position(tmp_path, header
 def test_decimal_places_must_be_a_non_negative_integer(bad):  # M007
     with pytest.raises(ValueError, match="non-negative integer"):
         trans_branch_length(Tree("((A:0.123,B:1):1,C:1);"), bad)
+
+
+def test_multifurcating_root_child_keeps_its_own_support():
+    """WD2-06: the leaf-sibling rule applies to a bifurcating root only."""
+    from ete3 import PhyloTree as _PT
+    from phylotracer import get_node_support
+    t = _PT("(a_1:1,b_1:1,(c_1:1,d_1:1)40:1);")
+    clade = [n for n in t.get_children() if not n.is_leaf()][0]
+    assert get_node_support(clade, 100) == 40
+    t2 = _PT("(a_1:1,(c_1:1,d_1:1)40:1);")
+    clade2 = [n for n in t2.get_children() if not n.is_leaf()][0]
+    assert get_node_support(clade2, 100) == 100

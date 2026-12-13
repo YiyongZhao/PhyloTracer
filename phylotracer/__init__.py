@@ -1039,8 +1039,9 @@ def get_node_support(node, scale: float) -> float:
       used. ``root.support`` itself (ete3 default 1.0) is never used. A child
       whose support is unknown (NaN: no label, see ``mark_missing_supports``) is
       ignored; if neither child has a value the root-edge support is NaN.
-    * A child of the root whose sibling is a leaf: its bipartition is that
-      terminal edge; returns ``scale`` (100 %).
+    * A child of a bifurcating root whose sibling is a leaf: its bipartition is
+      that terminal edge; returns ``scale`` (100 %). Under a multifurcating
+      (unrooted) root every child keeps its own support.
     * A child of a bifurcating root whose sibling is internal: both root
       children define the same bipartition (the root edge), so it gets the
       root-edge support, i.e. the larger of the two children's values.
@@ -1055,12 +1056,13 @@ def get_node_support(node, scale: float) -> float:
             return scale
         return _root_edge_support(children)
     parent = node.up
-    if parent is not None and parent.is_root():
+    if parent is not None and parent.is_root() and len(parent.get_children()) == 2:
+        # Only a bifurcating root makes its two children share one bipartition;
+        # under a multifurcating root each child is its own split (WD2-06).
         siblings = parent.get_children()
         if any(sibling.is_leaf() for sibling in siblings if sibling is not node):
             return scale
-        if len(siblings) == 2:
-            return _root_edge_support(siblings)
+        return _root_edge_support(siblings)
     return node.support
 
 
