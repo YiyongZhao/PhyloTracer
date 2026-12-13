@@ -410,6 +410,11 @@ Hybrid_Tracer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', req
 Hybrid_Tracer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Hybrid_Tracer_parser.add_argument('--mrca_node', metavar='SP1,SP2', action='append', default=None, help='Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.')
 Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', default=None, help='Outgroup species for the GD node chosen with --mrca_node: only genes of this species are used as outgroup genes. Requires --mrca_node.')
+Hybrid_Tracer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
+Hybrid_Tracer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
+Hybrid_Tracer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
+Hybrid_Tracer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
+Hybrid_Tracer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1')
 Hybrid_Tracer_parser.add_argument('--split_groups', type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -1064,6 +1069,11 @@ def handle_hybrid_tracer(cli_args):
             target_node=target_node_name,
             gd_group=cli_args.split_groups,
             requested_outgroup_species=requested_outgroup_species,
+            gd_support=cli_args.gd_support,
+            subclade_support=cli_args.subclade_support,
+            dup_species_num=cli_args.dup_species_num,
+            dup_species_proportion=cli_args.dup_species_proportion,
+            deepvar=cli_args.deepvar,
         )
         report_execution_time(start_time)
     else:

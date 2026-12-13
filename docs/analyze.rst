@@ -1230,6 +1230,10 @@ gene-to-species map, species tree.
    * - ``--outgroup_species SP``
      - automatic
      - Outgroup species for the node chosen with ``--mrca_node``; requires it (exit 2 without).
+   * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
+       ``--dup_species_num``, ``--deepvar``
+     - 50, 0, 0, 2, 1
+     - Duplication detection, as in GD_Detector.
    * - ``--split_groups INT``
      - 1
      - Number of batches for HyDe.

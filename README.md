@@ -837,6 +837,11 @@ Node selection uses fixed thresholds: at least 10 classified GD events and an AX
 Optional parameters:
     --mrca_node             Restrict Hybrid_Tracer to the MRCA of SP1 and SP2. Format: SpeciesA,SpeciesB (comma-separated, no space). If multiple are provided, only the first valid pair is used.
     --outgroup_species      Outgroup species for the GD node chosen with --mrca_node: only genes of this species are used as outgroup genes. Requires --mrca_node (without it the run stops with exit 2).
+    --gd_support            GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50
+    --subclade_support      GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0
+    --dup_species_proportion  GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0
+    --dup_species_num       GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2
+    --deepvar               GD detection: maximum depth difference (same meaning as GD_Detector), default = 1
     --split_groups          Number of partitions for HYDE batch processing, default = 1
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
 Usage:
