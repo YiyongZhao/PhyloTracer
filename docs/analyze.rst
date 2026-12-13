@@ -1046,6 +1046,114 @@ re-filtering its raw output with the Benjamini-Hochberg filter of this version g
 raw P-value for another correction.
 
 
+Hybrid_Event
+~~~~~~~~~~~~
+
+Asks where the duplicated genes of a candidate polyploid H come from, given two candidate parents
+P1, P2 and an outgroup species E, and calls a class of origin only when the data separate it from
+the other classes.
+
+**Hypotheses.** Eleven, in four classes: ``allopolyploid_P1xP2`` (allo: one copy from each parent
+lineage); ``one_parent_unsampled`` (ghost1/ghost2: one copy from P1 or P2, the other from an
+unsampled lineage; p1stem/p2stem: the other copy from the stem of P1 or P2); ``autopolyploid``
+(auto1/auto2: duplication on the H lineage after its split from P1 or P2);
+``no_hybrid_specific_event`` (dip1/dip2: H sister to P1 or P2, copies from one duplication shared
+with both parents; dip1_2w/dip2_2w: two nested shared duplications).
+
+**Rule.** Families are chosen by copy number only: at least two H genes and at least one gene of
+P1, P2 and E (no duplication node is used to choose them). Every quintet of a family (two H genes,
+one gene each of P1, P2, E) is pruned from the rooted tree; a family weighs 1 (each of its quintets
+1/n). Under each hypothesis the probability of every rooted quintet topology is computed exactly
+under the multispecies coalescent; branch lengths (coalescent units) are fitted by maximum
+composite likelihood (Nelder-Mead, 6 starts). Support is the fraction of 500 bootstrap resamples
+of families (or of ``--gene_blocks`` blocks, for linkage) in which a hypothesis has the highest
+composite likelihood at its fitted lengths. The confidence set is the smallest set with support
+>= 0.95 (ties by composite likelihood); the call is its class if all members share one class,
+else ``undetermined``.
+
+**Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
+in P1 and P2 gives the same model as an unsampled parent attached at that point, so the classes
+``no_hybrid_specific_event`` and ``one_parent_unsampled`` cannot be separated in that case. Without
+subgenome labels, which H copy came from which parent is not identifiable; with
+``--subgenome_labels`` (e.g. from synteny) the oriented hypotheses ``[A=X]`` / ``[B=X]`` are fitted.
+
+.. code-block:: bash
+
+   PhyloTracer Hybrid_Event \
+     --input_GF_list example_data/18_Hybrid_Event/gf.txt \
+     --input_imap example_data/18_Hybrid_Event/gene2sps.imap \
+     --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 12 58
+
+   * - Option
+     - Default
+     - Meaning
+   * - ``--input_GF_list FILE``
+     - required
+     - Gene-tree list.
+   * - ``--input_imap FILE``
+     - required
+     - Gene-to-species map.
+   * - ``--hybrid SP``
+     - required
+     - Candidate polyploid.
+   * - ``--parents SP1 SP2``
+     - required
+     - The two candidate parents.
+   * - ``--outgroup_species SP``
+     - required
+     - Outgroup species outside (H, P1, P2).
+   * - ``--root_species SP``
+     - none
+     - Root every tree on this species (genes must be monophyletic; may be the outgroup species).
+       Without it, trees must be rooted; unrooted trees are skipped.
+   * - ``--subgenome_labels FILE``
+     - none
+     - ``gene_id<TAB>label`` for H genes, exactly two label values; only pairs with different
+       labels are used.
+   * - ``--gene_blocks FILE``
+     - none
+     - ``gene_id<TAB>block_id``; blocks are resampled instead of families.
+   * - ``--max_copies INT``
+     - 4
+     - Skip a family with more genes than this of H, either parent or the outgroup (quintets grow
+       as the product of copy numbers).
+   * - ``--n_boot INT``
+     - 500
+     - Bootstrap resamples (minimum 100).
+   * - ``--seed INT``
+     - 1
+     - Random seed.
+   * - ``--threads INT``
+     - 1
+     - Processes for the fits; results do not depend on it.
+
+Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_with_unmapped_genes``.
+
+**Outputs.** ``hybrid_event_call.txt`` (call, confidence set, best hypothesis, families used and
+skipped, bootstrap), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
+in_confidence_set, composite_loglik, delta_loglik, fitted lengths, description),
+``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
+
+**Tested.** Pre-registered simulation test (15 histories x 20 replicates x 1,000 families; true and
+IQ-TREE trees; with and without subgenome labels; 1,200 analyses). Wrong calls were at most 1 of 20
+in 14 of the 15 histories in every mode. In one history (allopolyploid with heavy loss and biased
+fractionation, only 2-15 usable families per replicate) 2 of 20 calls were wrong in every mode; see
+:doc:`limitations`. Correct allopolyploid calls with IQ-TREE trees (unlabelled / labelled): 18-20 / 20
+of 20 at default ILS, 3 / 19 of 20 with all branches halved. Without labels the call is often
+``undetermined`` where the labelled run is right (two shared WGDs: 2 vs 20 of 20). Introgression from
+P2 into H (30 %, not modelled): 1 of 20 wrong without labels, 0 with labels. Peanut (*A. hypogaea*,
+parents *A. duranensis* and *A. ipaensis*, outgroup *Medicago* or *Glycine*): ``allopolyploid_P1xP2``,
+support 1.000; labelled ``[A=X]`` (A subgenome from *A. duranensis*). An independent implementation
+of the likelihood gave the same call in 587 of 600 analyses (0.978; the pre-registered bar was 0.98,
+not met); the differences are replicates with support near 0.95 and 19 of 6,600 fits (0.3 %) in which
+one of the two optimizers stopped in a worse local optimum (up to 8 log-likelihood units, in both
+directions). Runtime: 200 families, 987 s on 1 thread, 330 s on 8 threads, 0.3 GB.
+
+
 HaploFinder
 ~~~~~~~~~~~
 
