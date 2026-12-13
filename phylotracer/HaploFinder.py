@@ -921,8 +921,12 @@ def generate_dotplot(
     chr_pair: str = None,
     chrs_per_subgenome: int = 10,
     homolog_pair_map: str = None,
+    unscanned_pairs: set = None,
 ):
     """Generate dotplot and scan for candidate conversion-like zones.
+
+    ``unscanned_pairs`` (``(species_a gene, species_b gene)``, from
+    ``process_gd_result``) are written and drawn but left out of the zone scan.
 
     The analysis (mode detection, chromosome-pair projections, conversion-zone
     scan and ``haplofinder_output.tsv``) always uses every chromosome of both
@@ -1006,14 +1010,20 @@ def generate_dotplot(
     # Projection colors describe chromosome-level identity and are used for
     # the dotplot. Local conversion-like interruptions must instead be scanned
     # from the raw gene-tree colors, restricted to confident projections.
+    scan_pair_colors = raw_pair_colors
+    if unscanned_pairs:
+        scan_pair_colors = {
+            key: color for key, color in raw_pair_colors.items()
+            if tuple(key.split(":", 1)) not in unscanned_pairs
+        }
     gene_conversion_list = find_gene_conversion(
-        raw_pair_colors, dict_gff1, dict_gff2, homolog_pairs,
+        scan_pair_colors, dict_gff1, dict_gff2, homolog_pairs,
         min_pairs=min_pairs,
         mode=mode,
     )
 
     sorted_pairs = find_gene_pair_info(
-        gene_conversion_list, raw_pair_colors, dict_gff1, dict_gff2, file_name
+        gene_conversion_list, scan_pair_colors, dict_gff1, dict_gff2, file_name
     )
     # Extract 3-element tuples for conversion zone scanning
     result_conversion = [(g1, g2, c) for g1, g2, c, *_ in sorted_pairs]
@@ -1865,7 +1875,7 @@ def find_conversion_zones_with_ids_to_file(
 
 
 def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
-                      parental_sps=None, hyb_sps=None):
+                      parental_sps=None, hyb_sps=None, unscanned_pairs=None):
     """Process gene-family trees to assign red/blue labels and optionally
     subgenome to species_b (hybrid) genes.
 
@@ -1875,13 +1885,30 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     ``parental_sps``: the name that sorts first is "A", the next "B", ...
     (the voucher codes from ``gene_id_transfer`` sort in the same order as the
     species names, so sorting the codes sorts the names).
+
+    With ``parental_sps``, the pairs of a gene tree that lacks any parental
+    species are added to the set ``unscanned_pairs`` (if given) as
+    ``(species_a gene, species_b gene)``; ``generate_dotplot`` writes and draws
+    them but leaves them out of the exchange-zone scan (Duet R3-09). Without the
+    other parent, the loss of a species_a-derived copy and an exchange in either
+    direction all give speciation pairs on the homeologous projection, i.e. the
+    signal of a species_a -> other exchange.
     """
+    if not parental_sps:
+        logger.warning(
+            "HaploFinder: --parental_sps not given. Exchange zones and Homeologous_exchange_direction assume "
+            "that both parental species are in every gene tree; in a family without the other parent the "
+            "loss of a species_a-derived copy, or an exchange in either direction, looks like an exchange "
+            "from the species_a subgenome (false zones, reversed directions). Give --hyb_sps and "
+            "--parental_sps so that such families are not scanned.",
+        )
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
      voucher2taxa_dic, taxa2voucher_dic) = gene_id_transfer(imap)
     named = [("--species_a", sp1), ("--species_b", sp2)]
     if parental_sps and hyb_sps:
-        named += [("--hyb_sps", hyb_sps)] + [("--parental_sps", s) for s in parental_sps]
+        named += [("--hyb_sps", hyb_sps)]
+    named += [("--parental_sps", s) for s in parental_sps or ()]
     unknown = [f"{option} {name}" for option, name in named if name not in taxa2voucher_dic]
     if unknown:
         raise InputError(f"species not in --input_imap {imap}: {', '.join(unknown)}")
@@ -1903,12 +1930,15 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         parental_renamed = {taxa2voucher_dic[s] for s in parental_sps}
         subgenome_label = {tag: chr(ord("A") + i)
                            for i, tag in enumerate(sorted(parental_renamed))}
+    parental_tags = {taxa2voucher_dic[s] for s in parental_sps} if parental_sps else set()
     processed_lines: list = []
     pair_source_dict: dict = {}
     written_results: set = set()
     skipped_trees = 0
+    n_trees_without_parent = n_pairs_without_parent = 0
 
     for tre_ID, tre_path in tre_dic.items():
+        n_lines_before = len(processed_lines)
         Phylo_t0 = read_phylo_tree(tre_path)
         if skip_if_unrooted(Phylo_t0, tre_ID, tre_path, "HaploFinder"):
             continue
@@ -1982,10 +2012,16 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                     pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
                     written_results.add(token)
 
+        tree_tags = {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
+        if not parental_tags.issubset(tree_tags) and len(processed_lines) > n_lines_before:
+            # a parent is missing: the pairs are written and drawn, not scanned (R3-09)
+            n_trees_without_parent += 1
+            n_pairs_without_parent += len(processed_lines) - n_lines_before
+            if unscanned_pairs is not None:
+                unscanned_pairs.update(tuple(line.split("\t")[:2]) for line in processed_lines[n_lines_before:])
+
         # --- inline subgenome assignment (same S-node sister-clade logic) ---
-        if do_subgenome and parental_renamed.issubset(
-            {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
-        ):
+        if do_subgenome and parental_renamed.issubset(tree_tags):
             s_nodes: set = set()
             for event in Phylo_t1.get_descendant_evol_events():
                 if event.etype == "S":
@@ -2032,6 +2068,12 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     if skipped_trees:
         logger.info("Skipped %d trees (single-species or missing target sp)", skipped_trees)
+    if n_trees_without_parent:
+        logger.info(
+            "%d gene trees lack a species of --parental_sps: their %d pairs are written and drawn but "
+            "not scanned for exchange zones (no Homeologous_exchange_direction).",
+            n_trees_without_parent, n_pairs_without_parent,
+        )
     if do_subgenome:
         n_assigned = sum(1 for v in arh_subgenome_dict.values() if v in ("A", "B"))
         logger.info("Subgenome assigned to %d %s genes (%d unresolved)", n_assigned, sp2,

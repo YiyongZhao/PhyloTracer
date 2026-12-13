@@ -1523,7 +1523,11 @@ blue on a primary projection, red on a homeologous one) of at least ``--min_conv
 background-colour pairs of the same chain on both sides (a run near a species-B chromosome end
 needs background on the inner side only). No significance test is made. The zones are
 candidates for follow-up (read coverage, SNP evidence), not detected conversions; see Tested
-limits.
+limits. Zones and directions assume that both parents are in the gene tree: without the other
+parent, the loss of a species-A-derived copy and an exchange in either direction all give red
+pairs on the homeologous projection (false zones, reversed directions). With ``--parental_sps``
+the pairs of a gene tree that lacks a parental species are written and drawn but not scanned;
+without it a warning is logged and every pair is scanned.
 
 **Microsynteny plot of one region.** ``--micro_region`` draws the species-A region on top, the
 species-B region in the middle and the optional second parent below. Genes are boxes coloured by

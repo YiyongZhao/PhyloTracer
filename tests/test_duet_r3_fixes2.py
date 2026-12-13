@@ -1,0 +1,121 @@
+"""Duet round-3 review fixes, second part (R3-02, 04, 08, 09, 11, 12, 13; folder 74_duet_r3_fixes).
+
+Items reproduced in folder 77_duet_r3_repro. Each section names the review item; every test that checks
+a changed behaviour failed on a3a84c94 before its fix.
+"""
+
+import os
+import subprocess
+import sys
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+# --- R3-09: HaploFinder families without the other parent take no part in the exchange scan -------
+# Allotetraploid hyb = dip2 (species_a) x dip1. dip2 chr1/chr2; hyb chr1/chr2 (dip2-derived) and
+# chr3/chr4 (dip1-derived, chr3 ~ chr1, chr4 ~ chr2); 40 genes per chromosome. Families:
+#   normal                  ((dip2, hybA), (dip1, hybB)), out
+#   chr1 genes 16-23  F     hybA lost (fractionation)          (dip2, (dip1, hybB)), out
+#   chr2 genes  8-15  AB    hybB replaced by a dip2-like copy  ((dip2, (hybA, hybB*)), dip1), out   (dip2 -> dip1)
+#   chr2 genes 24-31  BA    hybA replaced by a dip1-like copy  (dip2, (dip1, (hybB, hybA*))), out   (dip1 -> dip2)
+# Without dip1 in the trees, F gives a false zone and BA a zone with the reversed direction
+# (folder 77, r309_toy.py).
+
+N_GENES = 40
+
+
+def _kind(c, i):
+    if c == 1 and 16 <= i <= 23:
+        return "F"
+    if c == 2 and 8 <= i <= 15:
+        return "AB"
+    if c == 2 and 24 <= i <= 31:
+        return "BA"
+    return "N"
+
+
+def _family(c, i, with_dip1):
+    a, ha, hb, b, o = (f"dip2_c{c}g{i:02d}", f"hyb_c{c}g{i:02d}", f"hyb_c{c + 2}g{i:02d}",
+                       f"dip1_c{c}g{i:02d}", f"out_c{c}g{i:02d}")
+    k = _kind(c, i)
+    if with_dip1:
+        s = {"N": f"(({a}:0.1,{ha}:0.1)100:0.1,({b}:0.1,{hb}:0.1)100:0.1)100:0.2",
+             "F": f"({a}:0.2,({b}:0.1,{hb}:0.1)100:0.1)100:0.2",
+             "AB": f"(({a}:0.1,({ha}:0.05,{hb}:0.05)100:0.05)100:0.1,{b}:0.2)100:0.2",
+             "BA": f"({a}:0.2,({b}:0.1,({hb}:0.05,{ha}:0.05)100:0.05)100:0.1)100:0.2"}[k]
+    else:
+        s = {"N": f"(({a}:0.1,{ha}:0.1)100:0.1,{hb}:0.2)100:0.2",
+             "F": f"({a}:0.2,{hb}:0.2)100:0.2",
+             "AB": f"({a}:0.1,({ha}:0.05,{hb}:0.05)100:0.05)100:0.2",
+             "BA": f"({a}:0.2,({hb}:0.05,{ha}:0.05)100:0.15)100:0.2"}[k]
+    return f"({s},{o}:0.5);"
+
+
+def _allotetraploid_toy(d, with_dip1):
+    d.mkdir()
+    genes = {"dip2": [], "hyb": [], "dip1": [], "out": []}
+    for c in (1, 2):
+        for i in range(1, N_GENES + 1):
+            for sp, cc in (("dip2", c), ("hyb", c), ("hyb", c + 2), ("dip1", c), ("out", c)):
+                genes[sp].append((cc, f"{sp}_c{cc}g{i:02d}", i))
+    (d / "imap").write_text("".join(f"{g}\t{sp}\n" for sp, rows in genes.items() for _, g, _ in rows))
+    for sp in ("dip2", "hyb"):
+        rows = sorted(genes[sp])
+        (d / f"{sp}.gff").write_text("".join(f"chr{c}\t{g}\t{i * 1000}\t{i * 1000 + 500}\t+\t{i}\n"
+                                             for c, g, i in rows))
+        (d / f"{sp}.lens").write_text("".join(f"chr{c}\t{N_GENES}\n" for c in sorted({r[0] for r in rows})))
+    (d / "sptree.nwk").write_text("(((dip1,dip2),hyb),out);\n")
+    with open(d / "gf.txt", "w") as gf:
+        for c in (1, 2):
+            for i in range(1, N_GENES + 1):
+                p = d / f"fam_c{c}g{i:02d}.nwk"
+                p.write_text(_family(c, i, with_dip1) + "\n")
+                gf.write(f"fam_c{c}g{i:02d}\t{p}\n")
+    return d
+
+
+def _haplofinder(d, *extra):
+    p = subprocess.run(
+        [sys.executable, "-m", "phylotracer.Phylo_Tracer", "HaploFinder", "--input_GF_list", "gf.txt",
+         "--input_imap", "imap", "--input_sps_tree", "sptree.nwk", "--species_a", "dip2", "--species_b", "hyb",
+         "--species_a_gff", "dip2.gff", "--species_b_gff", "hyb.gff", "--species_a_lens", "dip2.lens",
+         "--species_b_lens", "hyb.lens", "--gd_support", "50", "--pair_support", "50", "--output_dir", "out",
+         *extra],
+        cwd=d, env=dict(os.environ, PYTHONPATH=REPO, PYTHONHASHSEED="0", QT_QPA_PLATFORM="offscreen",
+                        MPLBACKEND="Agg"),
+        capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    lines = [ln.rstrip("\n").split("\t") for ln in open(d / "out" / "haplofinder_output.tsv")
+             if not ln.startswith("#")]
+    head, rows = lines[0], [dict(zip(lines[0], r)) for r in lines[1:]]
+    del head
+    zones = sorted({(r["Gene_conversion_zone"], r["Gene_conversion_chr_pair"]) for r in rows
+                    if r["Gene_conversion_zone"] != "."})
+    directions = sorted((r["hyb_gene"], r["Homeologous_exchange_direction"]) for r in rows
+                        if r["Homeologous_exchange_direction"] != ".")
+    return rows, zones, directions, p.stdout + p.stderr
+
+
+PARENTS = ("--hyb_sps", "hyb", "--parental_sps", "dip1 dip2")
+DIP2_TO_DIP1 = "A_to_B"      # value of Homeologous_exchange_direction for a dip2 (species_a) -> dip1 exchange
+
+
+def test_haplofinder_with_both_parents_finds_the_one_true_exchange(tmp_path):
+    rows, zones, directions, _ = _haplofinder(_allotetraploid_toy(tmp_path / "with", True), *PARENTS)
+    assert len(rows) == 128
+    assert zones == [("1", "chr2&chr4")]
+    assert directions == [(f"hyb_c4g{i:02d}", DIP2_TO_DIP1) for i in range(8, 16)]
+
+
+def test_haplofinder_families_without_the_other_parent_are_drawn_but_not_scanned(tmp_path):
+    # before the fix: 3 zones, all dip2 -> dip1 (one from fractionation, one with the direction reversed)
+    rows, zones, directions, log = _haplofinder(_allotetraploid_toy(tmp_path / "no_dip1", False), *PARENTS)
+    assert len(rows) == 152                      # every pair is still written (and drawn)
+    assert zones == [] and directions == []
+    assert "not scanned" in log
+
+
+def test_haplofinder_without_parental_sps_warns_that_directions_assume_both_parents(tmp_path):
+    _, zones, _, log = _haplofinder(_allotetraploid_toy(tmp_path / "no_dip1", False))
+    assert len(zones) == 3                       # unchanged without --parental_sps: no way to tell
+    assert "WARNING" in log and "--parental_sps" in log and "both parental species" in log

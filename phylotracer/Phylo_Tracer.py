@@ -1135,11 +1135,12 @@ def handle_haplofinder(cli_args):
         micro_synteny = read_synteny(cli_args.micro_synteny) if cli_args.micro_synteny else None
 
     # Step 1: raw gene-tree pair labels + optional subgenome assignment
+    unscanned_pairs = set()   # pairs of trees without a parental species: drawn, not scanned
     haplofinder_pairs, pair_source_dict, arh_subgenome_dict = process_gd_result(
         cli_args.input_GF_list, cli_args.input_imap, cli_args.input_sps_tree,
         cli_args.species_a, cli_args.species_b,
         cli_args.gd_support, cli_args.pair_support,
-        parental_sps=parental_sps, hyb_sps=hyb_sps,
+        parental_sps=parental_sps, hyb_sps=hyb_sps, unscanned_pairs=unscanned_pairs,
     )
 
     size = cli_args.size if cli_args.size is not None else 0.001
@@ -1159,6 +1160,7 @@ def handle_haplofinder(cli_args):
         pair_source_dict=pair_source_dict,
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
+        unscanned_pairs=unscanned_pairs,
     )
 
     # Step 2b: optional microsynteny plot of one hybrid region

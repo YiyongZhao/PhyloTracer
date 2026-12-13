@@ -21,6 +21,14 @@
   children had its root polytomy resolved arbitrarily, which decided the duplication and speciation
   nodes at the root. Such trees are now skipped (`unrooted_gene_tree` in `skipped_trees.tsv`), as in
   OrthoFilter_LB and OrthoFilter_Mono.
+- **HaploFinder: families without the other parent are not scanned for exchange zones (Duet R3-09).**
+  Without the other parent in a gene tree, the loss of a species_a-derived copy and an exchange in
+  either direction all give speciation (red) pairs on the homeologous projection, i.e. the signal of
+  a species_a -> other exchange. In a toy allotetraploid with the other parent removed, HaploFinder
+  reported three zones (one from fractionation, one with the reversed direction) instead of one.
+  With `--parental_sps`, pairs of a gene tree that lacks a parental species are now written and drawn
+  but left out of the zone scan (and get no direction); without `--parental_sps` a warning says that
+  zones and directions assume both parents in every tree. Example 17 (no `--parental_sps`) is unchanged.
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
