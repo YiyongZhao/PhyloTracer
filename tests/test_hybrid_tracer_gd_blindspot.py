@@ -12,7 +12,7 @@ The xfail tests turn green only if the defaults change.
 import pytest
 from ete3 import PhyloTree
 
-from phylotracer import annotate_gene_tree, find_dup_node, num_sptree
+from phylotracer import annotate_gene_tree, find_dup_node, num_sptree, num_tre_node
 from phylotracer.Hybrid_Tracer import get_gd_count_dic_and_gd_type_dic
 
 # allopolyploid H (copies sister to P1 and to P2), parents far apart; and a two-species hybrid clade
@@ -24,6 +24,7 @@ HYBRID_CLADE = ("((((((H1,H2),P1),A),B),(P2,C)),O);",
 
 def _n_gd(case, **kw):
     species_tree, gene_tree = PhyloTree(case[0]), PhyloTree(case[1])
+    num_tre_node(species_tree)  # internal species-tree nodes are named in every module
     annotate_gene_tree(gene_tree, species_tree)
     return len(find_dup_node(gene_tree, species_tree, **kw))
 
