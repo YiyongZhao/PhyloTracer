@@ -248,3 +248,27 @@ def test_r3_43_topology_summarizer_without_pyqt5_writes_tables_and_says_the_pdfs
     # was: "ete3 visualization components ... not available; skipping tree visualization."
     assert p.stderr.count("was NOT written") == 2, p.stderr[-1500:]
     assert 'pip install "PhyloTracer[viz]"' in p.stderr
+
+
+# ---------------------------------------------------------------- R3-27: Hybrid_Visualizer inputs that cannot be drawn
+
+HYDE_HEADER = "P1\tHybrid\tP2\tZscore\tPvalue\tGamma\n"
+
+
+@pytest.mark.parametrize("node", [False, True])
+def test_r3_27_header_only_table_is_warned(tmp_path, node):
+    (tmp_path / "hyde.txt").write_text(HYDE_HEADER)
+    (tmp_path / "sp.nwk").write_text("((A,B),(C,D));\n")
+    p = cli(tmp_path, "Hybrid_Visualizer", "--hyde_out", "hyde.txt", "--input_sps_tree", "sp.nwk",
+            *(["--node"] if node else []), "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "has no data row that can be drawn" in p.stderr         # was silent (exit 0, no figure in leaf mode)
+
+
+def test_r3_27_hybrid_not_in_species_tree_is_an_input_error(tmp_path):
+    (tmp_path / "hyde.txt").write_text(HYDE_HEADER + "A\tX\tC\t3.0\t0.001\t0.4\nA\tB\tC\t3.0\t0.001\t0.4\n")
+    (tmp_path / "sp.nwk").write_text("((A,B),(C,D));\n")
+    p = cli(tmp_path, "Hybrid_Visualizer", "--hyde_out", "hyde.txt", "--input_sps_tree", "sp.nwk", "--output_dir", "out")
+    # was exit 0 with a figure for X in which nothing is marked
+    assert p.returncode == 2 and "hybrid(s) X are not leaves of the species tree" in p.stderr, p.stderr[-1500:]
+    assert not list(tmp_path.glob("out/*.pdf")) and not list(tmp_path.glob("out/*.png"))
