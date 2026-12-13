@@ -424,7 +424,9 @@ UNARY_OK = "((((ARD_1:1,ARH_1:1)100:1,(ARI_1:1,ARH_2:1)100:1)100:1,MED_1:1)100:1
 UNARY = "(((((ARD_5:1,ARH_5:1)100:1)100:1,(ARI_5:1,ARH_6:1)100:1)100:1,MED_5:1)100:1,GLY_5:1);"
 
 
-def test_haplofinder_skips_and_records_a_tree_with_a_unary_node(tmp_path):
+def test_haplofinder_reads_a_tree_with_a_unary_node(tmp_path):
+    # R3-25 made HaploFinder skip such trees instead of crashing; since R3-18 the shared readers
+    # remove unary nodes, so the tree is used and the skip (kept as a guard) no longer triggers
     lines = []
     for k, nwk in enumerate((UNARY_OK, UNARY)):
         (tmp_path / f"t{k}.nwk").write_text(nwk + "\n")
@@ -437,8 +439,8 @@ def test_haplofinder_skips_and_records_a_tree_with_a_unary_node(tmp_path):
     pairs, _, _ = process_gd_result(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
                                     "ARD", "ARH", 50, 50, parental_sps=["ARD", "ARI"], hyb_sps="ARH")
     assert any(line.startswith("ARD_1\tARH_1\t") for line in pairs)
-    assert not any("ARD_5" in line for line in pairs)
-    assert [(r[0], r[2], r[3]) for r in skipped_trees()] == [("t1", "HaploFinder", "unary_node_in_gene_tree")]
+    assert any("ARD_5" in line for line in pairs)
+    assert [r for r in skipped_trees() if r[3] == "unary_node_in_gene_tree"] == []
 
 
 # --- R3-28: split_summary.txt has no always-0 subgenome_unknown line ------------------------------

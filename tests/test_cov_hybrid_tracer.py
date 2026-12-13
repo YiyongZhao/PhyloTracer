@@ -345,7 +345,7 @@ def test_mrca_node_gives_the_reference_hyde_tables(example_inputs, tmp_path, mon
     out = tmp_path / "out"
     assert _hybrid(monkeypatch, example_inputs, out, "--mrca_node", "arh,ard") == 0
     for name in ("hyde_out.txt", "hyde_filtered_out.txt"):
-        assert _same_table((out / name).read_text(), open(example(EX, name)).read()), name
+        assert _same_table((out / name).read_text(), open(example(EX, "hybrid_tracer/" + name)).read()), name
     summary = _summary(out / "hyde_summary.txt")
     assert summary["gd_nodes_processed"] == 1
     assert summary["gd_events_total"] == 272

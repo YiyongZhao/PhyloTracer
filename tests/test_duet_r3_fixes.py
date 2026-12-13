@@ -132,7 +132,7 @@ def _named_warning(caplog):
 
 
 @pytest.mark.parametrize("reader", [read_tree, read_phylo_tree])
-def test_named_node_in_a_tree_with_supports_never_passes_a_cutoff(tmp_path, caplog, reader):
+def test_named_node_in_a_tree_with_supports_never_passes_a_positive_cutoff(tmp_path, caplog, reader):
     # 0-100 scale: ete3's default 1.0 was 1 %, so the node failed every cutoff above 1 while the
     # warning said it counted as fully supported
     path = tmp_path / "t.nwk"
@@ -141,7 +141,9 @@ def test_named_node_in_a_tree_with_supports_never_passes_a_cutoff(tmp_path, capl
     tree = reader(str(path))
     node = tree.search_nodes(name="cladeX")[0]
     assert math.isnan(node.support)
-    assert not support_passes(node, 0, infer_support_scale(tree))
+    # a positive cutoff rejects the unknown support; a cutoff of 0 checks nothing (watchdog 81 M1)
+    assert not support_passes(node, 1, infer_support_scale(tree))
+    assert support_passes(node, 0, infer_support_scale(tree))
     msgs = _named_warning(caplog)
     assert len(msgs) == 1 and "unknown" in msgs[0] and "fully supported" not in msgs[0]
 
