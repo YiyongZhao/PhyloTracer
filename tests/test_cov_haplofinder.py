@@ -259,7 +259,7 @@ def test_subgenome_assignment_and_fasta_split(sim, monkeypatch, parents):
     n_a = sum(lab == "A" for lab in expected.values())
     assert summary == {"input_fasta_total": "81", "assigned_total": str(len(expected)),
                        "skipped_unassigned": str(81 - len(expected)),
-                       "subgenome_A": str(n_a), "subgenome_B": str(len(expected) - n_a), "subgenome_unknown": "0"}
+                       "subgenome_A": str(n_a), "subgenome_B": str(len(expected) - n_a)}
     # the table carries the same labels, and 'unknown' for the conflicting gene
     table = {r["ARH_gene"]: r["ARH_subgenome"] for r in _table(out / "haplofinder_output.tsv")}
     assert table["ARH_c1g01"] == "unknown"

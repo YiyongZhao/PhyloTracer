@@ -2369,7 +2369,8 @@ def split_sequences(
         out.write(f"assigned_total={assigned_total}\n")
         out.write(f"skipped_unassigned={skipped_unassigned}\n")
         for lbl, seqs in split_buckets.items():
-            out.write(f"subgenome_{lbl}={len(seqs)}\n")
+            if lbl != "unknown":  # genes without a call are counted in skipped_unassigned (Duet R3-28)
+                out.write(f"subgenome_{lbl}={len(seqs)}\n")
 
     logger.info("split outputs written to %s", os.path.abspath(output_dir))
 

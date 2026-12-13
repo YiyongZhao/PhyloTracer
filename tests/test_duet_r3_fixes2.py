@@ -439,3 +439,18 @@ def test_haplofinder_skips_and_records_a_tree_with_a_unary_node(tmp_path):
     assert any(line.startswith("ARD_1\tARH_1\t") for line in pairs)
     assert not any("ARD_5" in line for line in pairs)
     assert [(r[0], r[2], r[3]) for r in skipped_trees()] == [("t1", "HaploFinder", "unary_node_in_gene_tree")]
+
+
+# --- R3-28: split_summary.txt has no always-0 subgenome_unknown line ------------------------------
+
+from phylotracer.HaploFinder import split_sequences  # noqa: E402
+
+
+def test_split_summary_has_no_unknown_line(tmp_path):
+    (tmp_path / "h.fa").write_text(">g1\nACGT\n>g2\nACGT\n>g3\nACGT\n")
+    (tmp_path / "h.gff").write_text("chr1\tg1\t1\t4\t+\t1\nchr1\tg2\t5\t8\t+\t2\nchr1\tg3\t9\t12\t+\t3\n")
+    split_sequences(str(tmp_path / "h.fa"), "unused.tsv", str(tmp_path / "h.gff"), str(tmp_path / "o"),
+                    subgenome_assignments={"g1": "A", "g2": "B", "g3": "unknown"})
+    summary = dict(ln.strip().split("=") for ln in open(tmp_path / "o" / "split_summary.txt"))
+    assert summary == {"input_fasta_total": "3", "assigned_total": "2", "skipped_unassigned": "1",
+                       "subgenome_A": "1", "subgenome_B": "1"}
