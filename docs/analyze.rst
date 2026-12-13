@@ -96,7 +96,12 @@ were rooted correctly more often (table 1 below).
 
 **Input.** Gene-tree list, gene-to-species map, species tree (bifurcating). Gene trees may be
 rooted or unrooted; only the unrooted topology and the branch lengths are used (branch lengths only by
-the EBc score; give all trees of a run with lengths or all without).
+the EBc score; give all trees of a run with lengths or all without). A tree without branch lengths is
+read with length 1 on every branch, so its clock term measures node depth, not time; a run that mixes
+trees with and without lengths gets a warning. Without branch lengths EBc roots are less accurate: on
+seven cells of the WGD-simulation confirmation data (763 families rooted by EBc), 0.511 were rooted
+correctly with all lengths removed against 0.780 with lengths; setting the clock weight to 0 gave 0.554
+overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the default.
 
 **Command.**
 

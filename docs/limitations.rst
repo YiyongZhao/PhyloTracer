@@ -26,6 +26,10 @@ Rooting (Phylo_Rooter)
   families.
 - Accuracy was measured on simulated families with a known, correct species tree; real data with a
   possibly wrong species tree will be rooted less accurately.
+- Without branch lengths the EBc clock term measures node depth (every branch is read as length 1):
+  0.511 of EBc-rooted simulated families were rooted correctly against 0.780 with lengths (763
+  families of seven confirmation cells). A run that mixes trees with and without lengths gets a
+  warning.
 - All commands that reconcile gene trees with the species tree inherit rooting errors.
 
 Gene duplications (GD_Detector)

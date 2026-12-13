@@ -325,3 +325,33 @@ def test_short_tip_next_to_a_zero_length_sister_is_kept():
 def test_long_tip_next_to_a_sister_at_the_root_is_evaluated():
     # sister root-to-tip exactly 0: the tip was skipped before (neither RRBR nor SRBR computed)
     assert set(_lb_rows(f"((A1:0,A2:10)100:0,{LB_REST});")) == {"A2"}
+
+
+# --- R3-08: Phylo_Rooter warns when an EBc run mixes trees with and without branch lengths -------
+# ete3 reads a missing length as 1.0, so in a tree without lengths the EBc clock term measures node
+# depth; the weights are learned from the whole run. Accuracy without lengths is in the docs.
+
+from test_rooter_ebc import SSD, SSD_NO_O, _families, _run  # noqa: E402
+
+MIXED_WARNING = "without branch lengths"
+
+
+def _strip_lengths(families, names):
+    return {k: (Tree(v).write(format=9) if k in names else v) for k, v in families.items()}
+
+
+def test_ebc_run_mixing_trees_with_and_without_lengths_warns(tmp_path):
+    fams = _families(SSD, SSD_NO_O)
+    _out, basis, p = _run(tmp_path, _strip_lengths(fams, [k for k in fams if k.startswith("X")]))
+    assert "ebc" in basis.values()
+    assert "WARNING" in p.stderr and MIXED_WARNING in p.stderr and "6 of 36" in p.stderr
+
+
+def test_ebc_run_with_all_lengths_or_none_does_not_warn(tmp_path):
+    fams = _families(SSD, SSD_NO_O)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    _out, _basis, p = _run(tmp_path / "a", fams)
+    assert MIXED_WARNING not in p.stderr
+    _out, _basis, p = _run(tmp_path / "b", _strip_lengths(fams, list(fams)))
+    assert MIXED_WARNING not in p.stderr

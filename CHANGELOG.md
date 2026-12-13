@@ -63,6 +63,10 @@
   303 real trees (folder 77); the mean itself as the floor would have switched SRBR off for every
   sister shallower than average (10 of the 57). A tip next to a zero-length sister is still removed
   when its root-to-tip distance exceeds 0.35 x the mean (SRBR >= 2.5 against the floor).
+- **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths (Duet R3-08).**
+  ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
+  weights are learned from the whole run. The weights are unchanged; the accuracy without branch
+  lengths is now documented (0.511 vs 0.780 with lengths on 763 EBc-rooted simulated families).
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
