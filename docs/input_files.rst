@@ -99,9 +99,11 @@ PhyloTracer reads synteny but does not compute it. ``Ortho_Retriever --input_syn
 (filtered with ``--synteny_threshold``, default 0.2) and ``HaploFinder --micro_synteny`` read gene
 pairs from MCScanX ``.collinearity`` files (``0-  0:  gene1  gene2  evalue``; the e-value is the
 score), JCVI ``.anchors`` files, WGDI collinearity rows (``gene1 <number> gene2 ...``) or plain
-two-column gene pairs (``gene1 gene2 [score]``). Lines starting with ``#`` are skipped; a pair
-listed twice with different scores gives a warning (the last score is used). Gene IDs must be
-those of the gene trees. For Ortho_Retriever the input may also be a directory of
+two-column gene pairs (``gene1 gene2 [score]``). A row is read as WGDI only when column 2 is an
+integer and column 3 is not a number (``101 205 0.9`` is the pair 101-205 with score 0.9). Lines
+starting with ``#`` are skipped; a pair listed twice with different scores gives a warning (the
+last score is used). Gene IDs must be those of the gene trees; Ortho_Retriever warns when none of
+the genes of a synteny file is in ``--input_imap``. For Ortho_Retriever the input may also be a directory of
 ``SpeciesA.SpeciesB.anchors`` files, one per species pair. Example:
 ``example_data/14_Ortho_Retriever/collinearity`` (WGDI style).
 

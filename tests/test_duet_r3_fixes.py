@@ -37,3 +37,58 @@ def test_unroot_merged_support_both_unknown_stays_unknown():
     merged = [n for n in tree.children if not n.is_leaf() and set(n.get_leaf_names()) != {"A", "B"}]
     # whichever root child was kept, the merged edge carries the two unknown supports
     assert len(merged) == 1 and math.isnan(merged[0].support)
+
+
+# --- R3-03: synteny rows "gene1 gene2 score" with numeric gene IDs are not WGDI rows ---------------
+
+from phylotracer.Ortho_Retriever import SyntenySource, _iter_synteny_pairs  # noqa: E402
+
+
+def _pairs(tmp_path, text):
+    path = tmp_path / "syn.txt"
+    path.write_text(text)
+    return list(_iter_synteny_pairs(str(path)))
+
+
+def test_three_column_pairs_with_numeric_gene_ids(tmp_path):
+    assert _pairs(tmp_path, "101 205 0.9\n102\t206\t3\n") == [("101", "205", 0.9), ("102", "206", 3.0)]
+
+
+def test_wgdi_rows_still_read_gene_from_column_three(tmp_path):
+    assert _pairs(tmp_path, "Ath_1 12 Vvi_3 15 1\nAth_2 -3 Vvi_4 16 -1\n") == [
+        ("Ath_1", "Vvi_3", 1.0), ("Ath_2", "Vvi_4", 1.0)]
+
+
+def test_mcscanx_and_two_column_rows_unchanged(tmp_path):
+    text = "## Alignment 0: score=100 e_value=0 N=2 A1&B1 plus\n  0-  0:\tAth_1\tVvi_3\t1e-50\n0-  1:\tAth_2\tVvi_4\t2\nAth_5 Vvi_6\n"
+    assert _pairs(tmp_path, text) == [("Ath_1", "Vvi_3", 1e-50), ("Ath_2", "Vvi_4", 2.0), ("Ath_5", "Vvi_6", 1.0)]
+
+
+def test_synteny_file_without_any_tree_gene_warns(tmp_path, caplog):
+    path = tmp_path / "syn.txt"
+    path.write_text("X_1 Y_1 0.9\nX_2 Y_2 0.8\n")
+    caplog.set_level(logging.WARNING)
+    SyntenySource(str(path), {"A_1": "A", "B_1": "B"})
+    msgs = [r.getMessage() for r in caplog.records if "none of its" in r.getMessage()]
+    assert len(msgs) == 1 and "2 gene pairs" in msgs[0]
+
+
+def test_synteny_file_with_tree_genes_does_not_warn(tmp_path, caplog):
+    path = tmp_path / "syn.txt"
+    path.write_text("A_1 B_1 0.9\nX_2 Y_2 0.8\n")
+    caplog.set_level(logging.WARNING)
+    SyntenySource(str(path), {"A_1": "A", "B_1": "B"})
+    assert not [r for r in caplog.records if "none of its" in r.getMessage()]
+
+
+def test_anchors_directory_file_without_any_tree_gene_warns(tmp_path, caplog, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    d = tmp_path / "anchors"
+    d.mkdir()
+    (d / "A.B.anchors").write_text("X_1\tY_1\t0.9\n")
+    caplog.set_level(logging.WARNING)
+    source = SyntenySource(str(d), {"A_1": "A", "B_1": "B"})
+    assert source.pair_score("A_1", "B_1", "A", "B") == (True, None)
+    source.close()
+    msgs = [r.getMessage() for r in caplog.records if "none of its" in r.getMessage()]
+    assert len(msgs) == 1 and "A.B.anchors" in msgs[0]

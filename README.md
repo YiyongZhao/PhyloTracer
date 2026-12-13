@@ -260,7 +260,7 @@ Glyma.07G273800.2,0.0,0.8
 ```
 ## Preparing synteny input
 
-PhyloTracer reads synteny but does not compute it. `Ortho_Retriever --input_synteny_blocks` (filtered with `--synteny_threshold`, default 0.2) and `HaploFinder --micro_synteny` read gene pairs from MCScanX `.collinearity`, JCVI `.anchors`, WGDI collinearity rows (`gene1 <number> gene2 ...`) or plain two-column files (`gene1 gene2 [score]`; MCScanX: the e-value is the score). Lines starting with `#` are skipped; the gene IDs must be those of the gene trees. `--input_synteny_blocks` also takes a directory of `SpeciesA.SpeciesB.anchors` files (one per species pair). One recipe per species pair, with MCScanX:
+PhyloTracer reads synteny but does not compute it. `Ortho_Retriever --input_synteny_blocks` (filtered with `--synteny_threshold`, default 0.2) and `HaploFinder --micro_synteny` read gene pairs from MCScanX `.collinearity`, JCVI `.anchors`, WGDI collinearity rows (`gene1 <number> gene2 ...`) or plain two-column files (`gene1 gene2 [score]`; MCScanX: the e-value is the score). A row is read as WGDI only when column 2 is an integer and column 3 is not a number, so `101 205 0.9` is the pair 101-205 with score 0.9. Lines starting with `#` are skipped; the gene IDs must be those of the gene trees (a file whose genes are all absent from `--input_imap` gives a warning). `--input_synteny_blocks` also takes a directory of `SpeciesA.SpeciesB.anchors` files (one per species pair). One recipe per species pair, with MCScanX:
 
 ```bash
 makeblastdb -in B.cds.fa -dbtype nucl -out B_db                  # or proteins with blastp

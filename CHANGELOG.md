@@ -8,6 +8,11 @@
   their order when one of them had no label (unknown support): `((A,B)95,(C,D));` gave an unknown
   support, `((C,D),(A,B)95);` gave 95. The labelled value is now used in both orders (the same rule
   as the root-edge support elsewhere); with two labels the larger one, with none it stays unknown.
+- **Synteny files with numeric gene IDs (Ortho_Retriever `--input_synteny_blocks`, HaploFinder
+  `--micro_synteny`; Duet R3-03).** A row `101 205 0.9` was read as a WGDI row (column 2 an
+  integer), giving the pair 101-0.9. A row is now WGDI only when column 2 is an integer and column 3
+  is not a number. Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
+  `--input_imap` (directory input: checked when a file is indexed).
 
 ## 1.1.0
 
