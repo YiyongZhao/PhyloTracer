@@ -454,3 +454,36 @@ def test_split_summary_has_no_unknown_line(tmp_path):
     summary = dict(ln.strip().split("=") for ln in open(tmp_path / "o" / "split_summary.txt"))
     assert summary == {"input_fasta_total": "3", "assigned_total": "2", "skipped_unassigned": "1",
                        "subgenome_A": "1", "subgenome_B": "1"}
+
+
+# --- watchdog folder 81 M1: HaploFinder support cutoff 0 accepts unknown supports -------------------
+# A child clade without a support label in a tree with supports (e.g. the old root after re-rooting
+# by another tool) has an unknown support; NaN >= 0 is False, so even --gd_support 0 dropped the GD.
+
+M1_LABELLED = ("(((((ARD_1:1,ARH_1:1)100:1,MED_1:1)100:1,((ARD_2:1,ARH_2:1)100:1,MED_2:1)100:1)95:1,"
+               "GLY_1:1)100:1,OUT_1:1);")
+M1_UNKNOWN = M1_LABELLED.replace("MED_1:1)100:1", "MED_1:1):1")
+
+
+def _hf_pairs(tmp_path, nwk, cutoff):
+    (tmp_path / "t.nwk").write_text(nwk + "\n")
+    (tmp_path / "gf.txt").write_text(f"t\t{tmp_path / 't.nwk'}\n")
+    genes = sorted(set(re.findall(r"[A-Z]{3}_\d+", nwk)))
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g[:3]}\n" for g in genes))
+    (tmp_path / "sp.nwk").write_text("((((ARH,ARD),MED),GLY),OUT);\n")
+    pairs, _, _ = process_gd_result(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
+                                    "ARD", "ARH", cutoff, cutoff)
+    return sorted(pairs)
+
+
+@pytest.mark.parametrize("cutoff", [0, 50])
+def test_haplofinder_unknown_support_passes_only_cutoff_zero(tmp_path, cutoff):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    labelled = _hf_pairs(tmp_path / "a", M1_LABELLED, cutoff)
+    unknown = _hf_pairs(tmp_path / "b", M1_UNKNOWN, cutoff)
+    assert sum("blue" in p for p in labelled) == 2
+    if cutoff == 0:
+        assert unknown == labelled
+    else:  # a positive cutoff still rejects an unknown support
+        assert not any("blue" in p for p in unknown)

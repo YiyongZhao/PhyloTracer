@@ -1276,8 +1276,14 @@ def resolve_polytomy_marking_new_nodes(tree) -> None:
 
 
 def _supported(node, cutoff, scale) -> bool:
-    """Tree-level support check that rejects nodes inserted by polytomy resolution."""
-    return not getattr(node, "pt_inserted", False) and support_passes(node, cutoff, scale)
+    """Tree-level support check that rejects nodes inserted by polytomy resolution.
+
+    A cutoff of 0 or below checks nothing: an unknown support (NaN) passes it too
+    (watchdog folder 81 M1); a positive cutoff rejects an unknown support.
+    """
+    if getattr(node, "pt_inserted", False):
+        return False
+    return cutoff <= 0 or support_passes(node, cutoff, scale)
 
 
 def collect_speciation_pairs(
