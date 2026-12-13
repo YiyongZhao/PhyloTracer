@@ -100,7 +100,7 @@ Behaviour changes users must know:
   files are read as text (IDs such as `001` or `3702` are kept), with a UTF-8 byte-order mark
   accepted. A gene of a listed tree missing from `--input_imap` stops the run unless
   `--skip_trees_with_unmapped_genes` is given. Reconciling commands refuse a non-bifurcating species
-  tree and species named `S<number>`.
+  tree and (except Phylo_Rooter) species named `S<number>`.
 - **Written trees.** Branch lengths are written with 15 significant digits (lengths unchanged by a
   command are reproduced exactly); trees without branch lengths or without supports are written
   without them. PhyloTree_CollapseExpand adds a collapsed length to each child, never collapses the

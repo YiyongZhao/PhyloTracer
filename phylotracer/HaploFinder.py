@@ -1236,7 +1236,7 @@ def collect_speciation_pairs(
     new_named_gene2gene_dic: dict,
     processed_lines: list,
     written_results: set,
-    pair_support: int = 50,
+    pair_support: float = 50,
 ) -> None:
     """Collect speciation-based ortholog pairs from phylogenetic tree.
 
@@ -1252,7 +1252,7 @@ def collect_speciation_pairs(
         Output list to append gene pairs
     written_results : set
         Set to track already written pairs
-    pair_support : int
+    pair_support : float
         Minimum support value for pair nodes
     """
     scale = infer_support_scale(Phylo_t)
@@ -1283,7 +1283,7 @@ def collect_duplication_nodes_legacy(
     Phylo_t,
     sp1: str,
     sp2: str,
-    support_value: int = 50
+    support_value: float = 50
 ) -> list:
     """Collect duplication nodes from phylogenetic tree.
 
@@ -1293,7 +1293,7 @@ def collect_duplication_nodes_legacy(
         Annotated phylogenetic tree
     sp1, sp2 : str
         Species identifiers to filter
-    support_value : int
+    support_value : float
         Minimum support threshold for nodes
 
     Returns
@@ -2111,9 +2111,14 @@ def assign_hybrid_subgenome(
 
     Each parental species tag maps to one stable label (A, B, C, ...) in the
     order of ``diploid_tags`` as given (this API function does not sort; the
-    command line, ``process_gd_result``, labels by sorted species name). For each
-    hybrid gene, assignment is based on the closest parental gene in the gene
-    tree topology rather than chromosome naming or tree-local copy numbering.
+    command line, ``process_gd_result``, labels by sorted species name). From each
+    hybrid gene the walk goes up the tree, one ancestor at a time; at each
+    ancestor the sister clades (its other children) are inspected: genes of
+    exactly one parental species and no hybrid gene -> that parent's label;
+    two or more parental species -> ``unknown``; otherwise continue upwards.
+    Reaching the root gives ``unknown``. Unlike the command line (the walk in
+    ``process_gd_result``, see the README), this function does not skip
+    duplication nodes or nodes added by polytomy resolution.
 
     Parameters
     ----------

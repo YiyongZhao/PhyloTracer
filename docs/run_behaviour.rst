@@ -34,10 +34,10 @@ option, the file and the line:
   --visual_gd``). ``Tree_Comparator`` and the other visualizers accept
   polytomies;
 - a species is named ``S`` followed by a number (``S1``, ``S12``) and the command
-  is one of those listed above (``Tree_Visualizer`` with or without
+  is one of those listed above except ``Phylo_Rooter`` (``Tree_Visualizer`` with or without
   ``--visual_gd``): the numbered species tree (``numed_sptree.nwk``) and the node
   columns name internal nodes ``S0``, ``S1``, ..., and the two would be confused
-  (Phylo_Rooter refuses such names as well). Rename such species;
+  (Phylo_Rooter does not number the species tree and accepts them). Rename such species;
 - an option value cannot be used (for example ``Tree_Comparator --mode 2`` without
   ``--input_sps_tree``, or ``GD_Detector --ils_check`` with ``--gdtype_mode strict``).
 

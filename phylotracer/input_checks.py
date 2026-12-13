@@ -570,6 +570,9 @@ _RESERVED_SPECIES_NAME = re.compile(r"^S\d+$")
 def check_species_names_not_reserved(tree, path: str, command: str) -> None:
     """Refuse species named ``S<number>`` for commands that number the species tree.
 
+    Not called for Phylo_Rooter: it renames species to vouchers and uses only leaf names of
+    the species tree, never node numbers.
+
     These commands name the internal nodes of the species tree ``S0``, ``S1``, ...
     and look nodes up by name, so a species called ``S3`` is confused with an
     internal node: GD_Detector failed with 'Node not found' and GD_Loss_Tracker
@@ -986,7 +989,7 @@ def preflight(args) -> PreflightReport:
                     "match exactly.",
                     len(without_genes), species_tree_path, imap_path, ", ".join(without_genes[:5]),
                 )
-        if reconciles:
+        if reconciles and command != "Phylo_Rooter":  # the rooter does not number the species tree
             check_species_names_not_reserved(species_tree, species_tree_path, command)
         if needs_bifurcating and gene_to_species is not None:
             species_tree_species = set(species_tree.get_leaf_names())
