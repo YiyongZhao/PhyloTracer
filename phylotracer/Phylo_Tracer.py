@@ -118,7 +118,7 @@ BANNER = textwrap.dedent("""
 #    Licence: MIT license                                                                     #
 #    {version_line}#
 #    Citation: see CITATION.cff in the repository                                             #
-#    Contacts: Tao Li (l948777439@gmail.com); Yiyong Zhao (yiyong.zhao@yale.edu)              #
+#    Contacts: Tao Li (l948777439@gmail.com); Yiyong Zhao (yz3676@cornell.edu)                #
 #                                                                                             #
 ###############################################################################################
 """).replace("{version_line}", f"Version: {__version__}".ljust(89))
