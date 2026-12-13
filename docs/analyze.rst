@@ -1181,13 +1181,17 @@ Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and s
 admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
 on its own (see Tested limits).
 
-**Rule.** Duplications are detected with the GD_Detector rule at fixed default thresholds
-(``--gd_support 50``, ``--dup_species_num 2``, ``--deepvar 1``; not configurable). The duplication
-created by an allopolyploidy is therefore not detected when a single species descends from the
-hybrid (only it occurs in both child clades), nor when the last common ancestor of the hybrid
-lineage lies more than one species-tree level below the node to which the duplication maps (the
-last common ancestor of the hybrid and its parents); the HyDe tests then come from other
-duplications. Use Hybrid_Event to test the origin of a candidate polyploid. A
+**Rule.** Duplications are detected with the GD_Detector rule and its thresholds (same options
+and defaults as GD_Detector). With the defaults, the duplication created by an allopolyploidy is
+not detected when a single species descends from the hybrid (only it occurs in both child
+clades), nor when the last common ancestor of the hybrid lineage lies more than one species-tree
+level below the node to which the duplication maps (the last common ancestor of the hybrid and
+its parents). Detecting it (``--dup_species_num 1``, a larger ``--deepvar``) gives HyDe no data
+from it: each of its two child clades holds the hybrid and only one parent lineage, so its matrix
+columns lack the other parent and are removed by the column filter (a column must hold every
+species of the analysed clade and an outgroup gene). The HyDe tests come
+from single-copy subclades of other duplications that span the whole clade. Use Hybrid_Event to
+test the origin of a candidate polyploid. A
 species-tree node is analysed when at least 10 of its duplications are typed AABB, AXBB or AABX
 and at least 0.1 of these are AXBB or AABX (fixed thresholds). For each such node, one outgroup
 species is searched on the sister branch in topological-distance order; duplications are
@@ -1263,6 +1267,13 @@ gene sets, not evidence of hybrid origin on its own. That test used a per-run Bo
 re-filtering its raw output with the Benjamini-Hochberg filter of this version gave calls in
 17/50 replicates without and 17/20 with an allopolyploid origin. ``hyde_out.txt`` keeps every
 raw P-value for another correction.
+
+A second pre-registered test (2026-12-13; new simulations of the same 7 scenarios, 10 replicates
+each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with the defaults
+on the same gene trees: calls in 19/20 instead of 15/20 replicates with and 20/50 instead of
+17/50 without an allopolyploid origin (six-species clade with a two-species hybrid lineage), and
+19/20 and 21/50 instead of 19/20 and 19/50 for a three-species clade (one hybrid species). The
+relaxed settings trade specificity for sensitivity; the defaults are unchanged.
 
 
 Hybrid_Event

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Hybrid_Tracer**: the GD detection thresholds of GD_Detector as options (`--gd_support`,
+  `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`), with the
+  GD_Detector defaults (50, 0, 0, 2, 1) that Hybrid_Tracer used before as fixed values, so default
+  output is unchanged. In a pre-registered simulation test, `--dup_species_num 1 --deepvar 100`
+  made calls in 19/20 instead of 15/20 replicates with an allopolyploid origin and in 20/50 instead
+  of 17/50 without one (three-species clade: 19/20 and 21/50 instead of 19/20 and 19/50); the
+  defaults were therefore not changed. Even when detected, the duplication created by an
+  allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
+
 ## 1.1.0
 
 Net change from 1.0.x. Many commands give different (corrected) results and several output
