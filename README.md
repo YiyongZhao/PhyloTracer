@@ -943,7 +943,7 @@ Labels follow the parental species names sorted as text (Python string order: ca
 
     PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens --micro_region chr10:1.0-1.5Mb --micro_parent2 ARI --micro_parent2_gff ARI.gff --micro_synteny ARD_ARH.collinearity ARI_ARH.anchors
 
-This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as grey boxes) and a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen. Links:
+This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as boxes coloured by strand, links as filled ribbons from one gene box to the other), a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen, and the same plot as JCVI input files `.blocks`, `.bed` and `.layout` (`python -m jcvi.graphics.synteny <stem>.blocks <stem>.bed <stem>.layout`; JCVI is not a PhyloTracer dependency). `--micro_scale gene` draws one equal-width slot per gene in position order instead of physical positions (default `bp`); links, colours and the `.tsv` are the same in both scales. Links:
 
 * red: GD ortholog, a parent gene and a hybrid gene whose lowest common ancestor is a speciation node (supported at `--pair_support`) inside a GD node;
 * blue: GD paralog, a parent gene and a hybrid gene whose lowest common ancestor is a GD node;
