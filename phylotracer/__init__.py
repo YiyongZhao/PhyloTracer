@@ -5,6 +5,7 @@ This module centralizes mapping, tree-processing, and duplication-detection
 helpers used across the project to improve reproducibility and traceability.
 """
 
+import csv
 import logging
 logger = logging.getLogger(__name__)
 import hashlib
@@ -286,7 +287,8 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
 
     Assumptions:
         The file has no header and at least two columns per row. Keys and
-        values are returned as text exactly as written (no numeric conversion).
+        values are returned as text exactly as written (no numeric conversion;
+        double quotes are kept as part of the text).
     """
     if not os.path.exists(filename):
         raise FileNotFoundError(f"File not found: {filename}")
@@ -295,14 +297,18 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
         # Every field is text: without dtype=str a column holding only numbers
         # became int/float (gene "001" -> 1, species "3702" -> 3702) and "NA"
         # became NaN, so leaves no longer matched the map (audit 2026-12-11).
-        df = pd.read_csv(filename, sep=separator, header=None, dtype=str, keep_default_na=False)
+        # QUOTE_NONE: a double quote is part of the text, as in the input checks
+        # (input_checks.read_two_columns); pandas stripped "OG4" to OG4 and failed
+        # on an unbalanced quote (Duet R3-05).
+        df = pd.read_csv(filename, sep=separator, header=None, dtype=str, keep_default_na=False,
+                         quoting=csv.QUOTE_NONE)
         if df.empty:
             raise ValueError("Mapping file is empty")
         if 1 not in df.columns and separator == "\t":
             # Fallback for legacy mapping files using generic whitespace
             # delimiters instead of tabs.
             df = pd.read_csv(filename, sep=r"\s+", header=None, engine="python",
-                             dtype=str, keep_default_na=False)
+                             dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
         if 1 not in df.columns:
             raise ValueError(
                 "Mapping file must contain at least two columns "

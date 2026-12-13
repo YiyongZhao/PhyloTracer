@@ -14,8 +14,9 @@ Two-column tables
 The gene-tree list, the gene-to-species map and the other ``.imap`` files below have exactly two
 columns, separated by a tab (a line without a tab is split on white space). Blank lines are
 ignored, and lines starting with ``#`` in the gene-tree list. A line with fewer or more than two
-columns or an empty column stops the run with a message that names the file and the line. All
-tables may be saved as UTF-8 with a byte-order mark (Excel "CSV UTF-8").
+columns or an empty column stops the run with a message that names the file and the line. Double
+quotes are part of the text (``"OG4"`` is not ``OG4``). All tables may be saved as UTF-8 with a
+byte-order mark (Excel "CSV UTF-8").
 
 Gene-tree list (``--input_GF_list``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

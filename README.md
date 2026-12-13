@@ -205,7 +205,7 @@ Note: PhyloTracer uses basic analysis and visualization functions from [ete3](ht
 
 ---
 ## Example input files
-The following input files have exactly two columns separated by a tab. A line without a tab is split at white space, so a name that contains spaces needs a tab. Empty fields and a key listed twice with different values stop the run (exit code 2). Gene lengths must be numbers, every gene of the gene trees must have one, and all must be on one basis (all CDS or all protein lengths). Files may be saved as UTF-8 with a byte-order mark. Details: [docs/input_files.rst](docs/input_files.rst).
+The following input files have exactly two columns separated by a tab. A line without a tab is split at white space, so a name that contains spaces needs a tab. Double quotes are part of the text (`"OG4"` is not `OG4`). Empty fields and a key listed twice with different values stop the run (exit code 2). Gene lengths must be numbers, every gene of the gene trees must have one, and all must be on one basis (all CDS or all protein lengths). Files may be saved as UTF-8 with a byte-order mark. Details: [docs/input_files.rst](docs/input_files.rst).
 ```
 Provide a two-column file in TSV format: each line contains <gene_family_IDs><TAB><file_paths>
 ------------GF_ID2path.imap-------------------------------------------------------------------------------------------------------

@@ -92,3 +92,25 @@ def test_anchors_directory_file_without_any_tree_gene_warns(tmp_path, caplog, mo
     source.close()
     msgs = [r.getMessage() for r in caplog.records if "none of its" in r.getMessage()]
     assert len(msgs) == 1 and "A.B.anchors" in msgs[0]
+
+
+# --- R3-05: double quotes in two-column files are kept, as by the input checks ---------------------
+
+import pytest  # noqa: E402
+
+from phylotracer import read_and_return_dict  # noqa: E402
+from phylotracer.input_checks import read_two_columns  # noqa: E402
+
+
+@pytest.mark.parametrize("text", [
+    '"OG4"\t/data/OG4.nwk\nOG5\t/data/OG5.nwk\n',          # quoted ID
+    '"OG4\t/data/OG4.nwk\nOG5\t/data/OG5.nwk\n',            # unbalanced leading quote
+    'OG4\t"a b".nwk\nOG5\t/data/OG5.nwk\n',                  # quote inside a value
+    'OG4\t/data/OG4.nwk\nOG5\t/data/OG5.nwk\n',              # ordinary file
+    'OG4 /data/OG4.nwk\n"OG5" /data/OG5.nwk\n',              # white-space fallback
+])
+def test_mapping_reader_keeps_quotes_like_the_input_checks(tmp_path, text):
+    path = tmp_path / "gf.txt"
+    path.write_text(text)
+    expected = {key: value for _, key, value in read_two_columns(str(path), "--input_GF_list", "test")}
+    assert read_and_return_dict(str(path)) == expected

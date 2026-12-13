@@ -13,6 +13,10 @@
   integer), giving the pair 101-0.9. A row is now WGDI only when column 2 is an integer and column 3
   is not a number. Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
   `--input_imap` (directory input: checked when a file is indexed).
+- **Double quotes in two-column files (Duet R3-05).** The input checks keep a double quote as part of
+  a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
+  stopped with a parser error on an unbalanced quote after the checks had passed. Both now keep
+  quotes as text (`read_and_return_dict`: `quoting=csv.QUOTE_NONE`).
 
 ## 1.1.0
 
