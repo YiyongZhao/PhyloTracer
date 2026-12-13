@@ -171,7 +171,7 @@ def species_in_imap(imap_path: str) -> set:
     return names
 
 
-def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: int, clade=None) -> list:
+def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: float, clade=None) -> list:
     """Supported duplication nodes holding the parent whose two children both contain the hybrid and,
     with ``clade`` (set of species codes), whose species all lie in that species-tree clade."""
     return [
@@ -181,8 +181,8 @@ def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: in
     ]
 
 
-def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int,
-                      pair_support: int, clade=None) -> Dict[Tuple[str, str], str]:
+def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: float,
+                      pair_support: float, clade=None) -> Dict[Tuple[str, str], str]:
     """(parent leaf, hybrid leaf) -> 'red' / 'blue' by the per-pair LCA rule (module docstring).
 
     ``tree``: renamed, annotated gene tree (as in ``process_gd_result``). Pairs without colour are
@@ -226,8 +226,8 @@ def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: int,
 _LEAF_NAME = re.compile(r"[(,]\s*([^:(),;\s]+)")
 
 
-def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: int,
-                  pair_support: int = 50, hybrid_genes=None, target_parents=None):
+def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: float,
+                  pair_support: float = 50, hybrid_genes=None, target_parents=None):
     """Red/blue (parent gene, hybrid gene) pairs from all gene trees of ``gf``.
 
     Returns ``(pairs, conflicts)``: pairs = {(parent gene, hybrid gene): 'red' | 'blue'};

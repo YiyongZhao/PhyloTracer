@@ -1433,10 +1433,10 @@ species a gene position table (6 columns, WGDI style) and a chromosome table (WG
    * - ``--species_a_lens``, ``--species_b_lens``
      - required
      - Chromosome tables: chromosome, number of genes (WGDI lens).
-   * - ``--gd_support INT``
+   * - ``--gd_support NUM``
      - 50
      - Minimum support of duplication nodes used for blue pairs (0-100).
-   * - ``--pair_support INT``
+   * - ``--pair_support NUM``
      - 50
      - Minimum support of speciation nodes used for red pairs (0-100).
    * - ``--visual_chr_a``, ``--visual_chr_b``
