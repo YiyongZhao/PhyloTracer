@@ -102,8 +102,9 @@ families that pass the copy-number rule. Known limits:
   bootstrap is overconfident: in the pre-registered test, an allopolyploid with heavy gene loss and
   biased fractionation left 2-15 usable families per replicate (of 1,000), and 2 of 20 calls were
   wrong (``no_hybrid_specific_event`` or ``one_parent_unsampled``) in every mode, above the
-  pre-registered limit of 1 of 20. The package does not yet refuse to call with few families; treat
-  a call from fewer than about 20 used families (``families_used`` in ``hybrid_event_call.txt``) as
+  pre-registered limit of 1 of 20. The package does not refuse to call with few families; below 20
+  used families it writes a WARNING and a ``warning`` line in ``hybrid_event_call.txt``. Treat a call
+  from fewer than about 20 used families (``families_used`` in ``hybrid_event_call.txt``) as
   unreliable.
 - **Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
   in P1 and P2 equals an unsampled parent attached at that point; without subgenome labels, which H
