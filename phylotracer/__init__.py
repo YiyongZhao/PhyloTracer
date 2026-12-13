@@ -1119,8 +1119,14 @@ def support_passes(node, cutoff: float, scale: float) -> bool:
     ``cutoff`` is on the documented 0-100 scale (a value strictly between 0 and
     1 is read as a fraction); ``scale`` comes from ``infer_support_scale`` of
     the tree that contains ``node``.
+
+    A cutoff of 0 (or below) means "no support filter" and accepts every node, also one whose
+    support is unknown (NaN >= 0 is false, so the default ``--subclade_support 0`` dropped a GD
+    whose child clade had no label or a name; watchdog 81, M1). A positive cutoff never accepts
+    an unknown support.
     """
-    return get_node_support_percent(node, scale) >= normalize_support_threshold(cutoff)
+    threshold = normalize_support_threshold(cutoff)
+    return threshold <= 0 or get_node_support_percent(node, scale) >= threshold
 
 
 # Supports and cutoffs are compared in percent after rounding to this many
@@ -1340,7 +1346,8 @@ def find_dup_node(
         clade_cutoff = normalize_support_threshold(clade_support)
 
         def passes(n, cutoff):
-            return get_node_support_percent(n, scale) >= cutoff
+            # as support_passes: a cutoff <= 0 is no filter (also for an unknown support)
+            return cutoff <= 0 or get_node_support_percent(n, scale) >= cutoff
     else:
         def passes(n, cutoff):
             return judge_support(n.support, cutoff)

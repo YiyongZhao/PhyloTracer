@@ -133,11 +133,12 @@ def test_missing_support_is_unknown_not_one():
     assert not support_passes(t, 50, 1.0)
 
 
-def test_missing_inner_support_never_passes(caplog):
+def test_missing_inner_support_passes_no_positive_cutoff(caplog):
     t = read_tree("(((A,B),C)0.9,(D,E)0.9);")
     ab = t.get_common_ancestor("A", "B")
     assert math.isnan(get_node_support(ab, 1.0))
-    assert not support_passes(ab, 0, 1.0)
+    assert not support_passes(ab, 0.01, 1.0) and not support_passes(ab, 50, 1.0)
+    assert support_passes(ab, 0, 1.0)              # cutoff 0 = no filter (watchdog 81 M1)
     assert "1 internal node(s) have no support value" in caplog.text
 
 

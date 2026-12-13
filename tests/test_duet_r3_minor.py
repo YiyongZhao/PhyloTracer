@@ -168,3 +168,31 @@ def test_m2_rooter_outgroup_not_at_the_species_tree_root_is_warned(tmp_path, out
             "--input_sps_tree", "sp.nwk", "--outgroup", "out.txt", "--output_dir", "out")
     assert p.returncode == 0, p.stderr[-1500:]
     assert ("not one side of the species-tree root" in p.stderr) is warned   # was never warned
+
+
+# ---------------------------------------------------------------- watchdog 81 M1: cutoff 0 and unknown support
+
+M1_TREE = "(((((A_1,B_1)100,C_1),((A_2,B_2)100,C_2)100)95,D_1)100,E_1);"   # child clade (A_1,B_1,C_1) unlabelled
+M1_SPECIES = "((((A,B),C),D),E);"
+
+
+def test_m1_support_passes_cutoff_zero_accepts_unknown_support():
+    from phylotracer import infer_support_scale, support_passes
+
+    tree = read_tree(M1_TREE)
+    clade = tree.get_common_ancestor("A_1", "C_1")
+    scale = infer_support_scale(tree)
+    assert clade.support != clade.support                           # unknown (NaN)
+    assert support_passes(clade, 0, scale)                           # was False: NaN >= 0
+    assert not support_passes(clade, 1, scale) and not support_passes(clade, 50, scale)
+
+
+@pytest.mark.parametrize("subclade_support, n_gds", [(None, 1), ("50", 0)])
+def test_m1_unlabelled_child_clade_passes_default_subclade_support(tmp_path, subclade_support, n_gds):
+    write_inputs(tmp_path, {"F": M1_TREE}, species_tree=M1_SPECIES)
+    extra = ["--subclade_support", subclade_support] if subclade_support else []
+    p = cli(tmp_path, "GD_Detector", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", *extra, "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    rows = _gd_rows(tmp_path / "out" / "gd_result_relaxed.txt")
+    assert len({r[1] for r in rows}) == n_gds             # default was 0 GDs (GD silently dropped)
