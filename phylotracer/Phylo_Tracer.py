@@ -67,6 +67,7 @@ from phylotracer.GD_Loss_Tracker import (
 from phylotracer.GD_Loss_Visualizer import load_visualizer_species_tree, visualizer_sptree
 from phylotracer.GD_Visualizer import gd_visualizer_main
 from phylotracer.HaploFinder import (
+    check_orders_within_lens,
     generate_dotplot,
     process_gd_result,
     read_gff,
@@ -1107,8 +1108,12 @@ def handle_hybrid_visualizer(cli_args):
 def handle_haplofinder(cli_args):
     start_time = time.time()
     # the position files are checked before the gene-tree step, which can take long
-    read_gff(cli_args.species_a_gff, "--species_a_gff")
-    read_gff(cli_args.species_b_gff, "--species_b_gff")
+    gff_a = read_gff(cli_args.species_a_gff, "--species_a_gff")[0]
+    gff_b = read_gff(cli_args.species_b_gff, "--species_b_gff")[0]
+    check_orders_within_lens(gff_a, read_lens(cli_args.species_a_lens, option="--species_a_lens"),
+                             "--species_a_gff", "--species_a_lens")
+    check_orders_within_lens(gff_b, read_lens(cli_args.species_b_lens, option="--species_b_lens"),
+                             "--species_b_gff", "--species_b_lens")
     read_lens(cli_args.species_a_lens, cli_args.visual_chr_a, "--species_a_lens", "--visual_chr_a")
     read_lens(cli_args.species_b_lens, cli_args.visual_chr_b, "--species_b_lens", "--visual_chr_b")
     parental_sps = cli_args.parental_sps.split() if cli_args.parental_sps else None
