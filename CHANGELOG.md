@@ -140,6 +140,18 @@
   `[&...]` and ASTRAL `-t 2` annotations are not read (tree skipped as `not_newick`);
   PhyloTree_CollapseExpand collapses named internal nodes of trees with supports and drops their
   names (README, docs/input_files.rst, docs/analyze.rst).
+- **Reference outputs in `example_data` (Duet R3-46)**, changes not described by the entries above.
+  Since 1.1.0-rc1: example 08 `absolute_topology.txt` lists topologies with the same count in a fixed
+  order (species number, then topology string) instead of input order, so 2,833 rows got another
+  `Topology_ID` (same topologies, counts and trees); example 17 was rerun with the documented roles
+  (`--species_a ard --species_b arh`; same 501 pairs and raw colours, projection colours and
+  directions changed); in example 06 one SRBR value changed with the floor of Duet R3-02 (the gene is
+  still removed). Since 1.0.0: example 17 holds the files of the unified HaploFinder
+  (`haplofinder_output.tsv`, `haplofinder_pairs_dotplot.pdf` / `.png` instead of `gene_conversion*.txt`,
+  `color_label.txt`, `gd_pairs_dotplot.*`), and its `sptree.nwk` names `ard`, `ari`, `arh` in lower
+  case as the gene-to-species map does; example 13 has no `gd_loss_pie_visualizer.png`
+  (GD_Loss_Visualizer writes a PDF only); 32 ratios in example 06 `delete_gene/*.tsv` differ in their
+  last digits only.
 
 ## 1.1.0
 
