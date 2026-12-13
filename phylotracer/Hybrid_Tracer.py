@@ -942,11 +942,12 @@ def run_hyde_from_matrix_integrated(
         return []
 
     # HyDe tests ordered (P1, Hybrid, P2) triples in the order taxa appear in
-    # the map file. Write rows in species-tree order (target clade first, other
-    # taxa after, sorted) so the same pair of parents is always tested in the
-    # same orientation; otherwise gamma and 1 - gamma for one hybrid could be
-    # reported by different batches as if they were different triples.
-    clade_order = [sp for sp in clade.get_leaf_names() if sp in clean_matrix.index]
+    # the map file, and its Z-score and gamma depend on that orientation (gamma
+    # becomes 1 - gamma, and Z differs when gamma is outside 0-1). Write the rows
+    # of the target clade sorted by species name (other taxa after, sorted), so
+    # P1 is always the alphabetically first parent, whatever the Newick child
+    # order of the species tree (WD1-04; it used to follow that order).
+    clade_order = sorted(sp for sp in clade.get_leaf_names() if sp in clean_matrix.index)
     others = sorted(sp for sp in clean_matrix.index if sp not in set(clade_order))
     clean_matrix = clean_matrix.loc[clade_order + others]
 
