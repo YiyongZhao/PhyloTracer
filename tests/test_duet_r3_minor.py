@@ -116,3 +116,28 @@ def test_r3_23_out_of_range_supports_are_warned(tmp_path):
     # was silent: -5 was written as -0.05
     assert "1 gene tree(s) have 1 negative support value(s) (e.g. T (1))" in p.stderr
     assert "PhyloSupport_Scaler" in p.stderr.split("negative support value(s)")[1].splitlines()[0]
+
+
+# ---------------------------------------------------------------- R3-34: nan / inf options
+
+@pytest.mark.parametrize("value", ["nan", "NaN", "inf", "-inf"])
+def test_r3_34_bounded_float_refuses_nan_and_inf(value):
+    import argparse
+
+    from phylotracer.Phylo_Tracer import bounded_float
+
+    with pytest.raises(argparse.ArgumentTypeError, match="finite"):
+        bounded_float(0.0, 100.0)(value)
+    with pytest.raises(argparse.ArgumentTypeError, match="finite"):
+        bounded_float(0.0)(value)
+    assert bounded_float(0.0, 100.0)("50") == 50.0
+
+
+def test_r3_34_gd_support_nan_is_a_usage_error(tmp_path):
+    from _release_helpers import TREE_GD
+
+    write_inputs(tmp_path, {"F": TREE_GD})
+    p = cli(tmp_path, "GD_Detector", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--gd_support", "nan", "--output_dir", "out")
+    assert p.returncode == 2 and "finite" in p.stderr          # was exit 0 with an empty result
+    assert not (tmp_path / "out").exists()

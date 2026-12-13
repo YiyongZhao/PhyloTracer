@@ -7,6 +7,7 @@ hybridization analyses, and visualization workflows.
 """
 
 import argparse
+import math
 import logging
 import os
 import sys
@@ -165,9 +166,15 @@ def bounded_int(min_value: int = None, max_value: int = None):
 
 
 def bounded_float(min_value: float = None, max_value: float = None):
-    """Create an argparse float type with inclusive bounds."""
+    """Create an argparse float type with inclusive bounds; nan and inf are refused.
+
+    ``float("nan")`` passed both bound checks (every comparison with nan is false), so
+    ``--gd_support nan`` ran and returned an empty result with exit 0 (Duet R3-34).
+    """
     def _validator(value: str) -> float:
         parsed = float(value)
+        if not math.isfinite(parsed):
+            raise argparse.ArgumentTypeError(f"must be a finite number, not {value}")
         if min_value is not None and parsed < min_value:
             raise argparse.ArgumentTypeError(f"must be >= {min_value}")
         if max_value is not None and parsed > max_value:
