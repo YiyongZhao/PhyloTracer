@@ -777,8 +777,16 @@ def write_unified_output(
     output_path: str = "haplofinder_output.tsv",
     interpreted_color_dict: dict = None,
     projection_map: dict = None,
+    other_parent: str = None,
 ) -> str:
-    """Write one unified TSV with raw pair labels, projection labels, and subgenome annotations."""
+    """Write one unified TSV with raw pair labels, projection labels, and subgenome annotations.
+
+    ``Homeologous_exchange_direction`` names the subgenomes by their parents:
+    ``<other>_to_<spe1>`` on a primary projection (a copy from the other
+    subgenome in the spe1-derived one), ``<spe1>_to_<other>`` on a homeologous
+    one; ``<other>`` is ``other_parent`` or, if not known, ``other`` (Duet R3-11).
+    """
+    other = other_parent or "other"
     # --- pair_source display mapping ---
     # Pair_type reflects the current exported display classes, while
     # Raw_pair_color preserves the original gene-tree classification.
@@ -834,7 +842,7 @@ def write_unified_output(
         f"# HaploFinder unified output\n"
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
-        f"# Homeologous_exchange_direction: only for signal-colour pairs inside a Gene_conversion_zone of a primary (B_to_A) or homeologous (A_to_B) projection; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction).\n"
+        f"# Homeologous_exchange_direction: <from>_to_<to>, subgenomes named by their parent: {spe1} = the {spe1}-derived subgenome, {other} = the other one{'' if other_parent else ' (no --parental_sps naming it)'}; {other}_to_{spe1} on a primary, {spe1}_to_{other} on a homeologous projection; only for signal-colour pairs inside a Gene_conversion_zone; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction). Unrelated to the A/B letters of {spe2}_subgenome (parental names sorted as text).\n"
         f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
@@ -876,9 +884,9 @@ def write_unified_output(
             he_direction = "."
             if zid != ".":
                 if projection == "primary" and raw_color == "blue":
-                    he_direction = "B_to_A"
+                    he_direction = f"{other}_to_{spe1}"
                 elif projection == "homeologous" and raw_color == "red":
-                    he_direction = "A_to_B"
+                    he_direction = f"{spe1}_to_{other}"
             subgenome = arh_subgenome_dict.get(gene_b, ".") if arh_subgenome_dict else "."
             fh.write(
                 f"{gene_a}\t{gene_b}\t"
@@ -943,11 +951,14 @@ def generate_dotplot(
     chrs_per_subgenome: int = 10,
     homolog_pair_map: str = None,
     unscanned_pairs: set = None,
+    other_parent: str = None,
 ):
     """Generate dotplot and scan for candidate conversion-like zones.
 
     ``unscanned_pairs`` (``(species_a gene, species_b gene)``, from
     ``process_gd_result``) are written and drawn but left out of the zone scan.
+    ``other_parent`` names the non-species_a subgenome in
+    ``Homeologous_exchange_direction`` (see ``write_unified_output``).
 
     The analysis (mode detection, chromosome-pair projections, conversion-zone
     scan and ``haplofinder_output.tsv``) always uses every chromosome of both
@@ -1082,6 +1093,7 @@ def generate_dotplot(
             output_path=os.path.join(output_dir, "haplofinder_output.tsv"),
             interpreted_color_dict=interpreted_pair_colors,
             projection_map=projection_map,
+            other_parent=other_parent,
         )
 
     # ── Display only from here on ──

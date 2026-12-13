@@ -52,8 +52,9 @@ def test_single_pair_against_the_background_gives_no_direction(tmp_path):
 
 def test_direction_only_inside_a_zone(tmp_path):
     zone = [("a1", "b1")]
-    assert _direction(tmp_path, {("chr01", "chr11"): "primary"}, zone, "blue") == {"a1": "B_to_A", "a2": "."}
-    assert _direction(tmp_path, {("chr01", "chr11"): "homeologous"}, zone, "red") == {"a1": "A_to_B", "a2": "."}
+    # subgenomes named by their parents (Duet R3-11): species_a SA, the other one "other" (not named here)
+    assert _direction(tmp_path, {("chr01", "chr11"): "primary"}, zone, "blue") == {"a1": "other_to_SA", "a2": "."}
+    assert _direction(tmp_path, {("chr01", "chr11"): "homeologous"}, zone, "red") == {"a1": "SA_to_other", "a2": "."}
     # background-colour flank pair of a zone: no direction
     assert _direction(tmp_path, {("chr01", "chr11"): "primary"}, zone, "red") == {"a1": ".", "a2": "."}
 

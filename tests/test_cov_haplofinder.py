@@ -106,7 +106,7 @@ def test_table_projection_and_exchange_zone(sim, monkeypatch):
     for i in range(8, 13):
         r = by_pair[(f"ARD_c1g{i:02d}", f"ARH_c3g{i:02d}")]
         assert (r["Raw_pair_color"], r["Pair_type"], r["Homeologous_exchange_direction"]) == (
-            "red", "Orthologs", "A_to_B")
+            "red", "Orthologs", "ARD_to_other")   # no --parental_sps: the other subgenome is "other" (R3-11)
     # swapped locus 3: ARD is sister of the B-located copy, a single pair outside every zone -> no direction
     assert by_pair[("ARD_c1g03", "ARH_c1g03")]["Homeologous_exchange_direction"] == "."
     # directions only on signal pairs inside a zone

@@ -49,6 +49,13 @@
   children of its parent, and polytomies stay in the written tree. OrthoFilter_Mono resolves them
   after sorting the children by their gene names (reproducible; not more accurate). Binary trees are
   unchanged.
+- **HaploFinder `Homeologous_exchange_direction` names the parents (Duet R3-11).** The values were
+  `B_to_A` / `A_to_B` with A = the species_a-derived subgenome, while the A/B letters of
+  `<species_b>_subgenome` follow the sorted parental names, so the two columns of one row could use
+  A for different parents. The direction is now `<from>_to_<to>` with species_a for its subgenome and,
+  for the other one, the second name of `--parental_sps` (when it lists species_a and one other
+  species) or `other`: e.g. `ari_to_ard` (was `B_to_A`) and `ard_to_ari` (was `A_to_B`). The header
+  comment of `haplofinder_output.tsv` says so (example 17: only this comment line changed).
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights

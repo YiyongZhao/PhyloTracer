@@ -1161,6 +1161,10 @@ def handle_haplofinder(cli_args):
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
         unscanned_pairs=unscanned_pairs,
+        # the parent of the non-species_a subgenome, if --parental_sps names it (direction column)
+        other_parent=(next(iter(set(parental_sps) - {cli_args.species_a}))
+                      if parental_sps and cli_args.species_a in parental_sps and len(set(parental_sps)) == 2
+                      else None),
     )
 
     # Step 2b: optional microsynteny plot of one hybrid region

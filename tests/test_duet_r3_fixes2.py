@@ -97,7 +97,7 @@ def _haplofinder(d, *extra):
 
 
 PARENTS = ("--hyb_sps", "hyb", "--parental_sps", "dip1 dip2")
-DIP2_TO_DIP1 = "A_to_B"      # value of Homeologous_exchange_direction for a dip2 (species_a) -> dip1 exchange
+DIP2_TO_DIP1 = "dip2_to_dip1"    # value of Homeologous_exchange_direction for a dip2 (species_a) -> dip1 exchange
 
 
 def test_haplofinder_with_both_parents_finds_the_one_true_exchange(tmp_path):
@@ -272,3 +272,22 @@ def test_lb_writes_a_polytomy_as_a_polytomy(tmp_path):
     _filter_runs(tmp_path, "OrthoFilter_LB", [LB_POLYTOMY.format(p="A1_g:0.35,A2_g:0.05,A3_g:0.20")])
     out = Tree(open(tmp_path / "out" / "pruned_tree" / "t0.nwk").read().strip())
     assert sorted(len(n.children) for n in out.traverse() if not n.is_leaf()) == [2, 2, 2, 2, 3]
+
+
+# --- R3-11: Homeologous_exchange_direction names the subgenomes by their parents -------------------
+# Before: B_to_A / A_to_B with A = the species_a-derived subgenome, while the A/B letters of
+# <species_b>_subgenome follow the sorted parental names (here dip1 = A, dip2 = B): the same row read
+# "A_to_B" for a dip2-derived copy whose subgenome label was B.
+
+
+def test_direction_names_species_a_and_the_other_parent(tmp_path):
+    rows, _, directions, _ = _haplofinder(_allotetraploid_toy(tmp_path / "with", True), *PARENTS)
+    assert {d for _, d in directions} == {"dip2_to_dip1"}
+    assert {r["hyb_subgenome"] for r in rows if r["Homeologous_exchange_direction"] != "."} == {"B"}
+    header = [ln for ln in open(tmp_path / "with" / "out" / "haplofinder_output.tsv") if ln.startswith("#")]
+    assert any("dip1_to_dip2" in ln and "dip2_to_dip1" in ln for ln in header)
+
+
+def test_direction_without_parental_sps_calls_the_other_subgenome_other(tmp_path):
+    _, _, directions, _ = _haplofinder(_allotetraploid_toy(tmp_path / "with", True))
+    assert {d for _, d in directions} == {"dip2_to_other"}

@@ -1507,9 +1507,13 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   17 columns: ``<A>_gene``, ``<B>_gene``, ``<A>_chr``, ``<B>_chr``, ``<A>_start``, ``<A>_end``,
   ``<B>_start``, ``<B>_end``, ``Raw_pair_color``, ``Pair_color``, ``Projection_type``
   (``primary``, ``homeologous``, ``ambiguous`` or ``.``), ``Pair_type`` (``Orthologs`` for red,
-  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (``B_to_A`` / ``A_to_B``
-  only for signal-colour pairs inside a ``Gene_conversion_zone`` of a primary / homeologous
-  projection; ``.`` for every other pair, including single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
+  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (``<other>_to_<A>`` /
+  ``<A>_to_<other>`` only for signal-colour pairs inside a ``Gene_conversion_zone`` of a primary /
+  homeologous projection, the subgenomes named by their parents: ``<A>`` the species-A-derived one,
+  ``<other>`` the second name of ``--parental_sps`` when it lists species A and one other species,
+  otherwise the word ``other``; e.g. ``ari_to_ard``. These names are unrelated to the A/B letters of
+  ``<B>_subgenome``, which follow the sorted parental names. ``.`` for every other pair, including
+  single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
 - ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured

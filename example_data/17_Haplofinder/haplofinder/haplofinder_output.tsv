@@ -1,7 +1,7 @@
 # HaploFinder unified output
 # species_a=ard  species_b=arh  total_pairs=501
 # Homeologous: corresponding homologs between different subgenomes in a polyploid.
-# Homeologous_exchange_direction: only for signal-colour pairs inside a Gene_conversion_zone of a primary (B_to_A) or homeologous (A_to_B) projection; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction).
+# Homeologous_exchange_direction: <from>_to_<to>, subgenomes named by their parent: ard = the ard-derived subgenome, other = the other one (no --parental_sps naming it); other_to_ard on a primary, ard_to_other on a homeologous projection; only for signal-colour pairs inside a Gene_conversion_zone; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction). Unrelated to the A/B letters of arh_subgenome (parental names sorted as text).
 # Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).
 # Columns:
 ard_gene	arh_gene	ard_chr	arh_chr	ard_start	ard_end	arh_start	arh_end	Raw_pair_color	Pair_color	Projection_type	Pair_type	Homeologous_exchange_direction	Gene_conversion_zone	Gene_conversion_chr_pair	Gene_conversion_signal_run	arh_subgenome
