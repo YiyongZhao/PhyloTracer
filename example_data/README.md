@@ -53,7 +53,7 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
 The reference outputs are `tree_comparator_mode1.tsv` and `tree_comparator_mode2.tsv`
 (default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
-### 03-17. Remaining Modules
+### 03-18. Remaining Modules
 
 For the remaining examples, use `example_data/run_all_examples.sh` as the
 canonical reference. It provides portable commands for:
@@ -74,6 +74,9 @@ canonical reference. It provides portable commands for:
 - `Hybrid_Tracer`
 - `Hybrid_Visualizer`
 - `HaploFinder`
+- `Hybrid_Event`
+  200 gene families (IQ-TREE trees, rooted on species O by the command) of one simulated replicate of an
+  allopolyploid `Ha` (parents `P1a` x `P2a`, outgroup `E`); reference outputs in `18_Hybrid_Event/hybrid_event`.
 
 ## Notes
 

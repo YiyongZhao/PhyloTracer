@@ -59,6 +59,7 @@ REFERENCE_MAP = {
     "m14": "14_Ortho_Retriever/ortho_retriever_no_synteny",
     "m15": "15_Hybrid_Tracer/hybrid_tracer",
     "m17": "17_Haplofinder/haplofinder",
+    "m18": "18_Hybrid_Event/hybrid_event",
 }
 
 
