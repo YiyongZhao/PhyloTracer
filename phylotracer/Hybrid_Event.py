@@ -477,9 +477,17 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
             logger.warning("Hybrid_Event --gene_blocks: the first %s gene of %d of %d used families is not in %s; "
                            "each of these families is its own resampling unit", hybrid, no_block, len(families),
                            gene_blocks)
-    if len(families) < MIN_FAMILIES:
-        logger.warning("Hybrid_Event: only %d used families; treat a call from fewer than about %d used families "
-                       "as unreliable (see the limitations in the documentation)", len(families), MIN_FAMILIES)
+    # the bootstrap resamples blocks with --gene_blocks, else families: warn on the number of resampling units
+    n_units = len(set(fam_block.values())) if fam_block else len(families)
+    if n_units < MIN_FAMILIES:
+        if fam_block:
+            logger.warning("Hybrid_Event: only %d resampling units (blocks) for %d used families; "
+                           "treat a call from fewer than about %d resampling units as unreliable (see the "
+                           "limitations in the documentation)", n_units, len(families), MIN_FAMILIES)
+        else:
+            logger.warning("Hybrid_Event: only %d used families; treat a call from fewer than about %d used "
+                           "families as unreliable (see the limitations in the documentation)", len(families),
+                           MIN_FAMILIES)
     res = analyse(families, labelled=labels is not None, blocks=fam_block or None, n_boot=n_boot, seed=seed,
                   threads=threads)
     _write(output_dir, res, status, fam_block, labels is not None, label_values,
@@ -521,8 +529,13 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
             fh.write("subgenome_labels\tA = %s, B = %s; [A=X] means the copy labelled A is X in the description\n"
                      % tuple(label_values))
         fh.write("families_used\t%d\n" % res["n_families"])
-        if res["n_families"] < MIN_FAMILIES:
-            fh.write("warning\tfewer than about %d used families: treat the call as unreliable\n" % MIN_FAMILIES)
+        if res["n_units"] < MIN_FAMILIES:
+            if meta["blocks"]:
+                fh.write("warning\tfewer than about %d resampling units (blocks): treat the call as unreliable\n"
+                         % MIN_FAMILIES)
+            else:
+                fh.write("warning\tfewer than about %d used families: treat the call as unreliable\n"
+                         % MIN_FAMILIES)
         fh.write("resampling_units\t%d (%s)\n" % (res["n_units"], "blocks" if meta["blocks"] else "families"))
         for st in sorted(skipped):
             fh.write("families_skipped\t%d\t%s\n" % (skipped[st], st))
