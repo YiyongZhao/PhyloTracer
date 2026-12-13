@@ -56,11 +56,12 @@ from scipy.optimize import minimize
 
 from phylotracer import read_tree
 from phylotracer.hybrid_event_msc import INF, gene_tree_dist, observed, pair, relabel_prune
-from phylotracer.input_checks import InputError, read_gene_to_species, read_two_columns
+from phylotracer.input_checks import InputError, read_gene_to_species, read_two_column_map, read_two_columns
 
 logger = logging.getLogger("phylotracer.Hybrid_Event")
 
 SUPPORT_LEVEL = 0.95
+MIN_FAMILIES = 20  # docs/limitations.rst: a call from fewer used families is unreliable (prereg R1, folder 55)
 CLASSES = {
     "allo": "allopolyploid_P1xP2",
     "ghost1": "one_parent_unsampled",
@@ -251,19 +252,26 @@ def _root(tree, gene2sp, root_species):
     outs = [leaf for leaf in tree.get_leaves() if gene2sp[leaf.name] == root_species]
     if not outs:
         return None, "no gene of --root_species"
-    tree.set_outgroup(outs[0])
-    if len(outs) > 1:
-        anc = tree.get_common_ancestor(outs)
-        if set(anc.get_leaf_names()) != {o.name for o in outs}:
-            return None, "--root_species genes not monophyletic"
-        if anc is not tree:
-            tree.set_outgroup(anc)
+    if len(outs) == 1:
+        tree.set_outgroup(outs[0])
+        return tree, None
+    others = [leaf for leaf in tree.get_leaves() if gene2sp[leaf.name] != root_species]
+    if not others:
+        return tree, None  # only --root_species genes: skipped by the copy-number rule
+    # root on another gene first, so that the --root_species genes can form a clade below the root
+    tree.set_outgroup(others[0])
+    anc = tree.get_common_ancestor(outs)
+    if len(anc) != len(outs):
+        return None, "--root_species genes not monophyletic"
+    tree.set_outgroup(anc)
     return tree, None
 
 
 def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species=None, labels=None,
                     max_copies=None):
     """(list of repr(topology) of all quintets, None) or ([], reason)."""
+    if any(len(n.children) == 1 for n in tree.traverse()):
+        return [], "node with one child"
     tree, why = _root(tree, gene2sp, root_species)
     if tree is None:
         return [], why
@@ -398,8 +406,8 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
 
 
 def _read_labels(path, hybrid, gene2sp):
-    rows = read_two_columns(path, "--subgenome_labels", "gene_id<TAB>subgenome_label")
-    raw = {g: lab for _, g, lab in rows if gene2sp.get(g) == hybrid}
+    rows = read_two_column_map(path, "--subgenome_labels", "gene_id<TAB>subgenome_label", "gene", "label")
+    raw = {g: lab for g, lab in rows.items() if gene2sp.get(g) == hybrid}
     values = sorted(set(raw.values()))
     if len(values) != 2:
         raise InputError(
@@ -410,7 +418,7 @@ def _read_labels(path, hybrid, gene2sp):
 
 
 def _read_blocks(path):
-    return {g: b for _, g, b in read_two_columns(path, "--gene_blocks", "gene_id<TAB>block_id")}
+    return read_two_column_map(path, "--gene_blocks", "gene_id<TAB>block_id", "gene", "block")
 
 
 def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_dir, root_species=None,
@@ -434,6 +442,7 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
     blocks_by_gene = _read_blocks(gene_blocks) if gene_blocks else None
 
     families, status, fam_block = {}, {}, {}
+    no_block = 0
     for _, fam, path in tree_rows:
         tree = read_tree(path)
         unmapped = [n for n in tree.get_leaf_names() if n not in gene2sp]
@@ -450,10 +459,22 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
                                 (labels is None or n in labels))
                 b = blocks_by_gene.get(hgenes[0])
                 fam_block[fam] = b if b is not None else "family:" + fam
+                no_block += b is None
         else:
             status[fam] = (why, 0)
     if not families:
         raise InputError("Hybrid_Event: no gene family meets the copy-number rule; nothing to analyse")
+    if blocks_by_gene is not None:
+        if no_block == len(families):
+            raise InputError(f"--gene_blocks: {gene_blocks}: the first {hybrid} gene of none of the "
+                             f"{no_block} used families is in the file; check the gene IDs")
+        if no_block:
+            logger.warning("Hybrid_Event --gene_blocks: the first %s gene of %d of %d used families is not in %s; "
+                           "each of these families is its own resampling unit", hybrid, no_block, len(families),
+                           gene_blocks)
+    if len(families) < MIN_FAMILIES:
+        logger.warning("Hybrid_Event: only %d used families; treat a call from fewer than about %d used families "
+                       "as unreliable (see the limitations in the documentation)", len(families), MIN_FAMILIES)
     res = analyse(families, labelled=labels is not None, blocks=fam_block or None, n_boot=n_boot, seed=seed,
                   threads=threads)
     _write(output_dir, res, status, fam_block, labels is not None, label_values,
@@ -495,6 +516,8 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
             fh.write("subgenome_labels\tA = %s, B = %s; [A=X] means the copy labelled A is X in the description\n"
                      % tuple(label_values))
         fh.write("families_used\t%d\n" % res["n_families"])
+        if res["n_families"] < MIN_FAMILIES:
+            fh.write("warning\tfewer than about %d used families: treat the call as unreliable\n" % MIN_FAMILIES)
         fh.write("resampling_units\t%d (%s)\n" % (res["n_units"], "blocks" if meta["blocks"] else "families"))
         for st in sorted(skipped):
             fh.write("families_skipped\t%d\t%s\n" % (skipped[st], st))

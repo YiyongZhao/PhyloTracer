@@ -1,6 +1,6 @@
 """Watchdog addendum after round 3 (5_revision/67_watchdog_addendum): Hybrid_Event G2/G3.
 
-Open findings are strict xfails (WD4-0x); the other tests are permanent G2 checks that pass.
+WD4-01..05 were strict xfails (WD4-0x) until fixed in folder 68; the other tests are permanent G2 checks.
 The fit is replaced by a stub that records what ``hybrid_event_main`` hands to ``analyse``, so
 every test runs in well under a second.
 """
@@ -117,9 +117,8 @@ def test_g4_gene_blocks_reach_the_resampling(tmp_path, seen):
     assert "resampling_units\t3 (blocks)" in call
 
 
-# ------------------------------------------------------------------ open findings (strict xfail)
+# ------------------------------------------------------------------ WD4-01..05 (fixed, folder 68)
 
-@pytest.mark.xfail(strict=True, reason="WD4-01")
 def test_root_species_genes_forming_a_clade_are_used():
     """Two --root_species genes that form a clade: _root sets the outgroup on the first one, so their
     common ancestor is the new root and every such family is skipped as 'not monophyletic'."""
@@ -128,9 +127,11 @@ def test_root_species_genes_forming_a_clade_are_used():
     for variant in (nwk, "((H_a1,P_a1),(H_b1,Q_a1),(E_a1,(O_a1,O_b1)));", "(O_a1,(O_b1,(((H_a1,P_a1),(H_b1,Q_a1)),E_a1)));"):
         q, why = he.family_quintets(Tree(variant, format=1), g2s, "H", "P", "Q", "E", root_species="O")
         assert why is None and len(q) == 1, (variant, why)
+    q, why = he.family_quintets(Tree("((((H_a1,P_a1),(H_b1,O_b1)),E_a1),O_a1);", format=1),
+                                dict(g2s, O_b1="O"), "H", "P", "Q", "E", root_species="O")
+    assert q == [] and why == "--root_species genes not monophyletic"
 
 
-@pytest.mark.xfail(strict=True, reason="WD4-02")
 @pytest.mark.parametrize("option", ["subgenome_labels", "gene_blocks"])
 def test_gene_listed_twice_with_different_values_is_an_input_error(tmp_path, seen, option):
     """--subgenome_labels / --gene_blocks are read with read_two_columns, not read_two_column_map:
@@ -142,7 +143,6 @@ def test_gene_listed_twice_with_different_values_is_an_input_error(tmp_path, see
         _run(tmp_path, gf, imap, **{option: str(tmp_path / "side.txt")})
 
 
-@pytest.mark.xfail(strict=True, reason="WD4-03")
 def test_gene_blocks_matching_no_used_family_is_reported(tmp_path, seen, caplog):
     """--gene_blocks whose gene IDs match no hybrid gene (here: other case): every family becomes its own
     unit, yet the call file says 'resampling_units N (blocks)' and nothing is logged."""
@@ -155,7 +155,15 @@ def test_gene_blocks_matching_no_used_family_is_reported(tmp_path, seen, caplog)
     assert any("gene_blocks" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
 
 
-@pytest.mark.xfail(strict=True, reason="WD4-04")
+def test_gene_blocks_partly_matching_gives_one_warning_with_counts(tmp_path, seen, caplog):
+    gf, imap = _write(tmp_path, TREES, extra={"blocks.txt": ["H_a1\tblk1", "h_a2\tblk1", "H_a3\tblk1"]})
+    with caplog.at_level(logging.WARNING):
+        _run(tmp_path, gf, imap, gene_blocks=str(tmp_path / "blocks.txt"))
+    msgs = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING and "gene_blocks" in r.getMessage()]
+    assert len(msgs) == 1 and "2 of 4 used families" in msgs[0], msgs
+    assert seen["blocks"] == {"F1": "blk1", "F2": "family:F2", "F3": "blk1", "F4": "family:F4"}
+
+
 def test_unary_node_is_an_input_error_not_a_traceback(tmp_path):
     """A tree with a one-child internal node ('(E_a1)') ends in a ValueError traceback in _to_tuple
     (exit 1); Hybrid_Event is not in COMMANDS_ISOLATING_TREE_ERRORS, so the whole run stops."""
@@ -168,7 +176,15 @@ def test_unary_node_is_an_input_error_not_a_traceback(tmp_path):
     assert r.returncode in (0, 2) and "Traceback" not in r.stderr, r.stderr[-300:]
 
 
-@pytest.mark.xfail(strict=True, reason="WD4-05")
+def test_unary_node_family_is_skipped_with_reason(tmp_path, seen):
+    trees = dict(TREES, F5="((((H_a5,P_a5),(H_b5,Q_a5)),(E_a5)),O_a5);")
+    _run(tmp_path, *_write(tmp_path, trees))
+    assert sorted(seen["families"]) == ["F1", "F2", "F3", "F4"]
+    rows = (tmp_path / "out" / "hybrid_event_families.tsv").read_text().splitlines()
+    assert "F5\tnode with one child\t0\tNA" in rows
+    assert "families_skipped\t1\tnode with one child" in (tmp_path / "out" / "hybrid_event_call.txt").read_text()
+
+
 def test_call_from_fewer_than_20_families_is_flagged(tmp_path, seen, caplog):
     """docs/limitations.rst: treat a call from fewer than ~20 used families as unreliable (R1 failed with
     2-15 families). The run makes a call from 4 families with no warning and nothing in the call file."""
@@ -177,4 +193,4 @@ def test_call_from_fewer_than_20_families_is_flagged(tmp_path, seen, caplog):
         _run(tmp_path, gf, imap)
     call = (tmp_path / "out" / "hybrid_event_call.txt").read_text()
     warned = any("famil" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
-    assert warned or "unreliable" in call
+    assert warned and "warning\tfewer than about 20 used families: treat the call as unreliable\n" in call

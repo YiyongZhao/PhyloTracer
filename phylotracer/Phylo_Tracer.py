@@ -1127,6 +1127,7 @@ def handle_haplofinder(cli_args):
         if cli_args.micro_parent2:
             if cli_args.micro_parent2 not in species_in_imap(cli_args.input_imap):
                 raise InputError(f"--micro_parent2 {cli_args.micro_parent2}: no gene of this species in --input_imap")
+            read_gff(cli_args.micro_parent2_gff, "--micro_parent2_gff")  # errors name the option (D10)
             micro_parents.append(dict(name=cli_args.micro_parent2, gff=cli_args.micro_parent2_gff,
                                       region=cli_args.micro_parent2_region))
         micro_region_genes = microsynteny_precheck(
