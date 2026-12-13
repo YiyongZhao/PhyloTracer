@@ -16,5 +16,6 @@ dependencies:
   - pillow
   - pyqt=5
   - pypdf>=3.0.0
+  - six
   - pip:
       - phyde>=1.0.2

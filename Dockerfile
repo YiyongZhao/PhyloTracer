@@ -8,7 +8,7 @@
 # Base image pinned to a release tag (not 'latest') so that a rebuild gets the same system.
 FROM continuumio/miniconda3:26.7.1-1
 
-LABEL maintainer="Yiyong Zhao <yiyong.zhao@yale.edu>"
+LABEL maintainer="Yiyong Zhao <yz3676@cornell.edu>"
 LABEL description="PhyloTracer: a toolkit for gene tree rooting, gene duplication identification, ortholog retrieval, phylogenetic noise elimination, species hybridization detection, and visualization."
 LABEL version="1.1.0"
 LABEL license="MIT"

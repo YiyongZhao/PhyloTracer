@@ -1,6 +1,6 @@
 <div align="center">
   
-# <img src="logo/PhyloTracer_logo.png" width="80" height="80" align="center"> PhyloTracer </div> 
+# <img src="https://raw.githubusercontent.com/YiyongZhao/PhyloTracer/main/logo/PhyloTracer_logo.png" width="80" height="80" align="center"> PhyloTracer </div> 
 
 ```
 ###############################################################################################
