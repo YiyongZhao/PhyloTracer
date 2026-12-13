@@ -1181,7 +1181,13 @@ Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and s
 admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
 on its own (see Tested limits).
 
-**Rule.** Duplications are detected with the GD_Detector rule (default thresholds). A
+**Rule.** Duplications are detected with the GD_Detector rule at fixed default thresholds
+(``--gd_support 50``, ``--dup_species_num 2``, ``--deepvar 1``; not configurable). The duplication
+created by an allopolyploidy is therefore not detected when a single species descends from the
+hybrid (only it occurs in both child clades), nor when the last common ancestor of the hybrid
+lineage lies more than one species-tree level below the node to which the duplication maps (the
+last common ancestor of the hybrid and its parents); the HyDe tests then come from other
+duplications. Use Hybrid_Event to test the origin of a candidate polyploid. A
 species-tree node is analysed when at least 10 of its duplications are typed AABB, AXBB or AABX
 and at least 0.1 of these are AXBB or AABX (fixed thresholds). For each such node, one outgroup
 species is searched on the sister branch in topological-distance order; duplications are

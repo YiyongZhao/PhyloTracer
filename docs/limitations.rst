@@ -103,6 +103,10 @@ Hybridization (Hybrid_Tracer)
 - Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
+- Duplications are detected with fixed GD_Detector settings (``--dup_species_num 2``,
+  ``--deepvar 1``). The duplication created by an allopolyploidy is not detected when one species
+  descends from the hybrid, nor when the hybrid lineage lies more than one species-tree level below
+  the last common ancestor of the hybrid and its parents; the tests then come from other duplications.
 - Counting which candidate parent is sister to each duplicated copy, as an un-anchored species-level
   count (not tied to a duplication node), was tested as a test of hybrid origin and is not
   provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
