@@ -1,7 +1,8 @@
 """Duet round 3, minor items (5_revision/80_duet_r3_minor).
 
-Each test names its item (R3-nn). Before the fixes on integrate/v1.1.0-20261213 (a6ed4c87)
-every test of an item failed; see 80_duet_r3_minor/OUTCOME.md for the mutation check.
+Each test names its item (R3-nn; M1 and m2 are watchdog-81 findings). The tests of a fix failed on
+integrate/v1.1.0-20261213 (a6ed4c87) before it. The R3-39, R3-40 and R3-41 tests lock behaviour that was
+already right and fail when it is broken on purpose; see 80_duet_r3_minor/OUTCOME.md (mutation check).
 """
 import os
 
@@ -434,3 +435,70 @@ def test_r3_39_gdtype_mode_selects_its_classifier(tmp_path, mode, gd_type):
     with open(tmp_path / "out" / f"gd_result_{mode}.txt") as fh:
         rows = list(csv.DictReader(fh, delimiter="\t"))
     assert rows and {r["gd_type"] for r in rows} == {gd_type}
+
+
+# ---------------------------------------------------------------- R3-41: tests that lock earlier fixes
+
+BOM = "﻿"
+
+
+def test_r3_41_read_gff_strips_a_byte_order_mark(tmp_path):
+    from phylotracer.HaploFinder import read_gff
+
+    (tmp_path / "a.gff").write_text(BOM + "chr1\tg1\t1\t100\t+\t1\nchr1\tg2\t200\t300\t+\t2\n", encoding="utf-8")
+    _, genes = read_gff(str(tmp_path / "a.gff"))
+    assert genes["g1"][0] == "chr1"                          # WD2-03 reverted: "﻿chr1"
+
+
+def test_r3_41_synteny_reader_strips_a_byte_order_mark(tmp_path):
+    from phylotracer.Ortho_Retriever import _iter_synteny_pairs
+
+    (tmp_path / "s.txt").write_text(BOM + "g1\tg2\t0.9\n", encoding="utf-8")
+    assert list(_iter_synteny_pairs(str(tmp_path / "s.txt"))) == [("g1", "g2", 0.9)]
+
+
+def test_r3_41_microsynteny_imap_strips_a_byte_order_mark(tmp_path):
+    from phylotracer.haplofinder_microsynteny import species_in_imap
+
+    (tmp_path / "imap").write_text(BOM + "# gene species\ng1\tA\ng2\tB\n", encoding="utf-8")
+    assert species_in_imap(str(tmp_path / "imap")) == {"A", "B"}   # reverted: the comment line counts
+
+
+def test_r3_41_ortho_retriever_tie_uses_input_names_not_renamed_ids(tmp_path):
+    """M8 tie rule: the side with the alphabetically first INPUT gene name is kept. The map lists A_2 before
+    A_1, so the internal IDs sort the other way; a rule on internal IDs keeps (A_2,B_2) and fails."""
+    from _release_helpers import cli as run
+
+    d = tmp_path
+    (d / "t.nwk").write_text("(((A_1:1,B_1:1):1,(A_2:1,B_2:1):1):1,C_1:1);\n")
+    (d / "gf.txt").write_text(f"f1\t{d / 't.nwk'}\n")
+    (d / "imap.txt").write_text("A_2\tA\nA_1\tA\nB_2\tB\nB_1\tB\nC_1\tC\n")
+    (d / "len.txt").write_text("".join(f"{g}\t100\n" for g in ("A_1", "B_1", "A_2", "B_2", "C_1")))
+    p = run(d, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap.txt",
+            "--input_gene_length", "len.txt", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    summary = (d / "out" / "ortho_retriever_summary.txt").read_text()
+    assert "(C_1:1,(A_1:1,B_1:1):2);" in summary and "(A_2:1,B_2:1);" in summary
+
+
+def test_r3_41_haplofinder_reads_fractional_supports_on_their_own_scale():
+    """HaploFinder pair and duplication nodes on a 0-1 tree: 0.6 passes --gd_support / --pair_support 50,
+    0.4 does not (a per-value or 0-100 reading would pass or fail both)."""
+    from ete3 import PhyloTree
+
+    from phylotracer import annotate_gene_tree, num_sptree
+    from phylotracer.HaploFinder import collect_duplication_nodes_legacy, collect_speciation_pairs
+
+    sp = PhyloTree("((A,B),O);")
+    num_sptree(sp)
+
+    def run(sup):
+        t = PhyloTree(f"(((A_1:1,B_1:1){sup}:1,(A_2:1,B_2:1){sup}:1){sup}:1,O_1:1);",
+                      sp_naming_function=lambda name: name.split("_")[0])
+        annotate_gene_tree(t, sp)
+        lines, written = [], set()
+        collect_speciation_pairs(t, "A", "B", {g: g for g in t.get_leaf_names()}, lines, written, pair_support=50)
+        return len(lines), len(collect_duplication_nodes_legacy(t, "A", "B", support_value=50))
+
+    assert run("0.6") == (2, 1)
+    assert run("0.4") == (0, 0)

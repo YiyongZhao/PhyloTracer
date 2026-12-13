@@ -144,15 +144,12 @@ def test_gene_listed_twice_with_different_values_is_an_input_error(tmp_path, see
 
 
 def test_gene_blocks_matching_no_used_family_is_reported(tmp_path, seen, caplog):
-    """--gene_blocks whose gene IDs match no hybrid gene (here: other case): every family becomes its own
-    unit, yet the call file says 'resampling_units N (blocks)' and nothing is logged."""
+    """--gene_blocks whose gene IDs match no hybrid gene (here: other case): every family would become its
+    own unit, yet the call file said 'resampling_units N (blocks)' and nothing was logged. This is an
+    InputError, not a warning (Duet R3-41: the test accepted either outcome)."""
     gf, imap = _write(tmp_path, TREES, extra={"blocks.txt": ["h_a1\tblk1", "h_a2\tblk1", "h_a3\tblk1"]})
-    with caplog.at_level(logging.WARNING):
-        try:
-            _run(tmp_path, gf, imap, gene_blocks=str(tmp_path / "blocks.txt"))
-        except he.InputError:
-            return
-    assert any("gene_blocks" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
+    with pytest.raises(he.InputError, match=r"--gene_blocks: .* none of the 4 used families is in the file"):
+        _run(tmp_path, gf, imap, gene_blocks=str(tmp_path / "blocks.txt"))
 
 
 def test_gene_blocks_partly_matching_gives_one_warning_with_counts(tmp_path, seen, caplog):
