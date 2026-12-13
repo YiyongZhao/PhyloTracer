@@ -375,3 +375,40 @@ def test_rrbr_help_states_the_bound():
     text = next(a.help for a in OrthoFilter_LB_parser._actions if "--rrbr_cutoff" in a.option_strings)
     assert "n_leaves - 1" in text
 
+
+
+# --- R3-24: HaploFinder numeric chromosome names that are not N -> N + k*n fall back to density matching -----
+# donor chr1-chr5, target chr1-chr10 with the subgenomes interleaved (donor c ~ target 2c-1, its
+# homeolog 2c). Before: the numeric-offset rule was not confident and every pair stayed ambiguous.
+
+
+def test_numeric_names_without_offset_structure_use_density_matching():
+    lens_1 = [[f"chr{c}", 100] for c in range(1, 6)]
+    lens_2 = [[f"chr{c}", 100] for c in range(1, 11)]
+    raw, g1, g2, k = {}, {}, {}, 0
+    for c in range(1, 6):
+        for _ in range(20):
+            for tgt, col in ((f"chr{2 * c - 1}", "red"), (f"chr{2 * c}", "blue")):
+                k += 1
+                g1[f"a{k}"], g2[f"b{k}"] = [f"chr{c}", k, k], [tgt, k, k]
+                raw[f"a{k}:b{k}"] = col
+    _, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
+    for c in range(1, 6):
+        assert projection[(f"chr{c}", f"chr{2 * c - 1}")] == "primary"
+        assert projection[(f"chr{c}", f"chr{2 * c}")] == "homeologous"
+
+
+def test_numeric_offset_system_still_uses_offsets():
+    # chr1-5 -> chr1-10 with B = chr6-10 (offset 5): unchanged
+    lens_1 = [[f"chr{c}", 100] for c in range(1, 6)]
+    lens_2 = [[f"chr{c}", 100] for c in range(1, 11)]
+    raw, g1, g2, k = {}, {}, {}, 0
+    for c in range(1, 6):
+        for _ in range(20):
+            for tgt, col in ((f"chr{c}", "red"), (f"chr{c + 5}", "blue")):
+                k += 1
+                g1[f"a{k}"], g2[f"b{k}"] = [f"chr{c}", k, k], [tgt, k, k]
+                raw[f"a{k}:b{k}"] = col
+    _, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
+    assert projection[("chr2", "chr2")] == "primary" and projection[("chr2", "chr7")] == "homeologous"
+

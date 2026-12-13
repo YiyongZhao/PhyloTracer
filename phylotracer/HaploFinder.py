@@ -311,7 +311,8 @@ def infer_projection_color_map(
     inflate support. Explicit genome suffixes are interpreted first when the
     two genomes share a suffix letter (disjoint suffixes such as 1S vs 1A/1B
     are treated like names without suffixes), numeric
-    ``N -> kN`` systems are interpreted by whole-genome offset groups, and
+    ``N -> kN`` systems are interpreted by whole-genome offset groups (when
+    the anchors do not support one offset, density matching decides), and
     remaining labels use a global one-to-one matching (matched pairs are
     primary; a target chromosome left unmatched is homeologous only to its
     clearly best-supported donor, all other pairs are ambiguous). An
@@ -509,18 +510,25 @@ def infer_projection_color_map(
                     scores[offset] += data["score"]
                     supporting_donors[offset].add(chr_a)
             winner = max(scores, key=scores.get) if scores else None
-            used_method = "numeric_offset"
             confident = winner is not None and _log_and_check(
-                used_method, scores, winner, supporting_donors[winner]
+                "numeric_offset", scores, winner, supporting_donors[winner]
             )
-            for chr_pair in candidates:
-                offset = pair_offsets.get(chr_pair)
-                if confident and offset in offsets:
+            if confident:
+                used_method = "numeric_offset"
+                for chr_pair in candidates:
+                    offset = pair_offsets.get(chr_pair)
                     projection_map[chr_pair] = (
-                        "primary" if offset == winner else "homeologous"
+                        "ambiguous" if offset not in offsets
+                        else "primary" if offset == winner else "homeologous"
                     )
-                else:
-                    projection_map[chr_pair] = "ambiguous"
+            else:
+                # Numeric names whose subgenomes are not N -> N + k*n (e.g. interleaved
+                # chr1/chr2 for donor chr1) say nothing about correspondence: anchor
+                # density decides, as for names without numbers (Duet R3-24).
+                logger.info(
+                    "Numeric chromosome offsets are not supported by the anchors; "
+                    "projection uses anchor density instead"
+                )
 
         # Level 3: standardized scores plus global one-to-one matching.
         if used_method is None:
