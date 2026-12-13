@@ -1346,7 +1346,7 @@ subgenome labels, which H copy came from which parent is not identifiable; with
 Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_with_unmapped_genes``.
 
 **Outputs.** ``hybrid_event_call.txt`` (call, confidence set, best hypothesis, families used and
-skipped, bootstrap; a ``warning`` line below 20 used families, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
+skipped, bootstrap; a ``warning`` line below 20 resampling units, i.e. used families or ``--gene_blocks`` blocks, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
 in_confidence_set, composite_loglik, delta_loglik, fitted lengths, description),
 ``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
 

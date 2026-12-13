@@ -913,8 +913,9 @@ Tested (pre-registered, 15 simulated histories x 20 replicates x
     Peanut (A. hypogaea, parents A. duranensis and A. ipaensis, outgroup Medicago or Glycine):
     allopolyploid_P1xP2, support 1.000; labelled [A=X] (A subgenome from A. duranensis).
     Runtime: 200 families (example 18), 987 s on 1 thread, 330 s on 8 threads, 0.3 GB.
-    Runs with fewer than ~20 used families (families_used in hybrid_event_call.txt, which then also has a
-    warning line): treat the call as unreliable (see docs/limitations.rst).
+    Runs with fewer than ~20 resampling units (used families, or blocks with --gene_blocks; resampling_units
+    in hybrid_event_call.txt, which then also has a warning line): treat the call as unreliable
+    (see docs/limitations.rst).
     An independent implementation agreed on 0.978 of 600 calls (target 0.98); in 0.3 % of fits the optimizer
     stopped in a worse optimum, so calls with support near 0.95 can change.
 ```

@@ -119,9 +119,10 @@ families that pass the copy-number rule. Known limits:
   biased fractionation left 2-15 usable families per replicate (of 1,000), and 2 of 20 calls were
   wrong (``no_hybrid_specific_event`` or ``one_parent_unsampled``) in every mode, above the
   pre-registered limit of 1 of 20. The package does not refuse to call with few families; below 20
-  used families it writes a WARNING and a ``warning`` line in ``hybrid_event_call.txt``. Treat a call
-  from fewer than about 20 used families (``families_used`` in ``hybrid_event_call.txt``) as
-  unreliable.
+  resampling units (used families, or blocks with ``--gene_blocks``) it writes a WARNING and a
+  ``warning`` line in ``hybrid_event_call.txt``. Treat a call from fewer than about 20 resampling
+  units (``resampling_units`` in ``hybrid_event_call.txt``) as unreliable: with 1-2 blocks the
+  support is near 1 whatever the number of families.
 - **Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
   in P1 and P2 equals an unsampled parent attached at that point; without subgenome labels, which H
   copy came from which parent cannot be told. Unlabelled runs are therefore often ``undetermined``
