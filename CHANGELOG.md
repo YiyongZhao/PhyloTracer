@@ -29,6 +29,12 @@
   With `--parental_sps`, pairs of a gene tree that lacks a parental species are now written and drawn
   but left out of the zone scan (and get no direction); without `--parental_sps` a warning says that
   zones and directions assume both parents in every tree. Example 17 (no `--parental_sps`) is unchanged.
+- **HaploFinder subgenome labels at polytomies (Duet R3-12).** The walk took the speciation /
+  duplication label of an input polytomy from ete3's arbitrary resolution of it, so `(H_1,A_1,A_2)`
+  inside the A clade gave H_1 the label A, B or no call depending on the child order (2 of 6 orders
+  right). A node is now a speciation node for the gene when the gene's clade on the input tree shares
+  no species with the rest of the node, the same as the species-overlap rule on binary nodes; all
+  child orders give A. Binary trees are unchanged.
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights

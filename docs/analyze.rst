@@ -1604,9 +1604,12 @@ trees:
 
 - Only gene trees that contain every parental species are used; in other trees no gene of the
   polyploid is assigned.
-- From the gene, the walk goes up the tree, skipping duplication nodes and nodes added only to
-  resolve a polytomy (so a polytomy holding the gene and both parents gives no call, whatever the
-  input order). At each speciation node the sister clade is inspected: no parental gene, continue
+- From the gene, the walk goes up the input tree, skipping duplication nodes and nodes added only
+  to resolve a polytomy. A node is a speciation node for the gene when the clade holding the gene
+  shares no species with the rest of the node; at an input polytomy this is decided on all its
+  members, so the result does not depend on the input order (a polytomy holding the gene and both
+  parents gives no call; one holding the gene and genes of one parent gives that parent). At each
+  speciation node the sister clade is inspected: no parental gene, continue
   upwards; exactly one parental species (non-parental species are ignored), assign that parent's
   label; two or more parental species, no call. Reaching the root gives no call.
 - Parental genes met at duplication nodes are not used, so an exchanged copy that branches just

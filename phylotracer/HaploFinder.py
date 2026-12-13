@@ -2020,13 +2020,8 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
             if unscanned_pairs is not None:
                 unscanned_pairs.update(tuple(line.split("\t")[:2]) for line in processed_lines[n_lines_before:])
 
-        # --- inline subgenome assignment (same S-node sister-clade logic) ---
+        # --- inline subgenome assignment (S-node sister-clade logic) ---
         if do_subgenome and parental_renamed.issubset(tree_tags):
-            s_nodes: set = set()
-            for event in Phylo_t1.get_descendant_evol_events():
-                if event.etype == "S":
-                    enodes = set(event.in_seqs) | set(event.out_seqs)
-                    s_nodes.add(Phylo_t1.get_common_ancestor(list(enodes)))
             for leaf in Phylo_t1.get_leaves():
                 leaf_name = leaf.name
                 if not leaf_name.startswith(hyb_renamed):
@@ -2037,24 +2032,24 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 # by polytomy resolution (pt_inserted) are arbitrary, so they are neither
                 # speciation nodes nor lineage boundaries, and the sisters of ``child``
                 # are all other leaves of ``node`` (every member of the original polytomy).
+                # Whether ``node`` is a speciation node for this lineage is decided on the
+                # input tree too: the species of ``child`` and of the other leaves of
+                # ``node`` are disjoint. On a binary node this is the species-overlap S/D
+                # label; at an input polytomy it does not depend on how ete3 resolved it
+                # (Duet R3-12).
                 child = leaf
                 node = leaf.up
                 best_parent = None
                 while node is not None:
-                    inserted = getattr(node, "pt_inserted", False)
-                    if inserted or node not in s_nodes:
-                        if not inserted:
-                            child = node
+                    if getattr(node, "pt_inserted", False):
                         node = node.up; continue
-                    sister_tags = set()
-                    sister_has_hybrid = False
                     child_leaves = set(child.get_leaf_names())
-                    for ln in node.get_leaf_names():
-                        if ln in child_leaves: continue
-                        tag = ln.split("_")[0]
-                        if tag == hyb_renamed: sister_has_hybrid = True
-                        elif tag in parental_renamed: sister_tags.add(tag)
-                    if len(sister_tags) == 1 and not sister_has_hybrid:
+                    lineage_tags = {ln.split("_")[0] for ln in child_leaves}
+                    other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
+                    if lineage_tags & other_tags:      # duplication for this lineage
+                        child = node; node = node.up; continue
+                    sister_tags = other_tags & parental_renamed
+                    if len(sister_tags) == 1:
                         best_parent = next(iter(sister_tags)); break
                     if len(sister_tags) > 1: break
                     child = node; node = node.up

@@ -119,3 +119,40 @@ def test_haplofinder_without_parental_sps_warns_that_directions_assume_both_pare
     _, zones, _, log = _haplofinder(_allotetraploid_toy(tmp_path / "no_dip1", False))
     assert len(zones) == 3                       # unchanged without --parental_sps: no way to tell
     assert "WARNING" in log and "--parental_sps" in log and "both parental species" in log
+
+
+# --- R3-12: HaploFinder subgenome label does not depend on how a polytomy was resolved -------------
+# Polytomy (H_1, A_1, A_2) inside the A clade. ete3 resolves it in input order; before the fix the
+# original polytomy node counted as a duplication when H_1 was resolved next to an A gene, so the walk
+# went on to the B clade (label B) or found no call (folder 77, r77_toys.py).
+
+import itertools  # noqa: E402
+
+import pytest  # noqa: E402
+
+from phylotracer.HaploFinder import process_gd_result  # noqa: E402
+
+POLYTOMY_SHAPES = {
+    "poly_then_BH": "((({p})100:0.1,(B_1:0.1,H_2:0.1)100:0.1)100:0.1,O_1:0.3);",
+    "poly_B_then_H": "(((({p})100:0.1,B_1:0.1)100:0.1,H_2:0.2)100:0.1,O_1:0.3);",
+}
+
+
+def _h1_label(d, newick):
+    (d / "t.nwk").write_text(newick + "\n")
+    (d / "gf.txt").write_text(f"t\t{d / 't.nwk'}\n")
+    (d / "imap").write_text("".join(f"{g}\t{g[0]}\n" for g in ("A_1", "A_2", "H_1", "H_2", "B_1", "O_1")))
+    (d / "sp.nwk").write_text("(((A,B),H),O);\n")
+    _, _, sub = process_gd_result(str(d / "gf.txt"), str(d / "imap"), str(d / "sp.nwk"), "A", "H", 50, 50,
+                                  parental_sps=["A", "B"], hyb_sps="H")
+    return sub.get("H_1", ".")
+
+
+@pytest.mark.parametrize("shape", sorted(POLYTOMY_SHAPES))
+def test_subgenome_label_is_the_same_for_every_polytomy_child_order(tmp_path, shape):
+    labels = {}
+    for k, order in enumerate(itertools.permutations(["H_1:0.1", "A_1:0.1", "A_2:0.1"])):
+        d = tmp_path / str(k)
+        d.mkdir()
+        labels[order] = _h1_label(d, POLYTOMY_SHAPES[shape].format(p=",".join(order)))
+    assert set(labels.values()) == {"A"}, labels
