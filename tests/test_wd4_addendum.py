@@ -170,19 +170,27 @@ def test_unary_node_is_an_input_error_not_a_traceback(tmp_path):
     gf, imap = _write(tmp_path, {"F1": "((((H_a1,P_a1),(H_b1,Q_a1)),(E_a1)),O_a1);"})
     r = subprocess.run([sys.executable, "-m", "phylotracer.Phylo_Tracer", "Hybrid_Event", "--input_GF_list", gf,
                         "--input_imap", imap, "--hybrid", "H", "--parents", "P", "Q", "--outgroup_species", "E",
-                        "--root_species", "O", "--output_dir", str(tmp_path / "out")],
+                        "--root_species", "O", "--n_boot", "100", "--output_dir", str(tmp_path / "out")],
                        capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=REPO))
-    # an input error (exit 2) or a skipped tree (exit 0) are fine; a traceback is not
+    # an input error (exit 2) or a used/skipped tree (exit 0) are fine; a traceback is not
+    # (since Duet R3-18 the one-child node is removed when the tree is read and the family is used)
     assert r.returncode in (0, 2) and "Traceback" not in r.stderr, r.stderr[-300:]
 
 
-def test_unary_node_family_is_skipped_with_reason(tmp_path, seen):
+def test_unary_node_family_is_used_as_without_the_node(tmp_path, seen):
+    """WD4-04 skipped a family with a one-child node; since Duet R3-18 the shared tree readers remove
+    such nodes (the topology is the same), so the family is used like the tree without the node."""
     trees = dict(TREES, F5="((((H_a5,P_a5),(H_b5,Q_a5)),(E_a5)),O_a5);")
     _run(tmp_path, *_write(tmp_path, trees))
-    assert sorted(seen["families"]) == ["F1", "F2", "F3", "F4"]
-    rows = (tmp_path / "out" / "hybrid_event_families.tsv").read_text().splitlines()
-    assert "F5\tnode with one child\t0\tNA" in rows
-    assert "families_skipped\t1\tnode with one child" in (tmp_path / "out" / "hybrid_event_call.txt").read_text()
+    assert sorted(seen["families"]) == ["F1", "F2", "F3", "F4", "F5"]
+    plain = he.family_quintets(Tree("((((H_a5,P_a5),(H_b5,Q_a5)),E_a5),O_a5);"), _species_map(trees),
+                               "H", "P", "Q", "E", root_species="O")[0]
+    assert seen["families"]["F5"] == plain
+    assert "node with one child" not in (tmp_path / "out" / "hybrid_event_call.txt").read_text()
+
+
+def _species_map(trees):
+    return {g: _species(g) for nwk in trees.values() for g in _leaves(nwk)}
 
 
 def test_call_from_fewer_than_20_families_is_flagged(tmp_path, seen, caplog):

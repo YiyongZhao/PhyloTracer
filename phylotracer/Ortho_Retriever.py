@@ -25,6 +25,7 @@ from phylotracer import (
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
+    suppress_unary_nodes,
 )
 
 logger = logging.getLogger(__name__)
@@ -589,29 +590,9 @@ def iterator(
     return minor_othologs_L
 
 
-def _suppress_unary_nodes(tree: object) -> object:
-    """Remove nodes with a single child, as Phylo_Rooter's output does; return the root.
-
-    The child takes the node's place among its parent's children and its
-    branch length grows by the node's (ete3 ``delete(preserve_branch_length=True)``,
-    but without moving the child to the end). A root with a single child is
-    replaced by that child. A tree without such nodes is returned unchanged.
-    """
-    for node in list(tree.traverse("postorder")):
-        if len(node.children) != 1 or node.up is None:
-            continue
-        child, parent = node.children[0], node.up
-        child.dist += node.dist
-        siblings = parent.children
-        siblings[next(i for i, n in enumerate(siblings) if n is node)] = child
-        child.up = parent
-        node.children = []
-        node.up = None
-    while len(tree.children) == 1:
-        tree = tree.children[0]
-        tree.up = None
-        tree.dist = 0.0  # as the root of a parsed tree
-    return tree
+# kept under its old name: Phylo_Rooter and tests import it from here; the shared
+# readers now remove unary nodes themselves (Duet R3-18), so the calls below are no-ops
+_suppress_unary_nodes = suppress_unary_nodes
 
 
 def _read_rooted_tree(tre_path: str) -> object:

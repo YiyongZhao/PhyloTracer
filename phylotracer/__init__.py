@@ -40,6 +40,7 @@ __all__ = [
     "strip_unknown_supports",
     "mark_missing_supports",
     "read_phylo_tree",
+    "suppress_unary_nodes",
     "is_rooted",
     "root_tre_with_midpoint_outgroup",
     "num_sptree",
@@ -513,9 +514,11 @@ def mark_missing_supports(tree, tree_path) -> int:
             node.support = float("nan")
             missing += 1
     if missing:
+        # nodes with one child are removed by the readers (``suppress_unary_nodes``)
         unknown = sum(
             1 for node in tree.traverse()
-            if not node.is_leaf() and not node.is_root() and math.isnan(get_node_support(node, 1.0))
+            if not node.is_leaf() and not node.is_root() and len(node.children) != 1
+            and math.isnan(get_node_support(node, 1.0))
         )
         if unknown:
             src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
@@ -523,6 +526,38 @@ def mark_missing_supports(tree, tree_path) -> int:
                 "%s: %d internal node(s) have no support value while others have one; their support "
                 "is unknown and never passes a support cutoff.", src, unknown)
     return missing
+
+
+def suppress_unary_nodes(tree):
+    """Remove nodes with a single child; return the (possibly new) root.
+
+    The child takes the node's place among its parent's children and its
+    branch length grows by the node's (ete3 ``delete(preserve_branch_length=True)``,
+    but without moving the child to the end); the child keeps its own support
+    and name. A root with a single child is replaced by that child. A tree
+    without such nodes is returned unchanged.
+
+    The shared readers (``read_tree``, ``read_phylo_tree``) call it: a node with
+    one child does not define a bipartition of its own, but read as an internal
+    node it had an unknown support (no label) and blocked the duplication above
+    it (Duet R3-18: ``((((a1,b1)90):0.2,(a2,b2)90)90,o1)`` gave 0 GDs), and
+    HaploFinder failed with an IndexError (R3-25).
+    """
+    for node in list(tree.traverse("postorder")):
+        if len(node.children) != 1 or node.up is None:
+            continue
+        child, parent = node.children[0], node.up
+        child.dist += node.dist
+        siblings = parent.children
+        siblings[next(i for i, n in enumerate(siblings) if n is node)] = child
+        child.up = parent
+        node.children = []
+        node.up = None
+    while len(tree.children) == 1:
+        tree = tree.children[0]
+        tree.up = None
+        tree.dist = 0.0  # as the root of a parsed tree
+    return tree
 
 
 def read_tree(tree_path: str) -> Tree:
@@ -534,6 +569,7 @@ def read_tree(tree_path: str) -> Tree:
     Returns:
         Tree: Parsed ete3 Tree. Internal nodes without a support label in a tree
         that has support values elsewhere get support NaN (``mark_missing_supports``).
+        Nodes with a single child are removed (``suppress_unary_nodes``).
 
     Assumptions:
         The Newick string is valid; format fallback handles common variants.
@@ -544,7 +580,7 @@ def read_tree(tree_path: str) -> Tree:
         tree = Tree(tree_path, format=1)
         _apply_internal_label_supports(tree, tree_path)
     mark_missing_supports(tree, tree_path)
-    return tree
+    return suppress_unary_nodes(tree)
 
 
 def read_phylo_tree(tree_path: str) -> PhyloTree:
@@ -554,7 +590,8 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
         tree_path (str): Path to a Newick file or a Newick string.
 
     Returns:
-        PhyloTree: Parsed ete3 PhyloTree.
+        PhyloTree: Parsed ete3 PhyloTree; supports as in ``read_tree``, nodes
+        with a single child removed (``suppress_unary_nodes``).
 
     Raises:
         Exception: Propagates parsing errors after logging.
@@ -572,7 +609,7 @@ def read_phylo_tree(tree_path: str) -> PhyloTree:
             logging.error("Failed to read tree: %s", tree_path)
             raise exc
     mark_missing_supports(tree, tree_path)
-    return tree
+    return suppress_unary_nodes(tree)
 
 
 def is_rooted(tree: Tree) -> bool:
