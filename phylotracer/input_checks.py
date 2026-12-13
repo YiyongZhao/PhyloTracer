@@ -57,6 +57,8 @@ EXPECTED_SKIP_CATEGORIES = (
     "species_not_in_species_tree",  # reconciling commands
     "unrooted_gene_tree",           # root with more than two children where a rooted tree is needed
     "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
+    "no_root_species_gene",         # Hybrid_Event --root_species: the tree has no gene of it
+    "root_species_not_monophyletic",  # Hybrid_Event --root_species: its genes are not one clade
     "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
     "not_single_copy",              # TreeTopology_Summarizer needs one gene per species
     "single_species",               # one species: no topology (TreeTopology_Summarizer), one gene: no orthologs (Ortho_Retriever)

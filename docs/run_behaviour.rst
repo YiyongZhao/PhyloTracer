@@ -70,7 +70,9 @@ species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tr
 The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
 ``species_not_in_species_tree``, ``unrooted_gene_tree``,
-``polytomy_in_gene_tree``, ``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
+``polytomy_in_gene_tree``, ``no_root_species_gene`` and
+``root_species_not_monophyletic`` (Hybrid_Event with ``--root_species``),
+``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
 nodes with a single child are removed when a tree is read, so it does not
 occur), ``no_branch_lengths`` (OrthoFilter_LB, a tree
 without branch lengths), ``not_single_copy`` (TreeTopology_Summarizer, more than

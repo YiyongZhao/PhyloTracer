@@ -166,6 +166,8 @@ Hybridization (Hybrid_Tracer)
   (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in
   35/60 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two
   introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
+- With ``--split_groups`` > 1: nested duplications at the same node share gene columns; the same genes can then enter several
+  batches (and the test of each), so the batches are not independent samples of sites.
 
 Origin of a candidate polyploid (Hybrid_Event)
 ----------------------------------------------

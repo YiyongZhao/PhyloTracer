@@ -1277,7 +1277,8 @@ root has more than two children is skipped (category ``unrooted_gene_tree``).
      - Duplication detection, as in GD_Detector.
    * - ``--split_groups INT``
      - 1
-     - Number of batches for HyDe.
+     - Number of batches for HyDe. Nested duplications at the same node share gene columns; the same genes can then enter several
+       batches (and the test of each), so the batches are not independent samples of sites.
 
 Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
 ``--skip_trees_with_unmapped_genes``.
@@ -1341,7 +1342,7 @@ one gene each of P1, P2, E) is pruned from the rooted tree; a family weighs 1 (e
 under the multispecies coalescent; branch lengths (coalescent units) are fitted by maximum
 composite likelihood (Nelder-Mead, 6 starts). Support is the fraction of 500 bootstrap resamples
 of families (or of ``--gene_blocks`` blocks, for linkage) in which a hypothesis has the highest
-composite likelihood at its fitted lengths. The confidence set takes hypotheses in order of
+composite likelihood at its fitted lengths. The support set takes hypotheses in order of
 support (ties by composite likelihood) until their supports add up to at least 0.95; the call is its
 class if all members share one class, else ``undetermined``.
 
@@ -1350,6 +1351,9 @@ in P1 and P2 gives the same model as an unsampled parent attached at that point,
 ``no_hybrid_specific_event`` and ``one_parent_unsampled`` cannot be separated in that case. Without
 subgenome labels, which H copy came from which parent is not identifiable; with
 ``--subgenome_labels`` (e.g. from synteny) the oriented hypotheses ``[A=X]`` / ``[B=X]`` are fitted.
+X and Y are the two H copies of a hypothesis, as named in the ``description`` column: X is the copy
+sister to P1 in allo, ghost1 and p1stem and the copy sister to P2 in ghost2 and p2stem, so
+``ghost2[A=X]`` means that the copy labelled A came from P2.
 
 .. code-block:: bash
 
@@ -1387,7 +1391,7 @@ subgenome labels, which H copy came from which parent is not identifiable; with
    * - ``--subgenome_labels FILE``
      - none
      - ``gene_id<TAB>label`` for H genes, exactly two label values; only pairs with different
-       labels are used.
+       labels are used. Only genes of ``--hybrid`` are used; other lines give a warning.
    * - ``--gene_blocks FILE``
      - none
      - ``gene_id<TAB>block_id``; blocks are resampled instead of families. A family goes to the
@@ -1410,9 +1414,9 @@ subgenome labels, which H copy came from which parent is not identifiable; with
 
 Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_with_unmapped_genes``.
 
-**Outputs.** ``hybrid_event_call.txt`` (call, confidence set, best hypothesis, families used and
+**Outputs.** ``hybrid_event_call.txt`` (call, support set, best hypothesis, families used and
 skipped, bootstrap; a ``warning`` line below 20 resampling units, i.e. used families or ``--gene_blocks`` blocks, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
-in_confidence_set, composite_loglik, delta_loglik, fitted lengths, description; the fitted lengths are
+in_support_set, composite_loglik, delta_loglik, fitted lengths, description; the fitted lengths are
 not branch-length estimates, see :doc:`limitations`),
 ``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
 
@@ -1911,7 +1915,9 @@ species (or, with ``--node``, per internal node).
      - One figure per internal node (heat maps of its clade stacked) instead of one per hybrid
        species.
 
-Also accepts ``--output_dir`` (default ``hybrid_visualizer/``).
+Also accepts ``--output_dir`` (default ``hybrid_visualizer/``). A hybrid of the table that is not a
+leaf of the species tree stops the run (names must match exactly); a table without data rows gives a
+warning and no figure.
 
 **Outputs.** ``<species>.png`` per tested hybrid species (``<node>.png`` with ``--node``). Legend:
 red = focal hybrid or clade, blue = target internal node label (``--node``), yellow = gamma

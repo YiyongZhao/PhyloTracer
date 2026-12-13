@@ -13,6 +13,15 @@
   allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
 
 ### Changed
+- **Hybrid_Event**: the set of hypotheses with cumulative bootstrap support >= 0.95 is called the
+  "support set" (it was "95 % confidence set"; the resampling does not refit the branch lengths and
+  has no coverage guarantee). Column `in_confidence_set` -> `in_support_set`; call-file line
+  `confidence_set` -> `support_set ... (cumulative support >= 0.95)`. The rule is unchanged (Duet R3-31).
+- **Hybrid_Event**: the `description` column of `hybrid_event_hypotheses.tsv` names the two H
+  copies X and Y of the hypotheses allo, ghost1, ghost2, p1stem and p2stem. X is the copy sister to
+  P1 in allo, ghost1 and p1stem, and to P2 in ghost2 and p2stem; with `--subgenome_labels`, `[A=X]`
+  means the copy labelled A is X. Reading `[A=X]` always as "A from P1" is wrong for ghost2/p2stem
+  (Duet R3-29).
 - **HaploFinder `split_summary.txt`** no longer has the line `subgenome_unknown=`, which was always 0
   (genes without a call are counted in `skipped_unassigned`) (Duet R3-28).
 
@@ -136,6 +145,17 @@
 - The source distribution (sdist) no longer ships a partial test suite (setuptools added
   tests/test_*.py without conftest.py, helpers or data, so 49 tests errored). Run the tests from a
   git checkout (Duet R3-42).
+- **Hybrid_Event** lists the families it cannot use for structural reasons in `skipped_trees.tsv`
+  (stage `Hybrid_Event`): `unrooted_gene_tree`, `polytomy_in_gene_tree`, and the new categories
+  `no_root_species_gene` and `root_species_not_monophyletic` (`--root_species`). Before, the log
+  said "Skipped trees: 0". Families skipped for copy number or `--max_copies` stay in
+  `hybrid_event_families.tsv` only (they are not input problems) (Duet R3-32).
+- **Hybrid_Event --subgenome_labels**: genes of other species and genes not in `--input_imap` were
+  ignored without a message; a warning now gives their numbers and examples (Duet R3-33).
+- **Hybrid_Visualizer** warns when the HyDe table has no data row, and stops (exit code 2, nothing
+  drawn) when a hybrid of the table is not a leaf of the species tree (default leaf mode). Before,
+  an empty table gave exit 0 without a message and an unknown hybrid gave a figure with nothing
+  marked (Duet R3-27).
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
@@ -173,6 +193,9 @@
 - Number corrections (Duet R3-37, watchdog folder 81): WGD events at the exact node 0.34-0.82 in the
   README (as in the docs); Hybrid_Event `--max_copies` in peanut skipped 3,232 of the 7,440 families
   with at least one quintet.
+- **Hybrid_Tracer `--split_groups`** (Duet R3-26): nested duplications at the same node share gene
+  columns, so the same genes can enter several batches; the batches are not independent samples of
+  sites (docs/analyze.rst, docs/limitations.rst; code unchanged).
 - **Support labels (watchdog folder 81 m1, m4, m5, m6).** IQ-TREE `SH-aLRT/UFBoot` double labels give
   SH-aLRT (the first value) as the support; a label such as `Node4/100` is a node name; BEAST/MrBayes
   `[&...]` and ASTRAL `-t 2` annotations are not read (tree skipped as `not_newick`);
@@ -201,8 +224,8 @@ formats change; read **Changed** before re-running an analysis. The limits found
 - **`Hybrid_Event`** (new command): where the duplicated genes of a candidate polyploid come from.
   Eleven origin hypotheses (allopolyploid P1 x P2, one parent unsampled, autopolyploid, no event
   specific to the candidate) are fitted to the rooted quintets of the gene trees by a composite
-  likelihood under the multispecies coalescent; a class is called only when the 95 % confidence set
-  lies in one class, otherwise `undetermined`. Optional `--subgenome_labels`, `--gene_blocks`,
+  likelihood under the multispecies coalescent; a class is called only when the support set (hypotheses with cumulative
+  support >= 0.95) lies in one class, otherwise `undetermined`. Optional `--subgenome_labels`, `--gene_blocks`,
   `--root_species`, `--max_copies` (default 4).
 - **`Tree_Comparator --metric mulrf`** (RF / MulRF / edge-side multiset distance on gene copies;
   `--rooted`; mode 2 splits MulRF into `species_level_rf` and `copy_structure_term`).

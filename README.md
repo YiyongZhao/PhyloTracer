@@ -82,7 +82,7 @@ PhyloTracer integrates 18 modular tools covering phylogenetic preprocessing, roo
 16. **Hybrid_Visualizer:** Displays admixture proportions (γ) and HyDe support summaries on the species tree in leaf-mode or node-mode heatmaps.
 17. **HaploFinder:** A unified pipeline that extracts GD-derived gene pairs from gene family trees, preserves raw gene-tree pair colors, renders chromosome-level synteny dotplots with projection-aware coloring, and reports candidate conversion-like zones (not independently validated). When `--parental_sps` and `--hyb_sps` are provided, genes of the polyploid are assigned to subgenomes (A/B/...) from the gene trees: the label is the parent found alone in the sister clade at the nearest speciation node. Optional `--input_fasta` writes one FASTA file per subgenome. `--micro_region` draws a microsynteny plot of one region with the parents.
 
-18. **Hybrid_Event:** Asks where the duplicated genes of a candidate polyploid come from: fits eleven origin hypotheses (allopolyploid from the two candidate parents, one parent unsampled, autopolyploid, no event specific to the candidate) to the rooted gene trees by a composite likelihood under the multispecies coalescent, and calls a class only when the 95 % confidence set of hypotheses lies in one class (otherwise `undetermined`).
+18. **Hybrid_Event:** Asks where the duplicated genes of a candidate polyploid come from: fits eleven origin hypotheses (allopolyploid from the two candidate parents, one parent unsampled, autopolyploid, no event specific to the candidate) to the rooted gene trees by a composite likelihood under the multispecies coalescent, and calls a class only when the support set of hypotheses (cumulative bootstrap support >= 0.95) lies in one class (otherwise `undetermined`).
 
 *Together, these modules provide a comprehensive workflow for constructing, refining, and interpreting large-scale phylogenomic data.*
 
@@ -312,7 +312,7 @@ Most modules generate task-specific outputs in either the current working direct
 
 **Skipped trees.** A problem of a single gene tree does not stop the run. The tree is skipped, the other trees are processed, and the tree is listed in `skipped_trees.tsv` in the output directory (columns `tree_id`, `tree_path`, `stage`, `category`, `reason`). The file is written by every run that takes a gene-tree list and holds only the header when nothing was skipped. The run ends with one summary line, for example `Skipped trees: 2 of 40 listed gene trees were skipped (tree_file_missing: 1, unrooted_gene_tree: 1); reasons are in ...` (or `Skipped trees: 0 of 40 listed gene trees.`), and `run_info.json` holds the same counts (`n_trees_skipped_by_category`). A tree is skipped when its file is missing, empty or not Newick, when a gene appears twice, when one of its species is not in the species tree (commands that reconcile with the species tree), when the command cannot use it (for example an unrooted tree in `GD_Detector`), when an error occurs while it is processed, and, only with `--skip_trees_with_unmapped_genes`, when a gene is not in the gene-to-species map. One exception keeps earlier behaviour: `HaploFinder` warns about species that are not in the species tree and keeps the trees. Lines starting with `#` in the gene-tree list are ignored.
 
-The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree`, `polytomy_in_gene_tree`, `unary_node_in_gene_tree` (HaploFinder, kept as a guard: nodes with a single child are removed when a tree is read, so it does not occur), `no_branch_lengths` (OrthoFilter_LB, a tree without branch lengths), `not_single_copy` (TreeTopology_Summarizer, more than one gene of a species) and `single_species` (TreeTopology_Summarizer, a tree with one species; Ortho_Retriever, a tree with one gene) are expected problems of the input. `unrooted_gene_tree` (a root with more than two children) is used by the commands that need rooted trees, among them OrthoFilter_LB, OrthoFilter_Mono, Hybrid_Tracer and HaploFinder: root such trees first, for example with `Phylo_Rooter`. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `Tree_Comparator`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
+The categories `tree_file_missing`, `tree_file_empty`, `not_newick`, `unnamed_leaf`, `duplicate_gene`, `unmapped_gene`, `species_not_in_species_tree`, `unrooted_gene_tree`, `polytomy_in_gene_tree`, `no_root_species_gene` and `root_species_not_monophyletic` (Hybrid_Event with `--root_species`), `unary_node_in_gene_tree` (HaploFinder, kept as a guard: nodes with a single child are removed when a tree is read, so it does not occur), `no_branch_lengths` (OrthoFilter_LB, a tree without branch lengths), `not_single_copy` (TreeTopology_Summarizer, more than one gene of a species) and `single_species` (TreeTopology_Summarizer, a tree with one species; Ortho_Retriever, a tree with one gene) are expected problems of the input. `unrooted_gene_tree` (a root with more than two children) is used by the commands that need rooted trees, among them OrthoFilter_LB, OrthoFilter_Mono, Hybrid_Tracer and HaploFinder: root such trees first, for example with `Phylo_Rooter`. The category `unexpected_error` is a tree whose processing raised an error that PhyloTracer does not expect, most likely a bug or an input case it does not handle. Such a tree is skipped and the other trees are processed and written as before, but the exit code is then 1 and the last error message names the trees. Give `--skip_trees_with_errors` to accept these skips (exit code 0). The option exists for the commands that isolate the work of each tree: `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `Tree_Comparator`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`; in the other commands an error stops the run. A non-zero exit code is the default because a pipeline should not treat a programming error as a normal skip, and it costs nothing: the outputs of the other trees are the same with or without the option.
 
 **Exit codes.**
 
@@ -870,9 +870,9 @@ Outputs include `hyde_out.txt`, `hyde_filtered_out.txt`, and a run summary file 
 Description:
     To test where the duplicated genes of a candidate polyploid H come from, given two candidate parents P1, P2
     and an outgroup species E. Eleven hypotheses (four classes) are fitted to the rooted gene trees:
-      allopolyploid_P1xP2       allo      one copy from the P1 lineage, the other from the P2 lineage
-      one_parent_unsampled      ghost1/2  one copy from P1 (P2), the other from an unsampled lineage
-                                p1stem/p2stem  as ghost, the other copy from the stem of P1 (P2)
+      allopolyploid_P1xP2       allo      one copy (X) from the P1 lineage, the other (Y) from the P2 lineage
+      one_parent_unsampled      ghost1/2  one copy (X) from P1 (P2), the other (Y) from an unsampled lineage
+                                p1stem/p2stem  as ghost, the other copy (Y) from the stem of P1 (P2)
       autopolyploid             auto1/2   duplication on the H lineage after its split from P1 (P2)
       no_hybrid_specific_event  dip1/2    H sister to P1 (P2); copies from one duplication shared with P1 and P2
                                 dip1_2w/dip2_2w  as dip, two nested shared duplications
@@ -881,9 +881,9 @@ Description:
     family weighs 1. The probability of each rooted quintet topology is computed exactly under the multispecies
     coalescent on the hypothesis (branch lengths fitted by maximum composite likelihood, 6 starts). Support =
     fraction of bootstrap resamples of families (or of --gene_blocks blocks) in which a hypothesis has the
-    highest composite likelihood at its fitted lengths. The confidence set takes hypotheses in order of support
-    until their supports add up to at least 0.95; the call is its class when all its members share one class,
-    else "undetermined".
+    highest composite likelihood at its fitted lengths. The support set takes hypotheses in order of support
+    until their supports add up to at least 0.95 (a set of bootstrap support, not a confidence set: the
+    resamples are not refitted); the call is its class when all its members share one class, else "undetermined".
     Not identifiable in principle: a duplication shared by P1, P2 and H whose second copy was lost in P1 and P2
     is the same model as an unsampled parent attached at that point (classes no_hybrid_specific_event and
     one_parent_unsampled can then not be separated); without --subgenome_labels, which H copy came from which
@@ -898,7 +898,10 @@ Optional parameters:
     --root_species          Root every tree on the genes of this species (they must be monophyletic); without
                             it the trees must be rooted (bifurcating root), unrooted trees are skipped
     --subgenome_labels      gene_id<TAB>label for H genes, exactly two label values (e.g. from synteny);
-                            only pairs with different labels are used and oriented hypotheses ([A=X], [B=X]) are added
+                            only pairs with different labels are used and oriented hypotheses ([A=X], [B=X]) are added;
+                            [A=X]: the copy labelled A is X, the copy sister to P1 in allo/ghost1/p1stem
+                            and to P2 in ghost2/p2stem (see the description column). Only genes of --hybrid
+                            are used; other lines give a warning
     --gene_blocks           gene_id<TAB>block_id; blocks are resampled instead of families (linkage). A family goes
                             to the block of its first H gene ID in sorted order (with --subgenome_labels: the first
                             labelled H gene); a family whose first gene has no block is its own unit (a warning
@@ -913,8 +916,8 @@ Optional parameters:
 Usage:
     PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O
 
-Outputs: `hybrid_event_call.txt` (call, confidence set, best hypothesis, families used and skipped, bootstrap),
-`hybrid_event_hypotheses.tsv` (per hypothesis: rank, class, support, in_confidence_set, composite_loglik,
+Outputs: `hybrid_event_call.txt` (call, support set, best hypothesis, families used and skipped, bootstrap),
+`hybrid_event_hypotheses.tsv` (per hypothesis: rank, class, support, in_support_set, composite_loglik,
 delta_loglik, fitted lengths in coalescent units, description), `hybrid_event_families.tsv` (per family:
 used or the reason for skipping, number of quintets, block).
 The fitted lengths are not branch-length estimates: every hypothesis contains one duplication shared by

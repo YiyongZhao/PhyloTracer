@@ -283,9 +283,6 @@ def skip_category(reason):
     Families left out by the selection rule (copy number, --max_copies, no labelled pair) are not
     skipped trees: they are listed in hybrid_event_families.tsv only. Before Duet R3-32 the
     structural reasons below were not in skipped_trees.tsv and the log said "Skipped 0".
-    The two --root_species categories are expected input problems (exit code 0) but are not yet
-    in input_checks.EXPECTED_SKIP_CATEGORIES: every category listed there must be named in
-    README.md and docs/run_behaviour.rst (test_release_skip_summary); move them there with the docs.
     """
     if reason.startswith("unrooted"):
         return "unrooted_gene_tree"
