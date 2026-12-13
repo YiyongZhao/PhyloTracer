@@ -36,8 +36,10 @@ def test_r3_18_readers_remove_unary_nodes(reader):
 
 def test_r3_18_unary_node_no_longer_blocks_the_gd(tmp_path):
     write_inputs(tmp_path, {"U": UNARY, "P": PLAIN}, species_tree="((A,B),O);")
+    # --subclade_support 50: since M1 a cutoff of 0 accepts an unknown support, so only a positive cutoff
+    # shows the unary node's unknown support
     p = cli(tmp_path, "GD_Detector", "--input_GF_list", "gf.txt", "--input_imap", "imap",
-            "--input_sps_tree", "sp.nwk", "--output_dir", "out")
+            "--input_sps_tree", "sp.nwk", "--subclade_support", "50", "--output_dir", "out")
     assert p.returncode == 0, p.stderr[-1500:]
     rows = _gd_rows(tmp_path / "out" / "gd_result_relaxed.txt")
     n_gds = {tree: len({r[1] for r in rows if r[0] == tree}) for tree in ("U", "P")}
