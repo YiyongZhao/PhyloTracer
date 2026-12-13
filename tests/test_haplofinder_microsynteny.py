@@ -63,8 +63,8 @@ def _spy(monkeypatch):
     figures = []
     original = hm.build_figure
 
-    def wrapper(tracks, links):
-        fig = original(tracks, links)
+    def wrapper(tracks, links, scale="bp"):
+        fig = original(tracks, links, scale)
         figures.append(fig)
         return fig
 
@@ -75,7 +75,7 @@ def _spy(monkeypatch):
 def _artists(fig):
     ax = fig.axes[0]
     texts = {t.get_gid(): t for t in ax.texts}
-    links = {c.get_gid(): len(c.get_segments()) for c in ax.collections if (c.get_gid() or "").startswith("links_")}
+    links = {c.get_gid(): len(c.get_paths()) for c in ax.collections if (c.get_gid() or "").startswith("links_")}
     genes = {c.get_gid(): len(c.get_paths()) for c in ax.collections if (c.get_gid() or "").startswith("genes_")}
     return texts, links, genes
 
@@ -324,7 +324,9 @@ def test_two_parents_with_synteny_grey_links_and_counts(sim, monkeypatch, caplog
     ys = [texts[f"label_name_{i}"].get_position()[1] for i in range(3)]
     assert ys[0] > ys[1] > ys[2]
     legend = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
-    assert legend == ["syntenic pair", "GD ortholog (same child clade)", "GD paralog (opposite child clades)"]
+    # first row: links; second row: gene strands (the legend fills column by column)
+    assert legend == ["syntenic pair", "gene, + strand", "GD ortholog (same child clade)", "",
+                      "GD paralog (opposite child clades)", ""]
 
 
 def test_synteny_without_partners_falls_back_to_gd_pairs(sim, monkeypatch, caplog):
@@ -347,8 +349,8 @@ def test_user_parent_region_and_reversed_orientation(sim, monkeypatch):
     tracks = [dict(name="P", chrom="c", start=0, end=100, reverse=True, genes=[("p1", 10, 20), ("p2", 80, 90)]),
               dict(name="H", chrom="c", start=0, end=100, reverse=False, genes=[("h1", 10, 20), ("h2", 80, 90)])]
     fig = hm.build_figure(tracks, [dict(top=0, bottom=1, top_gene="p1", bottom_gene="h2", colour="red")])
-    (seg,) = [c for c in fig.axes[0].collections if c.get_gid() == "links_0_1_red"][0].get_segments()
-    assert seg[0][0] == pytest.approx(0.85) and seg[1][0] == pytest.approx(0.85)
+    (path,) = [c for c in fig.axes[0].collections if c.get_gid() == "links_0_1_red"][0].get_paths()
+    assert sorted({round(x, 6) for x, _ in path.vertices}) == [0.8, 0.9]  # p1 drawn at 0.8-0.9, as h2
     region_label = [t for t in fig.axes[0].texts if t.get_gid() == "label_region_0"][0]
     assert region_label.get_text() == "c: 0.0001-0.0000 Mb"  # reversed track: end first
 
@@ -402,7 +404,125 @@ def test_clear_input_errors(sim, monkeypatch, caplog, extra, message):
     (["--micro_region", "chr01:1-2", "--micro_parent2_region", "chr01:1-2"], "requires --micro_parent2"),
     (["--micro_region", "chr01:1-2", "--micro_parent2", "ARD", "--micro_parent2_gff", "ARD.gff"], "must differ"),
     (["--micro_region", "chr01:5-2"], "must be smaller"),
+    (["--micro_scale", "gene"], "--micro_scale requires --micro_region"),
 ])
 def test_option_errors_stop_before_the_run(sim, monkeypatch, capsys, extra, message):
     assert _haplo(monkeypatch, sim, "out", *extra) == 2
     assert message in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- style: ribbons, gene scale, strands, JCVI files
+
+def _track(name, genes, reverse=False, start=0, end=100):
+    return dict(name=name, chrom="c", start=start, end=end, reverse=reverse, genes=genes)
+
+
+def test_ribbon_spans_both_gene_boxes():
+    tracks = [_track("P", [("p1", 10, 20), ("p2", 60, 70)]), _track("H", [("h1", 30, 40), ("h2", 80, 90)])]
+    links = [dict(top=0, bottom=1, top_gene="p1", bottom_gene="h2", colour="red"),
+             dict(top=0, bottom=1, top_gene="p2", bottom_gene="h1", colour="grey")]
+    ax = hm.build_figure(tracks, links).axes[0]
+    coll = {c.get_gid(): c for c in ax.collections}
+    (red,) = coll["links_0_1_red"].get_paths()
+    # lower edge of the top box (track y 1, box height 0.14) to the upper edge of the bottom box (track y 0)
+    expected = [(0.1, 0.93), (0.2, 0.93), (0.9, 0.07), (0.8, 0.07)]
+    assert [tuple(v) for v in red.vertices[:4]] == [pytest.approx(v) for v in expected]
+    assert hm.ribbon((0.1, 0.2), (0.8, 0.9), 0.93, 0.07) == expected
+    assert coll["links_0_1_grey"].get_zorder() < coll["links_0_1_red"].get_zorder() < coll["genes_0"].get_zorder()
+    assert coll["links_0_1_grey"].get_alpha() == hm.LINK_ALPHA["grey"]
+
+
+def test_gene_scale_equal_slots_in_position_order_and_reversed():
+    genes = [("g1", 0, 5), ("g2", 10, 90), ("g3", 91, 92), ("g4", 95, 100)]
+    fwd = hm.gene_extents(_track("P", genes), "gene")
+    rev = hm.gene_extents(_track("P", genes, reverse=True), "gene")
+    half = hm.SLOT_FILL / 8
+    for k, g in enumerate(("g1", "g2", "g3", "g4")):
+        assert fwd[g] == pytest.approx(((k + 0.5) / 4 - half, (k + 0.5) / 4 + half))
+        assert rev[g] == pytest.approx(((3 - k + 0.5) / 4 - half, (3 - k + 0.5) / 4 + half))
+    # bp scale: physical positions, narrow genes widened to MIN_BOX_WIDTH around their centre
+    bp = hm.gene_extents(_track("P", genes, start=0, end=1000), "bp")
+    assert bp["g2"] == pytest.approx((0.01, 0.09))
+    assert bp["g3"] == pytest.approx((0.0915 - hm.MIN_BOX_WIDTH / 2, 0.0915 + hm.MIN_BOX_WIDTH / 2))
+    assert hm.gene_extents(_track("P", genes, reverse=True, start=0, end=1000), "bp")["g2"] == pytest.approx((0.91, 0.99))
+    # links follow the slots
+    tracks = [_track("P", genes, reverse=True), _track("H", [("h1", 0, 1), ("h2", 50, 51)])]
+    fig = hm.build_figure(tracks, [dict(top=0, bottom=1, top_gene="g1", bottom_gene="h2", colour="blue")], "gene")
+    (path,) = [c for c in fig.axes[0].collections if c.get_gid() == "links_0_1_blue"][0].get_paths()
+    xs = [x for x, _ in path.vertices[:4]]
+    assert xs == pytest.approx([0.875 - half, 0.875 + half, 0.75 + hm.SLOT_FILL / 4, 0.75 - hm.SLOT_FILL / 4])
+
+
+def test_gene_boxes_coloured_by_strand():
+    from matplotlib.colors import to_hex
+    tracks = [_track("P", [("p1", 10, 20, "+"), ("p2", 30, 40, "-"), ("p3", 50, 60, ".")]),
+              _track("H", [("h1", 10, 20), ("h2", 30, 40)])]
+    ax = hm.build_figure(tracks, []).axes[0]
+    coll = {c.get_gid(): c for c in ax.collections}
+    assert [to_hex(c) for c in coll["genes_0"].get_facecolors()] == [
+        hm.STRAND_COLOURS["+"], hm.STRAND_COLOURS["-"], hm.GENE_COLOUR]
+    assert {to_hex(c) for c in coll["genes_1"].get_facecolors()} == {hm.GENE_COLOUR}
+    legend = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert legend == [hm.LINK_LABELS["red"], hm.STRAND_LABELS["+"], hm.LINK_LABELS["blue"], hm.STRAND_LABELS["-"]]
+    # no strand in the tables: no strand legend entries
+    ax = hm.build_figure([_track("P", [("p1", 10, 20)]), _track("H", [("h1", 10, 20)])], []).axes[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [hm.LINK_LABELS["red"], hm.LINK_LABELS["blue"]]
+
+
+def _read_jcvi(stem):
+    """Minimal readers of the JCVI formats (jcvi.compara.synteny.BlockFile, jcvi.formats.bed.Bed,
+    jcvi.graphics.synteny.Layout): ``colour*`` prefix, tab-separated columns, ``.`` = no gene;
+    BED seqid, 0-based start, end, name, score, strand; layout track lines and ``e, i, j`` edges."""
+    blocks = []
+    for line in open(stem + ".blocks"):
+        colour = None
+        if "*" in line:
+            colour, line = line.split("*", 1)
+        blocks.append((colour, [None if c == "." else c for c in line.rstrip("\n").split("\t")]))
+    bed = [line.rstrip("\n").split("\t") for line in open(stem + ".bed")]
+    tracks, edges = [], []
+    for line in open(stem + ".layout"):
+        if line.startswith("#"):
+            continue
+        fields = [x.strip() for x in line.split(",")]
+        if fields[0] == "e":
+            edges.append((int(fields[1]), int(fields[2])))
+        else:
+            tracks.append(fields)
+    return blocks, bed, tracks, edges
+
+
+def test_jcvi_files_and_gene_scale_keep_the_table(sim, monkeypatch):
+    _write_synteny(sim)
+    extra = ("--micro_region", "chr01:1000-20500", "--micro_parent2", "ARI", "--micro_parent2_gff", "ARI.gff",
+             "--micro_synteny", "ard.collinearity", "ari.anchors")
+    assert _haplo(monkeypatch, sim, "bp", *extra) == 0
+    assert _haplo(monkeypatch, sim, "gene", *extra, "--micro_scale", "gene") == 0
+    name = "microsynteny_chr01_1000_20500"
+    for suffix in (".tsv", ".blocks", ".bed", ".layout"):  # the scale changes the drawing only
+        assert (sim / "bp" / (name + suffix)).read_bytes() == (sim / "gene" / (name + suffix)).read_bytes()
+    assert (sim / "bp" / (name + ".pdf")).read_bytes() != (sim / "gene" / (name + ".pdf")).read_bytes()
+
+    blocks, bed, tracks, edges = _read_jcvi(str(sim / "bp" / name))
+    rows = _rows(sim / "bp" / (name + ".tsv"))
+    prefix = {"red": hm.LINK_COLOURS["red"], "blue": hm.LINK_COLOURS["blue"], "grey": None}
+    assert all(len(cells) == 3 and cells[0] and (cells[1] is None) != (cells[2] is None) for _, cells in blocks)
+    from_blocks = {(cells[1] or cells[2], cells[0]): colour for colour, cells in blocks}
+    assert from_blocks == {(r["parent_gene"], r["hybrid_gene"]): prefix[r["colour"]] for r in rows}
+    assert len(blocks) == len(rows) == 40
+    first = [cells[1] is not None for _, cells in blocks]
+    assert first == sorted(first, reverse=True)  # species_a rows, then parent2 rows
+    assert [cells[0] for _, cells in blocks[:20]] == [f"ARH_c1g{i:02d}" for i in range(1, 21)]  # hybrid order
+
+    gff = {line.split("\t")[1]: line.split("\t") for sp in ("ARD", "ARH", "ARI")
+           for line in (sim / f"{sp}.gff").read_text().splitlines()}
+    assert len({row[3] for row in bed}) == len(bed) == 60
+    for seqid, start, end, gene, score, strand in bed:
+        assert (seqid, int(start) + 1, int(end), strand) == (
+            f"{gene.split('_')[0]}_{gff[gene][0]}", int(gff[gene][2]), int(gff[gene][3]), gff[gene][4])
+    assert {g for _, cells in blocks for g in cells if g} <= {row[3] for row in bed}
+
+    assert [t[7] for t in tracks] == ["ARH chr01", "ARD chr01", "ARI chr01"]
+    assert all(len(t) == 8 and 0 <= float(t[0]) <= 1 and t[2] == "0" for t in tracks)
+    assert float(tracks[1][1]) > float(tracks[0][1]) > float(tracks[2][1])  # ARD above ARH above ARI
+    assert edges == [(0, 1), (0, 2)]

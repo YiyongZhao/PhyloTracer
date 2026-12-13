@@ -1184,6 +1184,9 @@ species a gene position table (6 columns, WGDI style) and a chromosome table (WG
    * - ``--micro_parent2 SP``, ``--micro_parent2_gff FILE``, ``--micro_parent2_region CHR:START-END``
      - none
      - A second parent drawn below species B (needs ``--micro_region``; no lens file needed).
+   * - ``--micro_scale {bp,gene}``
+     - bp
+     - x axis of the microsynteny plot: gene positions (``bp``) or one equal slot per gene (``gene``).
    * - ``--hyb_sps``, ``--parental_sps``, ``--input_fasta``
      - none
      - Subgenome assignment and FASTA partitioning; see the subgenome section below.
@@ -1205,7 +1208,8 @@ are reported with a warning and the trees are kept.
   subgenome assignment). ``<A>``/``<B>`` are the species names.
 - ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured
   by ``Pair_color``.
-- With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``.
+- With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``, and the same
+  plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).
 
 **Candidate conversion-like zones.** For each chromosome pair with a confident projection and at
 least ``--min_conv_pairs`` pairs, pairs are split into collinear chains (consecutive pairs at
@@ -1217,8 +1221,9 @@ candidates for follow-up (read coverage, SNP evidence), not detected conversions
 limits.
 
 **Microsynteny plot of one region.** ``--micro_region`` draws the species-A region on top, the
-species-B region in the middle and the optional second parent below, with genes as grey boxes and
-straight links:
+species-B region in the middle and the optional second parent below. Genes are boxes coloured by
+the strand column of the gene position table (dark ``+``, light ``-``, mid grey if the strand is
+neither); links are filled ribbons from one gene box to the other:
 
 - red: GD ortholog, a parent gene and a species-B gene in the *same* child clade of a GD node;
 - blue: GD paralog, the two genes in *opposite* child clades of a GD node;
@@ -1239,7 +1244,20 @@ per drawn link (species-B gene and position, parent, parent gene and position, c
 ``syntenic``), ``# summary`` lines with per-parent red / blue / grey counts and partners outside
 the drawn region, and ``# region`` lines with each track's region, gene count, orientation and
 how it was chosen. A parent track whose pairs run opposite to species B is drawn right to left
-(label END-START).
+(label END-START); its genes keep the strand colour of the table.
+
+``--micro_scale gene`` gives every gene of a track the same width, in position order, so that small
+genes and gene order are visible in gene-dense regions; distances and gene lengths are then not to
+scale and the tracks are not aligned to each other. Links, their colours and the ``.tsv`` do not
+depend on the scale.
+
+The JCVI files re-draw the plot with ``python -m jcvi.graphics.synteny <stem>.blocks <stem>.bed
+<stem>.layout`` (JCVI is not needed by PhyloTracer). ``.blocks`` has one row per drawn link,
+columns species B, species A and the second parent (``.`` where a row has no gene); red and blue
+rows carry their colour as JCVI highlight prefix (``#d7191c*``, ``#2c7bb6*``), grey rows none.
+``.bed`` lists every drawn gene (sequence name ``<species>_<chromosome>``, 0-based start, strand);
+``.layout`` places the tracks as in the PDF. JCVI draws each track from its first to its last linked
+gene and orients it against species B by itself, so its figure can be shorter than the PDF.
 
 .. code-block:: bash
 
