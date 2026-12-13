@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Run all 17 PhyloTracer example modules (22 steps) with low CPU pressure and per-module outputs.
+# Run all 18 PhyloTracer example modules (23 steps) with low CPU pressure and per-module outputs.
 # Usage:
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
@@ -210,6 +210,14 @@ run_cmd m17 1 HaploFinder \
   --species_b_lens "${SCRIPT_DIR}/17_Haplofinder/arh.lens" \
   --gd_support 50 \
   --pair_support 50
+
+run_cmd m18 1 Hybrid_Event \
+  --input_GF_list "${SCRIPT_DIR}/18_Hybrid_Event/gf.txt" \
+  --input_imap "${SCRIPT_DIR}/18_Hybrid_Event/gene2sps.imap" \
+  --hybrid Ha \
+  --parents P1a P2a \
+  --outgroup_species E \
+  --root_species O
 
 echo "===== SUMMARY =====" | tee -a "${BASE_OUT}/run.log"
 echo "PASS: ${PASS_COUNT}" | tee -a "${BASE_OUT}/run.log"

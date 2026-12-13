@@ -38,7 +38,7 @@ An integrated phylogenomics toolkit designed for comprehensive post–gene-tree 
 ## What does PhyloTracer do?
 
 `PhyloTracer` provides a reproducible workflow that bridges gene tree inference and biological interpretation. It roots gene trees on the outgroup at the species-tree root and all other gene trees by a duplication-loss and clock score learned from the gene trees of the run (EBc), identifies gene duplication events and classifies them into retention classes (AABB/AXBB/AABX/Complex), traces per-species copy-state trajectories (2→2, 2→1, 2→0) for lineage-specific loss profiling, summarizes HyDe tests on GD-derived gene sets (descriptive; not evidence of hybrid origin on its own), and assigns genes of allopolyploids to subgenomes, with chromosomal synteny dotplots and candidate conversion-like zones (not independently validated).
-All 17 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
+All 18 modules share a consistent data model (gene-to-species mapping, Newick trees, tab-delimited annotations) and can be used independently or combined in larger phylogenomic pipelines.
 
 ---
 ## Table of Contents
@@ -61,7 +61,7 @@ All 17 modules share a consistent data model (gene-to-species mapping, Newick tr
 ---
 ## Module Features
 
-PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
+PhyloTracer integrates 18 modular tools covering phylogenetic preprocessing, rooting, orthology refinement, duplication/loss detection, and HyDe-based admixture screening. Each module can run independently or be incorporated into larger evolutionary pipelines.
 
 1. **Phylo_Rooter:** Roots a gene tree on its outgroup branch when its genes span the species-tree root split; every other tree on the branch with the best EBc score (duplication-loss reconciliation with rates learned from the run, plus a molecular-clock term).
 2. **Tree_Comparator** (called `SpeciesCluster_Distance`, and before that `MulRF_Distance`, in earlier versions): Measures how much a gene tree's topology conflicts with the species tree (or another gene tree), for single-copy and multi-copy gene families. `--metric species_rf` (default) compares species sets (copies of a species count once); `--metric mulrf` compares the gene copies (RF, MulRF, or an edge-side multiset distance for two multi-copy trees) and, against the species tree, splits MulRF into a species-level term and a duplication (copy-structure) term. Values are comparable between families only for `species_rf` and only at similar copy numbers.
@@ -80,6 +80,8 @@ PhyloTracer integrates 17 modular tools covering phylogenetic preprocessing, roo
 15. **Hybrid_Tracer:** Summarizes HyDe tests on genes derived from detected duplication events (descriptive screening, not a test of hybrid origin). For each duplication node, relevant sequences are extracted and tested with HyDe's phylogenetic-invariant framework to summarize admixture-compatible triplets. Supports node-focused or genome-wide analysis with batch processing.
 16. **Hybrid_Visualizer:** Displays admixture proportions (γ) and HyDe support summaries on the species tree in leaf-mode or node-mode heatmaps.
 17. **HaploFinder:** A unified pipeline that extracts GD-derived gene pairs from gene family trees, preserves raw gene-tree pair colors, renders chromosome-level synteny dotplots with projection-aware coloring, and reports candidate conversion-like zones (not independently validated). When `--parental_sps` and `--hyb_sps` are provided, subgenome assignment (A/B/...) is performed inline via S-node sister-clade inference. Optional `--input_fasta` triggers FASTA partitioning of the hybrid proteome into per-subgenome files for downstream analysis of polyploid genome evolution.
+
+18. **Hybrid_Event:** Asks where the duplicated genes of a candidate polyploid come from: fits eleven origin hypotheses (allopolyploid from the two candidate parents, one parent unsampled, autopolyploid, no event specific to the candidate) to the rooted gene trees by a composite likelihood under the multispecies coalescent, and calls a class only when the 95 % confidence set of hypotheses lies in one class (otherwise `undetermined`).
 
 *Together, these modules provide a comprehensive workflow for constructing, refining, and interpreting large-scale phylogenomic data.*
 
@@ -907,6 +909,69 @@ Outputs include `hyde_out.txt`, `hyde_filtered_out.txt`, and a run summary file 
 `hyde_filtered_out.txt` keeps the tests that the Benjamini-Hochberg procedure rejects at a false discovery rate of 0.05 over all tests of the run (every GD node, `--split_groups` batch and outgroup species together) and that have |Z| different from HyDe's sentinel 99999.9 and 0 < gamma < 1. The correction therefore no longer depends on how many `--split_groups` batches the events are cut into (the tests themselves still do). Earlier versions used P < 0.05 / m with m the triples of the same HyDe run (a Bonferroni correction per HyDe run, as HyDe's own `run_hyde.py` does); re-filtering the raw outputs of the simulation test below, Benjamini-Hochberg over the run made calls in 17/50 replicates without and 17/20 with an allopolyploid origin, against 22/50 and 17/20 with the per-run Bonferroni filter. `hyde_out.txt` keeps every test with its raw P-value, so another correction can be applied to it. `hyde_summary.txt` names the filter used.
 
 **Simulation test of Hybrid_Tracer (2026-12-10).** In a pre-registered simulation test (7 scenarios, 10 replicates each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer made a call (a row of `hyde_filtered_out.txt` naming one of the two tested species as a hybrid of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs, introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived gene sets, not evidence of hybrid origin on its own. Hybrid_Tracer has changed since that commit only in one import for Python 3.9.
+```
+### Hybrid_Event
+```
+Description:
+    To test where the duplicated genes of a candidate polyploid H come from, given two candidate parents P1, P2
+    and an outgroup species E. Eleven hypotheses (four classes) are fitted to the rooted gene trees:
+      allopolyploid_P1xP2       allo      one copy from the P1 lineage, the other from the P2 lineage
+      one_parent_unsampled      ghost1/2  one copy from P1 (P2), the other from an unsampled lineage
+                                p1stem/p2stem  as ghost, the other copy from the stem of P1 (P2)
+      autopolyploid             auto1/2   duplication on the H lineage after its split from P1 (P2)
+      no_hybrid_specific_event  dip1/2    H sister to P1 (P2); copies from one duplication shared with P1 and P2
+                                dip1_2w/dip2_2w  as dip, two nested shared duplications
+    Families are chosen by copy number only (>= 2 H genes, >= 1 gene of P1, P2 and E). Every quintet
+    (two H genes, one gene of P1, P2 and E) of a family is used with weight 1/(number of quintets), so every
+    family weighs 1. The probability of each rooted quintet topology is computed exactly under the multispecies
+    coalescent on the hypothesis (branch lengths fitted by maximum composite likelihood, 6 starts). Support =
+    fraction of bootstrap resamples of families (or of --gene_blocks blocks) in which a hypothesis has the
+    highest composite likelihood at its fitted lengths. The confidence set is the smallest set of hypotheses
+    with support >= 0.95; the call is its class when all its members share one class, else "undetermined".
+    Not identifiable in principle: a duplication shared by P1, P2 and H whose second copy was lost in P1 and P2
+    is the same model as an unsampled parent attached at that point (classes no_hybrid_specific_event and
+    one_parent_unsampled can then not be separated); without --subgenome_labels, which H copy came from which
+    parent.
+Required parameters:
+    --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path)
+    --input_imap            Two-column mapping file (gene_id<TAB>species_name)
+    --hybrid                Candidate polyploid species
+    --parents               The two candidate parent species (P1 P2)
+    --outgroup_species      Outgroup species E, outside (H, P1, P2)
+Optional parameters:
+    --root_species          Root every tree on the genes of this species (they must be monophyletic); without
+                            it the trees must be rooted (bifurcating root), unrooted trees are skipped
+    --subgenome_labels      gene_id<TAB>label for H genes, exactly two label values (e.g. from synteny);
+                            only pairs with different labels are used and oriented hypotheses ([A=X], [B=X]) are added
+    --gene_blocks           gene_id<TAB>block_id; a family goes to the block of its first H gene, blocks are
+                            resampled instead of families (linkage)
+    --max_copies            Skip a family with more genes than this of H, either parent or the outgroup,
+                            default = 4 (the number of quintets grows as the product of the copy numbers)
+    --skip_trees_with_unmapped_genes  Skip trees with genes missing from the imap instead of stopping
+    --n_boot                Bootstrap resamples, default = 500 (minimum 100)
+    --seed                  Random seed, default = 1
+    --threads               Processes for the fits, default = 1 (results do not depend on it)
+    --output_dir            Output directory, default = hybrid_event/
+Usage:
+    PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O
+
+Outputs: `hybrid_event_call.txt` (call, confidence set, best hypothesis, families used and skipped, bootstrap),
+`hybrid_event_hypotheses.tsv` (per hypothesis: rank, class, support, in_confidence_set, composite_loglik,
+delta_loglik, fitted lengths in coalescent units, description), `hybrid_event_families.tsv` (per family:
+used or the reason for skipping, number of quintets, block).
+
+Tested (pre-registered, folder 5_revision/55_hybrid_event_cl, 15 simulated histories x 20 replicates x
+1,000 families, true and IQ-TREE trees, with and without subgenome labels):
+    wrong calls <= 1/20 in 14 of 15 histories in every mode; exception: allopolyploid with heavy loss and
+    biased fractionation (2-15 usable families per replicate): 2/20 wrong in every mode.
+    Correct allopolyploid calls (unlabelled / labelled, IQ-TREE trees): 18-20/20 and 20/20 at default
+    ILS; 3/20 and 19/20 when all branches are halved. Unlabelled runs often end "undetermined" where
+    labelled runs make the right call (two shared WGDs: 2/20 vs 20/20).
+    Introgression P2 -> H (30 %, not modelled): 1/20 wrong (unlabelled), 0/20 (labelled).
+    Peanut (A. hypogaea, parents A. duranensis and A. ipaensis, outgroup Medicago or Glycine):
+    allopolyploid_P1xP2, support 1.000; labelled [A=X] (A subgenome from A. duranensis).
+    Runtime: 200 families (example 18), 987 s on 1 thread, 330 s on 8 threads, 0.3 GB.
+    Families with fewer than ~20 usable families: treat any call as unreliable (see docs/limitations.rst).
 ```
 ### Hybrid_Visualizer
 ```

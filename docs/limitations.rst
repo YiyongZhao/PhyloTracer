@@ -92,6 +92,35 @@ Hybridization (Hybrid_Tracer)
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
 
+Origin of a candidate polyploid (Hybrid_Event)
+----------------------------------------------
+
+Hybrid_Event calls the class of origin of a candidate polyploid from the rooted quintets of the gene
+families that pass the copy-number rule. Known limits:
+
+- **Few usable families.** Support is a bootstrap over families (or blocks). With few families the
+  bootstrap is overconfident: in the pre-registered test, an allopolyploid with heavy gene loss and
+  biased fractionation left 2-15 usable families per replicate (of 1,000), and 2 of 20 calls were
+  wrong (``no_hybrid_specific_event`` or ``one_parent_unsampled``) in every mode, above the
+  pre-registered limit of 1 of 20. The package does not yet refuse to call with few families; treat
+  a call from fewer than about 20 used families (``families_used`` in ``hybrid_event_call.txt``) as
+  unreliable.
+- **Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
+  in P1 and P2 equals an unsampled parent attached at that point; without subgenome labels, which H
+  copy came from which parent cannot be told. Unlabelled runs are therefore often ``undetermined``
+  where labelled runs are right.
+- **High ILS.** With all branches halved, correct unlabelled allopolyploid calls fell to 2-3 of 20
+  (labelled 19-20 of 20); the call becomes ``undetermined``, not wrong.
+- **Not modelled.** Introgression, gene conversion and homoeologous exchange are not in the model
+  (30 % introgression P2 -> H: 1 of 20 wrong without labels). Rate variation and gene-tree error
+  (IQ-TREE trees) did not raise the error rate in the test.
+- **Local optima.** In 0.3 % of fits the optimizer (Nelder-Mead, 6 starts) stopped in a worse optimum
+  (up to 8 log-likelihood units); calls with support near 0.95 can change between runs of different
+  implementations.
+- **Copy number.** Families with more than ``--max_copies`` (default 4) genes of H, a parent or the
+  outgroup are skipped, because the number of quintets is the product of the copy numbers. In peanut
+  this skipped about 3,200 of 10,000 families.
+
 HaploFinder
 -----------
 

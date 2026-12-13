@@ -81,6 +81,7 @@ from phylotracer.haplofinder_microsynteny import (
     precheck as microsynteny_precheck,
     species_in_imap,
 )
+from phylotracer.Hybrid_Event import hybrid_event_main
 from phylotracer.Hybrid_Tracer import hyde_main
 from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_node_main
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
@@ -411,6 +412,32 @@ Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', defau
 Hybrid_Tracer_parser.add_argument('--split_groups', type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
+# Hybrid_Event
+Hybrid_Event_parser = subparsers.add_parser(
+    'Hybrid_Event',
+    help='Origin of the copies of a candidate polyploid: allopolyploid P1 x P2, unsampled parent, autopolyploid or no event',
+    description='Compare event histories of one candidate hybrid species with two candidate parent species by a composite\n'
+                'likelihood of rooted quintet topologies (two hybrid genes, one gene of each parent, one outgroup gene)\n'
+                'under the multispecies coalescent. Families are selected by copy number, not by duplication nodes.\n'
+                'Output: hypotheses ranked by resampling support, a 95% confidence set and a call, which is\n'
+                '"undetermined" unless the confidence set lies in one class. Gene trees must be rooted, or give --root_species.',
+    formatter_class=CustomHelpFormatter,
+    epilog='Example:\n  PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha '
+           '--parents P1a P2a --outgroup_species E --root_species O')
+Hybrid_Event_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
+Hybrid_Event_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
+Hybrid_Event_parser.add_argument('--hybrid', metavar='SPECIES', required=True, help='Candidate hybrid (polyploid) species')
+Hybrid_Event_parser.add_argument('--parents', metavar='SPECIES', nargs=2, required=True, help='Two candidate parent species, P1 and P2')
+Hybrid_Event_parser.add_argument('--outgroup_species', metavar='SPECIES', required=True, help='Outgroup species E of the quintets (outside the hybrid and both parents, and outside the shared duplication)')
+Hybrid_Event_parser.add_argument('--root_species', metavar='SPECIES', default=None, help='Root every gene tree on the genes of this species (they must form one clade; otherwise the family is skipped). Default: the trees are used as rooted')
+Hybrid_Event_parser.add_argument('--subgenome_labels', metavar='FILE', default=None, help='gene_id<TAB>label for genes of --hybrid, exactly two label values (e.g. subgenomes from synteny). Only pairs of hybrid genes with different labels are used and the labels are kept in the topology')
+Hybrid_Event_parser.add_argument('--gene_blocks', metavar='FILE', default=None, help='gene_id<TAB>block_id (e.g. synteny blocks). A family is put in the block of its first hybrid gene and blocks are resampled as units, so that linked families do not count as independent. Default: families are resampled')
+Hybrid_Event_parser.add_argument('--max_copies', metavar='INT', type=bounded_int(2), default=4, help='Skip families with more than INT genes of the hybrid, of either parent or of the outgroup (large families hold older duplications the hypotheses do not model, and their quintets grow as the product of the copy numbers), default = 4')
+Hybrid_Event_parser.add_argument('--n_boot', metavar='INT', type=bounded_int(100), default=500, help='Number of resamples for the support values, default = 500')
+Hybrid_Event_parser.add_argument('--seed', metavar='INT', type=bounded_int(0), default=1, help='Random seed (optimiser starts and resampling), default = 1')
+Hybrid_Event_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes (one hypothesis each), default = 1. The output files are byte-identical for any value')
+Hybrid_Event_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
+
 # Hybrid_Visualizer
 Hybrid_Visualizer_parser = subparsers.add_parser('Hybrid_Visualizer', help='Visualize HyDe admixture summaries on the species tree', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.txt --input_sps_tree sptree.nwk')
 Hybrid_Visualizer_parser.add_argument('--hyde_out', metavar='HYDE_OUT', required=True, help='HYDE output table file')
@@ -457,7 +484,7 @@ haplofinder_parser.add_argument('--micro_parent2_region', metavar='CHR:START-END
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
     'Phylo_Rooter', 'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
-    'Hybrid_Tracer', 'HaploFinder',
+    'Hybrid_Tracer', 'HaploFinder', 'Hybrid_Event',
 )
 for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
     subparsers.choices[_command_name].add_argument(
@@ -1042,6 +1069,27 @@ def handle_hybrid_tracer(cli_args):
         raise InputError("Required arguments for Hybrid_Tracer command are missing.")
 
 
+def handle_hybrid_event(cli_args):
+    start_time = time.time()
+    hybrid_event_main(
+        gf_list=cli_args.input_GF_list,
+        imap=cli_args.input_imap,
+        hybrid=cli_args.hybrid,
+        parent1=cli_args.parents[0],
+        parent2=cli_args.parents[1],
+        outgroup=cli_args.outgroup_species,
+        output_dir=cli_args.output_dir,
+        root_species=cli_args.root_species,
+        subgenome_labels=cli_args.subgenome_labels,
+        gene_blocks=cli_args.gene_blocks,
+        max_copies=cli_args.max_copies,
+        n_boot=cli_args.n_boot,
+        seed=cli_args.seed,
+        threads=cli_args.threads,
+    )
+    report_execution_time(start_time)
+
+
 def handle_hybrid_visualizer(cli_args):
     if cli_args.hyde_out and cli_args.input_sps_tree:
         start_time = time.time()
@@ -1136,14 +1184,14 @@ def handle_haplofinder(cli_args):
 
 
 def print_cli_usage():
-    print("Usage: PhyloTracer [-h] [--version] {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}")
+    print("Usage: PhyloTracer [-h] [--version] {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Event, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}")
     print()
     print("Optional arguments:")
     print('  -h, --help            show this help message and exit')
     print('  --version             show the PhyloTracer version and exit')
     print()
     print('Available programs:')
-    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}')
+    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Event, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}')
 
 
 COMMAND_HANDLERS = {
@@ -1161,6 +1209,7 @@ COMMAND_HANDLERS = {
     'GD_Loss_Tracker': handle_gd_loss_tracker,
     'GD_Loss_Visualizer': handle_gd_loss_visualizer,
     'Ortho_Retriever': handle_ortho_retriever,
+    'Hybrid_Event': handle_hybrid_event,
     'Hybrid_Tracer': handle_hybrid_tracer,
     'Hybrid_Visualizer': handle_hybrid_visualizer,
     'HaploFinder': handle_haplofinder,
@@ -1181,6 +1230,7 @@ DEFAULT_OUTPUT_DIRS = {
     "GD_Loss_Tracker": "gd_loss_tracker",
     "GD_Loss_Visualizer": "gd_loss_visualizer",
     "Ortho_Retriever": "ortho_retriever",
+    "Hybrid_Event": "hybrid_event",
     "Hybrid_Tracer": "hybrid_tracer",
     "Hybrid_Visualizer": "hybrid_visualizer",
     "HaploFinder": "haplofinder",
