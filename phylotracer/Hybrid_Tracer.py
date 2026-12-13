@@ -33,7 +33,7 @@ from phylotracer import (
     rename_input_tre,
 )
 from phylotracer.GD_Detector import get_model as detector_get_model, normalize_model
-from phylotracer.input_checks import InputError
+from phylotracer.input_checks import InputError, skip_if_unrooted
 
 # ======================================================
 # Section 1: Species Tree and Sequence Utilities
@@ -331,7 +331,8 @@ def get_gd_count_dic_and_gd_type_dic(
     Assumptions
     -----------
     Duplication nodes are detected by ``find_dup_node`` with these thresholds
-    and the tree-level support rule (``infer_support_scale``).
+    and the tree-level support rule (``infer_support_scale``). Unrooted trees
+    (root with more than two children) are skipped (``unrooted_gene_tree``).
     """
 
     gd_num = 0
@@ -340,6 +341,10 @@ def get_gd_count_dic_and_gd_type_dic(
     untyped = []
     for tre_id, tre_path in tre_dic.items():
         t = read_phylo_tree(tre_path)
+        # duplications, their child clades and the outgroup gene are read from the root:
+        # an unrooted tree (root with > 2 children) is skipped and listed in skipped_trees.tsv
+        if skip_if_unrooted(t, tre_id, tre_path, "Hybrid_Tracer"):
+            continue
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
         annotate_gene_tree(t1, rename_sptree)
         gds = find_dup_node(

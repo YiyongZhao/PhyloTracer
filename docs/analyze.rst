@@ -1199,7 +1199,8 @@ grouped by the first candidate species that has a usable outgroup gene, and each
 analysed separately.
 
 **Input.** Gene-tree list, a matching list of alignments (``family_ID<TAB>alignment_path``),
-gene-to-species map, species tree.
+gene-to-species map, species tree. Gene trees must be rooted (e.g. by Phylo_Rooter): a tree whose
+root has more than two children is skipped (category ``unrooted_gene_tree``).
 
 .. code-block:: bash
 

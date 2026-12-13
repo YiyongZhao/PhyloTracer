@@ -12,6 +12,12 @@
   defaults were therefore not changed. Even when detected, the duplication created by an
   allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
 
+### Fixed
+- **Hybrid_Tracer** skips unrooted gene trees (root with more than two children) and lists them in
+  `skipped_trees.tsv` (`unrooted_gene_tree`), like OrthoFilter_LB, OrthoFilter_Mono and GD_Detector.
+  Before, such a tree was read with its root wherever the file put it, so its duplications, GD types
+  and outgroup genes depended on how the tree was written.
+
 ## 1.1.0
 
 Net change from 1.0.x. Many commands give different (corrected) results and several output
