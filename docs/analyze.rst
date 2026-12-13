@@ -134,7 +134,8 @@ overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the
      - none
      - Outgroup species, one per line. Families that contain any of them are rooted on these
        species; a family with none of them uses its own outgroup layer
-       (``outgroup_source`` = ``manual_absent``).
+       (``outgroup_source`` = ``manual_absent``). They should be one side of the species-tree
+       root; other species give a warning.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
@@ -562,6 +563,8 @@ Rescales support values between the 0-1 scale (posterior probabilities) and the 
 
 Also accepts ``--threads``, ``--output_dir`` (default ``support_scaler_tree/``) and
 ``--skip_trees_with_errors``. An internal node without a support label keeps no label.
+Values outside 0-100 (or 0-1) are scaled as given (150 -> 1.5 with ``--scale_to 1``); every
+command warns about them when it reads the trees.
 
 BranchLength_NumericConverter
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -966,7 +969,8 @@ although its ``S#`` label does. Their sum is independent of the writing order.
 **Support values.** The support scale is decided once per gene tree: if any non-root internal
 node has a value above 1 the tree is read on a 0-100 scale, otherwise on a 0-1 scale; a tree
 without supports is treated as fully supported. In a tree that has supports, an internal node
-written without a label has an unknown support and fails every cutoff (at the root edge the
+written without a label has an unknown support and fails every positive cutoff; a cutoff of 0 is no
+filter and accepts it (at the root edge the
 labelled side is used); the number of such nodes is logged. The same holds for an internal node
 whose label is a name (not a number): in a tree with supports its support is unknown; in a tree
 whose internal labels are all names it is treated like any tree without supports (a warning says
@@ -975,7 +979,7 @@ which case applies). IQ-TREE ``SH-aLRT/UFBoot`` double labels such as ``80/95`` 
 Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
 GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule. Every command that reads
-gene trees warns (once per run, with the number of trees) about supports above 100, about values
+gene trees warns (once per run, with the number of trees) about supports above 100 or below 0, about values
 between 0 and 1 in a tree on the 0-100 scale (read as percentages: 0.9 = 0.9 %) and about negative
 branch lengths (used as given).
 
@@ -1016,7 +1020,8 @@ branch lengths (used as given).
      - Minimum support of the duplication node (0-100).
    * - ``--subclade_support NUM``
      - 0
-     - Minimum support of both child clades (0-100).
+     - Minimum support of both child clades (0-100). 0 (default) = no check, also for child clades
+       without a support value.
    * - ``--dup_species_num INT``
      - 2
      - Minimum number of species found in both child clades.
@@ -1458,9 +1463,8 @@ partners of a translocation) is ``ambiguous`` and keeps its raw colour.
 **Input.** Gene-tree list (rooted), gene-to-species map, species tree, and for each of the two
 species a gene position table (6 columns, WGDI style) and a chromosome table (WGDI lens); see
 :doc:`input_files`. An unrooted gene tree (root with more than two children) is skipped (category
-``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter. A gene tree with an
-internal node of one child is skipped (``unary_node_in_gene_tree``); Phylo_Rooter output has no such
-nodes.
+``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter. A node with one child
+is removed when the tree is read, as in every command (before, such a tree stopped the run).
 
 .. code-block:: bash
 

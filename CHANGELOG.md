@@ -92,12 +92,50 @@
   exchange-zone scan); the one-to-one anchor-density matching used for other names now decides.
   Offset systems and example 17 are unchanged.
 - **HaploFinder: gene tree with a node of one child (Duet R3-25).** One such gene tree stopped the
-  whole run (IndexError in ete3's event detection); such trees are skipped and listed in
-  `skipped_trees.tsv` (`unary_node_in_gene_tree`).
-- **HaploFinder: support cutoff 0 (watchdog folder 81 M1).** `--gd_support 0` / `--pair_support 0`
-  rejected clades with an unknown support (NaN >= 0 is False), e.g. an unlabelled old root after
-  re-rooting by another tool; a cutoff of 0 now checks nothing, positive cutoffs still reject unknown
-  supports.
+  whole run (IndexError in ete3's event detection). The shared tree readers now remove such nodes
+  (see the next entry), so HaploFinder reads these trees like every other command; the skip category
+  `unary_node_in_gene_tree` is kept as a guard and no longer occurs.
+- **Every command** reads a gene tree with a node that has one child (a "unary" node, e.g. left by
+  pruning in another program) as the same tree without that node: the node is removed and its
+  branch length added to its child's; the child keeps its own support and name. Before, such a node
+  was counted as an unknown support, so the GD above it failed every support cutoff (GD_Detector,
+  GD_Loss_Tracker, Hybrid_Tracer), Hybrid_Event skipped the family ("node with one child"), and
+  HaploFinder stopped with an IndexError (Duet R3-18).
+- **Support cutoff 0 (watchdog folder 81 M1): GD_Detector, GD_Loss_Tracker, Hybrid_Tracer,
+  Tree_Visualizer --visual_gd, OrthoFilter_Mono, HaploFinder.** A cutoff of 0 (the default of
+  `--subclade_support`) is no filter and also accepts a node whose support is unknown (an unlabelled
+  or named internal node in a tree that has supports). Before, such a node failed even the cutoff 0
+  (NaN >= 0 is False), so a GD whose child clade had no label (common after re-rooting with other
+  tools) was dropped silently with the default settings, and HaploFinder `--gd_support 0` /
+  `--pair_support 0` rejected such clades. Any positive cutoff still rejects an unknown support.
+- **Phylo_Rooter, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever** and the other commands that
+  write gene trees no longer write a support of 1 on every internal node of an input tree without
+  supports. Such a tree is written without supports, so a later command again sees "no support
+  values" (and OrthoFilter_Mono warns about it) instead of reading every node as fully supported
+  (Duet R3-20).
+- **Every command** that writes gene trees stops (exit code 2, before any output) when a gene name
+  contains a character that ete3 replaces by `_` when it writes Newick (`: ; ( ) , [ ] =`, tab,
+  newline). Before, the written trees named genes that are not in the map (`A=1` became `A_1`)
+  (Duet R3-16).
+- **Every command that reads gene trees** also warns (once per run) about negative supports; they
+  fail every cutoff. Both this warning and the one about supports above 100 say that
+  PhyloSupport_Scaler scales such values as given (150 -> 1.5, -5 -> -0.05) (Duet R3-23).
+- **Every command**: `nan` and `inf` are refused by the numeric options with a range (usage error,
+  exit code 2). Before, `--gd_support nan` passed the range check and gave an empty result with exit
+  code 0 (Duet R3-34).
+- **Phylo_Rooter**: the warning for `--root_mode outgroup_first` (still accepted so that old scripts
+  run) now says that the option changes nothing and how trees are rooted (Duet R3-19).
+- **Phylo_Rooter** warns when the `--outgroup` species are not one side of the species-tree root
+  (for example an ingroup species). Such trees are rooted on these species anyway; the roots then
+  disagree with the species tree, and `outgroup_conflict` does not flag it (watchdog folder 81 m2).
+- **run_info.json** also records the SHA-256 of `Phylo_Rooter --outgroup` and of `Hybrid_Event
+  --subgenome_labels` and `--gene_blocks`. A run refused at the input checks writes none, so a file
+  from an earlier run in the same directory describes that earlier run (Duet R3-35).
+- **TreeTopology_Summarizer** without PyQt5: the warning now says that the two PDF figures were not
+  written (the tables were) and how to install PyQt5 (Duet R3-43).
+- The source distribution (sdist) no longer ships a partial test suite (setuptools added
+  tests/test_*.py without conftest.py, helpers or data, so 49 tests errored). Run the tests from a
+  git checkout (Duet R3-42).
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
@@ -108,7 +146,7 @@
 - **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
   name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
   supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it
-  passed every cutoff. Its support is now unknown (it never passes a cutoff), like an internal node
+  passed every cutoff. Its support is now unknown (it never passes a positive cutoff), like an internal node
   without a label, and the warning says so. A tree without any numeric support keeps the rule for
   trees without supports (every node passes). A name on the root is not counted.
 - **OrthoFilter_LB: RRBR bound (Duet R3-21).** RRBR is at most n_leaves - 1, so the default
@@ -213,7 +251,7 @@ Behaviour changes users must know:
   rooted (fallback rules alone: 0.803). Branch lengths are used only by the clock term.
 - **Support rule (all commands).** The support scale (0-1 or 0-100) is decided once per tree. In a
   tree that has supports, an internal node without a label has an unknown support that fails every
-  cutoff (before: ete3's 1.0 = 100 %). The root edge takes the larger label of the two root
+  positive cutoff; a cutoff of 0 accepts it (before: ete3's 1.0 = 100 %). The root edge takes the larger label of the two root
   children; a child of a bifurcating root whose sibling is a leaf counts as 100 %; under a
   multifurcating (unrooted) root every child keeps its own label. A support equal to a cutoff
   passes; cutoffs strictly between 0 and 1 are fractions. Multi-value labels (`80/95`) give the

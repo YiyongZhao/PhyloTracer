@@ -118,6 +118,9 @@ Install it via conda:
 
     conda install -c conda-forge pyqt=5 -y
 
+TreeTopology_Summarizer writes its tables without PyQt5 but not its two PDF figures (a warning
+names them).
+
 **Qt platform plugin error:**
 
 If you encounter ``qt.qpa.plugin: Could not load the Qt platform plugin "xcb"``

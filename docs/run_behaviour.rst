@@ -70,9 +70,9 @@ species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tr
 The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
 ``species_not_in_species_tree``, ``unrooted_gene_tree``,
-``polytomy_in_gene_tree``, ``unary_node_in_gene_tree`` (HaploFinder: an internal
-node with a single child; remove such nodes, e.g. with Phylo_Rooter, whose
-output has none), ``no_branch_lengths`` (OrthoFilter_LB, a tree
+``polytomy_in_gene_tree``, ``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
+nodes with a single child are removed when a tree is read, so it does not
+occur), ``no_branch_lengths`` (OrthoFilter_LB, a tree
 without branch lengths), ``not_single_copy`` (TreeTopology_Summarizer, more than
 one gene of a species) and ``single_species`` (TreeTopology_Summarizer, a tree
 with one species; Ortho_Retriever, a tree with one gene) are expected problems of the input. The category
@@ -111,6 +111,9 @@ exit code, number of listed and skipped trees (also per category), Python versio
 versions of the installed dependencies, and the SHA-256 of every input file,
 including every file named in a gene-tree or alignment list. A second run into
 the same output directory replaces the file.
+A run that stops at the input checks (exit code 2) writes no ``run_info.json``; a file from an
+earlier run in the same directory is then left as it is and describes that earlier run, not the
+refused one.
 
 Several processes
 -----------------

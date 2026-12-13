@@ -74,7 +74,10 @@ Trees
   (0-1 or 0-100) are optional; branch lengths are needed by OrthoFilter_LB. Commands that
   reconcile with the species tree, OrthoFilter_LB and OrthoFilter_Mono need rooted gene trees
   (root with Phylo_Rooter first). Phylo_Rooter's EBc score reads a missing branch length as 1, so
-  give all trees of a run with lengths or all without.
+  give all trees of a run with lengths or all without. A node with one child is removed when the
+  tree is read (its branch length is added to the child's). Gene IDs must not contain
+  ``: ; ( ) , [ ] =`` or white space: ete3 writes them as ``_``, so the output trees would name
+  other genes; such names stop the run.
 - **Support labels** are numbers on internal nodes. IQ-TREE ``SH-aLRT/UFBoot`` double labels such as
   ``80/95`` give the first value (SH-aLRT) as the support; to use UFBoot, rewrite the labels or run
   IQ-TREE with one support type. A label such as ``Node4/100`` is read as a node name (no support).
@@ -161,4 +164,6 @@ Outgroup list (``Phylo_Rooter --outgroup``)
 -------------------------------------------
 
 One species per line (names as in ``--input_imap``); blank lines and lines starting with ``#`` are
-ignored, and a line with a tab stops the run.
+ignored, and a line with a tab stops the run. The species should form one side of the species-tree
+root (all species of one or more clades whose parent is the root). Other species are accepted with a
+warning: the trees are rooted on them, against the species tree.
