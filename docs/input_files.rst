@@ -75,6 +75,12 @@ Trees
   reconcile with the species tree, OrthoFilter_LB and OrthoFilter_Mono need rooted gene trees
   (root with Phylo_Rooter first). Phylo_Rooter's EBc score reads a missing branch length as 1, so
   give all trees of a run with lengths or all without.
+- **Support labels** are numbers on internal nodes. IQ-TREE ``SH-aLRT/UFBoot`` double labels such as
+  ``80/95`` give the first value (SH-aLRT) as the support; to use UFBoot, rewrite the labels or run
+  IQ-TREE with one support type. A label such as ``Node4/100`` is read as a node name (no support).
+  Not supported: BEAST/MrBayes ``[&...]`` annotations and ASTRAL ``-t 2`` quoted annotations; such
+  trees are skipped as ``not_newick``. Strip annotations first (e.g. keep only the posterior or local
+  PP as plain labels).
 - **Species tree** (``--input_sps_tree``): Newick, leaf names = species of the map. It must be
   strictly bifurcating for Phylo_Rooter, OrthoFilter_Mono, GD_Detector, GD_Loss_Tracker,
   Hybrid_Tracer, HaploFinder and ``Tree_Visualizer --visual_gd``; Tree_Comparator and the other

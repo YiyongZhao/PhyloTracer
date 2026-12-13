@@ -531,7 +531,8 @@ branches: length 0, support 0); this is not the original tree.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``collapse_expand_tree/``) and
 ``--skip_trees_with_errors``. An internal node without a support label in a tree that has supports
-has an unknown support and is collapsed.
+has an unknown support and is collapsed; so does a named internal node (a label that is not a number,
+since 1.1.0), whose name is lost in the output.
 
 PhyloSupport_Scaler
 ~~~~~~~~~~~~~~~~~~~
@@ -969,7 +970,9 @@ written without a label has an unknown support and fails every cutoff (at the ro
 labelled side is used); the number of such nodes is logged. The same holds for an internal node
 whose label is a name (not a number): in a tree with supports its support is unknown; in a tree
 whose internal labels are all names it is treated like any tree without supports (a warning says
-which case applies). Cutoffs are percentages; a value strictly
+which case applies). IQ-TREE ``SH-aLRT/UFBoot`` double labels such as ``80/95`` give the first value
+(SH-aLRT) as the support; to use UFBoot, rewrite the labels or run IQ-TREE with one support type.
+Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
 GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule. Every command that reads
 gene trees warns (once per run, with the number of trees) about supports above 100, about values

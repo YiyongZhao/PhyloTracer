@@ -135,6 +135,11 @@
 - Number corrections (Duet R3-37, watchdog folder 81): WGD events at the exact node 0.34-0.82 in the
   README (as in the docs); Hybrid_Event `--max_copies` in peanut skipped 3,232 of the 7,440 families
   with at least one quintet.
+- **Support labels (watchdog folder 81 m1, m4, m5, m6).** IQ-TREE `SH-aLRT/UFBoot` double labels give
+  SH-aLRT (the first value) as the support; a label such as `Node4/100` is a node name; BEAST/MrBayes
+  `[&...]` and ASTRAL `-t 2` annotations are not read (tree skipped as `not_newick`);
+  PhyloTree_CollapseExpand collapses named internal nodes of trees with supports and drops their
+  names (README, docs/input_files.rst, docs/analyze.rst).
 
 ## 1.1.0
 
