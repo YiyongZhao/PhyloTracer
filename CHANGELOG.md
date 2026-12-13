@@ -17,6 +17,10 @@
   a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
   stopped with a parser error on an unbalanced quote after the checks had passed. Both now keep
   quotes as text (`read_and_return_dict`: `quoting=csv.QUOTE_NONE`).
+- **HaploFinder skips unrooted gene trees (Duet R3-10).** A gene tree whose root has three or more
+  children had its root polytomy resolved arbitrarily, which decided the duplication and speciation
+  nodes at the root. Such trees are now skipped (`unrooted_gene_tree` in `skipped_trees.tsv`), as in
+  OrthoFilter_LB and OrthoFilter_Mono.
 - **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
   name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
   supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it

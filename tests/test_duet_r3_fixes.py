@@ -169,3 +169,34 @@ def test_named_root_label_is_not_counted(tmp_path, caplog):
     tree = read_tree(str(path))
     assert not _named_warning(caplog)
     assert [n.support for n in tree.traverse("postorder") if not n.is_leaf() and not n.is_root()] == [90, 95, 90]
+
+
+# --- R3-10: HaploFinder skips unrooted gene trees instead of resolving the root arbitrarily ---------
+
+from phylotracer.HaploFinder import process_gd_result  # noqa: E402
+from phylotracer.input_checks import reset_skipped_trees, skipped_trees  # noqa: E402
+
+HF_ROOTED = ("((((ARD_1:1,ARH_1:1)100:1,(ARI_1:1,ARH_2:1)100:1)100:1,MED_1:1)100:1,"
+             "((((ARD_2:1,ARH_3:1)100:1,MED_2:1)100:1,((ARI_2:1,ARH_4:1)100:1,MED_3:1)100:1)100:1,GLY_1:1)100:1);")
+# root with three children: an unrooted tree of the same kind of family (genes _5.._8)
+HF_UNROOTED = "(((ARD_5:1,ARH_5:1)100:1,(ARI_5:1,ARH_6:1)100:1)100:1,(ARD_6:1,ARH_7:1)100:1,GLY_5:1);"
+
+
+def test_haplofinder_skips_an_unrooted_gene_tree(tmp_path):
+    (tmp_path / "r.nwk").write_text(HF_ROOTED + "\n")
+    (tmp_path / "u.nwk").write_text(HF_UNROOTED + "\n")
+    (tmp_path / "gf.txt").write_text(f"r\t{tmp_path / 'r.nwk'}\nu\t{tmp_path / 'u.nwk'}\n")
+    genes = sorted(set(re.findall(r"[A-Z]{3}_\d+", HF_ROOTED + HF_UNROOTED)))
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g[:3]}\n" for g in genes))
+    (tmp_path / "sp.nwk").write_text("((((ARH,ARI),ARD),MED),GLY);\n")
+    reset_skipped_trees()
+    try:
+        pairs, _, _ = process_gd_result(str(tmp_path / "gf.txt"), str(tmp_path / "imap"),
+                                        str(tmp_path / "sp.nwk"), "ARD", "ARH", 50, 50)
+        rows = skipped_trees()
+    finally:
+        reset_skipped_trees()
+    assert [(r[0], r[2], r[3]) for r in rows] == [("u", "HaploFinder", "unrooted_gene_tree")]
+    joined = "".join(pairs)
+    assert "ARD_1\tARH_2" in joined                       # the rooted tree is used as before
+    assert not re.search(r"_[5-8]\b", joined)             # nothing from the unrooted tree

@@ -1394,7 +1394,8 @@ partners of a translocation) is ``ambiguous`` and keeps its raw colour.
 
 **Input.** Gene-tree list (rooted), gene-to-species map, species tree, and for each of the two
 species a gene position table (6 columns, WGDI style) and a chromosome table (WGDI lens); see
-:doc:`input_files`.
+:doc:`input_files`. An unrooted gene tree (root with more than two children) is skipped (category
+``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter.
 
 .. code-block:: bash
 

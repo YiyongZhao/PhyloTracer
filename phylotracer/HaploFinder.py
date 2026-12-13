@@ -49,7 +49,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     support_passes,
 )
-from phylotracer.input_checks import InputError, read_name_list
+from phylotracer.input_checks import InputError, read_name_list, skip_if_unrooted
 from phylotracer.Ortho_Retriever import (
     extract_tree,
     iterator,
@@ -1910,6 +1910,8 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     for tre_ID, tre_path in tre_dic.items():
         Phylo_t0 = read_phylo_tree(tre_path)
+        if skip_if_unrooted(Phylo_t0, tre_ID, tre_path, "HaploFinder"):
+            continue
         resolve_polytomy_marking_new_nodes(Phylo_t0)
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
