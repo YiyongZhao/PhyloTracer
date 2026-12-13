@@ -664,10 +664,9 @@ def get_path_str_with_count_num_lst(
                 family_species_set,
                 include_unobserved_species=include_unobserved_species,
             )
-            left_genes = sorted(left_map.get(species_voucher, []))
-            right_genes = sorted(right_map.get(species_voucher, []))
-            orig_left_genes = [new_named_gene2gene_dic.get(g, g) for g in left_genes]
-            orig_right_genes = [new_named_gene2gene_dic.get(g, g) for g in right_genes]
+            # sorted by the user's gene names: the renamed IDs follow the --input_imap line order (WD1-05)
+            orig_left_genes = sorted(new_named_gene2gene_dic.get(g, g) for g in left_map.get(species_voucher, []))
+            orig_right_genes = sorted(new_named_gene2gene_dic.get(g, g) for g in right_map.get(species_voucher, []))
 
             orig_a = ",".join(orig_left_genes) if orig_left_genes else LOSS_TYPE_NA
             orig_b = ",".join(orig_right_genes) if orig_right_genes else LOSS_TYPE_NA
@@ -720,8 +719,8 @@ def get_path_str_with_count_num_lst(
                     "species_voucher": species_voucher,
                     "gene1": orig_a,
                     "gene2": orig_b,
-                    "left_gene_n": len(left_genes),
-                    "right_gene_n": len(right_genes),
+                    "left_gene_n": len(orig_left_genes),
+                    "right_gene_n": len(orig_right_genes),
                     "loss_path": pretty_path,
                     "gd_node_name": gd_node_name,
                     "loss_type": loss_type,

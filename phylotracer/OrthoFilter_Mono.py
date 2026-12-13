@@ -35,7 +35,7 @@ except ImportError:
     PdfWriter = None
 from tqdm import tqdm
 
-from phylotracer.input_checks import extend_skipped_trees
+from phylotracer.input_checks import extend_skipped_trees, skip_if_unrooted
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
     read_tree,
@@ -1065,6 +1065,8 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
     taxa_dic = context["taxa_dic"]
     new_named_gene2gene_dic = context["new_named_gene2gene_dic"]
     t0 = read_tree(tre_path)
+    if skip_if_unrooted(t0, tre_ID, tre_path, "OrthoFilter_Mono"):
+        return False
     t0.ladderize()
     t0.resolve_polytomy(recursive=True)
     t0.sort_descendants("support")

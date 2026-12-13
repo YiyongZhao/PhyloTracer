@@ -93,12 +93,10 @@ _SPTREE_ORDER = ("GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils",
                  "GD_Loss_Tracker_accumulate", "Hybrid_Tracer")
 KNOWN = {**{(c, "gf_order"): "WD1-01" for c in _GF_ORDER},
          **{(c, "child_order"): "WD1-02" for c in _CHILD_ORDER},
-         **{(c, "sptree_child_order"): "WD1-03" for c in _SPTREE_ORDER},
-         ("GD_Loss_Tracker_parsimony", "imap_order"): "WD1-05",
-         ("GD_Loss_Tracker_accumulate", "imap_order"): "WD1-05"}
+         **{(c, "sptree_child_order"): "WD1-03" for c in _SPTREE_ORDER}}
+# WD1-05 (GD_Loss_Tracker imap order) and WD1-04 (Hybrid_Tracer P1/P2 orientation) fixed in 58
 # content-level failures (after removing order, running IDs and labels)
-KNOWN_CONTENT = {("Hybrid_Tracer", "sptree_child_order"): "WD1-04",
-                 ("Hybrid_Tracer", "child_order"): "WD1-02",
+KNOWN_CONTENT = {("Hybrid_Tracer", "child_order"): "WD1-02",
                  **{(c, "sptree_child_order"): "WD1-03" for c in ("GD_Detector_relaxed", "GD_Detector_strict",
                                                                    "GD_Detector_ils")}}
 

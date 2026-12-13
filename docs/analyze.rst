@@ -204,7 +204,10 @@ Also accepts ``--threads``, ``--output_dir`` (default ``tree_comparator/``),
 
 - ``species_rf`` (and ``mulrf --rooted``) compare rooted clusters, so a gene tree whose root
   has more than two children (unrooted) is skipped (category ``unrooted_gene_tree``); root
-  it first, e.g. with ``Phylo_Rooter``.
+  it first, e.g. with ``Phylo_Rooter``. With ``--mode 2`` an unrooted species tree (root with
+  more than two children, as ASTRAL writes it) stops the run for these metrics; ``mulrf``
+  without ``--rooted`` accepts it. Species of the map that are not in the species tree are
+  named in a warning; their genes are left out of the comparison (``shared_species_count``).
 - ``species_rf``: every internal node except the root gives the set of species below it,
   restricted to the species present in both trees; sets with more than one and fewer than all
   shared species are the species clusters. The distance is the number of clusters found in
@@ -433,7 +436,9 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
 ``--srbr_cutoff``; with ``--lb_mode and`` only when both are. Trees need branch lengths (a tree
-without them is skipped, category ``no_branch_lengths``).
+without them is skipped, category ``no_branch_lengths``) and a root: an unrooted tree (root with
+more than two children) is skipped (category ``unrooted_gene_tree``), because both ratios are
+measured from the root; root the trees first, e.g. with ``Phylo_Rooter``.
 
 .. code-block:: bash
 
@@ -507,7 +512,8 @@ of two or more genes nested the same way is reported (``removed_flag`` 0) and re
 ``--remove_clusters`` (and only when it is smaller than the host lineage and either displaced
 from the rest of its own lineage or smaller than the host genes beside it): a nested clade
 cannot be told apart from incomplete lineage sorting or hidden paralogy by topology alone. The
-rule reads nesting from the rooted tree, so root the gene trees on an outgroup first.
+rule reads nesting from the rooted tree, so root the gene trees on an outgroup first; an
+unrooted tree (root with more than two children) is skipped (category ``unrooted_gene_tree``).
 
 ``--method purity`` keeps the rule of earlier versions (dominant-lineage purity with a removal
 cap); it depends on the size of the host lineage and is not recommended.
@@ -764,7 +770,10 @@ without supports is treated as fully supported. In a tree that has supports, an 
 written without a label has an unknown support and fails every cutoff (at the root edge the
 labelled side is used); the number of such nodes is logged. Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
-GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule.
+GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule. Every command that reads
+gene trees warns (once per run, with the number of trees) about supports above 100, about values
+between 0 and 1 in a tree on the 0-100 scale (read as percentages: 0.9 = 0.9 %) and about negative
+branch lengths (used as given).
 
 .. code-block:: bash
 
@@ -1052,6 +1061,10 @@ rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 o
 all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
 nodes, events, triples and the filter used; per node a ``note`` saying why it gave no HyDe test), ``hyde_event_assignments.tsv`` (which duplication
 went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
+Of the two candidate parents, ``P1`` is the one whose species name sorts first, whatever the
+order of the species tree in the Newick file. ``Gamma`` is HyDe's estimate of the fraction of the
+hybrid's genome from ``P1`` (the weight of the ((P1, Hybrid), P2) topology); the ``P2`` fraction
+is 1 - ``Gamma``.
 
 **Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
 each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer
