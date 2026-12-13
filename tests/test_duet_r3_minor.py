@@ -398,3 +398,16 @@ def test_r3_33_labels_of_other_species_and_unknown_genes_are_warned(tmp_path, ca
     # was silent
     assert len(msgs) == 1 and "3 of 5 listed genes are ignored: 1 are genes of other species" in msgs[0]
     assert "2 are not in --input_imap" in msgs[0]
+
+
+# ---------------------------------------------------------------- R3-40: no usable family -> reasons named (b4e23423)
+
+def test_r3_40_no_usable_family_names_the_skip_reasons(tmp_path):
+    from phylotracer import Hybrid_Event as he
+
+    gf, imap = _he_inputs(tmp_path, {"F1": "(((H_a1,P_a1),Q_a1),(E_a1,O_a1));",
+                                     "F2": "(((H_a2,P_a2,(H_b2,Q_a2)),E_a2),O_a2);"})
+    with pytest.raises(he.InputError) as err:
+        he.hybrid_event_main(gf, imap, "H", "P", "Q", "E", str(tmp_path / "out"), root_species="O", n_boot=100)
+    text = str(err.value)
+    assert "families skipped: " in text and "1 polytomy" in text and "1 copy number" in text
