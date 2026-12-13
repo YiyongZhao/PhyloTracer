@@ -463,7 +463,12 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
         else:
             status[fam] = (why, 0)
     if not families:
-        raise InputError("Hybrid_Event: no gene family meets the copy-number rule; nothing to analyse")
+        reasons = defaultdict(int)
+        for why, _ in status.values():
+            reasons[why] += 1
+        summary = "; ".join("%d %s" % (reasons[w], w) for w in sorted(reasons))
+        raise InputError("Hybrid_Event: no gene family can be used; nothing to analyse "
+                         "(families skipped: %s)" % summary)
     if blocks_by_gene is not None:
         if no_block == len(families):
             raise InputError(f"--gene_blocks: {gene_blocks}: the first {hybrid} gene of none of the "
