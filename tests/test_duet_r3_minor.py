@@ -85,3 +85,21 @@ def test_r3_20_rooter_output_has_no_invented_supports_and_mono_still_warns(tmp_p
             "--input_taxa", "taxa", "--input_sps_tree", "sp.nwk", "--output_dir", "mono")
     assert p.returncode == 0, p.stderr[-1500:]
     assert "1 of 1 gene trees have no support values" in p.stderr      # was silent (supports "1" = 1 %)
+
+
+# ---------------------------------------------------------------- R3-16: names ete3 rewrites on write
+
+@pytest.mark.parametrize("command", ["PhyloSupport_Scaler", "OrthoFilter_LB"])
+def test_r3_16_gene_names_ete3_rewrites_are_an_input_error(tmp_path, command):
+    tree = "((A=1:1,A_1:1)90:1,(B_1:1,C_1:1)90:1);"
+    (tmp_path / "t.nwk").write_text(tree + "\n")
+    (tmp_path / "ok.nwk").write_text("((A_2:1,B_2:1)90:1,C_2:1);\n")
+    (tmp_path / "gf.txt").write_text(f"T\t{tmp_path / 't.nwk'}\nOK\t{tmp_path / 'ok.nwk'}\n")
+    genes = ["A=1", "A_1", "B_1", "C_1", "A_2", "B_2", "C_2"]
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g[0]}\n" for g in genes))
+    extra = {"PhyloSupport_Scaler": ["--scale_to", "1"], "OrthoFilter_LB": ["--input_imap", "imap"]}[command]
+    p = cli(tmp_path, command, "--input_GF_list", "gf.txt", *extra, "--output_dir", "out")
+    # was exit 0 and an output tree with two leaves A_1
+    assert p.returncode == 2, p.stderr[-1500:]
+    assert "T (A=1)" in p.stderr and "'='" in p.stderr and "Traceback" not in p.stderr
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").rglob("*.nwk"))

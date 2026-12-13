@@ -640,6 +640,18 @@ def check_species_tree(tree, path: str, command: str, require_bifurcating: bool 
 # ----------------------------------------------------------------------
 
 
+# Characters that ete3 replaces by "_" when it writes a leaf name (ete3.parser.newick
+# _ILEGAL_NEWICK_CHARS). Of these only "=" (and "[", "]" outside a comment) survive reading;
+# "A=1" was written as "A_1", so a tree holding A=1 and A_1 got two leaves A_1 in the output
+# trees of OrthoFilter_LB / Ortho_Retriever (Duet R3-16).
+NEWICK_REWRITTEN_CHARS = ":;(),[]=\t\n\r"
+
+
+def rewritten_characters(name: str) -> str:
+    """The characters of ``name`` that ete3 would write as ``_`` (empty if none)."""
+    return "".join(sorted({c for c in name if c in NEWICK_REWRITTEN_CHARS}))
+
+
 @dataclass
 class TreeProblem:
     """Why one gene tree cannot be used; ``unmapped_genes`` lists genes missing from the map."""
@@ -648,6 +660,7 @@ class TreeProblem:
     reason: str
     unmapped_genes: tuple = ()
     genes_without_length: tuple = ()
+    rewritten_names: tuple = ()
 
 
 # Tree_Comparator compares rooted clusters with --metric species_rf (always) and
@@ -784,6 +797,10 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                 break
             seen.add(name)
         return TreeProblem("duplicate_gene", f"gene '{repeated}' is a leaf more than once")
+    rewritten = tuple(name for name in names if rewritten_characters(name))
+    if rewritten:
+        return TreeProblem("rewritten_gene_name", f"gene names with characters ete3 rewrites: {rewritten[0]}",
+                           rewritten_names=rewritten)
     if gene_to_species is not None:
         missing = [name for name in names if name not in gene_to_species]
         if missing:
@@ -1045,7 +1062,7 @@ def preflight(args) -> PreflightReport:
                 rooted_metric = metric
         length_path = getattr(args, "input_gene_length", None) if command == "Ortho_Retriever" else None
         gene_lengths = read_gene_lengths(length_path) if length_path else None
-        kept, unmapped, without_length = [], [], {}
+        kept, unmapped, without_length, rewritten = [], [], {}, []
         observed = {}
         for line_no, tree_id, tree_path in entries:
             notes = {}
@@ -1063,6 +1080,9 @@ def preflight(args) -> PreflightReport:
             if problem is not None and problem.genes_without_length:
                 without_length.update(dict.fromkeys(problem.genes_without_length))
                 problem = None
+            if problem is not None and problem.rewritten_names:
+                rewritten.append((tree_id, problem.rewritten_names))
+                continue  # the run is stopped below, after every tree was checked
             if problem is None:
                 kept.append((line_no, tree_id, tree_path))
                 for key, count in notes.items():
@@ -1077,6 +1097,19 @@ def preflight(args) -> PreflightReport:
                 tree_id, tree_path, PREFLIGHT_STAGE,
                 f"{problem.reason} [{gf_list_user}, line {line_no}]",
                 category=problem.category,
+            )
+        if rewritten:
+            names = [name for _, tree_names in rewritten for name in tree_names]
+            chars = rewritten_characters("".join(names))
+            shown = ", ".join(f"{tree_id} ({', '.join(tree_names[:3])}{', ...' if len(tree_names) > 3 else ''})"
+                              for tree_id, tree_names in rewritten[:UNMAPPED_SHOWN])
+            more = f", and {len(rewritten) - UNMAPPED_SHOWN} more" if len(rewritten) > UNMAPPED_SHOWN else ""
+            raise InputError(
+                f"--input_GF_list: {len(rewritten)} gene tree(s) in {gf_list_user} have gene names containing "
+                f"{' '.join(repr(c) for c in chars)}: {shown}{more}. These characters are written as '_' in "
+                "output trees (A=1 becomes A_1), so two genes could get the same name. Rename these genes "
+                "(in the trees and in the maps) without any of "
+                f"{' '.join(repr(c) for c in NEWICK_REWRITTEN_CHARS)}; nothing was written."
             )
         if unmapped and not skip_unmapped:
             raise unmapped_genes_error(unmapped, len(entries), imap_path, gf_list_user)
