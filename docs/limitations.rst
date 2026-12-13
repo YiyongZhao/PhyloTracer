@@ -16,6 +16,10 @@ Rooting (Phylo_Rooter)
   1.5-44 % of the trees, more with higher duplication-loss rates.
 - Roots chosen by the EBc score (``root_method`` = ``ebc``) with ``score_gap`` below 0.5 were right
   in only 0.48 of simulated trees (2 or more: 0.95-1.00). Check them before dating duplications.
+  ``score_gap`` scales with the weights learned in the run (logged; 0-0.80 for reconciliation and
+  0.10-0.90 for the clock term in those simulations); these thresholds do not hold for other
+  weights, for example w = (1, 0) in runs with fewer than 10 training examples, where gaps are usually
+  larger.
 - The score is learned from the run: about 200 families per run were tested; runs with fewer than 20
   trees spanning the species-tree root with a clean root branch use the outgroup rules, which root
   a WGD shared with the sister lineage (sister kept one copy) correctly in only 0.094 of such

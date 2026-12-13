@@ -74,12 +74,22 @@ reached 0.667-0.917 on the WGD classes and 0.710 on SimPhy small-scale duplicati
 
 **When the root is wrong.** 0.106 of the simulated families got a wrong root. For trees rooted by EBc,
 ``score_gap`` says how reliable the root is: below 0.5 (11 % of them) 0.48 were correct, from 2
-on 0.95-1.00. Families whose true root is not at the outgroup split although they have a clean
+on 0.95-1.00 (these thresholds hold only for typical learned weights; see below). Families whose true root is not at the outgroup split although they have a clean
 root-level outgroup branch (incomplete lineage sorting, or an old duplication followed by loss of an
 outgroup copy) keep the outgroup root and stay wrong (1.5-44 % of simulated trees, depending on the
 duplication-loss rate). The score is learned from the trees of the run: runs of about 200 families
 were tested; a run with fewer than 20 trees that span the species-tree root with a clean root
 branch uses the outgroup rules (a warning says so).
+
+``score_gap`` of an EBc root is on the scale of the weights learned in the run: it is w_rec times the
+difference of the reconciliation log-probabilities plus w_clock times the difference of the clock
+terms of the best and second-best branch (both weights between 0 and 20, written to the log as
+"weight reconciliation ..., clock ..."). The reliability bins above come from simulated runs whose
+learned weights were 0-0.80 (reconciliation) and 0.10-0.90 (clock); on the plant data sets they were
+0.28/0.03 and 0.35/0.10. They do not hold for runs with other weights, in particular for runs with fewer
+than 10 training examples, which use w = (1, 0): the gap is then the plain difference of
+reconciliation log-probabilities, usually larger than with learned weights below 1. Compare
+``score_gap`` within a run, and between runs only when their weights are similar.
 
 Include at least one outgroup species with genes in most families: families with outgroup genes
 were rooted correctly more often (table 1 below).

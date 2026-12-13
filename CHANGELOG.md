@@ -21,6 +21,13 @@
   children had its root polytomy resolved arbitrarily, which decided the duplication and speciation
   nodes at the root. Such trees are now skipped (`unrooted_gene_tree` in `skipped_trees.tsv`), as in
   OrthoFilter_LB and OrthoFilter_Mono.
+
+### Documentation
+- **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
+  learned in the run (0-20, logged). The reliability thresholds (0.5, 2, 5) come from simulated runs
+  with learned weights 0-0.80 (reconciliation) and 0.10-0.90 (clock) and do not hold for other
+  weights, e.g. w = (1, 0) in runs with fewer than 10 training examples (README, docs/analyze.rst,
+  docs/limitations.rst).
 - **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
   name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
   supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it
