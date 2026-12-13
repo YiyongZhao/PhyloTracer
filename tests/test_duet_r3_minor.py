@@ -411,3 +411,26 @@ def test_r3_40_no_usable_family_names_the_skip_reasons(tmp_path):
         he.hybrid_event_main(gf, imap, "H", "P", "Q", "E", str(tmp_path / "out"), root_species="O", n_boot=100)
     text = str(err.value)
     assert "families skipped: " in text and "1 polytomy" in text and "1 copy number" in text
+
+
+# ---------------------------------------------------------------- R3-39: --gdtype_mode dispatch
+
+@pytest.mark.parametrize("mode, gd_type", [("relaxed", "AABB"), ("strict", "AXBB")])
+def test_r3_39_gdtype_mode_selects_its_classifier(tmp_path, mode, gd_type):
+    """Copy 2 reaches lineage A only through leaf A1, two levels below the lineage node: strict with
+    --deepvar 1 marks that slot X (AXBB), relaxed ignores depth (AABB). Swapping the two branches of
+    the dispatch in GD_Detector (line ~343) swaps the labels and fails this test."""
+    import csv
+
+    gene = "((((A1_1,A2_1),(A3_1,A4_1)),(B1_1,B2_1)),(A1_2,(B1_2,B2_2)));"
+    (tmp_path / "t.nwk").write_text(gene + "\n")
+    (tmp_path / "gf.txt").write_text(f"F\t{tmp_path / 't.nwk'}\n")
+    genes = read_tree(gene).get_leaf_names()
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in genes))
+    (tmp_path / "sp.nwk").write_text("(((A1,A2),(A3,A4)),(B1,B2));\n")
+    p = cli(tmp_path, "GD_Detector", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
+            "sp.nwk", "--deepvar", "1", "--gdtype_mode", mode, "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    with open(tmp_path / "out" / f"gd_result_{mode}.txt") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    assert rows and {r["gd_type"] for r in rows} == {gd_type}
