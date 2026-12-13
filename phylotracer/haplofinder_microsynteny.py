@@ -3,8 +3,9 @@
 """HaploFinder microsynteny plot: one region of the hybrid (species_b) against one or two parents.
 
 Tracks, top to bottom: parent 1 (species_a), the hybrid region, and optionally parent 2. Genes
-are grey boxes at their positions in the gene position table. Links (manuscript Methods: "gene
-pairs from the same or opposite child clades of duplication nodes"):
+are boxes coloured by strand, at their positions in the gene position table (``--micro_scale bp``)
+or in one equal slot per gene (``gene``). Links are filled ribbons between the two gene boxes
+(manuscript Methods: "gene pairs from the same or opposite child clades of duplication nodes"):
 
 * grey  = syntenic gene pair from the ``--micro_synteny`` file(s) (complete synteny of the shown
   regions as far as the file has it), drawn underneath;
@@ -48,10 +49,10 @@ from typing import Dict, List, Optional, Tuple
 
 import matplotlib
 import numpy as np
-from matplotlib.collections import LineCollection, PatchCollection
+from matplotlib.collections import PatchCollection, PolyCollection
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Patch, Rectangle
 
 from phylotracer import (
     annotate_gene_tree,
@@ -82,7 +83,13 @@ LINK_LABELS = {
     "red": "GD ortholog (same child clade)",
     "blue": "GD paralog (opposite child clades)",
 }
+LINK_ALPHA = {"grey": 0.7, "red": 0.75, "blue": 0.75}
 GENE_COLOUR = "#7f7f7f"
+#: Gene box colours by strand in the gene position table (unknown strand: GENE_COLOUR).
+STRAND_COLOURS = {"+": "#4d4d4d", "-": "#a6a6a6"}
+STRAND_LABELS = {"+": "gene, + strand", "-": "gene, \u2212 strand"}
+MIN_BOX_WIDTH = 0.0015  # bp scale: narrowest gene box, in track widths
+SLOT_FILL = 0.7  # gene scale: fraction of a gene's slot filled by its box
 #: Above this many genes on a track, boxes and links overlap (a warning is logged).
 DENSE_TRACK_GENES = 200
 
@@ -359,13 +366,51 @@ def _format_mb(start: int, end: int, reverse: bool) -> str:
     return f"{b}-{a} Mb" if reverse else f"{a}-{b} Mb"
 
 
-def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
+def gene_extents(track: dict, scale: str = "bp") -> Dict[str, Tuple[float, float]]:
+    """gene -> (x0, x1) of its box on a track drawn over x = 0..1.
+
+    ``bp``: physical position (boxes at least ``MIN_BOX_WIDTH`` wide, centred on the gene).
+    ``gene``: one equal slot per gene in the track's gene order (position order), the box filling
+    ``SLOT_FILL`` of the slot. A ``reverse`` track runs right to left in both scales.
+    """
+    genes = track["genes"]
+    extents = {}
+    if scale == "gene":
+        n = len(genes)
+        for k, (gene, *_) in enumerate(genes):
+            slot = n - 1 - k if track["reverse"] else k
+            mid = (slot + 0.5) / n
+            extents[gene] = (mid - SLOT_FILL / (2 * n), mid + SLOT_FILL / (2 * n))
+        return extents
+    span = float(track["end"] - track["start"])
+    for gene, s, e, *_ in genes:
+        x0, x1 = sorted(((s - track["start"]) / span, (e - track["start"]) / span))
+        if track["reverse"]:
+            x0, x1 = 1.0 - x1, 1.0 - x0
+        mid, w = (x0 + x1) / 2, max(x1 - x0, MIN_BOX_WIDTH)
+        extents[gene] = (mid - w / 2, mid + w / 2)
+    return extents
+
+
+def ribbon(top: Tuple[float, float], bottom: Tuple[float, float], y_top: float, y_bottom: float):
+    """Quadrilateral from the lower edge of the top gene box (x0, x1) to the upper edge of the bottom
+    one, left corners joined to left corners (straight sides)."""
+    return [(top[0], y_top), (top[1], y_top), (bottom[1], y_bottom), (bottom[0], y_bottom)]
+
+
+def gene_colour(strand) -> str:
+    """Box colour of a gene: by its strand in the gene position table, GENE_COLOUR if unknown."""
+    return STRAND_COLOURS.get(strand, GENE_COLOUR)
+
+
+def build_figure(tracks: List[dict], links: List[dict], scale: str = "bp") -> Figure:
     """Draw the tracks (top to bottom) and links; return the figure.
 
-    track: name, chrom, start, end, reverse, genes [(gene, start, end)]
+    track: name, chrom, start, end, reverse, genes [(gene, start, end[, strand])] in position order
     link: top / bottom track index, top_gene / bottom_gene, colour
-    Artists carry gids: ``track_<i>``, ``genes_<i>``, ``label_name_<i>``, ``label_region_<i>``,
-    ``links_<top>_<bottom>_<colour>``.
+    scale: ``bp`` (physical positions) or ``gene`` (one equal slot per gene), see ``gene_extents``.
+    Links are filled ribbons spanning the two gene boxes. Artists carry gids: ``track_<i>``,
+    ``genes_<i>``, ``label_name_<i>``, ``label_region_<i>``, ``links_<top>_<bottom>_<colour>``.
     """
     n = len(tracks)
     fig = Figure(figsize=(7.0, 0.9 * n))
@@ -374,27 +419,21 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
     ax.set_ylim(-0.25, n - 0.75)
     ax.set_axis_off()
     box_h = 0.14
-    min_w = 0.0015
     xpos = []
+    strands_shown = set()
     for i, tr in enumerate(tracks):
         y = n - 1 - i
-        span = float(tr["end"] - tr["start"])
-
-        def to_x(pos, tr=tr, span=span):
-            x = (pos - tr["start"]) / span
-            return 1.0 - x if tr["reverse"] else x
-
-        centres = {}
-        boxes = []
-        for gene, s, e in tr["genes"]:
-            x0, x1 = sorted((to_x(s), to_x(e)))
-            mid = (x0 + x1) / 2
-            w = max(x1 - x0, min_w)
-            centres[gene] = mid
-            boxes.append(Rectangle((mid - w / 2, y - box_h / 2), w, box_h))
-        xpos.append(centres)
+        extents = gene_extents(tr, scale)
+        xpos.append(extents)
+        boxes, colours = [], []
+        for gene, *rest in tr["genes"]:
+            x0, x1 = extents[gene]
+            strand = rest[2] if len(rest) > 2 else None
+            strands_shown.add(strand)
+            boxes.append(Rectangle((x0, y - box_h / 2), x1 - x0, box_h))
+            colours.append(gene_colour(strand))
         ax.add_line(Line2D([0, 1], [y, y], color="#bdbdbd", linewidth=0.8, zorder=1, gid=f"track_{i}"))
-        genes = PatchCollection(boxes, facecolor=GENE_COLOUR, edgecolor="none", zorder=3, gid=f"genes_{i}")
+        genes = PatchCollection(boxes, facecolors=colours, edgecolor="none", zorder=3, gid=f"genes_{i}")
         ax.add_collection(genes)
         ax.text(-0.02, y + 0.04, tr["name"].replace("_", " "), style="italic", fontsize=10,
                 ha="right", va="bottom", gid=f"label_name_{i}")
@@ -405,25 +444,28 @@ def build_figure(tracks: List[dict], links: List[dict]) -> Figure:
                 "Microsynteny: %d genes on the %s track; gene boxes and links overlap above about %d "
                 "genes. A smaller region reads better.", len(tr["genes"]), tr["name"], DENSE_TRACK_GENES,
             )
-    width = 0.5 if len(links) <= DENSE_TRACK_GENES else 0.25
     order = {"grey": 0, "red": 1, "blue": 2}  # grey underneath
-    segments = defaultdict(list)
+    polygons = defaultdict(list)
     for link in links:
         top, bottom = link["top"], link["bottom"]
-        y_top, y_bottom = n - 1 - top, n - 1 - bottom
-        segments[(top, bottom, link["colour"])].append([
-            (xpos[top][link["top_gene"]], y_top - box_h / 2),
-            (xpos[bottom][link["bottom_gene"]], y_bottom + box_h / 2),
-        ])
-    for (top, bottom, colour), segs in sorted(segments.items(), key=lambda item: order[item[0][2]]):
-        ax.add_collection(LineCollection(
-            segs, colors=LINK_COLOURS[colour], linewidths=width, alpha=0.9 if colour == "grey" else 0.8,
+        y_top, y_bottom = n - 1 - top - box_h / 2, n - 1 - bottom + box_h / 2
+        polygons[(top, bottom, link["colour"])].append(
+            ribbon(xpos[top][link["top_gene"]], xpos[bottom][link["bottom_gene"]], y_top, y_bottom))
+    for (top, bottom, colour), polys in sorted(polygons.items(), key=lambda item: order[item[0][2]]):
+        ax.add_collection(PolyCollection(
+            polys, facecolors=LINK_COLOURS[colour], edgecolors="none", alpha=LINK_ALPHA[colour],
             zorder=1.5 if colour == "grey" else 2, gid=f"links_{top}_{bottom}_{colour}",
         ))
     shown = [c for c in ("grey", "red", "blue") if any(link["colour"] == c for link in links)] or ["red", "blue"]
-    handles = [Line2D([], [], color=LINK_COLOURS[c], linewidth=1.5, label=LINK_LABELS[c]) for c in shown]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=len(handles), frameon=False,
-              fontsize=8)
+    rows = [[Patch(facecolor=LINK_COLOURS[c], alpha=LINK_ALPHA[c], label=LINK_LABELS[c]) for c in shown],
+            [Patch(facecolor=STRAND_COLOURS[s], label=STRAND_LABELS[s]) for s in ("+", "-") if s in strands_shown]]
+    rows = [row for row in rows if row]
+    ncol = max(len(row) for row in rows)
+    blank = Patch(visible=False, label="")
+    # links on the first legend row, gene strands on the second (the legend fills column by column)
+    handles = [row[c] if c < len(row) else blank for c in range(ncol) for row in rows]
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=ncol, frameon=False,
+              fontsize=8, handlelength=1.2)
     return fig
 
 
@@ -457,15 +499,18 @@ def microsynteny_main(
     output_dir: str = ".",
     synteny: Optional[set] = None,
     max_gap: int = CONV_MAX_GAP_GENES,
+    scale: str = "bp",
 ) -> Tuple[str, str]:
-    """Write ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``; return their paths.
+    """Write ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv`` (return their paths) and the JCVI
+    inputs ``.blocks``, ``.bed`` and ``.layout`` (``write_jcvi``).
 
     ``parents``: one or two dicts with ``name``, ``gff``, ``gd_pairs`` ((parent gene, hybrid gene)
     -> 'red'/'blue', from ``gd_link_pairs``), optional ``gd_conflicts`` (second value of
     ``gd_link_pairs``) and ``region`` (``CHR:START-END`` or None for the
     automatic choice). The first parent is drawn above the hybrid, the second below.
     ``synteny``: gene pairs of the ``--micro_synteny`` files (``read_synteny``) for the grey links;
-    None = no file given (no grey links, regions from GD pairs).
+    None = no file given (no grey links, regions from GD pairs). ``scale``: ``bp`` or ``gene``
+    (``gene_extents``).
     """
     chrom, start, end, hybrid_dict, region_genes = precheck(region, hybrid, hybrid_gff, parents)
     hybrid_table = _gene_table(hybrid_dict)
@@ -506,8 +551,8 @@ def microsynteny_main(
         orientation = _orientation([(mids_h[hg], mids_p[pg]) for hg, pg, _, _ in links])
         parent_tracks.append(dict(
             name=parent["name"], chrom=p_chrom, start=p_start, end=p_end, reverse=orientation == "reversed",
-            genes=[(g,) + parent_table[g][1:] for g in p_genes], how=how, orientation=orientation,
-            table=parent_table,
+            genes=[(g,) + parent_table[g][1:] + (parent_dict[g][3],) for g in p_genes], how=how,
+            orientation=orientation, table=parent_table,
         ))
         parent_links.append(links)
         counts = Counter(c for _, _, c, _ in links)
@@ -527,15 +572,15 @@ def microsynteny_main(
                            hybrid, parent["name"], p_chrom, p_start, p_end)
 
     hybrid_track = dict(name=hybrid, chrom=chrom, start=start, end=end, reverse=False,
-                        genes=[(g,) + hybrid_table[g][1:] for g in region_genes], how="user",
-                        orientation="forward")
+                        genes=[(g,) + hybrid_table[g][1:] + (hybrid_dict[g][3],) for g in region_genes],
+                        how="user", orientation="forward")
     tracks = [parent_tracks[0], hybrid_track] + parent_tracks[1:]
     links = [dict(top=0, bottom=1, top_gene=pg, bottom_gene=hg, colour=c) for hg, pg, c, _ in parent_links[0]]
     if len(parents) > 1:
         links += [dict(top=1, bottom=2, top_gene=hg, bottom_gene=pg, colour=c) for hg, pg, c, _ in parent_links[1]]
 
     stem = os.path.join(output_dir, f"microsynteny_{_safe(chrom)}_{start}_{end}")
-    fig = build_figure(tracks, links)
+    fig = build_figure(tracks, links, scale)
     with matplotlib.rc_context({"pdf.fonttype": 42}):
         # tight bounding box: long chromosome names in the labels stay on the page
         fig.savefig(stem + ".pdf", metadata={"CreationDate": None}, bbox_inches="tight", pad_inches=0.05)
@@ -565,5 +610,47 @@ def microsynteny_main(
                 pc, ps, pe = tr["table"][pg]
                 fh.write(f"{hg}\t{hc}\t{hs}\t{he}\t{tr['name']}\t{pg}\t{pc}\t{ps}\t{pe}\t{colour}\t"
                          f"{'yes' if is_syn else 'no'}\n")
-    logger.info("Wrote %s.pdf and %s.tsv", stem, stem)
+    write_jcvi(stem, tracks, links)
+    logger.info("Wrote %s.pdf, .tsv and the JCVI inputs .blocks, .bed, .layout", stem)
     return stem + ".pdf", stem + ".tsv"
+
+
+def write_jcvi(stem: str, tracks: List[dict], links: List[dict]) -> None:
+    """Write ``<stem>.blocks``, ``.bed`` and ``.layout`` for ``python -m jcvi.graphics.synteny``.
+
+    Columns of ``.blocks``: the hybrid (track 1) first, then the parents (tracks 0, 2); JCVI orients
+    every track against the first column, so the hybrid runs left to right as in the PDF. One row per
+    link (the links of track 0 first, each parent's rows in hybrid gene order), ``.`` for the other
+    parent; red / blue rows carry the link colour as JCVI highlight prefix (``#rrggbb*``), grey rows
+    none (JCVI draws them light grey underneath). ``.bed``: every drawn gene, chromosome named
+    ``<species>_<chromosome>`` so that tracks of different species never share a sequence name,
+    0-based start, strand. ``.layout``: one line per column at the PDF's track heights, then the edges.
+    """
+    columns = [1, 0] + list(range(2, len(tracks)))
+    col_of = {t: c for c, t in enumerate(columns)}
+    rank = [{gene: k for k, (gene, *_) in enumerate(tr["genes"])} for tr in tracks]
+    rows = []
+    for link in links:
+        parent = link["top"] if link["bottom"] == 1 else link["bottom"]
+        hg = link["bottom_gene"] if link["bottom"] == 1 else link["top_gene"]
+        pg = link["top_gene"] if link["bottom"] == 1 else link["bottom_gene"]
+        cells = ["."] * len(tracks)
+        cells[0], cells[col_of[parent]] = hg, pg
+        prefix = "" if link["colour"] == "grey" else LINK_COLOURS[link["colour"]] + "*"
+        rows.append(((parent, rank[1][hg], rank[parent][pg]), prefix + "\t".join(cells) + "\n"))
+    with open(stem + ".blocks", "w", encoding="utf-8") as fh:
+        fh.writelines(row for _, row in sorted(rows))
+    with open(stem + ".bed", "w", encoding="utf-8") as fh:
+        for t in columns:
+            tr = tracks[t]
+            for gene, start, end, *rest in tr["genes"]:
+                strand = rest[0] if rest and rest[0] in ("+", "-") else "."
+                fh.write(f"{tr['name']}_{tr['chrom']}\t{start - 1}\t{end}\t{gene}\t0\t{strand}\n")
+    ys = [round(0.5 + 0.2 * (len(tracks) - 1) / 2 - 0.2 * t, 2) for t in range(len(tracks))]
+    with open(stem + ".layout", "w", encoding="utf-8") as fh:
+        fh.write("# x, y, rotation, ha, va, color, ratio, label\n")
+        for t in columns:
+            fh.write(f"0.5, {ys[t]:.2f}, 0, left, center, black, 1, {tracks[t]['name']} {tracks[t]['chrom']}\n")
+        fh.write("# edges\n")
+        for t in columns[1:]:
+            fh.write(f"e, 0, {col_of[t]}\n")
