@@ -103,3 +103,16 @@ def test_r3_16_gene_names_ete3_rewrites_are_an_input_error(tmp_path, command):
     assert p.returncode == 2, p.stderr[-1500:]
     assert "T (A=1)" in p.stderr and "'='" in p.stderr and "Traceback" not in p.stderr
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").rglob("*.nwk"))
+
+
+# ---------------------------------------------------------------- R3-23: supports outside 0-100
+
+def test_r3_23_out_of_range_supports_are_warned(tmp_path):
+    write_inputs(tmp_path, {"T": "(((A_1:1,B_1:1)150:1,(C_1:1,D_1:1)-5:1)90:1,E_1:1);",
+                            "OK": "(((A_1:1,B_1:1)80:1,(C_1:1,D_1:1)70:1)90:1,E_1:1);"})
+    p = cli(tmp_path, "PhyloSupport_Scaler", "--input_GF_list", "gf.txt", "--scale_to", "1", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "1 gene tree(s) have 1 support value(s) above 100 (e.g. T (1))" in p.stderr
+    # was silent: -5 was written as -0.05
+    assert "1 gene tree(s) have 1 negative support value(s) (e.g. T (1))" in p.stderr
+    assert "PhyloSupport_Scaler" in p.stderr.split("negative support value(s)")[1].splitlines()[0]

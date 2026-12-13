@@ -710,6 +710,8 @@ def note_tree_values(tree, gene_to_species=None) -> dict:
     * ``negative_branch_length``: branches shorter than 0 (used as given by every command
       that reads branch lengths).
     * ``support_above_100``: internal nodes with a support above 100.
+    * ``support_negative``: internal nodes with a support below 0 (Duet R3-23: no warning before;
+      PhyloSupport_Scaler --scale_to 1 wrote -5 as -0.05).
     * ``support_mixed_scale``: in a tree on the 0-100 scale (a support above 1), internal
       nodes with a support strictly between 0 and 1. The scale is decided once per tree
       (``phylotracer.infer_support_scale``), so 0.9 is read as 0.9 %, not 90 %.
@@ -724,6 +726,7 @@ def note_tree_values(tree, gene_to_species=None) -> dict:
     notes = {
         "negative_branch_length": sum(1 for node in tree.traverse() if not node.is_root() and node.dist < 0),
         "support_above_100": sum(1 for value in supports if value > 100),
+        "support_negative": sum(1 for value in supports if value < 0),
         "support_mixed_scale": (sum(1 for value in supports if 0 < value < 1)
                                 if any(value > 1 for value in supports) else 0),
     }
@@ -751,7 +754,11 @@ TREE_VALUE_WARNINGS = (
      "the trees."),
     ("support_above_100",
      "{n_trees} gene tree(s) have {n_items} support value(s) above 100 (e.g. {examples}); supports are "
-     "read on a 0-100 scale, so these pass every cutoff. Check the internal labels."),
+     "read on a 0-100 scale, so these pass every cutoff, and PhyloSupport_Scaler scales them as given "
+     "(150 -> 1.5). Check the internal labels."),
+    ("support_negative",
+     "{n_trees} gene tree(s) have {n_items} negative support value(s) (e.g. {examples}); they fail every "
+     "cutoff, and PhyloSupport_Scaler scales them as given (-5 -> -0.05). Check the internal labels."),
     ("support_mixed_scale",
      "{n_trees} gene tree(s) on the 0-100 support scale also hold {n_items} value(s) between 0 and 1 "
      "(e.g. {examples}); the scale is decided once per tree, so such a value is read as a percentage "
