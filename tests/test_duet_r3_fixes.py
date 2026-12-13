@@ -59,6 +59,12 @@ def test_wgdi_rows_still_read_gene_from_column_three(tmp_path):
         ("Ath_1", "Vvi_3", 1.0), ("Ath_2", "Vvi_4", 1.0)]
 
 
+def test_wgdi_rows_with_numeric_gene_ids(tmp_path):
+    # watchdog folder 81 m3: columns 2 and 4 are the gene orders of a WGDI row
+    assert _pairs(tmp_path, "837463 1 841205 3 1\n837464 2 841206 4 -1\n") == [
+        ("837463", "841205", 1.0), ("837464", "841206", 1.0)]
+
+
 def test_mcscanx_and_two_column_rows_unchanged(tmp_path):
     text = "## Alignment 0: score=100 e_value=0 N=2 A1&B1 plus\n  0-  0:\tAth_1\tVvi_3\t1e-50\n0-  1:\tAth_2\tVvi_4\t2\nAth_5 Vvi_6\n"
     assert _pairs(tmp_path, text) == [("Ath_1", "Vvi_3", 1e-50), ("Ath_2", "Vvi_4", 2.0), ("Ath_5", "Vvi_6", 1.0)]

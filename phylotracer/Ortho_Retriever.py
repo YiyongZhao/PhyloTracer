@@ -753,14 +753,6 @@ def get_single_copy_trees(
 _MCSCANX_ANCHOR_PREFIX = re.compile(r"^\d+-\s*\d+:\s+")
 
 
-def _is_number(text: str) -> bool:
-    try:
-        float(text)
-    except ValueError:
-        return False
-    return True
-
-
 def _warn_if_no_tree_gene(path, n_pairs: int, has_tree_gene: bool) -> None:
     """Warn when a synteny file holds pairs but none of its genes is a gene of the input trees."""
     if n_pairs and not has_tree_gene:
@@ -775,8 +767,9 @@ def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny
     """Yield explicit anchor pairs in file order.
 
     Accepted lines: ``gene1 gene2 [score]`` (two-column pairs, JCVI ``.anchors``),
-    WGDI rows ``gene1 n gene2 ...`` (column 2 an integer and column 3 not a
-    number; ``101 205 0.9`` is the pair 101-205 with score 0.9), and MCScanX ``.collinearity`` rows
+    WGDI rows ``gene1 order1 gene2 order2 ...`` (four or more columns, columns 2
+    and 4 integers; ``101 205 0.9`` is the pair 101-205 with score 0.9 and
+    ``837463 1 841205 3 1`` the pair 837463-841205), and MCScanX ``.collinearity`` rows
     ``N-  M:  gene1  gene2  evalue`` (the block-anchor number is dropped); lines
     starting with ``#`` are skipped. A line with one column or a score that is
     not a finite nonnegative number stops the run (``InputError`` naming
@@ -800,7 +793,7 @@ def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny
             gene2 = parts[1]
             score = 1.0
 
-            if len(parts) >= 3 and parts[1].lstrip("-").isdigit() and not _is_number(parts[2]):
+            if len(parts) >= 4 and parts[1].lstrip("-").isdigit() and parts[3].lstrip("-").isdigit():
                 gene2 = parts[2]  # WGDI row: gene1 order1 gene2 order2 ...
             elif len(parts) >= 3:
                 try:
