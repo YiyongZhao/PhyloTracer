@@ -260,6 +260,15 @@ def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
 # Section 3: Long Branch Pruning Logic (Core)
 # ======================================================
 
+#: Floor of the SRBR denominator, as a fraction of the tree's mean root-to-tip
+#: distance. A sister at (almost) the root, e.g. a sequence identical to the
+#: ancestor, made SRBR of an ordinary tip arbitrarily large (25,000 in a toy);
+#: a sister at exactly zero skipped the tip altogether. 0.1 changed none of 57
+#: removals in 303 real trees (folder 77); the mean itself as the floor would
+#: switch SRBR off for every sister shallower than average (10 of 57). (Duet R3-02)
+SRBR_SISTER_FLOOR = 0.1
+
+
 def _sister_root_to_tip(tree: object, sisters: list) -> float:
     """Mean root-to-tip distance of the leaves of all sisters of a leaf.
 
@@ -339,9 +348,8 @@ def remove_long_branches(
             sister_avg = _sister_root_to_tip(pruned_tree, sisters)
 
             # SRBR is also defined on root-to-tip distances.
-            if sister_avg < 1e-10:
-                continue
-            srbr_value = (tip_root_distance - sister_avg) / sister_avg
+            srbr_denominator = max(sister_avg, SRBR_SISTER_FLOOR * avg_tip_root_distance)
+            srbr_value = (tip_root_distance - srbr_denominator) / srbr_denominator
             is_rrbr = rrbr_value >= rrbr_cutoff
             is_srbr = srbr_value >= srbr_cutoff
             should_remove = (is_rrbr and is_srbr) if use_and else (is_rrbr or is_srbr)

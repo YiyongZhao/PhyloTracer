@@ -56,6 +56,13 @@
   for the other one, the second name of `--parental_sps` (when it lists species_a and one other
   species) or `other`: e.g. `ari_to_ard` (was `B_to_A`) and `ard_to_ari` (was `A_to_B`). The header
   comment of `haplofinder_output.tsv` says so (example 17: only this comment line changed).
+- **OrthoFilter_LB: SRBR when the sister sits at the root (Duet R3-02).** The SRBR denominator (the
+  sister's root-to-tip distance) now has a floor of 0.1 x the tree's mean root-to-tip distance. A
+  sister at almost zero distance from the root gave an ordinary tip SRBR 25,000, and a sister at
+  exactly zero skipped the tip altogether (RRBR included). The floor changed none of 57 removals in
+  303 real trees (folder 77); the mean itself as the floor would have switched SRBR off for every
+  sister shallower than average (10 of the 57). A tip next to a zero-length sister is still removed
+  when its root-to-tip distance exceeds 0.35 x the mean (SRBR >= 2.5 against the floor).
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights

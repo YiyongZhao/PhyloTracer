@@ -291,3 +291,37 @@ def test_direction_names_species_a_and_the_other_parent(tmp_path):
 def test_direction_without_parental_sps_calls_the_other_subgenome_other(tmp_path):
     _, _, directions, _ = _haplofinder(_allotetraploid_toy(tmp_path / "with", True))
     assert {d for _, d in directions} == {"dip2_to_other"}
+
+# --- R3-02: OrthoFilter_LB SRBR denominator has a floor of 0.1 x the tree's mean root-to-tip distance ----
+# A sister at (almost) zero distance from the root made SRBR explode (25,000 for an ordinary tip), and
+# a sister at exactly zero skipped the tip altogether, RRBR included.
+
+import io  # noqa: E402
+
+from phylotracer import read_tree  # noqa: E402
+from phylotracer.OrthoFilter_LB import remove_long_branches  # noqa: E402
+
+LB_REST = "((B1:0.05,B2:0.05)100:0.05,(C1:0.05,C2:0.05)100:0.05)100:0.05"
+
+
+def _lb_rows(newick):
+    buf = io.StringIO()
+    remove_long_branches(read_tree(newick), 5, 2.5, "or", buf, "t", {})
+    return {r.split("\t")[1]: (float(r.split("\t")[2]), float(r.split("\t")[3])) for r in buf.getvalue().splitlines()}
+
+
+def test_srbr_of_a_tip_next_to_a_zero_length_sister_uses_the_floor():
+    # folder 77 toy: A2 has an ordinary branch; its sister A1 sits at the root
+    rows = _lb_rows(f"((A1:0.000001,A2:0.05)100:0.000001,{LB_REST});")
+    mean = (2e-6 + 0.050001 + 4 * 0.15) / 6
+    assert set(rows) == {"A2"}          # still removed: rtt 0.46 x mean, SRBR (0.46 - 0.1) / 0.1 = 3.6 >= 2.5
+    assert abs(rows["A2"][1] - (0.050001 - 0.1 * mean) / (0.1 * mean)) < 1e-9
+
+
+def test_short_tip_next_to_a_zero_length_sister_is_kept():
+    assert _lb_rows(f"((A1:0.000001,A2:0.02)100:0.000001,{LB_REST});") == {}
+
+
+def test_long_tip_next_to_a_sister_at_the_root_is_evaluated():
+    # sister root-to-tip exactly 0: the tip was skipped before (neither RRBR nor SRBR computed)
+    assert set(_lb_rows(f"((A1:0,A2:10)100:0,{LB_REST});")) == {"A2"}

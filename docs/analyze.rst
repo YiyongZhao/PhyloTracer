@@ -601,7 +601,9 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
 - SRBR = (tip root-to-tip distance - sister root-to-tip distance) / sister root-to-tip distance,
   where the sister distance is that of the sister tip, or the mean over the tips of a sister
   subtree. At a polytomy the sisters are all other children of the parent (mean over all their
-  tips); polytomies are not resolved and stay in the written tree.
+  tips); polytomies are not resolved and stay in the written tree. The sister distance is at least
+  0.1 x the mean root-to-tip distance of the tree (a sister at the root would otherwise make any
+  tip look long).
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
 ``--srbr_cutoff``; with ``--lb_mode and`` only when both are. After the flagged tips are removed,

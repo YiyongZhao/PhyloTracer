@@ -573,7 +573,7 @@ $$
 
 * **Root-to-tip distance:** Path length from the tip to the root.
 * **Average root-to-tip distance:** Mean root-to-tip path length across all tips in the same gene tree.
-* **Sister root-to-tip distance:** For a leaf sister, the root-to-tip distance of the sister tip. For an internal sister node, the mean root-to-tip distance across all descendant leaves of the sister subtree. At a polytomy the sisters are all other children of the parent (mean over all their leaves); polytomies are not resolved and stay in the written tree.
+* **Sister root-to-tip distance:** For a leaf sister, the root-to-tip distance of the sister tip. For an internal sister node, the mean root-to-tip distance across all descendant leaves of the sister subtree. At a polytomy the sisters are all other children of the parent (mean over all their leaves); polytomies are not resolved and stay in the written tree. In SRBR the sister distance is at least 0.1 x the average root-to-tip distance: a sister at the root (e.g. a sequence identical to the ancestor) would otherwise make any tip look long.
 
 **3. Long-branch decision mode**
 
