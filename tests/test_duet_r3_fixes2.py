@@ -355,3 +355,23 @@ def test_ebc_run_with_all_lengths_or_none_does_not_warn(tmp_path):
     assert MIXED_WARNING not in p.stderr
     _out, _basis, p = _run(tmp_path / "b", _strip_lengths(fams, list(fams)))
     assert MIXED_WARNING not in p.stderr
+
+
+# --- R3-21: OrthoFilter_LB --rrbr_cutoff help states the bound RRBR <= n_leaves - 1 -----------------
+# RRBR = (tip root-to-tip - mean) / mean <= n - 1 (all of the tree's root-to-tip length on one tip), so
+# the default 5 never removes a tip by RRBR in a tree with 6 or fewer leaves. Documented, no method change.
+
+
+def test_rrbr_cannot_exceed_n_leaves_minus_one():
+    buf = io.StringIO()
+    # 6 leaves, one tip carries almost all root-to-tip length: RRBR just below 5, never >= 5
+    remove_long_branches(read_tree("((A:100,B:1e-9):1e-9,((C:1e-9,D:1e-9):1e-9,(E:1e-9,F:1e-9):1e-9):1e-9);"),
+                         5, 1e12, "or", buf, "t", {})
+    assert buf.getvalue() == ""
+
+
+def test_rrbr_help_states_the_bound():
+    from phylotracer.Phylo_Tracer import OrthoFilter_LB_parser
+    text = next(a.help for a in OrthoFilter_LB_parser._actions if "--rrbr_cutoff" in a.option_strings)
+    assert "n_leaves - 1" in text
+
