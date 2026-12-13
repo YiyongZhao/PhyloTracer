@@ -156,3 +156,56 @@ def test_subgenome_label_is_the_same_for_every_polytomy_child_order(tmp_path, sh
         d.mkdir()
         labels[order] = _h1_label(d, POLYTOMY_SHAPES[shape].format(p=",".join(order)))
     assert set(labels.values()) == {"A"}, labels
+
+
+# --- R3-13: HaploFinder shared chromosome suffixes do not override clearly contrary density -------
+# donor 1A-5A, target 1A-5A / 1B-5B. Red (speciation) anchors say donor nA ~ target nB (20 per
+# chromosome); target nA gets only blue anchors. Before the fix ONE red pair on 1A x 1A made the
+# suffix path confident (nA x nA primary) and recoloured 200 of 201 pairs (folder 77, r77_toys.py).
+
+import logging  # noqa: E402
+
+from phylotracer.HaploFinder import infer_projection_color_map  # noqa: E402
+
+
+def _suffix_conflict_toy(n_red_same):
+    lens_1 = [[f"{c}A", 100] for c in range(1, 6)]
+    lens_2 = [[f"{c}{s}", 100] for s in "AB" for c in range(1, 6)]
+    raw, g1, g2, k = {}, {}, {}, 0
+    for c in range(1, 6):
+        for _ in range(20):
+            for tgt, col in ((f"{c}B", "red"), (f"{c}A", "blue")):
+                k += 1
+                g1[f"a{k}"], g2[f"b{k}"] = [f"{c}A", k, k], [tgt, k, k]
+                raw[f"a{k}:b{k}"] = col
+    for _ in range(n_red_same):
+        k += 1
+        g1[f"a{k}"], g2[f"b{k}"] = ["1A", k, k], ["1A", k, k]
+        raw[f"a{k}:b{k}"] = "red"
+    return raw, g1, g2, lens_1, lens_2
+
+
+@pytest.mark.parametrize("n_red_same", [0, 1, 5])
+def test_suffix_projection_is_ambiguous_when_density_contradicts_it(caplog, n_red_same):
+    raw, g1, g2, lens_1, lens_2 = _suffix_conflict_toy(n_red_same)
+    caplog.set_level(logging.WARNING)
+    colours, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
+    assert set(projection.values()) == {"ambiguous"}
+    assert sum(colours[key] != c for key, c in raw.items()) == 0
+    if n_red_same:
+        assert any("suffix" in r.getMessage() and "ambiguous" in r.getMessage() for r in caplog.records)
+
+
+def test_suffix_projection_counts_only_donors_with_speciation_anchors():
+    # same-suffix pairs that carry only blue anchors do not count towards the 60 % donor coverage:
+    # 1 of 5 donors has red anchors on its same-suffix target -> not confident
+    raw, g1, g2, lens_1, lens_2 = {}, {}, {}, [[f"{c}A", 100] for c in range(1, 6)], \
+        [[f"{c}{s}", 100] for s in "AB" for c in range(1, 6)]
+    k = 0
+    for c in range(1, 6):
+        for _ in range(10):
+            k += 1
+            g1[f"a{k}"], g2[f"b{k}"] = [f"{c}A", k, k], [f"{c}A", k, k]
+            raw[f"a{k}:b{k}"] = "red" if c == 1 else "blue"
+    _, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
+    assert set(projection.values()) == {"ambiguous"}

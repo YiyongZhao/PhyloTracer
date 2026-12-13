@@ -35,6 +35,13 @@
   right). A node is now a speciation node for the gene when the gene's clade on the input tree shares
   no species with the rest of the node, the same as the species-overlap rule on binary nodes; all
   child orders give A. Binary trees are unchanged.
+- **HaploFinder: shared chromosome suffixes no longer override contrary anchor density (Duet R3-13).**
+  With suffixes such as 1A/1B in both genomes, one speciation pair on 1A x 1A was enough for the
+  suffix rule, because every same-suffix chromosome pair with only duplication anchors counted towards
+  the 60 % donor coverage; in a toy whose speciation anchors all said donor nA ~ target nB it
+  recoloured 200 of 201 pairs. Donors now count only with speciation anchors on their same-suffix
+  target, and when another suffix group has at least 1.15 times the same-suffix density (the margin a
+  density-based mapping needs) all pairs are `ambiguous` with a warning.
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights

@@ -314,9 +314,10 @@ def infer_projection_color_map(
     ``N -> kN`` systems are interpreted by whole-genome offset groups, and
     remaining labels use a global one-to-one matching (matched pairs are
     primary; a target chromosome left unmatched is homeologous only to its
-    clearly best-supported donor, all other pairs are ambiguous). An inferred mapping is
+    clearly best-supported donor, all other pairs are ambiguous). An
     explicit suffix mapping is accepted when at least 60% of donor chromosomes
-    have supported same-number/same-suffix targets. Density-based mappings are
+    have same-number/same-suffix targets with speciation (red) anchors and no
+    other suffix group has at least 1.15 times the same-suffix score. Density-based mappings are
     accepted only when the top score is at least 1.15 times the runner-up and
     at least 60% of donor chromosomes support it. Otherwise all supported
     chromosome pairs are marked ``ambiguous`` and retain their raw colors.
@@ -434,14 +435,34 @@ def infer_projection_color_map(
                 ):
                     group = "same_suffix" if suffix_a == suffix_b else f"target_{suffix_b}"
                     scores[group] += data["score"]
-                    if suffix_a == suffix_b:
+                    # a donor counts as matched only with speciation (red) anchors on
+                    # its same-suffix target (score > 0); blue anchors link it to
+                    # both subgenomes alike (Duet R3-13)
+                    if suffix_a == suffix_b and data["score"] > 0:
                         matched_donors.add(chr_a)
             used_method = "suffix"
             density_agrees = _log_and_check(
                 used_method, scores, "same_suffix", matched_donors
             )
             suffix_coverage = len(matched_donors) / donor_total
-            confident = scores.get("same_suffix", 0.0) > 0 and suffix_coverage >= min_donor_coverage
+            same_score = scores.get("same_suffix", 0.0)
+            # Suffixes decide only when the anchor density does not clearly say
+            # otherwise: another suffix group with at least min_score_ratio (1.15,
+            # the margin a density-based mapping needs) times the same-suffix score
+            # makes the projection ambiguous (Duet R3-13).
+            contrary = sorted(
+                group for group, score in scores.items()
+                if group != "same_suffix" and score > 0 and score >= min_score_ratio * same_score
+            )
+            if contrary:
+                logger.warning(
+                    "Chromosome suffixes say that same-suffix chromosomes correspond (score %.6f), but the "
+                    "speciation-anchor density of %s is at least %.2f times higher; the suffixes may mean "
+                    "something else in the two genomes. All chromosome pairs are ambiguous: no recolouring, "
+                    "no exchange-zone scan.",
+                    same_score, ", ".join(f"{g}={scores[g]:.6f}" for g in contrary), min_score_ratio,
+                )
+            confident = same_score > 0 and suffix_coverage >= min_donor_coverage and not contrary
             if confident and not density_agrees:
                 logger.info(
                     "Explicit chromosome suffixes take precedence over pair-density "
