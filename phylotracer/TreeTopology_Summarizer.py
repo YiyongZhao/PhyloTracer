@@ -531,9 +531,13 @@ def visualize_top_trees(
         return True
 
     if TreeStyle is None or NodeStyle is None or TextFace is None:
+        # The tables are the result; the figure needs PyQt5. Without it the run used to end
+        # with exit 0 and a log line that did not say a requested output was missing (Duet R3-43).
+        pdf_name = output_path if output_path.lower().endswith(".pdf") else f"{os.path.splitext(output_path)[0]}.pdf"
         logger.warning(
-            "ete3 visualization components (TreeStyle/NodeStyle/TextFace) not available; "
-            "skipping tree visualization."
+            "TreeTopology_Summarizer: %s was NOT written (the .txt tables were): drawing trees with ete3 needs "
+            "PyQt5. Install it with  pip install \"PhyloTracer[viz]\"  or  conda install -c conda-forge pyqt=5  "
+            "(on a server without a display also set QT_QPA_PLATFORM=offscreen).", pdf_name,
         )
         return
 

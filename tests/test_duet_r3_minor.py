@@ -225,3 +225,26 @@ def test_r3_35_run_info_hashes_hybrid_event_side_files(tmp_path):
         (tmp_path / name).write_text("H_1\tx\n")
     args = argparse.Namespace(subgenome_labels=str(tmp_path / "labels.tsv"), gene_blocks=str(tmp_path / "blocks.tsv"))
     assert {e["option"] for e in collect_inputs(args)} == {"--subgenome_labels", "--gene_blocks"}
+
+
+# ---------------------------------------------------------------- R3-43: TreeTopology_Summarizer without PyQt5
+
+def test_r3_43_topology_summarizer_without_pyqt5_writes_tables_and_says_the_pdfs_are_missing(tmp_path):
+    import subprocess
+    import sys
+
+    from _release_helpers import REPO, TREE_NO_GD
+
+    write_inputs(tmp_path, {"F1": TREE_NO_GD, "F2": "(((A_1:1,C_1:1)90:1,(B_1:1,D_1:1)90:1)95:1,E_1:3);"})
+    code = ("import sys; sys.modules['PyQt5'] = None\n"
+            "from phylotracer.Phylo_Tracer import main\n"
+            "sys.argv = ['PhyloTracer'] + sys.argv[1:]\nmain()\n")
+    p = subprocess.run([sys.executable, "-c", code, "TreeTopology_Summarizer", "--input_GF_list", "gf.txt",
+                        "--input_imap", "imap", "--output_dir", "out"], capture_output=True, text=True,
+                       cwd=tmp_path, env=dict(os.environ, PYTHONPATH=REPO), timeout=300)
+    assert p.returncode == 0, p.stderr[-1500:]       # README: only the tree-drawing commands stop
+    out = tmp_path / "out"
+    assert list(out.glob("*.txt")) and not list(out.glob("*.pdf"))
+    # was: "ete3 visualization components ... not available; skipping tree visualization."
+    assert p.stderr.count("was NOT written") == 2, p.stderr[-1500:]
+    assert 'pip install "PhyloTracer[viz]"' in p.stderr
