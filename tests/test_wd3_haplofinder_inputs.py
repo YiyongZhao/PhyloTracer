@@ -90,14 +90,8 @@ CASES = {
 SAME_EXPECTED = {"gff_crlf", "gff_bom", "gff_trailing_ws", "lens_crlf", "lens_bom"}
 # docs/input_files.rst: "Only chromosomes listed in the lens file are drawn" (a lens may leave out scaffolds)
 DOCUMENTED = {"gff_chr_not_in_lens", "lens_chr_missing"}
-# FINDINGS.md of 5_revision/63_watchdog_r3
-KNOWN = {
-    "gff_genes_missing": "WD3-01: tree genes absent from the gene table are written with chromosome '.' and "
-                         "not drawn, without a message (106 of 331 pairs)",
-    "lens_too_short": "WD3-02: a gene order beyond its chromosome's lens length is drawn on the next "
-                      "chromosomes, without a message",
-    "gff_end_before_start": "WD3-03: an end before the start is accepted and copied to the output table",
-}
+# FINDINGS.md of 5_revision/63_watchdog_r3 (WD3-01..03 fixed in 5_revision/65_watchdog_r3_fixes)
+KNOWN = {}
 
 
 def _warnings(text):

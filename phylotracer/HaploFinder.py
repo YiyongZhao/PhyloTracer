@@ -83,9 +83,10 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
 
     Columns: chromosome, gene ID, start, end, strand, order (gene index on the
     chromosome); further columns are kept. A line with fewer than six columns
-    or an empty one among them, a start or end that is not an integer, an order
-    that is not a number, a gene listed again with other values, or a file
-    without genes stops the run (``InputError`` naming ``option``, file and line).
+    or an empty one among them, a start or end that is not an integer, an end
+    before the start, an order that is not a number, a gene listed again with
+    other values, or a file without genes stops the run (``InputError`` naming
+    ``option``, file and line).
 
     Returns
     -------
@@ -107,6 +108,8 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
                 )
             if not (_is_number(parts[2], integer=True) and _is_number(parts[3], integer=True)):
                 raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}")
+            if int(parts[3]) < int(parts[2]):
+                raise InputError(f"{where}: gene '{parts[1]}' ends ({parts[3]}) before it starts ({parts[2]})")
             if not _is_number(parts[5]):
                 raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}")
             gene_id = parts[1]
@@ -161,6 +164,22 @@ def read_lens(fn: str, chrs: Optional[str] = None, option: str = "lens file",
     if not first_line:
         raise InputError(f"{option}: {fn} lists no chromosomes")
     return data
+
+
+def check_orders_within_lens(gff: list, lens: list, gff_option: str, lens_option: str) -> None:
+    """Stop (``InputError``) when a gene order (``read_gff`` column 6) exceeds its chromosome's
+    lens length (number of genes): the dotplot would draw that gene on the next chromosome."""
+    lengths = {chr_name: float(length) for chr_name, length in lens}
+    max_order = {}
+    for row in gff:
+        if row[0] in lengths:
+            max_order[row[0]] = max(max_order.get(row[0], float(row[5])), float(row[5]))
+    for chr_name, order in max_order.items():
+        if order > lengths[chr_name]:
+            raise InputError(
+                f"{gff_option} / {lens_option}: chromosome '{chr_name}' has lens length "
+                f"{lengths[chr_name]:g} but gene order up to {order:g} (lens from another assembly?)"
+            )
 
 
 # ======================================================
@@ -851,6 +870,27 @@ def write_unified_output(
     return output_path
 
 
+def warn_genes_not_in_gff(pair_lines: list, dict_gff1: dict, dict_gff2: dict) -> None:
+    """One warning for the gene-tree genes of the pairs that are missing from their gene table
+    (``--species_a_gff`` / ``--species_b_gff``); their pairs get chromosome "." (WD3-01)."""
+    missing, n_pairs = set(), 0
+    for line in pair_lines:
+        parts = line.strip().split("\t")
+        if len(parts) < 3:
+            continue
+        absent = [g for g, table in ((parts[0], dict_gff1), (parts[1], dict_gff2)) if g not in table]
+        missing.update(absent)
+        n_pairs += bool(absent)
+    if missing:
+        names = sorted(missing)
+        logger.warning(
+            "HaploFinder: %d gene(s) of the gene trees are not in --species_a_gff / --species_b_gff "
+            "(e.g. %s%s); their %d pair(s) are written with chromosome '.' and are not projected, "
+            "scanned or drawn. Gene IDs must match exactly.",
+            len(names), ", ".join(names[:5]), ", ..." if len(names) > 5 else "", n_pairs,
+        )
+
+
 def _warn_if_polyploid_is_species_a(lens_1: list, lens_2: list, spe1: str, spe2: str) -> None:
     """Warn when species_a has about 2-4x the chromosomes of species_b (roles look inverted).
 
@@ -920,6 +960,8 @@ def generate_dotplot(
     lens_2 = read_lens(lens2, option="--species_b_lens")
     plot_lens_1 = read_lens(lens1, target_chr1, "--species_a_lens", "--visual_chr_a") if target_chr1 else lens_1
     plot_lens_2 = read_lens(lens2, target_chr2, "--species_b_lens", "--visual_chr_b") if target_chr2 else lens_2
+    check_orders_within_lens(gff_1, lens_1, "--species_a_gff", "--species_a_lens")
+    check_orders_within_lens(gff_2, lens_2, "--species_b_gff", "--species_b_lens")
     if bool(target_chr1) != bool(target_chr2):
         logger.info(
             "Only %s was given: the dotplot shows the listed %s chromosomes against all %s chromosomes.",
@@ -944,6 +986,7 @@ def generate_dotplot(
         logger.info("Mode: %s (chrs_per_subgenome=%d)", mode, chrs_per_subgenome)
 
     raw_pair_colors = read_haplofinder_pairs(haplofinder_pairs)
+    warn_genes_not_in_gff(haplofinder_pairs, dict_gff1, dict_gff2)
     interpreted_pair_colors, projection_map = infer_projection_color_map(
         raw_pair_colors, dict_gff1, dict_gff2, lens_1, lens_2,
         min_shared_pairs=min_shared_pairs,

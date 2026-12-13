@@ -101,8 +101,11 @@ HaploFinder gene positions and chromosome tables
 
 - ``--species_a_gff`` / ``--species_b_gff``: a WGDI-style gene table, not raw GFF3: six tab-separated
   columns ``chromosome``, ``gene_ID``, ``start``, ``end``, ``strand``, ``gene order on the
-  chromosome``. Gene IDs must match the gene trees.
-- ``--species_a_lens`` / ``--species_b_lens``: WGDI lens, ``chromosome<TAB>number of genes``.
+  chromosome``. Gene IDs must match the gene trees; tree genes missing from the table are written
+  with chromosome ``.`` and are not projected or drawn (one warning gives their number and up to 5
+  IDs). An end before the start stops the run.
+- ``--species_a_lens`` / ``--species_b_lens``: WGDI lens, ``chromosome<TAB>number of genes``. A gene
+  order larger than its chromosome's number of genes stops the run (lens of another assembly).
 
 .. code-block:: text
 
