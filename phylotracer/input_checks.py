@@ -664,10 +664,13 @@ UNROOTED_FOR_ROOTED_COMPARISON = (
 # put it: the 100 example families written unrooted from another position changed the
 # LB removals in 31/100 families and the Mono removals in 5/100; midpoint rooting instead
 # of the Phylo_Rooter root changed LB in 26/100 (36 -> 16 genes removed) and Mono in 2/100
-# (58_watchdog_r1_fixes, WD1-07). Such trees are skipped like in GD_Detector.
+# (58_watchdog_r1_fixes, WD1-07). Such trees are skipped like in GD_Detector. Hybrid_Tracer
+# reads duplications, their child clades and the outgroup gene from the rooted tree as well
+# (Duet round 3, R3-14).
 COMMANDS_NEEDING_ROOTED_GENE_TREES = {
     "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
     "OrthoFilter_Mono": "sister and aunt subtrees",
+    "Hybrid_Tracer": "duplication nodes, their child clades and the nearest outgroup gene",
 }
 
 

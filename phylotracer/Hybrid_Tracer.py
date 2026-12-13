@@ -33,7 +33,7 @@ from phylotracer import (
     rename_input_tre,
 )
 from phylotracer.GD_Detector import get_model as detector_get_model, normalize_model
-from phylotracer.input_checks import InputError
+from phylotracer.input_checks import InputError, skip_if_unrooted
 
 # ======================================================
 # Section 1: Species Tree and Sequence Utilities
@@ -304,6 +304,11 @@ def get_gd_count_dic_and_gd_type_dic(
     tre_dic,
     gene2new_named_gene_dic,
     rename_sptree,
+    gd_support=50,
+    subclade_support=0,
+    dup_species_num=2,
+    dup_species_proportion=0,
+    deepvar=1,
 ):
     """
     Collect duplication counts and model types across gene trees.
@@ -316,6 +321,8 @@ def get_gd_count_dic_and_gd_type_dic(
         Mapping from gene identifiers to renamed identifiers.
     rename_sptree : object
         Renamed species tree used for mapping.
+    gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
+        GD detection thresholds, same meaning and defaults as GD_Detector.
     Returns
     -------
     tuple
@@ -323,8 +330,9 @@ def get_gd_count_dic_and_gd_type_dic(
 
     Assumptions
     -----------
-    Duplication nodes are detected by ``find_dup_node`` with its default
-    thresholds and the tree-level support rule (``infer_support_scale``).
+    Duplication nodes are detected by ``find_dup_node`` with these thresholds
+    and the tree-level support rule (``infer_support_scale``). Unrooted trees
+    (root with more than two children) are skipped (``unrooted_gene_tree``).
     """
 
     gd_num = 0
@@ -333,9 +341,21 @@ def get_gd_count_dic_and_gd_type_dic(
     untyped = []
     for tre_id, tre_path in tre_dic.items():
         t = read_phylo_tree(tre_path)
+        # duplications, their child clades and the outgroup gene are read from the root:
+        # an unrooted tree (root with > 2 children) is skipped and listed in skipped_trees.tsv
+        if skip_if_unrooted(t, tre_id, tre_path, "Hybrid_Tracer"):
+            continue
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
         annotate_gene_tree(t1, rename_sptree)
-        gds = find_dup_node(t1, rename_sptree)
+        gds = find_dup_node(
+            t1,
+            rename_sptree,
+            gd_support=gd_support,
+            clade_support=subclade_support,
+            dup_species_num=dup_species_num,
+            dup_species_percent=dup_species_proportion,
+            max_topology_distance=deepvar,
+        )
 
         for gd in gds:
             mapped_node = rename_sptree & gd.map
@@ -574,6 +594,11 @@ def hyde_main(
     target_node=None,
     gd_group: int = 1,
     requested_outgroup_species: str | None = None,
+    gd_support: float = 50,
+    subclade_support: float = 0,
+    dup_species_num: int = 2,
+    dup_species_proportion: float = 0,
+    deepvar: int = 1,
 ):
     """
     Run HyDe analyses on filtered duplication clades.
@@ -596,6 +621,9 @@ def hyde_main(
         Number of parallel processing groups.
     requested_outgroup_species : str, optional
         Explicit outgroup species requested by the user.
+    gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
+        GD detection thresholds (``--gd_support`` etc.), same meaning and
+        defaults as GD_Detector.
     Returns
     -------
     None
@@ -628,6 +656,11 @@ def hyde_main(
         tre_dic,
         gene2new_named_gene_dic,
         rename_sptree,
+        gd_support=gd_support,
+        subclade_support=subclade_support,
+        dup_species_num=dup_species_num,
+        dup_species_proportion=dup_species_proportion,
+        deepvar=deepvar,
     )
     if requested_outgroup_voucher:
         logger.info(
