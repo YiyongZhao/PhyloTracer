@@ -49,7 +49,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     support_passes,
 )
-from phylotracer.input_checks import InputError, read_name_list
+from phylotracer.input_checks import InputError, read_name_list, record_skipped_tree, skip_if_unrooted
 from phylotracer.Ortho_Retriever import (
     extract_tree,
     iterator,
@@ -311,12 +311,14 @@ def infer_projection_color_map(
     inflate support. Explicit genome suffixes are interpreted first when the
     two genomes share a suffix letter (disjoint suffixes such as 1S vs 1A/1B
     are treated like names without suffixes), numeric
-    ``N -> kN`` systems are interpreted by whole-genome offset groups, and
+    ``N -> kN`` systems are interpreted by whole-genome offset groups (when
+    the anchors do not support one offset, density matching decides), and
     remaining labels use a global one-to-one matching (matched pairs are
     primary; a target chromosome left unmatched is homeologous only to its
-    clearly best-supported donor, all other pairs are ambiguous). An inferred mapping is
+    clearly best-supported donor, all other pairs are ambiguous). An
     explicit suffix mapping is accepted when at least 60% of donor chromosomes
-    have supported same-number/same-suffix targets. Density-based mappings are
+    have same-number/same-suffix targets with speciation (red) anchors and no
+    other suffix group has at least 1.15 times the same-suffix score. Density-based mappings are
     accepted only when the top score is at least 1.15 times the runner-up and
     at least 60% of donor chromosomes support it. Otherwise all supported
     chromosome pairs are marked ``ambiguous`` and retain their raw colors.
@@ -434,14 +436,34 @@ def infer_projection_color_map(
                 ):
                     group = "same_suffix" if suffix_a == suffix_b else f"target_{suffix_b}"
                     scores[group] += data["score"]
-                    if suffix_a == suffix_b:
+                    # a donor counts as matched only with speciation (red) anchors on
+                    # its same-suffix target (score > 0); blue anchors link it to
+                    # both subgenomes alike (Duet R3-13)
+                    if suffix_a == suffix_b and data["score"] > 0:
                         matched_donors.add(chr_a)
             used_method = "suffix"
             density_agrees = _log_and_check(
                 used_method, scores, "same_suffix", matched_donors
             )
             suffix_coverage = len(matched_donors) / donor_total
-            confident = scores.get("same_suffix", 0.0) > 0 and suffix_coverage >= min_donor_coverage
+            same_score = scores.get("same_suffix", 0.0)
+            # Suffixes decide only when the anchor density does not clearly say
+            # otherwise: another suffix group with at least min_score_ratio (1.15,
+            # the margin a density-based mapping needs) times the same-suffix score
+            # makes the projection ambiguous (Duet R3-13).
+            contrary = sorted(
+                group for group, score in scores.items()
+                if group != "same_suffix" and score > 0 and score >= min_score_ratio * same_score
+            )
+            if contrary:
+                logger.warning(
+                    "Chromosome suffixes say that same-suffix chromosomes correspond (score %.6f), but the "
+                    "speciation-anchor density of %s is at least %.2f times higher; the suffixes may mean "
+                    "something else in the two genomes. All chromosome pairs are ambiguous: no recolouring, "
+                    "no exchange-zone scan.",
+                    same_score, ", ".join(f"{g}={scores[g]:.6f}" for g in contrary), min_score_ratio,
+                )
+            confident = same_score > 0 and suffix_coverage >= min_donor_coverage and not contrary
             if confident and not density_agrees:
                 logger.info(
                     "Explicit chromosome suffixes take precedence over pair-density "
@@ -488,18 +510,25 @@ def infer_projection_color_map(
                     scores[offset] += data["score"]
                     supporting_donors[offset].add(chr_a)
             winner = max(scores, key=scores.get) if scores else None
-            used_method = "numeric_offset"
             confident = winner is not None and _log_and_check(
-                used_method, scores, winner, supporting_donors[winner]
+                "numeric_offset", scores, winner, supporting_donors[winner]
             )
-            for chr_pair in candidates:
-                offset = pair_offsets.get(chr_pair)
-                if confident and offset in offsets:
+            if confident:
+                used_method = "numeric_offset"
+                for chr_pair in candidates:
+                    offset = pair_offsets.get(chr_pair)
                     projection_map[chr_pair] = (
-                        "primary" if offset == winner else "homeologous"
+                        "ambiguous" if offset not in offsets
+                        else "primary" if offset == winner else "homeologous"
                     )
-                else:
-                    projection_map[chr_pair] = "ambiguous"
+            else:
+                # Numeric names whose subgenomes are not N -> N + k*n (e.g. interleaved
+                # chr1/chr2 for donor chr1) say nothing about correspondence: anchor
+                # density decides, as for names without numbers (Duet R3-24).
+                logger.info(
+                    "Numeric chromosome offsets are not supported by the anchors; "
+                    "projection uses anchor density instead"
+                )
 
         # Level 3: standardized scores plus global one-to-one matching.
         if used_method is None:
@@ -756,8 +785,16 @@ def write_unified_output(
     output_path: str = "haplofinder_output.tsv",
     interpreted_color_dict: dict = None,
     projection_map: dict = None,
+    other_parent: str = None,
 ) -> str:
-    """Write one unified TSV with raw pair labels, projection labels, and subgenome annotations."""
+    """Write one unified TSV with raw pair labels, projection labels, and subgenome annotations.
+
+    ``Homeologous_exchange_direction`` names the subgenomes by their parents:
+    ``<other>_to_<spe1>`` on a primary projection (a copy from the other
+    subgenome in the spe1-derived one), ``<spe1>_to_<other>`` on a homeologous
+    one; ``<other>`` is ``other_parent`` or, if not known, ``other`` (Duet R3-11).
+    """
+    other = other_parent or "other"
     # --- pair_source display mapping ---
     # Pair_type reflects the current exported display classes, while
     # Raw_pair_color preserves the original gene-tree classification.
@@ -813,7 +850,7 @@ def write_unified_output(
         f"# HaploFinder unified output\n"
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
-        f"# Homeologous_exchange_direction: only for signal-colour pairs inside a Gene_conversion_zone of a primary (B_to_A) or homeologous (A_to_B) projection; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction).\n"
+        f"# Homeologous_exchange_direction: <from>_to_<to>, subgenomes named by their parent: {spe1} = the {spe1}-derived subgenome, {other} = the other one{'' if other_parent else ' (no --parental_sps naming it)'}; {other}_to_{spe1} on a primary, {spe1}_to_{other} on a homeologous projection; only for signal-colour pairs inside a Gene_conversion_zone; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction). Unrelated to the A/B letters of {spe2}_subgenome (parental names sorted as text).\n"
         f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
@@ -855,9 +892,9 @@ def write_unified_output(
             he_direction = "."
             if zid != ".":
                 if projection == "primary" and raw_color == "blue":
-                    he_direction = "B_to_A"
+                    he_direction = f"{other}_to_{spe1}"
                 elif projection == "homeologous" and raw_color == "red":
-                    he_direction = "A_to_B"
+                    he_direction = f"{spe1}_to_{other}"
             subgenome = arh_subgenome_dict.get(gene_b, ".") if arh_subgenome_dict else "."
             fh.write(
                 f"{gene_a}\t{gene_b}\t"
@@ -921,8 +958,15 @@ def generate_dotplot(
     chr_pair: str = None,
     chrs_per_subgenome: int = 10,
     homolog_pair_map: str = None,
+    unscanned_pairs: set = None,
+    other_parent: str = None,
 ):
     """Generate dotplot and scan for candidate conversion-like zones.
+
+    ``unscanned_pairs`` (``(species_a gene, species_b gene)``, from
+    ``process_gd_result``) are written and drawn but left out of the zone scan.
+    ``other_parent`` names the non-species_a subgenome in
+    ``Homeologous_exchange_direction`` (see ``write_unified_output``).
 
     The analysis (mode detection, chromosome-pair projections, conversion-zone
     scan and ``haplofinder_output.tsv``) always uses every chromosome of both
@@ -1006,14 +1050,20 @@ def generate_dotplot(
     # Projection colors describe chromosome-level identity and are used for
     # the dotplot. Local conversion-like interruptions must instead be scanned
     # from the raw gene-tree colors, restricted to confident projections.
+    scan_pair_colors = raw_pair_colors
+    if unscanned_pairs:
+        scan_pair_colors = {
+            key: color for key, color in raw_pair_colors.items()
+            if tuple(key.split(":", 1)) not in unscanned_pairs
+        }
     gene_conversion_list = find_gene_conversion(
-        raw_pair_colors, dict_gff1, dict_gff2, homolog_pairs,
+        scan_pair_colors, dict_gff1, dict_gff2, homolog_pairs,
         min_pairs=min_pairs,
         mode=mode,
     )
 
     sorted_pairs = find_gene_pair_info(
-        gene_conversion_list, raw_pair_colors, dict_gff1, dict_gff2, file_name
+        gene_conversion_list, scan_pair_colors, dict_gff1, dict_gff2, file_name
     )
     # Extract 3-element tuples for conversion zone scanning
     result_conversion = [(g1, g2, c) for g1, g2, c, *_ in sorted_pairs]
@@ -1051,6 +1101,7 @@ def generate_dotplot(
             output_path=os.path.join(output_dir, "haplofinder_output.tsv"),
             interpreted_color_dict=interpreted_pair_colors,
             projection_map=projection_map,
+            other_parent=other_parent,
         )
 
     # ── Display only from here on ──
@@ -1225,8 +1276,14 @@ def resolve_polytomy_marking_new_nodes(tree) -> None:
 
 
 def _supported(node, cutoff, scale) -> bool:
-    """Tree-level support check that rejects nodes inserted by polytomy resolution."""
-    return not getattr(node, "pt_inserted", False) and support_passes(node, cutoff, scale)
+    """Tree-level support check that rejects nodes inserted by polytomy resolution.
+
+    A cutoff of 0 or below checks nothing: an unknown support (NaN) passes it too
+    (watchdog folder 81 M1); a positive cutoff rejects an unknown support.
+    """
+    if getattr(node, "pt_inserted", False):
+        return False
+    return cutoff <= 0 or support_passes(node, cutoff, scale)
 
 
 def collect_speciation_pairs(
@@ -1865,7 +1922,7 @@ def find_conversion_zones_with_ids_to_file(
 
 
 def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
-                      parental_sps=None, hyb_sps=None):
+                      parental_sps=None, hyb_sps=None, unscanned_pairs=None):
     """Process gene-family trees to assign red/blue labels and optionally
     subgenome to species_b (hybrid) genes.
 
@@ -1875,13 +1932,30 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     ``parental_sps``: the name that sorts first is "A", the next "B", ...
     (the voucher codes from ``gene_id_transfer`` sort in the same order as the
     species names, so sorting the codes sorts the names).
+
+    With ``parental_sps``, the pairs of a gene tree that lacks any parental
+    species are added to the set ``unscanned_pairs`` (if given) as
+    ``(species_a gene, species_b gene)``; ``generate_dotplot`` writes and draws
+    them but leaves them out of the exchange-zone scan (Duet R3-09). Without the
+    other parent, the loss of a species_a-derived copy and an exchange in either
+    direction all give speciation pairs on the homeologous projection, i.e. the
+    signal of a species_a -> other exchange.
     """
+    if not parental_sps:
+        logger.warning(
+            "HaploFinder: --parental_sps not given. Exchange zones and Homeologous_exchange_direction assume "
+            "that both parental species are in every gene tree; in a family without the other parent the "
+            "loss of a species_a-derived copy, or an exchange in either direction, looks like an exchange "
+            "from the species_a subgenome (false zones, reversed directions). Give --hyb_sps and "
+            "--parental_sps so that such families are not scanned.",
+        )
     tre_dic = read_and_return_dict(gf)
     (gene2new_named_gene_dic, new_named_gene2gene_dic,
      voucher2taxa_dic, taxa2voucher_dic) = gene_id_transfer(imap)
     named = [("--species_a", sp1), ("--species_b", sp2)]
     if parental_sps and hyb_sps:
-        named += [("--hyb_sps", hyb_sps)] + [("--parental_sps", s) for s in parental_sps]
+        named += [("--hyb_sps", hyb_sps)]
+    named += [("--parental_sps", s) for s in parental_sps or ()]
     unknown = [f"{option} {name}" for option, name in named if name not in taxa2voucher_dic]
     if unknown:
         raise InputError(f"species not in --input_imap {imap}: {', '.join(unknown)}")
@@ -1903,13 +1977,28 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         parental_renamed = {taxa2voucher_dic[s] for s in parental_sps}
         subgenome_label = {tag: chr(ord("A") + i)
                            for i, tag in enumerate(sorted(parental_renamed))}
+    parental_tags = {taxa2voucher_dic[s] for s in parental_sps} if parental_sps else set()
     processed_lines: list = []
     pair_source_dict: dict = {}
     written_results: set = set()
     skipped_trees = 0
+    n_trees_without_parent = n_pairs_without_parent = 0
 
     for tre_ID, tre_path in tre_dic.items():
+        n_lines_before = len(processed_lines)
         Phylo_t0 = read_phylo_tree(tre_path)
+        if skip_if_unrooted(Phylo_t0, tre_ID, tre_path, "HaploFinder"):
+            continue
+        unary = next((n for n in Phylo_t0.traverse() if len(n.children) == 1), None)
+        if unary is not None:
+            # ete3's event detection needs two children at every internal node (Duet R3-25)
+            record_skipped_tree(
+                tre_ID, tre_path, "HaploFinder",
+                f"a node above [{', '.join(unary.get_leaf_names()[:3])}] has a single child; "
+                "remove such nodes (e.g. PhyloTracer Phylo_Rooter writes trees without them)",
+                category="unary_node_in_gene_tree",
+            )
+            continue
         resolve_polytomy_marking_new_nodes(Phylo_t0)
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
@@ -1980,15 +2069,16 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                     pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
                     written_results.add(token)
 
-        # --- inline subgenome assignment (same S-node sister-clade logic) ---
-        if do_subgenome and parental_renamed.issubset(
-            {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
-        ):
-            s_nodes: set = set()
-            for event in Phylo_t1.get_descendant_evol_events():
-                if event.etype == "S":
-                    enodes = set(event.in_seqs) | set(event.out_seqs)
-                    s_nodes.add(Phylo_t1.get_common_ancestor(list(enodes)))
+        tree_tags = {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
+        if not parental_tags.issubset(tree_tags) and len(processed_lines) > n_lines_before:
+            # a parent is missing: the pairs are written and drawn, not scanned (R3-09)
+            n_trees_without_parent += 1
+            n_pairs_without_parent += len(processed_lines) - n_lines_before
+            if unscanned_pairs is not None:
+                unscanned_pairs.update(tuple(line.split("\t")[:2]) for line in processed_lines[n_lines_before:])
+
+        # --- inline subgenome assignment (S-node sister-clade logic) ---
+        if do_subgenome and parental_renamed.issubset(tree_tags):
             for leaf in Phylo_t1.get_leaves():
                 leaf_name = leaf.name
                 if not leaf_name.startswith(hyb_renamed):
@@ -1999,24 +2089,24 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 # by polytomy resolution (pt_inserted) are arbitrary, so they are neither
                 # speciation nodes nor lineage boundaries, and the sisters of ``child``
                 # are all other leaves of ``node`` (every member of the original polytomy).
+                # Whether ``node`` is a speciation node for this lineage is decided on the
+                # input tree too: the species of ``child`` and of the other leaves of
+                # ``node`` are disjoint. On a binary node this is the species-overlap S/D
+                # label; at an input polytomy it does not depend on how ete3 resolved it
+                # (Duet R3-12).
                 child = leaf
                 node = leaf.up
                 best_parent = None
                 while node is not None:
-                    inserted = getattr(node, "pt_inserted", False)
-                    if inserted or node not in s_nodes:
-                        if not inserted:
-                            child = node
+                    if getattr(node, "pt_inserted", False):
                         node = node.up; continue
-                    sister_tags = set()
-                    sister_has_hybrid = False
                     child_leaves = set(child.get_leaf_names())
-                    for ln in node.get_leaf_names():
-                        if ln in child_leaves: continue
-                        tag = ln.split("_")[0]
-                        if tag == hyb_renamed: sister_has_hybrid = True
-                        elif tag in parental_renamed: sister_tags.add(tag)
-                    if len(sister_tags) == 1 and not sister_has_hybrid:
+                    lineage_tags = {ln.split("_")[0] for ln in child_leaves}
+                    other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
+                    if lineage_tags & other_tags:      # duplication for this lineage
+                        child = node; node = node.up; continue
+                    sister_tags = other_tags & parental_renamed
+                    if len(sister_tags) == 1:
                         best_parent = next(iter(sister_tags)); break
                     if len(sister_tags) > 1: break
                     child = node; node = node.up
@@ -2030,6 +2120,12 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
     if skipped_trees:
         logger.info("Skipped %d trees (single-species or missing target sp)", skipped_trees)
+    if n_trees_without_parent:
+        logger.info(
+            "%d gene trees lack a species of --parental_sps: their %d pairs are written and drawn but "
+            "not scanned for exchange zones (no Homeologous_exchange_direction).",
+            n_trees_without_parent, n_pairs_without_parent,
+        )
     if do_subgenome:
         n_assigned = sum(1 for v in arh_subgenome_dict.values() if v in ("A", "B"))
         logger.info("Subgenome assigned to %d %s genes (%d unresolved)", n_assigned, sp2,
@@ -2279,7 +2375,8 @@ def split_sequences(
         out.write(f"assigned_total={assigned_total}\n")
         out.write(f"skipped_unassigned={skipped_unassigned}\n")
         for lbl, seqs in split_buckets.items():
-            out.write(f"subgenome_{lbl}={len(seqs)}\n")
+            if lbl != "unknown":  # genes without a call are counted in skipped_unassigned (Duet R3-28)
+                out.write(f"subgenome_{lbl}={len(seqs)}\n")
 
     logger.info("split outputs written to %s", os.path.abspath(output_dir))
 

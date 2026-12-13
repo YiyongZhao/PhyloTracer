@@ -16,12 +16,20 @@ Rooting (Phylo_Rooter)
   1.5-44 % of the trees, more with higher duplication-loss rates.
 - Roots chosen by the EBc score (``root_method`` = ``ebc``) with ``score_gap`` below 0.5 were right
   in only 0.48 of simulated trees (2 or more: 0.95-1.00). Check them before dating duplications.
+  ``score_gap`` scales with the weights learned in the run (logged; 0-0.80 for reconciliation and
+  0.10-0.90 for the clock term in those simulations); these thresholds do not hold for other
+  weights, for example w = (1, 0) in runs with fewer than 10 training examples, where gaps are usually
+  larger.
 - The score is learned from the run: about 200 families per run were tested; runs with fewer than 20
   trees spanning the species-tree root with a clean root branch use the outgroup rules, which root
   a WGD shared with the sister lineage (sister kept one copy) correctly in only 0.094 of such
   families.
 - Accuracy was measured on simulated families with a known, correct species tree; real data with a
   possibly wrong species tree will be rooted less accurately.
+- Without branch lengths the EBc clock term measures node depth (every branch is read as length 1):
+  0.511 of EBc-rooted simulated families were rooted correctly against 0.780 with lengths (763
+  families of seven confirmation cells). A run that mixes trees with and without lengths gets a
+  warning.
 - All commands that reconcile gene trees with the species tree inherit rooting errors.
 
 Gene duplications (GD_Detector)
@@ -76,6 +84,10 @@ Filters
 - OrthoFilter_Mono removes single misplaced genes well (97-99 %), several misplaced genes of one
   small lineage less often (about 0.3-0.4). Nested clades of several genes are only reported unless
   ``--remove_clusters`` is given.
+- OrthoFilter_Mono (``--method nested``) cannot tell a single misplaced gene from a hybrid copy
+  inherited from a parent inside another lineage: such a copy is removed when the hybrid lineage has
+  one gene on that side. Do not use it on trees meant for hybridization analyses, or check
+  ``delete_gene/`` for genes of the candidate hybrid first.
 
 Orthologs (Ortho_Retriever)
 ---------------------------
@@ -114,6 +126,16 @@ Hybridization (Hybrid_Tracer)
   count (not tied to a duplication node), was tested as a test of hybrid origin and is not
   provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
   sorting and after introgression. Hybrid_Event models these cases.
+- The same count anchored on duplication nodes (sister of each copy at a duplication of the
+  candidate lineage, binomial test of 'one copy beside X, the other beside Y' against 'X and Y on
+  one side') is not provided either. Introgression into one copy of a retained duplicate gives
+  exactly the topology of an allopolyploid origin: after an autopolyploidy of the target lineage,
+  30 % introgression from C replaced one paralog by a C copy, so one copy sat beside A and the other
+  beside C, and the test called A x C in 13-17 of 20 simulated replicates (two independent
+  simulators; also on the true gene trees). No topology-only method based on gene trees separates
+  these histories; read any allopolyploid signal from gene-tree topologies, including Hybrid_Tracer
+  calls, with introgression as the alternative. Hybrid_Event returned ``undetermined`` in these
+  cases (one replicate per case, descriptive).
 
 Origin of a candidate polyploid (Hybrid_Event)
 ----------------------------------------------

@@ -753,11 +753,23 @@ def get_single_copy_trees(
 _MCSCANX_ANCHOR_PREFIX = re.compile(r"^\d+-\s*\d+:\s+")
 
 
+def _warn_if_no_tree_gene(path, n_pairs: int, has_tree_gene: bool) -> None:
+    """Warn when a synteny file holds pairs but none of its genes is a gene of the input trees."""
+    if n_pairs and not has_tree_gene:
+        logger.warning(
+            "--input_synteny_blocks: %s has %d gene pairs, but none of its genes is in --input_imap "
+            "(the genes of the gene trees), so it supports no pair of the trees; check the gene IDs "
+            "and the columns (gene1 gene2 [score]).", path, n_pairs,
+        )
+
+
 def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny_blocks"):
     """Yield explicit anchor pairs in file order.
 
     Accepted lines: ``gene1 gene2 [score]`` (two-column pairs, JCVI ``.anchors``),
-    WGDI rows ``gene1 n gene2 ...``, and MCScanX ``.collinearity`` rows
+    WGDI rows ``gene1 order1 gene2 order2 ...`` (four or more columns, columns 2
+    and 4 integers; ``101 205 0.9`` is the pair 101-205 with score 0.9 and
+    ``837463 1 841205 3 1`` the pair 837463-841205), and MCScanX ``.collinearity`` rows
     ``N-  M:  gene1  gene2  evalue`` (the block-anchor number is dropped); lines
     starting with ``#`` are skipped. A line with one column or a score that is
     not a finite nonnegative number stops the run (``InputError`` naming
@@ -781,8 +793,8 @@ def _iter_synteny_pairs(synteny_blocks_path: str, option: str = "--input_synteny
             gene2 = parts[1]
             score = 1.0
 
-            if len(parts) >= 3 and parts[1].lstrip("-").isdigit():
-                gene2 = parts[2]
+            if len(parts) >= 4 and parts[1].lstrip("-").isdigit() and parts[3].lstrip("-").isdigit():
+                gene2 = parts[2]  # WGDI row: gene1 order1 gene2 order2 ...
             elif len(parts) >= 3:
                 try:
                     score = float(parts[2])
@@ -844,6 +856,7 @@ class SyntenySource:
         self._indexed = {}
         self._db = None
         self._single_scores = None
+        self._tree_genes = gene_to_species
 
         code_to_species = {}
         ambiguous_codes = set()
@@ -890,6 +903,10 @@ class SyntenySource:
             )
         else:
             self._single_scores = parse_synteny_blocks(str(source))
+            _warn_if_no_tree_gene(
+                source, sum(len(partners) for partners in self._single_scores.values()) // 2,
+                any(gene in gene_to_species for gene in self._single_scores),
+            )
             tokens = source.stem.split(".") if source.suffix == ".anchors" else []
             if len(tokens) == 2:
                 self.covered_species_pairs.add(
@@ -938,8 +955,11 @@ class SyntenySource:
                 ).lastrowid
             batch = []
             has_pairs = False
+            n_pairs, has_tree_gene = 0, False
             for gene1, gene2, score in _iter_synteny_pairs(str(file_path)):
                 has_pairs = True
+                n_pairs += 1
+                has_tree_gene = has_tree_gene or gene1 in self._tree_genes or gene2 in self._tree_genes
                 batch.append((file_id, min(gene1, gene2), max(gene1, gene2), score))
                 if len(batch) == 1000:
                     self._db.executemany(
@@ -948,6 +968,7 @@ class SyntenySource:
                     batch.clear()
             if batch:
                 self._db.executemany("INSERT OR REPLACE INTO pairs VALUES (?, ?, ?, ?)", batch)
+            _warn_if_no_tree_gene(file_path, n_pairs, has_tree_gene)
             current_stat = file_path.stat()
             if (current_stat.st_size, current_stat.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
                 raise RuntimeError(f"Synteny file changed while being indexed: {file_path}")

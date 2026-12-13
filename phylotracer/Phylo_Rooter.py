@@ -27,6 +27,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from phylotracer import (
+    _root_edge_support,
     get_species_list,
     get_species_set,
     is_rooted,
@@ -34,6 +35,7 @@ from phylotracer import (
     rename_input_tre,
     root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
+    source_has_no_branch_lengths,
 )
 from phylotracer.input_checks import (
     describe_exception,
@@ -236,9 +238,10 @@ def _unroot_keep_lengths(tree: object) -> object:
     a, b = tree.children
     inner, other = (a, b) if not a.is_leaf() else (b, a)
     other.dist += inner.dist
-    # the merged edge keeps a support label that sat on either root child
+    # the merged edge keeps a support label that sat on either root child; an
+    # unknown (NaN) side is ignored, whichever child comes first (Duet R3-01)
     if not other.is_leaf():
-        other.support = max(other.support, inner.support)
+        other.support = _root_edge_support((other, inner))
     inner.delete(preserve_branch_length=False)
     return tree
 
@@ -830,6 +833,15 @@ def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tre
     weights = rooter_ebc.fit_weights(features)
     logger.info("EBc learned from %d gene trees (%d training examples): weight reconciliation %.4g, clock %.4g.",
                 len(found), len(features), weights[0], weights[1])
+    no_lengths = [tree_id for tree_id, path in items if source_has_no_branch_lengths(path)]
+    if 0 < len(no_lengths) < len(items):
+        # ete3 reads a missing length as 1.0: the clock term of these trees measures node depth (Duet R3-08)
+        logger.warning(
+            "EBc: %d of %d gene trees are without branch lengths (first: %s); in them every branch counts as "
+            "length 1, so the clock term measures node depth, and the weights are learned from both kinds of "
+            "trees. Give all trees with branch lengths (or all without; EBc is then less accurate, see the docs).",
+            len(no_lengths), len(items), ", ".join(no_lengths[:5]),
+        )
     return {"rates": rates, "weights": weights, "index": index, "n_confident": len(found),
             "n_examples": len(features)}
 

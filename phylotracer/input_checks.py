@@ -671,6 +671,8 @@ COMMANDS_NEEDING_ROOTED_GENE_TREES = {
     "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
     "OrthoFilter_Mono": "sister and aunt subtrees",
     "Hybrid_Tracer": "duplication nodes, their child clades and the nearest outgroup gene",
+    # an unrooted tree had its root polytomy resolved arbitrarily (Duet R3-10)
+    "HaploFinder": "duplication and speciation nodes",
 }
 
 

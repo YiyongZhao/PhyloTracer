@@ -258,7 +258,7 @@ Tree_Comparator_parser.add_argument('--output_dir', metavar='DIR', default=None,
 OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove long-branch outliers from gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_LB --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --rrbr_cutoff 5 --srbr_cutoff 2.5')
 OrthoFilter_LB_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 OrthoFilter_LB_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, help='RRBR cutoff based on root-to-tip distance, default = 5')
+OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, help='RRBR cutoff based on root-to-tip distance, default = 5. RRBR is at most n_leaves - 1, so a tree with cutoff + 1 or fewer leaves (default: 6) loses no tip by RRBR; SRBR still applies')
 OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
 OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
@@ -1145,11 +1145,12 @@ def handle_haplofinder(cli_args):
         micro_synteny = read_synteny(cli_args.micro_synteny) if cli_args.micro_synteny else None
 
     # Step 1: raw gene-tree pair labels + optional subgenome assignment
+    unscanned_pairs = set()   # pairs of trees without a parental species: drawn, not scanned
     haplofinder_pairs, pair_source_dict, arh_subgenome_dict = process_gd_result(
         cli_args.input_GF_list, cli_args.input_imap, cli_args.input_sps_tree,
         cli_args.species_a, cli_args.species_b,
         cli_args.gd_support, cli_args.pair_support,
-        parental_sps=parental_sps, hyb_sps=hyb_sps,
+        parental_sps=parental_sps, hyb_sps=hyb_sps, unscanned_pairs=unscanned_pairs,
     )
 
     size = cli_args.size if cli_args.size is not None else 0.001
@@ -1169,6 +1170,11 @@ def handle_haplofinder(cli_args):
         pair_source_dict=pair_source_dict,
         arh_subgenome_dict=arh_subgenome_dict,
         output_dir=out_dir,
+        unscanned_pairs=unscanned_pairs,
+        # the parent of the non-species_a subgenome, if --parental_sps names it (direction column)
+        other_parent=(next(iter(set(parental_sps) - {cli_args.species_a}))
+                      if parental_sps and cli_args.species_a in parental_sps and len(set(parental_sps)) == 2
+                      else None),
     )
 
     # Step 2b: optional microsynteny plot of one hybrid region

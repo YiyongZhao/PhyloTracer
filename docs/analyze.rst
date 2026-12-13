@@ -74,19 +74,34 @@ reached 0.667-0.917 on the WGD classes and 0.710 on SimPhy small-scale duplicati
 
 **When the root is wrong.** 0.106 of the simulated families got a wrong root. For trees rooted by EBc,
 ``score_gap`` says how reliable the root is: below 0.5 (11 % of them) 0.48 were correct, from 2
-on 0.95-1.00. Families whose true root is not at the outgroup split although they have a clean
+on 0.95-1.00 (these thresholds hold only for typical learned weights; see below). Families whose true root is not at the outgroup split although they have a clean
 root-level outgroup branch (incomplete lineage sorting, or an old duplication followed by loss of an
 outgroup copy) keep the outgroup root and stay wrong (1.5-44 % of simulated trees, depending on the
 duplication-loss rate). The score is learned from the trees of the run: runs of about 200 families
 were tested; a run with fewer than 20 trees that span the species-tree root with a clean root
 branch uses the outgroup rules (a warning says so).
 
+``score_gap`` of an EBc root is on the scale of the weights learned in the run: it is w_rec times the
+difference of the reconciliation log-probabilities plus w_clock times the difference of the clock
+terms of the best and second-best branch (both weights between 0 and 20, written to the log as
+"weight reconciliation ..., clock ..."). The reliability bins above come from simulated runs whose
+learned weights were 0-0.80 (reconciliation) and 0.10-0.90 (clock); on the plant data sets they were
+0.28/0.03 and 0.35/0.10. They do not hold for runs with other weights, in particular for runs with fewer
+than 10 training examples, which use w = (1, 0): the gap is then the plain difference of
+reconciliation log-probabilities, usually larger than with learned weights below 1. Compare
+``score_gap`` within a run, and between runs only when their weights are similar.
+
 Include at least one outgroup species with genes in most families: families with outgroup genes
 were rooted correctly more often (table 1 below).
 
 **Input.** Gene-tree list, gene-to-species map, species tree (bifurcating). Gene trees may be
 rooted or unrooted; only the unrooted topology and the branch lengths are used (branch lengths only by
-the EBc score; give all trees of a run with lengths or all without).
+the EBc score; give all trees of a run with lengths or all without). A tree without branch lengths is
+read with length 1 on every branch, so its clock term measures node depth, not time; a run that mixes
+trees with and without lengths gets a warning. Without branch lengths EBc roots are less accurate: on
+seven cells of the WGD-simulation confirmation data (763 families rooted by EBc), 0.511 were rooted
+correctly with all lengths removed against 0.780 with lengths; setting the clock weight to 0 gave 0.554
+overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the default.
 
 **Command.**
 
@@ -590,7 +605,10 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
   distance;
 - SRBR = (tip root-to-tip distance - sister root-to-tip distance) / sister root-to-tip distance,
   where the sister distance is that of the sister tip, or the mean over the tips of a sister
-  subtree.
+  subtree. At a polytomy the sisters are all other children of the parent (mean over all their
+  tips); polytomies are not resolved and stay in the written tree. The sister distance is at least
+  0.1 x the mean root-to-tip distance of the tree (a sister at the root would otherwise make any
+  tip look long).
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
 ``--srbr_cutoff``; with ``--lb_mode and`` only when both are. After the flagged tips are removed,
@@ -666,7 +684,8 @@ lineages whose monophyly is well established.
 **Rule (default** ``--method nested`` **).** A gene X of lineage *b* is removed when the rest
 of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain
 only lineage *a* (*a* != *b*), the parent split has support >= ``--support_cutoff`` (splits
-added to resolve polytomies count as unsupported), and the species tree does not place lineage
+added to resolve polytomies count as unsupported; polytomies are resolved in a fixed order of the
+children, by their sorted gene names, so the result does not depend on the input order), and the species tree does not place lineage
 *b* inside lineage *a*. The test is repeated on the pruned tree until nothing changes. A clade
 of two or more genes nested the same way is reported (``removed_flag`` 0) and removed only with
 ``--remove_clusters`` (and only when it is smaller than the host lineage and either displaced
@@ -941,7 +960,10 @@ although its ``S#`` label does. Their sum is independent of the writing order.
 node has a value above 1 the tree is read on a 0-100 scale, otherwise on a 0-1 scale; a tree
 without supports is treated as fully supported. In a tree that has supports, an internal node
 written without a label has an unknown support and fails every cutoff (at the root edge the
-labelled side is used); the number of such nodes is logged. Cutoffs are percentages; a value strictly
+labelled side is used); the number of such nodes is logged. The same holds for an internal node
+whose label is a name (not a number): in a tree with supports its support is unknown; in a tree
+whose internal labels are all names it is treated like any tree without supports (a warning says
+which case applies). Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
 GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule. Every command that reads
 gene trees warns (once per run, with the number of trees) about supports above 100, about values
@@ -1403,8 +1425,11 @@ children with support >= ``--gd_support``; of nested duplication nodes the indep
 innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
 colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
 ``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
-order, explicit A/B/D chromosome suffixes shared by both genomes (support from at least 60 % of donor
-chromosomes; disjoint suffixes such as 1S vs 1A/1B are treated like names without suffixes),
+order, explicit A/B/D chromosome suffixes shared by both genomes (speciation anchors on the
+same-suffix chromosome for at least 60 % of donor chromosomes, and no other suffix group with at least
+1.15 times the same-suffix anchor density, the margin a density-based mapping needs over its
+runner-up; otherwise every pair is ``ambiguous`` and a warning is logged; disjoint suffixes such as
+1S vs 1A/1B are treated like names without suffixes),
 numeric ``N -> kN`` chromosome numbering (whole-genome offsets), and otherwise normalized anchor
 coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
 unmatched is ``homeologous`` only to the species-A chromosome with the most shared anchors, if
@@ -1413,7 +1438,8 @@ partners of a translocation) is ``ambiguous`` and keeps its raw colour.
 
 **Input.** Gene-tree list (rooted), gene-to-species map, species tree, and for each of the two
 species a gene position table (6 columns, WGDI style) and a chromosome table (WGDI lens); see
-:doc:`input_files`.
+:doc:`input_files`. An unrooted gene tree (root with more than two children) is skipped (category
+``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter.
 
 .. code-block:: bash
 
@@ -1510,9 +1536,13 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   17 columns: ``<A>_gene``, ``<B>_gene``, ``<A>_chr``, ``<B>_chr``, ``<A>_start``, ``<A>_end``,
   ``<B>_start``, ``<B>_end``, ``Raw_pair_color``, ``Pair_color``, ``Projection_type``
   (``primary``, ``homeologous``, ``ambiguous`` or ``.``), ``Pair_type`` (``Orthologs`` for red,
-  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (``B_to_A`` / ``A_to_B``
-  only for signal-colour pairs inside a ``Gene_conversion_zone`` of a primary / homeologous
-  projection; ``.`` for every other pair, including single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
+  ``Paralogs`` for blue raw pairs), ``Homeologous_exchange_direction`` (``<other>_to_<A>`` /
+  ``<A>_to_<other>`` only for signal-colour pairs inside a ``Gene_conversion_zone`` of a primary /
+  homeologous projection, the subgenomes named by their parents: ``<A>`` the species-A-derived one,
+  ``<other>`` the second name of ``--parental_sps`` when it lists species A and one other species,
+  otherwise the word ``other``; e.g. ``ari_to_ard``. These names are unrelated to the A/B letters of
+  ``<B>_subgenome``, which follow the sorted parental names. ``.`` for every other pair, including
+  single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
 - ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured
@@ -1531,7 +1561,11 @@ blue on a primary projection, red on a homeologous one) of at least ``--min_conv
 background-colour pairs of the same chain on both sides (a run near a species-B chromosome end
 needs background on the inner side only). No significance test is made. The zones are
 candidates for follow-up (read coverage, SNP evidence), not detected conversions; see Tested
-limits.
+limits. Zones and directions assume that both parents are in the gene tree: without the other
+parent, the loss of a species-A-derived copy and an exchange in either direction all give red
+pairs on the homeologous projection (false zones, reversed directions). With ``--parental_sps``
+the pairs of a gene tree that lacks a parental species are written and drawn but not scanned;
+without it a warning is logged and every pair is scanned.
 
 **Microsynteny plot of one region.** ``--micro_region`` draws the species-A region on top, the
 species-B region in the middle and the optional second parent below. Genes are boxes coloured by
@@ -1608,9 +1642,12 @@ trees:
 
 - Only gene trees that contain every parental species are used; in other trees no gene of the
   polyploid is assigned.
-- From the gene, the walk goes up the tree, skipping duplication nodes and nodes added only to
-  resolve a polytomy (so a polytomy holding the gene and both parents gives no call, whatever the
-  input order). At each speciation node the sister clade is inspected: no parental gene, continue
+- From the gene, the walk goes up the input tree, skipping duplication nodes and nodes added only
+  to resolve a polytomy. A node is a speciation node for the gene when the clade holding the gene
+  shares no species with the rest of the node; at an input polytomy this is decided on all its
+  members, so the result does not depend on the input order (a polytomy holding the gene and both
+  parents gives no call; one holding the gene and genes of one parent gives that parent). At each
+  speciation node the sister clade is inspected: no parental gene, continue
   upwards; exactly one parental species (non-parental species are ignored), assign that parent's
   label; two or more parental species, no call. Reaching the root gives no call.
 - Parental genes met at duplication nodes are not used, so an exchanged copy that branches just

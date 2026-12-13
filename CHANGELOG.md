@@ -17,6 +17,83 @@
   `skipped_trees.tsv` (`unrooted_gene_tree`), like OrthoFilter_LB, OrthoFilter_Mono and GD_Detector.
   Before, such a tree was read with its root wherever the file put it, so its duplications, GD types
   and outgroup genes depended on how the tree was written.
+- **Phylo_Rooter: support of the former root edge (Duet R3-01).** When the input root is removed, the
+  two root branches become one edge. Its support was `max` of the two root children, which depended on
+  their order when one of them had no label (unknown support): `((A,B)95,(C,D));` gave an unknown
+  support, `((C,D),(A,B)95);` gave 95. The labelled value is now used in both orders (the same rule
+  as the root-edge support elsewhere); with two labels the larger one, with none it stays unknown.
+- **Synteny files with numeric gene IDs (Ortho_Retriever `--input_synteny_blocks`, HaploFinder
+  `--micro_synteny`; Duet R3-03).** A row `101 205 0.9` was read as a WGDI row (column 2 an
+  integer), giving the pair 101-0.9. A row is now WGDI only when column 2 is an integer and column 3
+  is not a number. Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
+  `--input_imap` (directory input: checked when a file is indexed).
+- **Double quotes in two-column files (Duet R3-05).** The input checks keep a double quote as part of
+  a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
+  stopped with a parser error on an unbalanced quote after the checks had passed. Both now keep
+  quotes as text (`read_and_return_dict`: `quoting=csv.QUOTE_NONE`).
+- **HaploFinder skips unrooted gene trees (Duet R3-10).** A gene tree whose root has three or more
+  children had its root polytomy resolved arbitrarily, which decided the duplication and speciation
+  nodes at the root. Such trees are now skipped (`unrooted_gene_tree` in `skipped_trees.tsv`), as in
+  OrthoFilter_LB and OrthoFilter_Mono.
+- **HaploFinder: families without the other parent are not scanned for exchange zones (Duet R3-09).**
+  Without the other parent in a gene tree, the loss of a species_a-derived copy and an exchange in
+  either direction all give speciation (red) pairs on the homeologous projection, i.e. the signal of
+  a species_a -> other exchange. In a toy allotetraploid with the other parent removed, HaploFinder
+  reported three zones (one from fractionation, one with the reversed direction) instead of one.
+  With `--parental_sps`, pairs of a gene tree that lacks a parental species are now written and drawn
+  but left out of the zone scan (and get no direction); without `--parental_sps` a warning says that
+  zones and directions assume both parents in every tree. Example 17 (no `--parental_sps`) is unchanged.
+- **HaploFinder subgenome labels at polytomies (Duet R3-12).** The walk took the speciation /
+  duplication label of an input polytomy from ete3's arbitrary resolution of it, so `(H_1,A_1,A_2)`
+  inside the A clade gave H_1 the label A, B or no call depending on the child order (2 of 6 orders
+  right). A node is now a speciation node for the gene when the gene's clade on the input tree shares
+  no species with the rest of the node, the same as the species-overlap rule on binary nodes; all
+  child orders give A. Binary trees are unchanged.
+- **HaploFinder: shared chromosome suffixes no longer override contrary anchor density (Duet R3-13).**
+  With suffixes such as 1A/1B in both genomes, one speciation pair on 1A x 1A was enough for the
+  suffix rule, because every same-suffix chromosome pair with only duplication anchors counted towards
+  the 60 % donor coverage; in a toy whose speciation anchors all said donor nA ~ target nB it
+  recoloured 200 of 201 pairs. Donors now count only with speciation anchors on their same-suffix
+  target, and when another suffix group has at least 1.15 times the same-suffix density (the margin a
+  density-based mapping needs) all pairs are `ambiguous` with a warning.
+- **OrthoFilter_LB / OrthoFilter_Mono at polytomies (Duet R3-04).** Both resolved polytomies in the
+  order of the input file, so the removed genes depended on that order (toy: 2 of 6 orders removed a
+  gene; folder 77: 1 of 100 and 1 of 203 real trees after collapsing supports < 50, none for
+  binary trees). OrthoFilter_LB no longer resolves polytomies: SRBR compares a tip with all other
+  children of its parent, and polytomies stay in the written tree. OrthoFilter_Mono resolves them
+  after sorting the children by their gene names (reproducible; not more accurate). Binary trees are
+  unchanged.
+- **HaploFinder `Homeologous_exchange_direction` names the parents (Duet R3-11).** The values were
+  `B_to_A` / `A_to_B` with A = the species_a-derived subgenome, while the A/B letters of
+  `<species_b>_subgenome` follow the sorted parental names, so the two columns of one row could use
+  A for different parents. The direction is now `<from>_to_<to>` with species_a for its subgenome and,
+  for the other one, the second name of `--parental_sps` (when it lists species_a and one other
+  species) or `other`: e.g. `ari_to_ard` (was `B_to_A`) and `ard_to_ari` (was `A_to_B`). The header
+  comment of `haplofinder_output.tsv` says so (example 17: only this comment line changed).
+- **OrthoFilter_LB: SRBR when the sister sits at the root (Duet R3-02).** The SRBR denominator (the
+  sister's root-to-tip distance) now has a floor of 0.1 x the tree's mean root-to-tip distance. A
+  sister at almost zero distance from the root gave an ordinary tip SRBR 25,000, and a sister at
+  exactly zero skipped the tip altogether (RRBR included). The floor changed none of 57 removals in
+  303 real trees (folder 77); the mean itself as the floor would have switched SRBR off for every
+  sister shallower than average (10 of the 57). A tip next to a zero-length sister is still removed
+  when its root-to-tip distance exceeds 0.35 x the mean (SRBR >= 2.5 against the floor).
+- **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths (Duet R3-08).**
+  ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
+  weights are learned from the whole run. The weights are unchanged; the accuracy without branch
+  lengths is now documented (0.511 vs 0.780 with lengths on 763 EBc-rooted simulated families).
+
+### Documentation
+- **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
+  learned in the run (0-20, logged). The reliability thresholds (0.5, 2, 5) come from simulated runs
+  with learned weights 0-0.80 (reconciliation) and 0.10-0.90 (clock) and do not hold for other
+  weights, e.g. w = (1, 0) in runs with fewer than 10 training examples (README, docs/analyze.rst,
+  docs/limitations.rst).
+- **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
+  name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
+  supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it
+  passed every cutoff. Its support is now unknown (it never passes a cutoff), like an internal node
+  without a label, and the warning says so. A tree without any numeric support keeps the rule for
+  trees without supports (every node passes). A name on the root is not counted.
 
 ## 1.1.0
 
