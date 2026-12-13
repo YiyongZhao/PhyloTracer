@@ -118,6 +118,23 @@ def test_hybrid_tracer_handler_passes_detection_options(monkeypatch, tmp_path):
             seen["dup_species_num"], seen["deepvar"]) == (70, 20, 0.25, 1, 3)
 
 
+def test_hyde_main_passes_detection_options(monkeypatch):
+    import phylotracer.Hybrid_Tracer as ht
+
+    class Stop(Exception):
+        pass
+
+    def stub(*args, **kw):
+        raise Stop(kw)
+
+    monkeypatch.setattr(ht, "get_gd_count_dic_and_gd_type_dic", stub)
+    with pytest.raises(Stop) as stop:
+        ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {}, gd_support=70, subclade_support=20,
+                     dup_species_num=1, dup_species_proportion=0.25, deepvar=3)
+    assert stop.value.args[0] == dict(gd_support=70, subclade_support=20, dup_species_num=1,
+                                      dup_species_proportion=0.25, deepvar=3)
+
+
 def test_allopolyploid_gd_gives_no_matrix_column_with_both_parents():
     """Even when the allopolyploid duplication is detected, process_one_gd makes one column per
     single-copy child clade, so P1 and P2 never share a column; such columns lack a species of the
