@@ -209,3 +209,66 @@ def test_suffix_projection_counts_only_donors_with_speciation_anchors():
             raw[f"a{k}:b{k}"] = "red" if c == 1 else "blue"
     _, projection = infer_projection_color_map(raw, g1, g2, lens_1, lens_2)
     assert set(projection.values()) == {"ambiguous"}
+
+
+# --- R3-04: OrthoFilter_LB / OrthoFilter_Mono results do not depend on the polytomy child order -----
+# LB: A1 (root-to-tip 0.40) in the polytomy (A1, A2, A3); its sisters are A2 (0.10) and A3 (0.25).
+# Before the fix ete3 resolved the polytomy in input order and SRBR compared A1 with A2 alone in 2 of
+# 6 orders (SRBR 3.0, removed). Now the sister set is all other children (mean 0.175, SRBR 1.29).
+# Mono (nested): B0 in the polytomy (B0, T1, T2) inside the T lineage: removed in 2 of 6 orders.
+
+import re  # noqa: E402
+
+from ete3 import Tree  # noqa: E402
+
+
+def _filter_runs(tmp_path, command, trees, *extra):
+    genes = sorted({g.split(":")[0] for nwk in trees for g in re.findall(r"[A-Z]\d*_g:[\d.]+", nwk)})
+    (tmp_path / "imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in genes))
+    (tmp_path / "taxa").write_text("".join(f"{g}\t{g[0]}\n" for g in genes))
+    with open(tmp_path / "gf.txt", "w") as gf:
+        for k, nwk in enumerate(trees):
+            (tmp_path / f"t{k}.nwk").write_text(nwk + "\n")
+            gf.write(f"t{k}\t{tmp_path / f't{k}.nwk'}\n")
+    p = subprocess.run([sys.executable, "-m", "phylotracer.Phylo_Tracer", command, "--input_GF_list", "gf.txt",
+                        "--input_imap", "imap", "--output_dir", "out", *extra],
+                       cwd=tmp_path, env=dict(os.environ, PYTHONPATH=REPO, PYTHONHASHSEED="0",
+                                              QT_QPA_PLATFORM="offscreen"),
+                       capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    deleted = []
+    for k in range(len(trees)):
+        rows = [ln.split("\t") for ln in open(tmp_path / "out" / "delete_gene" / f"t{k}.delete_gene.tsv")]
+        if command == "OrthoFilter_LB":
+            deleted.append(sorted(r[1] for r in rows if r[0] != "tre_ID"))
+        else:
+            deleted.append(sorted(r[9].strip() for r in rows[1:] if r[8] == "1"))
+    return deleted
+
+
+LB_POLYTOMY = "(({p})50:0.05,((B1_g:0.1,B2_g:0.1)100:0.05,(C1_g:0.1,C2_g:0.1)100:0.05)100:0.05);"
+MONO_POLYTOMY = ("((((({p})100:0.1,T3_g:0.1)100:0.1,T4_g:0.1)100:0.1,(B1_g:0.1,B2_g:0.1)100:0.1)100:0.1,"
+                 "O_g:0.1);")
+
+
+def test_lb_delete_set_is_the_same_for_every_polytomy_child_order(tmp_path):
+    trees = [LB_POLYTOMY.format(p=",".join(order))
+             for order in itertools.permutations(["A1_g:0.35", "A2_g:0.05", "A3_g:0.20"])]
+    assert _filter_runs(tmp_path, "OrthoFilter_LB", trees) == [[]] * 6
+
+
+def test_mono_delete_set_is_the_same_for_every_polytomy_child_order(tmp_path):
+    trees = [MONO_POLYTOMY.format(p=",".join(order))
+             for order in itertools.permutations(["B0_g:0.1", "T1_g:0.1", "T2_g:0.1"])]
+    (tmp_path / "sptree.nwk").write_text("(((((T1,T2),T3),T4),((B0,B1),B2)),O);\n")
+    deleted = _filter_runs(tmp_path, "OrthoFilter_Mono", trees, "--input_taxa", "taxa",
+                           "--input_sps_tree", "sptree.nwk")
+    assert len({tuple(d) for d in deleted}) == 1, deleted
+
+
+
+def test_lb_writes_a_polytomy_as_a_polytomy(tmp_path):
+    # R3-36: the resolved polytomy was written as 0-length bifurcations; it is no longer resolved
+    _filter_runs(tmp_path, "OrthoFilter_LB", [LB_POLYTOMY.format(p="A1_g:0.35,A2_g:0.05,A3_g:0.20")])
+    out = Tree(open(tmp_path / "out" / "pruned_tree" / "t0.nwk").read().strip())
+    assert sorted(len(n.children) for n in out.traverse() if not n.is_leaf()) == [2, 2, 2, 2, 3]

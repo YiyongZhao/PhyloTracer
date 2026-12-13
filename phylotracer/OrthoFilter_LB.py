@@ -260,6 +260,22 @@ def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
 # Section 3: Long Branch Pruning Logic (Core)
 # ======================================================
 
+def _sister_root_to_tip(tree: object, sisters: list) -> float:
+    """Mean root-to-tip distance of the leaves of all sisters of a leaf.
+
+    The sisters are all other children of the leaf's parent: at a polytomy every
+    other child, not one picked by an arbitrary resolution (Duet R3-04).
+    """
+    if len(sisters) == 1:
+        sister = sisters[0]
+        if sister.is_leaf():
+            return tree.get_distance(sister)
+        # subtract sister.dist to avoid double-counting
+        return get_average_node_length(sister) + tree.get_distance(sister) - sister.dist
+    leaves = [leaf for sister in sisters for leaf in sister]
+    return sum(tree.get_distance(leaf) for leaf in leaves) / len(leaves)
+
+
 def remove_long_branches(
     tree: object,
     rrbr_cutoff: float,
@@ -320,11 +336,7 @@ def remove_long_branches(
                 tip_root_distance - avg_tip_root_distance
             ) / avg_tip_root_distance
 
-            sister = sisters[0]
-            if sister.is_leaf():
-                sister_avg = pruned_tree.get_distance(sister)
-            else:
-                sister_avg = get_average_node_length(sister) + pruned_tree.get_distance(sister) - sister.dist  # subtract sister.dist to avoid double-counting
+            sister_avg = _sister_root_to_tip(pruned_tree, sisters)
 
             # SRBR is also defined on root-to-tip distances.
             if sister_avg < 1e-10:
@@ -468,8 +480,8 @@ def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
     tree = read_tree(tree_path)
     if skip_if_unrooted(tree, tree_id, tree_path, "OrthoFilter_LB"):
         return
+    # Polytomies are kept: SRBR compares a leaf with all its sisters (Duet R3-04).
     tree.ladderize()
-    tree.resolve_polytomy(recursive=True)
     tree.sort_descendants("support")
 
     tree = rename_input_tre(tree, context["gene2renamed"])

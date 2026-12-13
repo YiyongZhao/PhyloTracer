@@ -42,6 +42,13 @@
   recoloured 200 of 201 pairs. Donors now count only with speciation anchors on their same-suffix
   target, and when another suffix group has at least 1.15 times the same-suffix density (the margin a
   density-based mapping needs) all pairs are `ambiguous` with a warning.
+- **OrthoFilter_LB / OrthoFilter_Mono at polytomies (Duet R3-04).** Both resolved polytomies in the
+  order of the input file, so the removed genes depended on that order (toy: 2 of 6 orders removed a
+  gene; folder 77: 1 of 100 and 1 of 203 real trees after collapsing supports < 50, none for
+  binary trees). OrthoFilter_LB no longer resolves polytomies: SRBR compares a tip with all other
+  children of its parent, and polytomies stay in the written tree. OrthoFilter_Mono resolves them
+  after sorting the children by their gene names (reproducible; not more accurate). Binary trees are
+  unchanged.
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights

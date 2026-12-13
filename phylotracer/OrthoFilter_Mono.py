@@ -1068,6 +1068,11 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
     if skip_if_unrooted(t0, tre_ID, tre_path, "OrthoFilter_Mono"):
         return False
     t0.ladderize()
+    # Polytomies are resolved in a canonical child order (by sorted leaf names), so the
+    # result does not depend on the order of the children in the input file (Duet R3-04).
+    for node in t0.traverse():
+        if len(node.children) > 2:
+            node.children.sort(key=lambda child: sorted(child.get_leaf_names()))
     t0.resolve_polytomy(recursive=True)
     t0.sort_descendants("support")
 

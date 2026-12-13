@@ -600,7 +600,8 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
   distance;
 - SRBR = (tip root-to-tip distance - sister root-to-tip distance) / sister root-to-tip distance,
   where the sister distance is that of the sister tip, or the mean over the tips of a sister
-  subtree.
+  subtree. At a polytomy the sisters are all other children of the parent (mean over all their
+  tips); polytomies are not resolved and stay in the written tree.
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
 ``--srbr_cutoff``; with ``--lb_mode and`` only when both are. After the flagged tips are removed,
@@ -676,7 +677,8 @@ lineages whose monophyly is well established.
 **Rule (default** ``--method nested`` **).** A gene X of lineage *b* is removed when the rest
 of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain
 only lineage *a* (*a* != *b*), the parent split has support >= ``--support_cutoff`` (splits
-added to resolve polytomies count as unsupported), and the species tree does not place lineage
+added to resolve polytomies count as unsupported; polytomies are resolved in a fixed order of the
+children, by their sorted gene names, so the result does not depend on the input order), and the species tree does not place lineage
 *b* inside lineage *a*. The test is repeated on the pruned tree until nothing changes. A clade
 of two or more genes nested the same way is reported (``removed_flag`` 0) and removed only with
 ``--remove_clusters`` (and only when it is smaller than the host lineage and either displaced
