@@ -941,7 +941,10 @@ although its ``S#`` label does. Their sum is independent of the writing order.
 node has a value above 1 the tree is read on a 0-100 scale, otherwise on a 0-1 scale; a tree
 without supports is treated as fully supported. In a tree that has supports, an internal node
 written without a label has an unknown support and fails every cutoff (at the root edge the
-labelled side is used); the number of such nodes is logged. Cutoffs are percentages; a value strictly
+labelled side is used); the number of such nodes is logged. The same holds for an internal node
+whose label is a name (not a number): in a tree with supports its support is unknown; in a tree
+whose internal labels are all names it is treated like any tree without supports (a warning says
+which case applies). Cutoffs are percentages; a value strictly
 between 0 and 1 is a fraction. The support of a GD at the root is that of the rooted edge.
 GD_Loss_Tracker, Tree_Visualizer and Hybrid_Tracer use the same rule. Every command that reads
 gene trees warns (once per run, with the number of trees) about supports above 100, about values

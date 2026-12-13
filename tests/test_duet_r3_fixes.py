@@ -114,3 +114,58 @@ def test_mapping_reader_keeps_quotes_like_the_input_checks(tmp_path, text):
     path.write_text(text)
     expected = {key: value for _, key, value in read_two_columns(str(path), "--input_GF_list", "test")}
     assert read_and_return_dict(str(path)) == expected
+
+
+# --- R3-06: named internal nodes in a tree with supports have an unknown support -------------------
+
+from phylotracer import infer_support_scale, read_phylo_tree, support_passes  # noqa: E402
+
+
+def _named_warning(caplog):
+    return [r.getMessage() for r in caplog.records if "non-numeric names" in r.getMessage()]
+
+
+@pytest.mark.parametrize("reader", [read_tree, read_phylo_tree])
+def test_named_node_in_a_tree_with_supports_never_passes_a_cutoff(tmp_path, caplog, reader):
+    # 0-100 scale: ete3's default 1.0 was 1 %, so the node failed every cutoff above 1 while the
+    # warning said it counted as fully supported
+    path = tmp_path / "t.nwk"
+    path.write_text("(((A:1,B:1)cladeX:1,C:1)95:1,(D:1,E:1)90:1);\n")
+    caplog.set_level(logging.WARNING)
+    tree = reader(str(path))
+    node = tree.search_nodes(name="cladeX")[0]
+    assert math.isnan(node.support)
+    assert not support_passes(node, 0, infer_support_scale(tree))
+    msgs = _named_warning(caplog)
+    assert len(msgs) == 1 and "unknown" in msgs[0] and "fully supported" not in msgs[0]
+
+
+def test_named_node_in_a_tree_on_the_0_1_scale_is_unknown_too(tmp_path):
+    path = tmp_path / "t.nwk"
+    path.write_text("(((A:1,B:1)cladeX:1,C:1)0.95:1,(D:1,E:1)0.9:1);\n")
+    tree = read_tree(str(path))
+    node = tree.search_nodes(name="cladeX")[0]
+    assert math.isnan(node.support) and not support_passes(node, 0.5, infer_support_scale(tree))
+
+
+def test_tree_whose_internal_nodes_are_all_named_keeps_the_no_support_rule(tmp_path, caplog):
+    # no support value anywhere: like a tree without labels, every node keeps ete3's 1.0 and passes
+    path = tmp_path / "t.nwk"
+    path.write_text("(((A:1,B:1)x:1,C:1)y:1,(D:1,E:1)z:1);\n")
+    caplog.set_level(logging.WARNING)
+    tree = read_tree(str(path))
+    scale = infer_support_scale(tree)
+    for name in "xyz":
+        node = tree.search_nodes(name=name)[0]
+        assert node.support == 1.0 and support_passes(node, 95, scale)
+    msgs = _named_warning(caplog)
+    assert len(msgs) == 1 and "no support values" in msgs[0]
+
+
+def test_named_root_label_is_not_counted(tmp_path, caplog):
+    path = tmp_path / "t.nwk"
+    path.write_text("(((A:1,B:1)90:1,C:1)95:1,(D:1,E:1)90:1)rootname;\n")
+    caplog.set_level(logging.WARNING)
+    tree = read_tree(str(path))
+    assert not _named_warning(caplog)
+    assert [n.support for n in tree.traverse("postorder") if not n.is_leaf() and not n.is_root()] == [90, 95, 90]

@@ -437,11 +437,18 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
     """Interpret internal labels after a format-1 fallback read.
 
     Labels such as ``88.5/95`` (IQ-TREE SH-aLRT/UFBoot) become ``support`` =
-    first value, with a warning. Other non-numeric labels are kept as node names
-    and a warning states that support values are unavailable (ete3 then holds
-    its default 1.0, which the per-tree support scale reads as fully supported).
+    first value, with a warning. Other non-numeric labels are kept as node names.
+    In a tree where another non-root internal node has a numeric support, a named
+    node has no support value: its support is unknown (NaN, as for an unlabelled
+    node, see ``mark_missing_supports``) and never passes a cutoff. ete3's default
+    1.0 read as 1 % on a 0-100 scale, so such a node failed every cutoff while the
+    warning said it counted as fully supported (Duet R3-06). A tree without any
+    numeric support keeps ete3's default 1.0 on every node, like every tree
+    without support values. The root label is not used.
     """
-    multi = named = 0
+    multi = 0
+    named_nodes = []
+    has_support = False
     number = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
     for node in tree.traverse():
         if node.is_leaf() or not node.name:
@@ -452,22 +459,31 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
         if number.match(label):
             node.support = float(label)            # plain numeric label
             node.name = ""
+            has_support = has_support or not node.is_root()
         elif len(fields) > 1 and values and all(number.match(f) or f == "" for f in fields):
             node.support = float(values[0])        # e.g. 88.5/95 or /95: first available value
             node.name = ""
             multi += 1
-        else:
-            named += 1
+            has_support = has_support or not node.is_root()
+        elif not node.is_root():
+            named_nodes.append(node)
+    named = len(named_nodes)
+    if has_support:
+        for node in named_nodes:
+            node.support = float("nan")
     src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
     if multi:
         logging.warning(
             "%s: %d internal labels hold several support values (e.g. SH-aLRT/UFBoot); "
             "the first value is used as node support.", src, multi)
-    if named:
+    if named and has_support:
         logging.warning(
-            "%s: %d internal nodes carry non-numeric names; they have no support value and "
-            "count as fully supported (ete3 default 1.0), so support cutoffs keep them.",
-            src, named)
+            "%s: %d internal nodes carry non-numeric names and no support value; their support "
+            "is unknown and never passes a support cutoff.", src, named)
+    elif named:
+        logging.warning(
+            "%s: %d internal nodes carry non-numeric names and the tree has no support values; "
+            "as in every tree without support values, support cutoffs keep all nodes.", src, named)
 
 
 def _newick_text(tree_path) -> Optional[str]:
@@ -497,8 +513,8 @@ def mark_missing_supports(tree, tree_path) -> int:
     trees in which at least one non-root internal node has a numeric support are
     changed; a tree without any support value keeps ete3's default 1.0 on every
     node (and every support cutoff keeps its nodes), as before. Named nodes (a
-    non-numeric label) keep their documented behaviour (see
-    ``_apply_internal_label_supports``). The root label is never used.
+    non-numeric label) are handled by ``_apply_internal_label_supports`` (unknown
+    support in a tree with supports). The root label is never used.
 
     Returns the number of non-root internal nodes set to NaN.
     """

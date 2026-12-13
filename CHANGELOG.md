@@ -17,6 +17,12 @@
   a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
   stopped with a parser error on an unbalanced quote after the checks had passed. Both now keep
   quotes as text (`read_and_return_dict`: `quoting=csv.QUOTE_NONE`).
+- **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
+  name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
+  supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it
+  passed every cutoff. Its support is now unknown (it never passes a cutoff), like an internal node
+  without a label, and the warning says so. A tree without any numeric support keeps the rule for
+  trees without supports (every node passes). A name on the root is not counted.
 
 ## 1.1.0
 
