@@ -380,3 +380,21 @@ def test_r3_32_structurally_unusable_families_are_skipped_trees(tmp_path, monkey
     assert all(r["stage"] == "Hybrid_Event" for r in rows.values())
     fams = (tmp_path / "out" / "hybrid_event_families.tsv").read_text()
     assert "FEW\tcopy number" in fams and sorted(he_stub["families"]) == ["F1", "F2", "F3"]
+
+
+# ---------------------------------------------------------------- R3-33: --subgenome_labels lines that are ignored
+
+def test_r3_33_labels_of_other_species_and_unknown_genes_are_warned(tmp_path, caplog):
+    import logging
+
+    from phylotracer import Hybrid_Event as he
+
+    (tmp_path / "labels.tsv").write_text("H_a1\tsubA\nH_b1\tsubB\nP_a1\tsubA\nX_9\tsubB\nZ_1\tsubA\n")
+    gene2sp = {"H_a1": "H", "H_b1": "H", "P_a1": "P"}
+    with caplog.at_level(logging.WARNING):
+        labels, values = he._read_labels(str(tmp_path / "labels.tsv"), "H", gene2sp)
+    assert labels == {"H_a1": "A", "H_b1": "B"} and values == ["subA", "subB"]
+    msgs = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    # was silent
+    assert len(msgs) == 1 and "3 of 5 listed genes are ignored: 1 are genes of other species" in msgs[0]
+    assert "2 are not in --input_imap" in msgs[0]

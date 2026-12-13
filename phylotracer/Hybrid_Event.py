@@ -437,6 +437,15 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
 def _read_labels(path, hybrid, gene2sp):
     rows = read_two_column_map(path, "--subgenome_labels", "gene_id<TAB>subgenome_label", "gene", "label")
     raw = {g: lab for g, lab in rows.items() if gene2sp.get(g) == hybrid}
+    unknown = sorted(g for g in rows if g not in gene2sp)
+    other = sorted(g for g in rows if g in gene2sp and gene2sp[g] != hybrid)
+    if unknown or other:
+        # these lines were ignored without a message (Duet R3-33)
+        logger.warning(
+            "--subgenome_labels: %d of %d listed genes are ignored: %d are genes of other species than %s "
+            "(e.g. %s) and %d are not in --input_imap (e.g. %s). Only genes of --hybrid carry labels.",
+            len(unknown) + len(other), len(rows), len(other), hybrid, ", ".join(other[:3]) or "-",
+            len(unknown), ", ".join(unknown[:3]) or "-")
     values = sorted(set(raw.values()))
     if len(values) != 2:
         raise InputError(
