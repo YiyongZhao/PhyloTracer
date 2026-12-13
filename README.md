@@ -1031,7 +1031,6 @@ Output files:
       split_assignment.tsv        Per-gene subgenome assignments (gene_id, subgenome, chromosome)
       split_subgenome_<label>.fasta  FASTA sequences of each subgenome label (A, B, ...); genes
                                    without a call or with conflicting labels are not written
-                                   (split_subgenome_unknown.fasta is written empty)
       split_summary.txt           Partitioning statistics
 
     When --micro_region is provided, additionally:

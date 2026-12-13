@@ -457,7 +457,7 @@ def test_split_from_the_table_when_no_assignments_are_given(tmp_path):
     rows = (tmp_path / "o" / "split_assignment.tsv").read_text().splitlines()
     assert rows == ["gene_id\tsubgenome\tchromosome", "h1\tA\tchr01", "h2\tB\tchr03"]
     assert set(read_fasta(str(tmp_path / "o" / "split_subgenome_A.fasta"))) == {"h1"}
-    assert os.path.getsize(tmp_path / "o" / "split_subgenome_unknown.fasta") == 0
+    assert not (tmp_path / "o" / "split_subgenome_unknown.fasta").exists()
 
 
 def test_label_rule_is_stated_as_sorted_names_in_help_and_readme():

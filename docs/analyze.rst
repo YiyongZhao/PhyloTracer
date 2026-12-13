@@ -1499,7 +1499,7 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).
 - With ``--input_fasta``: ``split_assignment.tsv`` (``gene_id``, ``subgenome``, ``chromosome`` for
   every FASTA gene with a label), ``split_subgenome_<label>.fasta`` per label (genes without a call or
-  with conflicting labels are not written; ``split_subgenome_unknown.fasta`` is written empty) and
+  with conflicting labels are not written, so there is no ``split_subgenome_unknown.fasta``) and
   ``split_summary.txt`` (counts).
 
 **Candidate conversion-like zones.** For each chromosome pair with a confident projection and at

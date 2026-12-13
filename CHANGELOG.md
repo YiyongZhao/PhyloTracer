@@ -150,6 +150,8 @@ Behaviour changes users must know:
 - Command names `MulRF_Distance` and `SpeciesCluster_Distance` (use `Tree_Comparator`).
 - HaploFinder `--cluster_file`, `--n_permutations`, `--p_threshold` (they had no effect).
 - GD_Loss_Tracker `--parsimony_min_support_ratio` (always 1; now an error).
+- HaploFinder `split_subgenome_unknown.fasta` (it was always empty; genes without a call are listed by
+  count in `split_summary.txt`).
 - `example_data/run_command.ipynb` / `.html` (stale; use `example_data/run_all_examples.sh`), the copy
   of `install_packages.sh` inside the package.
 

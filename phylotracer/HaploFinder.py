@@ -2269,6 +2269,8 @@ def split_sequences(
             )
 
     for lbl, seqs in split_buckets.items():
+        if lbl == "unknown":
+            continue  # genes without a call are never written; no always-empty FASTA
         safe_lbl = lbl.replace("/", "_")
         write_fasta(seqs, os.path.join(output_dir, f"split_subgenome_{safe_lbl}.fasta"))
 
