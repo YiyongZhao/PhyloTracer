@@ -60,6 +60,7 @@ EXPECTED_SKIP_CATEGORIES = (
     "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
     "not_single_copy",              # TreeTopology_Summarizer needs one gene per species
     "single_species",               # one species: no topology (TreeTopology_Summarizer), one gene: no orthologs (Ortho_Retriever)
+    "unary_node_in_gene_tree",      # HaploFinder: a node with a single child
 )
 SKIP_ERRORS_OPTION = "--skip_trees_with_errors"
 

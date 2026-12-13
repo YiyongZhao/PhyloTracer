@@ -77,6 +77,9 @@ Filters
 - OrthoFilter_LB removes gross contaminants only (about 4x the mean root-to-tip distance: 87-100 %
   found); contaminants at 2x (12-26 %) and 10-fold stretched terminal branches (11-45 %) are mostly
   kept. It can remove true long branches of a lone fast-evolving lineage.
+- RRBR <= n - 1 for a tree with n leaves; with the default ``--rrbr_cutoff`` 5, trees with 6 or
+  fewer leaves are filtered by SRBR only (with ``--lb_mode and``, not at all). Other cutoffs were
+  not validated.
 - Both filters measure from the root (root-to-tip ratios; sister and aunt subtrees) and skip
   unrooted trees (``unrooted_gene_tree``). Midpoint rooting is not used instead: on the 100 example
   families it changed the LB removals in 26 families (36 -> 16 genes) compared with the

@@ -12,6 +12,10 @@
   defaults were therefore not changed. Even when detected, the duplication created by an
   allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
 
+### Changed
+- **HaploFinder `split_summary.txt`** no longer has the line `subgenome_unknown=`, which was always 0
+  (genes without a call are counted in `skipped_unassigned`) (Duet R3-28).
+
 ### Fixed
 - **Hybrid_Tracer** skips unrooted gene trees (root with more than two children) and lists them in
   `skipped_trees.tsv` (`unrooted_gene_tree`), like OrthoFilter_LB, OrthoFilter_Mono and GD_Detector.
@@ -24,8 +28,9 @@
   as the root-edge support elsewhere); with two labels the larger one, with none it stays unknown.
 - **Synteny files with numeric gene IDs (Ortho_Retriever `--input_synteny_blocks`, HaploFinder
   `--micro_synteny`; Duet R3-03).** A row `101 205 0.9` was read as a WGDI row (column 2 an
-  integer), giving the pair 101-0.9. A row is now WGDI only when column 2 is an integer and column 3
-  is not a number. Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
+  integer), giving the pair 101-0.9. A row is now read as WGDI only when it has four or more columns
+  with integer columns 2 and 4 (watchdog m3: the first R3-03 rule, column 2 an integer and column 3
+  not a number, read `837463 1 841205 3 1` as the pair 837463-1). Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
   `--input_imap` (directory input: checked when a file is indexed).
 - **Double quotes in two-column files (Duet R3-05).** The input checks keep a double quote as part of
   a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
@@ -81,6 +86,18 @@
   ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
   weights are learned from the whole run. The weights are unchanged; the accuracy without branch
   lengths is now documented (0.511 vs 0.780 with lengths on 763 EBc-rooted simulated families).
+- **HaploFinder: numeric chromosome names without an offset structure (Duet R3-24).** When all
+  chromosome names are numbers but the anchors support no whole-genome offset (subgenomes not
+  numbered N -> N + k*n, e.g. interleaved), every chromosome pair was ambiguous (no recolouring, no
+  exchange-zone scan); the one-to-one anchor-density matching used for other names now decides.
+  Offset systems and example 17 are unchanged.
+- **HaploFinder: gene tree with a node of one child (Duet R3-25).** One such gene tree stopped the
+  whole run (IndexError in ete3's event detection); such trees are skipped and listed in
+  `skipped_trees.tsv` (`unary_node_in_gene_tree`).
+- **HaploFinder: support cutoff 0 (watchdog folder 81 M1).** `--gd_support 0` / `--pair_support 0`
+  rejected clades with an unknown support (NaN >= 0 is False), e.g. an unlabelled old root after
+  re-rooting by another tool; a cutoff of 0 now checks nothing, positive cutoffs still reject unknown
+  supports.
 
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
@@ -94,6 +111,9 @@
   passed every cutoff. Its support is now unknown (it never passes a cutoff), like an internal node
   without a label, and the warning says so. A tree without any numeric support keeps the rule for
   trees without supports (every node passes). A name on the root is not counted.
+- **OrthoFilter_LB: RRBR bound (Duet R3-21).** RRBR is at most n_leaves - 1, so the default
+  `--rrbr_cutoff 5` cannot remove a tip in trees with 6 or fewer leaves; the unvalidated advice to
+  relax the cutoff to 8-10 (or tighten it to 3) was removed from the help text and README.
 
 ## 1.1.0
 

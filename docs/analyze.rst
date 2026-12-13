@@ -611,7 +611,9 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
   tip look long).
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
-``--srbr_cutoff``; with ``--lb_mode and`` only when both are. After the flagged tips are removed,
+``--srbr_cutoff``; with ``--lb_mode and`` only when both are. RRBR <= n - 1 for a tree with n
+leaves; with the default 5, trees with 6 or fewer leaves are filtered by SRBR only (with
+``--lb_mode and``, not at all). After the flagged tips are removed,
 both ratios are computed again on the pruned tree (new mean, new sisters) and the test is repeated
 until no tip is removed. Trees need branch lengths (a tree
 without them is skipped, category ``no_branch_lengths``) and a root: an unrooted tree (root with
@@ -1430,7 +1432,9 @@ same-suffix chromosome for at least 60 % of donor chromosomes, and no other suff
 1.15 times the same-suffix anchor density, the margin a density-based mapping needs over its
 runner-up; otherwise every pair is ``ambiguous`` and a warning is logged; disjoint suffixes such as
 1S vs 1A/1B are treated like names without suffixes),
-numeric ``N -> kN`` chromosome numbering (whole-genome offsets), and otherwise normalized anchor
+numeric ``N -> kN`` chromosome numbering (whole-genome offsets, used when the speciation anchors
+support one offset by the same 1.15 margin and 60 % donor coverage; numeric names whose subgenomes
+are not ``N -> N + k*n``, e.g. interleaved, go to the matching below), and otherwise normalized anchor
 coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
 unmatched is ``homeologous`` only to the species-A chromosome with the most shared anchors, if
 that support is at least 1.15 times the next one; every other chromosome pair (for example the
@@ -1439,7 +1443,9 @@ partners of a translocation) is ``ambiguous`` and keeps its raw colour.
 **Input.** Gene-tree list (rooted), gene-to-species map, species tree, and for each of the two
 species a gene position table (6 columns, WGDI style) and a chromosome table (WGDI lens); see
 :doc:`input_files`. An unrooted gene tree (root with more than two children) is skipped (category
-``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter.
+``unrooted_gene_tree``); root such trees first, for example with Phylo_Rooter. A gene tree with an
+internal node of one child is skipped (``unary_node_in_gene_tree``); Phylo_Rooter output has no such
+nodes.
 
 .. code-block:: bash
 
@@ -1483,10 +1489,12 @@ species a gene position table (6 columns, WGDI style) and a chromosome table (WG
      - Chromosome tables: chromosome, number of genes (WGDI lens).
    * - ``--gd_support NUM``
      - 50
-     - Minimum support of duplication nodes used for blue pairs (0-100).
+     - Minimum support of duplication nodes used for blue pairs (0-100); 0 = no check (unknown
+       supports accepted).
    * - ``--pair_support NUM``
      - 50
-     - Minimum support of speciation nodes used for red pairs (0-100).
+     - Minimum support of speciation nodes used for red pairs (0-100); 0 = no check (unknown
+       supports accepted).
    * - ``--visual_chr_a``, ``--visual_chr_b``
      - all
      - Chromosome list (one per line): draw only these chromosomes. Plotting only; either may be
@@ -1552,7 +1560,8 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
 - With ``--input_fasta``: ``split_assignment.tsv`` (``gene_id``, ``subgenome``, ``chromosome`` for
   every FASTA gene with a label), ``split_subgenome_<label>.fasta`` per label (genes without a call or
   with conflicting labels are not written, so there is no ``split_subgenome_unknown.fasta``) and
-  ``split_summary.txt`` (counts).
+  ``split_summary.txt`` (counts: ``input_fasta_total``, ``assigned_total``, ``skipped_unassigned``
+  (no call, conflicting calls included), ``subgenome_<label>`` per label).
 
 **Candidate conversion-like zones.** For each chromosome pair with a confident projection and at
 least ``--min_conv_pairs`` pairs, pairs are split into collinear chains (consecutive pairs at
