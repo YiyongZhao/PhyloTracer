@@ -360,3 +360,23 @@ def _he_cli(monkeypatch, tmp_path, *extra):
     return run_main(monkeypatch, tmp_path, "Hybrid_Event", "--input_GF_list", "gf.txt", "--input_imap", "imap.txt",
                     "--hybrid", "H", "--parents", "P", "Q", "--outgroup_species", "E", "--root_species", "O",
                     "--output_dir", "out", *extra)
+
+
+# ---------------------------------------------------------------- R3-32: families skipped inside Hybrid_Event
+
+def test_r3_32_structurally_unusable_families_are_skipped_trees(tmp_path, monkeypatch, he_stub):
+    trees = dict(HE_TREES,
+                 POLY="(((H_a5,P_a5,(H_b5,Q_a5)),E_a5),O_a5);",                  # polytomy
+                 NOTMONO="((((H_a6,P_a6),(H_b6,O_b6)),(E_a6,Q_a6)),O_a6);",      # O genes not one clade
+                 NOROOT="(((H_a7,P_a7),(H_b7,Q_a7)),E_a7);",                      # no gene of --root_species
+                 FEW="(((H_a8,P_a8),Q_a8),(E_a8,O_a8));")                         # copy number: not a skip
+    _he_inputs(tmp_path, trees)
+    assert _he_cli(monkeypatch, tmp_path, "--n_boot", "100") == 0
+    rows = {r["tree_id"]: r for r in skipped_rows(tmp_path / "out" / "skipped_trees.tsv")}
+    # was: header only, and "Skipped trees: 0 of 7"
+    assert {k: r["category"] for k, r in rows.items()} == {
+        "POLY": "polytomy_in_gene_tree", "NOTMONO": "root_species_not_monophyletic",
+        "NOROOT": "no_root_species_gene"}
+    assert all(r["stage"] == "Hybrid_Event" for r in rows.values())
+    fams = (tmp_path / "out" / "hybrid_event_families.tsv").read_text()
+    assert "FEW\tcopy number" in fams and sorted(he_stub["families"]) == ["F1", "F2", "F3"]

@@ -57,7 +57,13 @@ from scipy.optimize import minimize
 
 from phylotracer import read_tree
 from phylotracer.hybrid_event_msc import INF, gene_tree_dist, observed, pair, relabel_prune
-from phylotracer.input_checks import InputError, read_gene_to_species, read_two_column_map, read_two_columns
+from phylotracer.input_checks import (
+    InputError,
+    read_gene_to_species,
+    read_two_column_map,
+    read_two_columns,
+    record_skipped_tree,
+)
 
 logger = logging.getLogger("phylotracer.Hybrid_Event")
 
@@ -271,6 +277,25 @@ def _root(tree, gene2sp, root_species):
     return tree, None
 
 
+def skip_category(reason):
+    """``skipped_trees.tsv`` category of a family that cannot be used whatever its copy numbers.
+
+    Families left out by the selection rule (copy number, --max_copies, no labelled pair) are not
+    skipped trees: they are listed in hybrid_event_families.tsv only. Before Duet R3-32 the
+    structural reasons below were not in skipped_trees.tsv and the log said "Skipped 0".
+    The two --root_species categories are expected input problems (exit code 0) but are not yet
+    in input_checks.EXPECTED_SKIP_CATEGORIES: every category listed there must be named in
+    README.md and docs/run_behaviour.rst (test_release_skip_summary); move them there with the docs.
+    """
+    if reason.startswith("unrooted"):
+        return "unrooted_gene_tree"
+    return {
+        "polytomy": "polytomy_in_gene_tree",
+        "no gene of --root_species": "no_root_species_gene",
+        "--root_species genes not monophyletic": "root_species_not_monophyletic",
+    }.get(reason)
+
+
 def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_species=None, labels=None,
                     max_copies=None):
     """(list of repr(topology) of all quintets, None) or ([], reason)."""
@@ -466,6 +491,9 @@ def hybrid_event_main(gf_list, imap, hybrid, parent1, parent2, outgroup, output_
                 no_block += b is None
         else:
             status[fam] = (why, 0)
+            category = skip_category(why)
+            if category is not None:
+                record_skipped_tree(fam, path, "Hybrid_Event", why, category=category)
     if not families:
         reasons = defaultdict(int)
         for why, _ in status.values():
