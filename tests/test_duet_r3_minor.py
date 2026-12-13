@@ -502,3 +502,29 @@ def test_r3_41_haplofinder_reads_fractional_supports_on_their_own_scale():
 
     assert run("0.6") == (2, 1)
     assert run("0.4") == (0, 0)
+
+
+# ---------------------------------------------------------------- R3-42: the sdist ships no partial test suite
+
+def test_r3_42_sdist_has_no_tests(tmp_path, monkeypatch):
+    import shutil
+    import tarfile
+
+    build_meta = pytest.importorskip("setuptools.build_meta")
+    from _release_helpers import REPO
+
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in ("pyproject.toml", "MANIFEST.in", "README.md", "LICENSE"):
+        if os.path.exists(os.path.join(REPO, name)):
+            shutil.copy(os.path.join(REPO, name), src / name)
+    shutil.copytree(os.path.join(REPO, "phylotracer"), src / "phylotracer",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(os.path.join(REPO, "tests"), src / "tests", ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.chdir(src)
+    name = build_meta.build_sdist(str(tmp_path / "dist"))
+    with tarfile.open(tmp_path / "dist" / name) as tar:
+        members = tar.getnames()
+    assert any("/phylotracer/__init__.py" in m for m in members)
+    # was: 111 tests/test_*.py without conftest.py, helpers or data (677 collected, 49 errors)
+    assert not [m for m in members if "/tests/" in m]

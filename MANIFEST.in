@@ -1,0 +1,4 @@
+# The source distribution holds the package only. setuptools adds tests/test*.py by default, but
+# not tests/conftest.py, the helper modules or tests/data, so the shipped tests could not run
+# (Duet R3-42: 677 collected, 49 errors). Run the tests from a git checkout of the repository.
+prune tests
