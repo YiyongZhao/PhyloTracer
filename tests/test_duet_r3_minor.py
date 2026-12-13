@@ -54,3 +54,34 @@ def test_r3_25_haplofinder_reads_a_tree_with_a_unary_node(tmp_path, monkeypatch)
     (tmp_path / "gf.txt").write_text(f"F\t{tmp_path / 'P.nwk'}\n")
     plain, _, _ = process_gd_result("gf.txt", "imap", "sp.nwk", "A", "B", 50, 50)
     assert unary == plain and plain
+
+
+# ---------------------------------------------------------------- R3-20: supports that were not there
+
+def test_r3_20_writer_does_not_invent_supports(tmp_path):
+    from phylotracer import serialize_tree_by_input_branch_length_style
+
+    src = tmp_path / "t.nwk"
+    src.write_text("((A_1:1,B_1:1):1,((A_2:1,B_2:1):1,O_1:1):1);\n")
+    out = serialize_tree_by_input_branch_length_style(read_tree(str(src)), source_tree_path=str(src))
+    assert out == "((A_1:1,B_1:1):1,((A_2:1,B_2:1):1,O_1:1):1);"       # was ((A_1:1,B_1:1)1:1,...)1:1);
+    with_supports = tmp_path / "s.nwk"
+    with_supports.write_text("((A_1:1,B_1:1)80:1,((A_2:1,B_2:1)90:1,O_1:1)70:1);\n")
+    kept = serialize_tree_by_input_branch_length_style(read_tree(str(with_supports)),
+                                                       source_tree_path=str(with_supports))
+    assert "80:1" in kept and "90:1" in kept
+
+
+def test_r3_20_rooter_output_has_no_invented_supports_and_mono_still_warns(tmp_path):
+    genes = write_inputs(tmp_path, {"T": "((A_1,B_1),((A_2,B_2),O_1));"}, species_tree="((A,B),O);")
+    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--output_dir", "root")
+    assert p.returncode == 0, p.stderr[-1500:]
+    rooted = (tmp_path / "root" / "T.nwk").read_text().strip()
+    assert rooted == "(((A_1,B_1),(A_2,B_2)),O_1);"                    # was (((A_1,B_1)1,(A_2,B_2)1)1,O_1);
+    (tmp_path / "gf2.txt").write_text(f"T\t{tmp_path / 'root' / 'T.nwk'}\n")
+    (tmp_path / "taxa").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(genes)))
+    p = cli(tmp_path, "OrthoFilter_Mono", "--input_GF_list", "gf2.txt", "--input_imap", "imap",
+            "--input_taxa", "taxa", "--input_sps_tree", "sp.nwk", "--output_dir", "mono")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "1 of 1 gene trees have no support values" in p.stderr      # was silent (supports "1" = 1 %)

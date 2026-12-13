@@ -161,7 +161,7 @@ def serialize_tree_by_input_branch_length_style(
     source_tree_path: Optional[str] = None,
     fmt: int = 0,
     precision: int = 15,
-    omit_supports_if_source_has_none: bool = False,
+    omit_supports_if_source_has_none: bool = True,
 ) -> str:
     """Serialize a tree without losing branch-length precision.
 
@@ -178,10 +178,14 @@ def serialize_tree_by_input_branch_length_style(
     output has none either: ete3 gives such branches its default length 1.0,
     and writing it would invent lengths (zero lengths are kept).
 
-    With ``omit_supports_if_source_has_none`` (used by the format tools), a
-    source file without any numeric internal label is written without support
-    values (see ``newick_format_for_source``); ete3 would otherwise write its
-    default support 1.0 on every internal node.
+    With ``omit_supports_if_source_has_none`` (the default), a source file
+    without any numeric internal label is written without support values (see
+    ``newick_format_for_source``); ete3 would otherwise write its default
+    support 1.0 on every internal node. Before Duet R3-20 only the format tools
+    asked for this; Phylo_Rooter, OrthoFilter_LB, OrthoFilter_Mono and
+    Ortho_Retriever wrote ``1`` on every internal node of such a tree, and a
+    downstream OrthoFilter_Mono then no longer warned that the tree had no
+    supports.
 
     A support that is unknown (NaN, see ``mark_missing_supports``) is written as
     no label, as in the input.

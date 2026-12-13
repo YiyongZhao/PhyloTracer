@@ -204,7 +204,8 @@ def test_ortho_retriever_tie_does_not_depend_on_child_order(tmp_path):
         outs.append(open(d / "out" / "ortho_retriever_summary.txt").read())
     # b2485e6e: the first-written copy (A_1,B_1 in a, A_2,B_2 in b) went with C_1
     assert outs[0] == outs[1]
-    assert "f1_T1_3\t(C_1:1,(A_1:1,B_1:1)1:2);" in outs[0]
+    # the input has no supports, so none is written (Duet R3-20; was "(A_1:1,B_1:1)1:2")
+    assert "f1_T1_3\t(C_1:1,(A_1:1,B_1:1):2);" in outs[0]
 
 
 def test_sister_subclade_tie_does_not_depend_on_child_order():
