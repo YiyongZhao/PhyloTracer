@@ -52,8 +52,8 @@ Required Python Packages
 
 With Miniconda installed, we can use ``pip`` (or ``conda``) to install all of the Python
 modules that PhyloTracer requires (ete3, six, numpy, pandas, scipy, matplotlib, seaborn, tqdm, biopython,
-pypdf, pillow, phyde (HyDe); pyqt5 only for the commands that draw trees). pip install PhyloTracer
-installs all of them except pyqt5; environment.yml lists the same set for conda.
+pypdf, pillow, phyde (HyDe); pyqt5 only for the commands that draw trees). ``pip install PhyloTracer``
+installs all of them except pyqt5; ``environment.yml`` lists the same set for conda.
 
 .. code:: bash
 

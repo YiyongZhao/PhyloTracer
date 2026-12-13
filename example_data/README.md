@@ -56,7 +56,7 @@ and `tree_comparator_mode2.tsv` (default `--metric species_rf`). Add `--metric m
 
 ### 03-18. Remaining Modules
 
-Examples 03-14 read the gene trees in . These are fixed inputs rooted by an
+Examples 03-14 read the gene trees in `30sp_100_strict/rooted_trees`. These are fixed inputs rooted by an
 earlier PhyloTracer version, not the reference output of example 01: the root split differs in 9 of the 100
 trees (labels and number formats differ in all files). The examples check each command on fixed input; they do
 not depend on the current rooting.
