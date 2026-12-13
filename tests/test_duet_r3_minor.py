@@ -196,3 +196,32 @@ def test_m1_unlabelled_child_clade_passes_default_subclade_support(tmp_path, sub
     assert p.returncode == 0, p.stderr[-1500:]
     rows = _gd_rows(tmp_path / "out" / "gd_result_relaxed.txt")
     assert len({r[1] for r in rows}) == n_gds             # default was 0 GDs (GD silently dropped)
+
+
+# ---------------------------------------------------------------- R3-35: run_info.json input hashes
+
+def test_r3_35_run_info_hashes_outgroup_file(tmp_path):
+    import json
+
+    from _release_helpers import TREE_GD
+    from phylotracer.run_info import sha256_of_file
+
+    write_inputs(tmp_path, {"F": TREE_GD})
+    (tmp_path / "out.txt").write_text("E\n")
+    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--outgroup", "out.txt", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr[-1500:]
+    inputs = json.load(open(tmp_path / "out" / "run_info.json"))["inputs"]
+    entry = [e for e in inputs if e["option"] == "--outgroup"]      # was missing
+    assert len(entry) == 1 and entry[0]["sha256"] == sha256_of_file(str(tmp_path / "out.txt"))
+
+
+def test_r3_35_run_info_hashes_hybrid_event_side_files(tmp_path):
+    import argparse
+
+    from phylotracer.run_info import collect_inputs
+
+    for name in ("labels.tsv", "blocks.tsv"):
+        (tmp_path / name).write_text("H_1\tx\n")
+    args = argparse.Namespace(subgenome_labels=str(tmp_path / "labels.tsv"), gene_blocks=str(tmp_path / "blocks.tsv"))
+    assert {e["option"] for e in collect_inputs(args)} == {"--subgenome_labels", "--gene_blocks"}
