@@ -115,6 +115,16 @@ Hybridization (Hybrid_Tracer)
   count (not tied to a duplication node), was tested as a test of hybrid origin and is not
   provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
   sorting and after introgression. Hybrid_Event models these cases.
+- The same count anchored on duplication nodes (sister of each copy at a duplication of the
+  candidate lineage, binomial test of 'one copy beside X, the other beside Y' against 'X and Y on
+  one side') is not provided either. Introgression into one copy of a retained duplicate gives
+  exactly the topology of an allopolyploid origin: after an autopolyploidy of the target lineage,
+  30 % introgression from C replaced one paralog by a C copy, so one copy sat beside A and the other
+  beside C, and the test called A x C in 13-17 of 20 simulated replicates (two independent
+  simulators; also on the true gene trees). No topology-only method based on gene trees separates
+  these histories; read any allopolyploid signal from gene-tree topologies, including Hybrid_Tracer
+  calls, with introgression as the alternative. Hybrid_Event returned ``undetermined`` in these
+  cases (one replicate per case, descriptive).
 
 Origin of a candidate polyploid (Hybrid_Event)
 ----------------------------------------------
