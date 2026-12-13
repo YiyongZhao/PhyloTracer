@@ -272,3 +272,33 @@ def test_r3_27_hybrid_not_in_species_tree_is_an_input_error(tmp_path):
     # was exit 0 with a figure for X in which nothing is marked
     assert p.returncode == 2 and "hybrid(s) X are not leaves of the species tree" in p.stderr, p.stderr[-1500:]
     assert not list(tmp_path.glob("out/*.pdf")) and not list(tmp_path.glob("out/*.png"))
+
+
+# ---------------------------------------------------------------- R3-29: X and Y named in the descriptions
+
+def _x_sister_lineage(h):
+    from phylotracer import Hybrid_Event as he
+
+    def walk(node):
+        if isinstance(node, str):
+            return None
+        _, a, b = node
+        for one, other in ((a, b), (b, a)):
+            if one == "Xa":
+                return other
+        return walk(a) or walk(b)
+
+    sister = walk(he._world(h, [1.0] * he.NPAR[h], "a"))
+    return sister[:2]          # "P1" or "P2"
+
+
+def test_r3_29_oriented_descriptions_define_x_and_y():
+    from phylotracer import Hybrid_Event as he
+
+    for h in he.ORIENTED:
+        text = he.DESCRIPTIONS[h]
+        assert "(X)" in text and "(Y)" in text, h                    # was undefined for users
+        assert f"one copy (X) from the {_x_sister_lineage(h)} lineage" in text, h
+    assert {_x_sister_lineage(h) for h in ("ghost2", "p2stem")} == {"P2"}
+    for h in set(he.DESCRIPTIONS) - set(he.ORIENTED):
+        assert "(X)" not in he.DESCRIPTIONS[h]

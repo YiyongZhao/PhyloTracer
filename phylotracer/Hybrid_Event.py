@@ -75,12 +75,15 @@ CLASSES = {
     "dip1_2w": "no_hybrid_specific_event",
     "dip2_2w": "no_hybrid_specific_event",
 }
+# X and Y name the two H copies of the oriented hypotheses (ORIENTED): X is the copy whose sister
+# is P1 in allo, ghost1 and p1stem but P2 in ghost2 and p2stem (``_world``); with subgenome labels
+# "[A=X]" means the copy labelled A is X (Duet R3-29).
 DESCRIPTIONS = {
-    "allo": "one copy from the P1 lineage, the other from the P2 lineage; one shared duplication",
-    "ghost1": "one copy from the P1 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication",
-    "ghost2": "one copy from the P2 lineage, the other from an unsampled lineage on the stem of (P1,P2); one shared duplication",
-    "p1stem": "one copy from the P1 lineage, the other from an unsampled lineage sister to (P1, that copy); one shared duplication",
-    "p2stem": "one copy from the P2 lineage, the other from an unsampled lineage sister to (P2, that copy); one shared duplication",
+    "allo": "one copy (X) from the P1 lineage, the other (Y) from the P2 lineage; one shared duplication",
+    "ghost1": "one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication",
+    "ghost2": "one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage on the stem of (P1,P2); one shared duplication",
+    "p1stem": "one copy (X) from the P1 lineage, the other (Y) from an unsampled lineage sister to (P1, X); one shared duplication",
+    "p2stem": "one copy (X) from the P2 lineage, the other (Y) from an unsampled lineage sister to (P2, X); one shared duplication",
     "auto1": "both copies from one duplication of H; H sister to P1; one shared duplication",
     "auto2": "both copies from one duplication of H; H sister to P2; one shared duplication",
     "dip1": "no event of H; H sister to P1; copies from one shared duplication",
