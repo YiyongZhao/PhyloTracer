@@ -350,7 +350,9 @@ branches: length 0, support 0); this is not the original tree.
      - Cutoff in percent; branches with support below it are collapsed (a support equal to the
        cutoff is kept). Supports are read on each tree's own scale (0-1 or 0-100, decided once
        per tree); a value strictly between 0 and 1 is a fraction (0.5 = 50). The collapsed
-       branch length is added to each child, so root-to-tip distances do not change.
+       branch length is added to each child, so root-to-tip distances do not change. The two
+       children of a bifurcating root are never collapsed: they carry one split (the root edge),
+       and collapsing them would make the rooted tree unrooted.
    * - ``--revert``
      - off
      - After collapsing, resolve every polytomy into an arbitrary binary order. Does not restore

@@ -8,6 +8,7 @@ multi-category tip labeling for publication-quality figures.
 from __future__ import annotations
 
 import logging
+import math
 import multiprocessing
 import os
 import re
@@ -36,6 +37,7 @@ from phylotracer import (
     root_tre_with_midpoint_outgroup,
     get_species_list,
     stable_color_for_label,
+    strip_unknown_supports,
 )
 from phylotracer.parallel import map_ordered, set_worker_context, worker_context
 
@@ -87,9 +89,24 @@ def dup_nodeids_from_numbered_gfs(
         deepvar,
         support_scale_mode="auto",
     )
-    phylo_t1 = Tree(phylo_t.write())
+    phylo_t1 = plain_tree_copy(phylo_t)
     num_tre_node(phylo_t1)
     return phylo_t1, dup_node_list
+
+
+def plain_tree_copy(tree: object) -> Tree:
+    """A plain ete3 ``Tree`` with the topology, branch lengths and supports of ``tree``.
+
+    Written and re-parsed (not ``copy()``: a ``PhyloTree`` copy would be drawn with
+    ete3's PhyloTree layout). An unknown (NaN) support is written without a label,
+    which ete3 can read back, and set to NaN again (WD2-02: ``nan`` could not be
+    re-parsed and stopped the run).
+    """
+    copy = Tree(strip_unknown_supports(tree.write()))
+    for src, dst in zip(tree.traverse(), copy.traverse()):
+        if math.isnan(src.support):
+            dst.support = src.support
+    return copy
 
 
 def create_tree_style(tree_style: str, tree_id: str, visual: bool = False) -> object:
@@ -242,7 +259,7 @@ def get_treestyle(
             deepvar=deepvar,
         )
     else:
-        Phylo_t1 = Tree(Phylo_t.write())
+        Phylo_t1 = plain_tree_copy(Phylo_t)
         num_tre_node(Phylo_t1)
         dup_node_list = []
     ts = create_tree_style(tree_style, tre_ID, visual)

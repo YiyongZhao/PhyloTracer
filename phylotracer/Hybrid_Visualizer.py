@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 from phylotracer import (
     num_tre_node,
 )
+from phylotracer.input_checks import InputError
 
 # ======================================================
 # Section 1: HyDe Output Parsing
@@ -54,12 +55,14 @@ def parse_hyde_out(filename):
     """
     lst = []
     header_map = None
+    n_numeric = 0
+    non_numeric = []  # line numbers of rows whose Gamma or Pvalue is not a number
     if os.path.basename(filename) == "hyde_out.txt":
         logger.warning(
             "%s holds all HyDe tests without the significance filter; use "
             "hyde_filtered_out.txt from Hybrid_Tracer to draw retained signals only.", filename)
-    with open(filename, "r") as f:
-        for i in f:
+    with open(filename, "r", encoding="utf-8-sig") as f:
+        for line_no, i in enumerate(f, start=1):
             i1 = i.strip().split("\t")
             if len(i1) < 6:
                 continue
@@ -82,7 +85,9 @@ def parse_hyde_out(filename):
                 g = float(gamma)
                 pv = float(pvalue)
             except ValueError:
+                non_numeric.append(line_no)
                 continue
+            n_numeric += 1
             if not (0 < g < 1) or np.isnan(pv):
                 continue
             try:
@@ -97,7 +102,30 @@ def parse_hyde_out(filename):
             if p2 < p1:
                 p1, p2, g = p2, p1, 1.0 - g
             lst.append([p1, hybrid, p2, pvalue, repr(g)])
+    if non_numeric:
+        if n_numeric == 0:
+            raise InputError(
+                f"--hyde_out {filename}: Gamma or Pvalue is not a number in any of the {len(non_numeric)} "
+                "data row(s); nothing to draw. Give the HyDe output table (tab-separated, with the "
+                "columns P1, Hybrid, P2, Pvalue and Gamma).")
+        logger.warning(
+            "Hybrid_Visualizer: %d row(s) of %s with a Gamma or Pvalue that is not a number were not drawn "
+            "(line(s) %s%s).", len(non_numeric), filename, ", ".join(map(str, non_numeric[:5])),
+            ", ..." if len(non_numeric) > 5 else "")
     return lst
+
+
+def warn_rows_not_in_tree(rows, sptree, filename):
+    """One warning for the HyDe rows (``parse_hyde_out``) that name a species that is not a
+    leaf of the species tree; such rows cannot be drawn (WD2-04)."""
+    leaves = set(sptree.get_leaf_names())
+    absent = [row for row in rows if not set(row[:3]) <= leaves]
+    if absent:
+        names = sorted({name for row in absent for name in row[:3]} - leaves)
+        logger.warning(
+            "Hybrid_Visualizer: %d HyDe row(s) of %s name a species that is not a leaf of the species tree "
+            "and were not drawn (e.g. %s%s). Species names must match exactly.",
+            len(absent), filename, ", ".join(names[:5]), ", ..." if len(names) > 5 else "")
 
 
 def calculate_three_tup(hyde_out_lst):
@@ -911,6 +939,7 @@ def hyde_visual_leaf_main(out_file_name, sptree, output_dir=None):
     if output_dir is None:
         output_dir = os.getcwd()
     out1 = parse_hyde_out(out_file_name)
+    warn_rows_not_in_tree(out1, sptree, out_file_name)
     result1 = calculate_three_tup(out1)
     hybrid_dic1 = get_hybrid_dic(result1)
     for k, v in hybrid_dic1.items():
@@ -948,6 +977,7 @@ def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
     if output_dir is None:
         output_dir = os.getcwd()
     out1 = parse_hyde_out(out_file_name)
+    warn_rows_not_in_tree(out1, sptree, out_file_name)
     result1 = calculate_three_tup(out1)
     hybrid_dic1 = get_hybrid_dic(result1)
 

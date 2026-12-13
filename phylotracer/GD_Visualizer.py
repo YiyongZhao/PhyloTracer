@@ -50,7 +50,7 @@ def process_gd_result(gd_file: str) -> list:
     The input file is tab-delimited with a header line starting with '#'.
     """
     records = []
-    with open(gd_file) as f:
+    with open(gd_file, encoding="utf-8-sig") as f:
         for line in f:
             if line.startswith("#"):
                 continue
