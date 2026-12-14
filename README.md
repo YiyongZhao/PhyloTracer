@@ -133,7 +133,7 @@ PhyloTracer GD_Detector \
   --output_dir quickstart_gd_detector
 ```
 
-The paths inside a gene-tree list are read relative to the list file, so the command runs from the repository root. `quickstart_gd_detector/` then holds `gd_result_relaxed.txt`, `gd_type_relaxed.tsv`, `numed_sptree.nwk`, `skipped_trees.tsv` and `run_info.json`; `example_data/10_GD_Detector/gd_detector/` holds the reference outputs of the same command. All 18 commands (23 example steps) run with `bash example_data/run_all_examples.sh`, and `python example_data/compare_example_outputs.py <output directory>` compares their text outputs with the reference outputs.
+The paths inside a gene-tree list are read relative to the list file, so the command runs from the repository root. `quickstart_gd_detector/` then holds `gd_result_relaxed.txt`, `gd_type_relaxed.tsv`, `numed_sptree.nwk`, `skipped_trees.tsv` and `run_info.json`; the same files in `example_data/10_GD_Detector/gd_detector/` are the reference outputs of this command (the `_strict` files there come from `--gdtype_mode strict`). All 18 commands (23 example steps) run with `bash example_data/run_all_examples.sh`, and `python example_data/compare_example_outputs.py <output directory>` compares their text outputs with the reference outputs.
 
 If `PhyloTracer` is not found in `PATH`, run the module entry instead: `python -m phylotracer.Phylo_Tracer -h`. On a server without a display, set `export QT_QPA_PLATFORM=offscreen` before the commands that draw trees.
 
