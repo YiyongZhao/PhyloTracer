@@ -507,7 +507,7 @@ Description:
 Required parameters:
     --input_GF_list         Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line
 Optional parameters:
-    --support_value         Support cutoff in percent; internal branches with support BELOW it are collapsed (default = 50). Supports are read on each tree's own scale (0-1 or 0-100, decided once per tree), and a value strictly between 0 and 1 is read as a fraction (0.5 = 50). The collapsed branch length is added to each child branch, so root-to-tip distances are unchanged. An internal node without a support label in a tree that has supports counts as unknown and is collapsed; so does a named internal node (a label that is not a number, since 1.1.0), whose name is lost in the output. The children of the root are never collapsed (the root split is kept).
+    --support_value         Support cutoff in percent; internal branches with support BELOW it are collapsed (default = 50). Supports are read on each tree's own scale (0-1 or 0-100, decided once per tree), and a value strictly between 0 and 1 is read as a fraction (0.5 = 50). The collapsed branch length is added to each child branch, so root-to-tip distances are unchanged. An internal node without a support label in a tree that has supports counts as unknown and is collapsed by any positive cutoff (0 collapses nothing); so is a named internal node (a label that is not a number, since 1.1.0), whose name is lost in the output. The children of the root are never collapsed (the root split is kept).
     --revert                If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
     --output_dir            Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory
@@ -577,7 +577,7 @@ $$
 
 * **Root-to-tip distance:** Path length from the tip to the root.
 * **Average root-to-tip distance:** Mean root-to-tip path length across all tips in the same gene tree.
-* **Sister root-to-tip distance:** For a leaf sister, the root-to-tip distance of the sister tip. For an internal sister node, the mean root-to-tip distance across all descendant leaves of the sister subtree. At a polytomy the sisters are all other children of the parent (mean over all their leaves); polytomies are not resolved and stay in the written tree. In SRBR the sister distance is at least 0.1 x the average root-to-tip distance: a sister at the root (e.g. a sequence identical to the ancestor) would otherwise make any tip look long.
+* **Sister root-to-tip distance:** For a leaf sister, the root-to-tip distance of the sister tip. For an internal sister node, the mean root-to-tip distance across all descendant leaves of the sister subtree. At a polytomy the sisters are all other children of the parent (mean over all their leaves); polytomies are not resolved and stay in the written tree. In SRBR the sister distance is at least 0.1 x the average root-to-tip distance: a sister at the root (e.g. a sequence identical to the ancestor) would otherwise make any tip look long. SRBR counts only for a tip whose RRBR is at least 0.25 (root-to-tip distance at least 1.25 x the mean), so a tip is not removed only because its sister is short.
 
 **3. Long-branch decision mode**
 
@@ -596,7 +596,7 @@ Required parameters:
     --input_imap            Two-column mapping file (gene_id<TAB>species_name)
 Optional parameters:
     --rrbr_cutoff           RRBR threshold for flagging outlier tips. Default = 5 (tip must deviate >500% from the tree-wide mean). RRBR cannot exceed n_leaves - 1 (all root-to-tip length on one tip), so a cutoff c never removes a tip by RRBR in a tree with c + 1 or fewer leaves (6 or fewer with the default cutoff); SRBR still applies. Other cutoffs were not validated.
-    --srbr_cutoff           SRBR threshold for flagging locally asymmetric tips. Default = 2.5 (tip must be >250% longer than its sister subtree)
+    --srbr_cutoff           SRBR threshold for flagging locally asymmetric tips. Default = 2.5 (tip must be >250% longer than its sister subtree); SRBR counts only for tips with RRBR >= 0.25 (at least 1.25 x the mean root-to-tip distance)
     --lb_mode               Long-branch decision mode: or|and, default = or
     --visual                If set, export before/after tree visualization PDFs, default = False
     --threads               Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value.
@@ -982,7 +982,7 @@ Labels follow the parental species names sorted as text (Python string order: ca
 
     PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens --micro_region chr10:1.0-1.5Mb --micro_parent2 ARI --micro_parent2_gff ARI.gff --micro_synteny ARD_ARH.collinearity ARI_ARH.anchors
 
-This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as boxes coloured by strand: the strand column must be `+` or `-`, anything else is drawn mid grey and written `.` to the `.bed` file; links as filled ribbons from one gene box to the other), a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen, and the same plot as JCVI input files `.blocks`, `.bed` and `.layout` (`python -m jcvi.graphics.synteny <stem>.blocks <stem>.bed <stem>.layout`; JCVI is not a PhyloTracer dependency). `--micro_scale gene` draws one equal-width slot per gene in position order instead of physical positions (default `bp`); links, colours and the `.tsv` are the same in both scales. Links:
+This adds `microsynteny_chr10_1000000_1500000.pdf` (species_a region on top, the species_b region in the middle, the optional `--micro_parent2` region below; genes as outlined boxes coloured by strand as drawn (dark = pointing right, light = pointing left; on a parent track drawn right to left `+` and `-` therefore swap shades, the `.bed` file keeps the table's strand): the strand column must be `+` or `-`, anything else is drawn mid grey and written `.` to the `.bed` file; links as filled ribbons from one gene box to the other), a `.tsv` listing every drawn link, the link counts per parent (`# summary` lines) and how each parent region was chosen, and the same plot as JCVI input files `.blocks`, `.bed` and `.layout` (`python -m jcvi.graphics.synteny <stem>.blocks <stem>.bed <stem>.layout`; JCVI is not a PhyloTracer dependency). `--micro_scale gene` draws every gene in an equal-width column, in position order, instead of physical positions (default `bp`), with the tracks aligned on species_b: for each parent the longest one-to-one chain of its links that do not cross is drawn vertical and extra columns are inserted where a track has more genes; links off the chain stay slanted. Links, colours, the `.tsv` and the JCVI files are the same in both scales. Links:
 
 * red: GD ortholog, a parent gene and a hybrid gene whose lowest common ancestor is a speciation node (supported at `--pair_support`) inside a GD node;
 * blue: GD paralog, a parent gene and a hybrid gene whose lowest common ancestor is a GD node;
@@ -1030,7 +1030,7 @@ Optional parameters:
     --micro_parent2_gff     Gene position table of --micro_parent2 (same 6-column format; no lens file needed)
     --micro_parent2_region  CHR:START-END of --micro_parent2; default: chosen as for --micro_parent_region
     --micro_synteny         One or more synteny pair files for the grey links and the automatic region choice
-    --micro_scale           x axis of the microsynteny plot: bp (default) or gene (one equal-width slot per gene)
+    --micro_scale           x axis of the microsynteny plot: bp (default) or gene (equal-width gene columns aligned on species_b)
     --size                  Point size in dotplot rendering (positive float, default = 0.0005)
     --output_dir            Output directory. If provided, write results directly in DIR.
                             Default: command-specific subfolder in current working directory

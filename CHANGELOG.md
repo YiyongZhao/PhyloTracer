@@ -26,6 +26,10 @@
   (genes without a call are counted in `skipped_unassigned`) (Duet R3-28).
 
 ### Fixed
+- **PhyloTree_CollapseExpand** `--support_value 0` collapses nothing (Duet R4-02). Before, it still
+  collapsed internal nodes without a support label in a tree that has supports (unknown support); it
+  now follows the rule of the other support cutoffs (a cutoff of 0 checks nothing, watchdog 81 M1).
+  With a positive cutoff such nodes are still collapsed.
 - **Hybrid_Tracer** skips unrooted gene trees (root with more than two children) and lists them in
   `skipped_trees.tsv` (`unrooted_gene_tree`), like OrthoFilter_LB, OrthoFilter_Mono and GD_Detector.
   Before, such a tree was read with its root wherever the file put it, so its duplications, GD types
@@ -89,8 +93,15 @@
   sister at almost zero distance from the root gave an ordinary tip SRBR 25,000, and a sister at
   exactly zero skipped the tip altogether (RRBR included). The floor changed none of 57 removals in
   303 real trees (folder 77); the mean itself as the floor would have switched SRBR off for every
-  sister shallower than average (10 of the 57). A tip next to a zero-length sister is still removed
-  when its root-to-tip distance exceeds 0.35 x the mean (SRBR >= 2.5 against the floor).
+  sister shallower than average (10 of the 57). The floor alone did not stop SRBR from removing a tip
+  of ordinary length next to a sister near the root; see the RRBR >= 0.25 gate (Duet R4-03) below.
+- **OrthoFilter_LB: SRBR counts only for a tip whose RRBR is at least 0.25 (Duet R4-03)**, i.e. whose
+  root-to-tip distance is at least 1.25 x the tree mean. Before, a sister close to the root made a tip
+  of average or below-average length reach the SRBR cutoff, so the tip was removed for its sister's
+  shortness. The value was chosen by a pre-registered rule among 0 / 0.25 / 0.5 / 1 (folder 85): on the
+  held-out test sets (34,008 trees) and 303 real trees it changed no cited number and none of 57 real
+  removals; clean trees unchanged; 15 grafts at 1 x the mean root-to-tip distance (not cited, recall
+  0-2.6 % before) are now kept.
 - **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths (Duet R3-08).**
   ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
   weights are learned from the whole run. The weights are unchanged; the accuracy without branch
@@ -106,7 +117,8 @@
   `unary_node_in_gene_tree` is kept as a guard and no longer occurs.
 - **Every command** reads a gene tree with a node that has one child (a "unary" node, e.g. left by
   pruning in another program) as the same tree without that node: the node is removed and its
-  branch length added to its child's; the child keeps its own support and name. Before, such a node
+  branch length added to its child's; the child keeps its own name and support, and takes the removed
+  node's support when it has none (in ``((a,b))90`` the clade (a,b) has support 90). Before, such a node
   was counted as an unknown support, so the GD above it failed every support cutoff (GD_Detector,
   GD_Loss_Tracker, Hybrid_Tracer), Hybrid_Event skipped the family ("node with one child"), and
   HaploFinder stopped with an IndexError (Duet R3-18).
@@ -207,7 +219,9 @@
   `Topology_ID` (same topologies, counts and trees); example 17 was rerun with the documented roles
   (`--species_a ard --species_b arh`; same 501 pairs and raw colours, projection colours and
   directions changed); in example 06 one SRBR value changed with the floor of Duet R3-02 (the gene is
-  still removed). Since 1.0.0: example 17 holds the files of the unified HaploFinder
+  still removed), and with the RRBR >= 0.25 gate of Duet R4-03 DUN_0009923 in
+  `OG0004491_64.delete_gene.tsv` is removed one round later (RRBR column 0.230 -> 0.323; same removed
+  genes and pruned trees). Since 1.0.0: example 17 holds the files of the unified HaploFinder
   (`haplofinder_output.tsv`, `haplofinder_pairs_dotplot.pdf` / `.png` instead of `gene_conversion*.txt`,
   `color_label.txt`, `gd_pairs_dotplot.*`), and its `sptree.nwk` names `ard`, `ari`, `arh` in lower
   case as the gene-to-species map does; example 13 has no `gd_loss_pie_visualizer.png`
@@ -246,6 +260,10 @@ formats change; read **Changed** before re-running an analysis. The limits found
 - **HaploFinder**: microsynteny plot of one region (`--micro_region`, `--micro_parent_region`,
   `--micro_parent2`, `--micro_parent2_gff`, `--micro_parent2_region`, `--micro_synteny`,
   `--micro_scale`; PDF, TSV and JCVI `.blocks/.bed/.layout` files); `--min_conv_run`.
+  `--micro_scale gene` aligns the tracks on the hybrid: per parent the longest one-to-one,
+  non-crossing chain of links is drawn vertical, extra columns are inserted (shared by both parents)
+  and every gene is kept in order. Gene boxes have a thin dark outline (none below 1 pt width) and on
+  a reversed track their strand shades follow the drawn direction (the legend says so).
 - **Ortho_Retriever**: `--synteny_threshold` (default 0.2); `--input_synteny_blocks` also takes a
   directory of `SpeciesA.SpeciesB.anchors` files (SQLite cache) and MCScanX `.collinearity` files.
 - **Every command**: input checks before any output; `skipped_trees.tsv` with categories;

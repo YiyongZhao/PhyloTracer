@@ -75,7 +75,8 @@ Trees
   reconcile with the species tree, OrthoFilter_LB and OrthoFilter_Mono need rooted gene trees
   (root with Phylo_Rooter first). Phylo_Rooter's EBc score reads a missing branch length as 1, so
   give all trees of a run with lengths or all without. A node with one child is removed when the
-  tree is read (its branch length is added to the child's). Gene IDs must not contain
+  tree is read (its branch length is added to the child's, and its support too if the child has
+  none). Gene IDs must not contain
   ``: ; ( ) , [ ] =`` or white space: ete3 writes them as ``_``, so the output trees would name
   other genes; such names stop the run.
 - **Support labels** are numbers on internal nodes. IQ-TREE ``SH-aLRT/UFBoot`` double labels such as
