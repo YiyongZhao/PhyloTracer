@@ -1,0 +1,22 @@
+{
+  "title": "PhyloTracer",
+  "upload_type": "software",
+  "description": "A Comprehensive and User-Friendly Toolkit for Evolutionary Genomic Analysis",
+  "creators": [
+    {
+      "name": "Li, Tao"
+    },
+    {
+      "name": "Zhao, Yiyong"
+    }
+  ],
+  "license": "MIT",
+  "keywords": [
+    "phylogenetics",
+    "gene duplication",
+    "ortholog",
+    "hybridization",
+    "tree visualization",
+    "evolutionary genomics"
+  ]
+}

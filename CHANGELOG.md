@@ -1,8 +1,61 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - unreleased
+<!-- release date: set to YYYY-MM-DD when the tag v1.1.0 is made -->
+
+Net change from 1.0.x. Many commands give different (corrected) results and several output
+formats change; read **Changed** before re-running an analysis. The limits found in tests are in
+`docs/limitations.rst`.
+
+Entries that name a review item (Duet R3-.., R4-.., watchdog folder 81) or an internal test folder
+were made after the internal release candidate 1.1.0-rc1, which was not published; in these
+entries "before" can mean the behaviour of 1.1.0-rc1 rather than of 1.0.x.
+
+### Upgrade notes
+Changes that alter output values, output file names or default behaviour for users of 1.0.x are
+summarized in the README, section "Upgrading from 1.0.x"; the full list is under **Changed** and
+**Removed** below.
 
 ### Added
+- **`Hybrid_Event`** (new command): where the duplicated genes of a candidate polyploid come from.
+  Eleven origin hypotheses (allopolyploid P1 x P2, one parent unsampled, autopolyploid, no event
+  specific to the candidate) are fitted to the rooted quintets of the gene trees by a composite
+  likelihood under the multispecies coalescent; a class is called only when the support set (hypotheses with cumulative
+  support >= 0.95) lies in one class, otherwise `undetermined`. Optional `--subgenome_labels`, `--gene_blocks`,
+  `--root_species`, `--max_copies` (default 4).
+- **`Tree_Comparator --metric mulrf`** (RF / MulRF / edge-side multiset distance on gene copies;
+  `--rooted`; mode 2 splits MulRF into `species_level_rf` and `copy_structure_term`).
+- **Phylo_Rooter**: the EBc score for trees without a clean outgroup branch at the species-tree root
+  split (see Changed); `--outgroup FILE`; `root_basis.tsv`; `stat_matrix.csv` columns
+  `root_method`, `outgroup_type`, `outgroup_species`, `outgroup_layer`, `outgroup_conflict`,
+  `score_gap`, `ambiguous`.
+- **GD_Detector**: `--ils_check` (second GD type corrected for incomplete lineage sorting; columns
+  `gd_type_ils_checked`, `ils_check_note`); columns `gd_node` and `single_copy_lineage` in
+  `gd_result_<mode>.txt`; `GD_clades` and `GD_clade_ratio` in `gd_type_<mode>.tsv`.
+- **GD_Loss_Tracker**: copy-resolved losses (`gd_loss.csv` columns `GD node`, `Lost copy`,
+  `Retained copy path`, `GD loss pattern by copy`, `Species in family`; new file
+  `gd_loss_events.tsv`); the GD detection thresholds of GD_Detector (`--gd_support`,
+  `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`; same
+  defaults, so both commands report the same GDs); `--gd_node` (`--mrca_node` kept as alias).
+- **OrthoFilter_Mono**: per-gene nesting rule `--method nested` (default) with `--support_cutoff`
+  (default 70) and `--remove_clusters`.
+- **HaploFinder**: microsynteny plot of one region (`--micro_region`, `--micro_parent_region`,
+  `--micro_parent2`, `--micro_parent2_gff`, `--micro_parent2_region`, `--micro_synteny`,
+  `--micro_scale`; PDF, TSV and JCVI `.blocks/.bed/.layout` files); `--min_conv_run`.
+  `--micro_scale gene` aligns the tracks on the hybrid: per parent the longest one-to-one,
+  non-crossing chain of links is drawn vertical, extra columns are inserted (shared by both parents)
+  and every gene is kept in order. Gene boxes have a thin dark outline (none below 1 pt width) and on
+  a reversed track their strand shades follow the drawn direction (the legend says so).
+- **Ortho_Retriever**: `--synteny_threshold` (default 0.2); `--input_synteny_blocks` also takes a
+  directory of `SpeciesA.SpeciesB.anchors` files (SQLite cache) and MCScanX `.collinearity` files.
+- **Every command**: input checks before any output; `skipped_trees.tsv` with categories;
+  `run_info.json`; exit codes 0 / 1 / 2; `--skip_trees_with_errors` and
+  `--skip_trees_with_unmapped_genes`; `--output_dir`; `PhyloTracer --version`. `--threads N` with
+  byte-identical output for Phylo_Rooter, Tree_Comparator, PhyloTree_CollapseExpand,
+  PhyloSupport_Scaler, BranchLength_NumericConverter, OrthoFilter_LB, OrthoFilter_Mono, GD_Detector,
+  GD_Loss_Tracker and Hybrid_Event; Tree_Visualizer draws trees in parallel.
+- `pip install "PhyloTracer[viz]"` for PyQt5; `environment.lock.yml`; pinned Docker base image;
+  CONTRIBUTING.md and CODE_OF_CONDUCT.md.
 - **Hybrid_Tracer**: the GD detection thresholds of GD_Detector as options (`--gd_support`,
   `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`), with the
   GD_Detector defaults (50, 0, 0, 2, 1) that Hybrid_Tracer used before as fixed values, so default
@@ -13,6 +66,73 @@
   allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
 
 ### Changed
+Behaviour changes users must know:
+- **Python 3.12 only** (ete3 cannot be imported on 3.13; 3.8-3.11 are no longer supported).
+- **Rooting rules (Phylo_Rooter).** The input root is ignored. A tree with genes of the outgroup at
+  the species-tree root split (or of the `--outgroup` species) and one branch separating exactly
+  these genes is rooted there (`outgroup`). Every other tree is rooted on the branch with the best
+  EBc score (duplication-loss reconciliation with per-branch rates learned from the run, plus a
+  molecular-clock term; `ebc`, margin in `score_gap`). A run with fewer than 20 trees to learn from
+  uses fallback rules: the outgroup branch of the deepest outgroup layer the tree spans, else the
+  outgroup rule of OrthoFinder (S_IO/S_AD; `outgroup_rule`), else the fewest duplications x 2 +
+  losses (`duplication_loss`). Trees of at most three genes are rooted on a clean outgroup branch,
+  otherwise left unscored (`kept_input_root` / `midpoint_skipped`). Ties go to the sorted gene names
+  and the children of written trees are ordered by their smallest gene name, so the Newick text of
+  every rooted tree changes. Simulated families with whole-genome duplications: 0.894 correctly
+  rooted (fallback rules alone: 0.803). Branch lengths are used only by the clock term.
+- **Support rule (all commands).** The support scale (0-1 or 0-100) is decided once per tree. In a
+  tree that has supports, an internal node without a label has an unknown support that fails every
+  positive cutoff; a cutoff of 0 accepts it (before: ete3's 1.0 = 100 %). The root edge takes the larger label of the two root
+  children; a child of a bifurcating root whose sibling is a leaf counts as 100 %; under a
+  multifurcating (unrooted) root every child keeps its own label. A support equal to a cutoff
+  passes; cutoffs strictly between 0 and 1 are fractions. Multi-value labels (`80/95`) give the
+  first value. Trees without any support value are treated as fully supported.
+- **GD rule.** A duplication mapped to a species-tree leaf (species-specific) is not reported by
+  GD_Detector or GD_Loss_Tracker, also with `--dup_species_num 1`; both commands report the same
+  GD set. Strict GD typing checks which lineages each copy reaches (22-species data:
+  AABB/AXBB/AABX/Complex 4,744/343/447/158 -> 3,236/946/1,475/35). A gene-tree polytomy that holds
+  one species in two child subtrees gives no GD; a warning gives the count.
+- **OrthoFilter_LB and OrthoFilter_Mono need rooted trees.** An unrooted tree (root with more than
+  two children) is skipped (`unrooted_gene_tree`, with a message to root it first, e.g. with
+  Phylo_Rooter); OrthoFilter_LB also skips trees without branch lengths (`no_branch_lengths`).
+- **OrthoFilter_Mono default is `--method nested`**; the earlier rule is `--method purity` (warning;
+  its `--max_remove_fraction` now also caps the whole tree).
+- **GD_Loss_Tracker** classifies species absent from the whole family by default
+  (`--include_unobserved_species` on; `--no-include_unobserved_species` gives the old `NA`);
+  parsimony clade covers are built per lost copy.
+- **Hybrid_Tracer**: `hyde_filtered_out.txt` uses Benjamini-Hochberg at FDR 0.05 over all tests of
+  the run (was Bonferroni per HyDe run); `P1` is the parent whose name sorts first and `Gamma` is the
+  share of `P1`; `--outgroup_species` requires `--mrca_node`.
+- **HaploFinder**: blue pairs come from every non-nested duplication node of a tree and every
+  speciation ortholog pair is written, so more pairs are reported; chromosome projection from
+  speciation anchors, with the one-to-one rule and the suffix fallback described in
+  `docs/analyze.rst`; conversion-like zones are scanned inside collinear chains and counted in genes
+  (`--min_conv_run`, default 5); `Homeologous_exchange_direction` only inside a zone; the subgenome
+  walk skips nodes inserted to resolve polytomies; `--visual_chr_a` / `--visual_chr_b` only restrict the
+  dotplot (analysis outputs unchanged) and either may be given alone.
+- **`MulRF_Distance` is now `Tree_Comparator`** (default `--metric species_rf`). Clusters formed by
+  copies of one species no longer count as conflict, so multi-copy values differ from 1.0. Output
+  `tree_comparator/tree_comparator_mode{1,2}.tsv` with new column names (`distance`,
+  `maximum_distance`, `normalized_distance`, ...). A rooted comparison skips unrooted gene trees;
+  `--mode 2` refuses an unrooted species tree for rooted metrics.
+- **GD_Visualizer and GD_Loss_Visualizer write into `--output_dir`** (`gd_visualizer/gd_visualizer.pdf`,
+  `gd_loss_visualizer/gd_loss_visualizer.pdf`); `--output FILE` is a deprecated alias.
+- **Input files.** Label and mapping files must have exactly two columns (a name with spaces needs a
+  tab); empty fields and conflicting duplicate keys stop the run (exit 2, file and line named). Map
+  files are read as text (IDs such as `001` or `3702` are kept), with a UTF-8 byte-order mark
+  accepted. A gene of a listed tree missing from `--input_imap` stops the run unless
+  `--skip_trees_with_unmapped_genes` is given. Reconciling commands refuse a non-bifurcating species
+  tree and (except Phylo_Rooter) species named `S<number>`.
+- **Written trees.** Branch lengths are written with 15 significant digits (lengths unchanged by a
+  command are reproduced exactly); trees without branch lengths or without supports are written
+  without them. PhyloTree_CollapseExpand adds a collapsed length to each child, never collapses the
+  root split, and `--revert` resolves polytomies arbitrarily (it does not restore the input).
+- **Row order.** Text outputs do not depend on `PYTHONHASHSEED` or `--threads`. Rows, running IDs
+  and node labels still follow the input order (see `docs/run_behaviour.rst`, "Row order").
+- TreeTopology_Summarizer: relative groups no longer depend on the order of the gene-tree list;
+  multi-copy and one-species trees are listed in `skipped_trees.tsv`.
+- Running a module directly (`python -m phylotracer.<Module>`) is the same as `PhyloTracer <Module>`.
+- PyQt5 is optional: the drawing commands stop with installation advice when it is missing.
 - **Hybrid_Event**: the set of hypotheses with cumulative bootstrap support >= 0.95 is called the
   "support set" (it was "95 % confidence set"; the resampling does not refit the branch lengths and
   has no coverage guarantee). Column `in_confidence_set` -> `in_support_set`; call-file line
@@ -26,6 +146,35 @@
   (genes without a call are counted in `skipped_unassigned`) (Duet R3-28).
 
 ### Fixed
+- Phylo_Rooter: a node with one child in the input left an empty leaf in the output.
+- GD support: a real 1 % bootstrap was read as 100 %; 0-1 supports equal to a cutoff failed it
+  (0.29 x 100 = 28.999...); multi-value labels such as `80/95` were read as names (support 1.0).
+- GD_Loss_Tracker: two species that lost different copies could be merged into one ancestral loss;
+  `Affected species absent from family` was always empty with `--include_unobserved_species`;
+  an unknown `--target_species` or a `--gd_node` pair naming one species twice gave empty output
+  instead of an input error.
+- GD_Visualizer dropped GD events whose level is not a species-tree node (now an input error);
+  GD_Loss_Visualizer counted `2_0` as `1_0` and lost terminal losses without
+  `gd_loss_node_summary.tsv` (now rebuilt from `gd_loss_events.tsv`).
+- Tree_Visualizer: the species-tree family map marked every MRCA of two same-family genes (now only
+  GD nodes); heat-map rows and family IDs matched by prefix (`Aa_1` vs `Aa_10`).
+- Hybrid_Tracer: families with `-` in the ID lost all events; matrix rows in batch order tested the
+  same pair as (P1,H,P2) and (P2,H,P1); a missing gene shifted later genes. Hybrid_Visualizer: hidden
+  cells, crashes on `-` in species names and on pandas 3, BOM headers.
+- HaploFinder: larger independent duplications gave no pairs; zones joined genes 81 Mb apart; with
+  chromosome names without digits every unmatched pair was `homeologous` (false zones); malformed
+  position, lens and chromosome-list files, unknown species names and gene orders beyond the lens
+  length are input errors; genes missing from the position table are named in a warning.
+- Ortho_Retriever: pruned subtrees lost branch length; a polytomy or a node with one child aborted the
+  run; single-species groups were written; a gene without a length counted as 0 (now an input
+  error); ties depended on the Newick child order.
+- OrthoFilter_Mono: labels with `_` were cut; empty labels formed one pseudo-lineage; ranking ties
+  depended on child order.
+- PhyloSupport_Scaler and the other format tools wrote invented supports (`100` or `1`) on nodes or
+  trees without support values.
+- Mapping files with numeric IDs made every tree fail; output row order depended on
+  `PYTHONHASHSEED`; species vouchers could collide with species-tree node names `S<number>` (335 or
+  more species).
 - **PhyloTree_CollapseExpand** `--support_value 0` collapses nothing (Duet R4-02). Before, it still
   collapsed internal nodes without a support label in a tree that has supports (unknown support); it
   now follows the rule of the other support cutoffs (a cutoff of 0 checks nothing, watchdog 81 M1).
@@ -169,6 +318,19 @@
   an empty table gave exit 0 without a message and an unknown hybrid gave a figure with nothing
   marked (Duet R3-27).
 
+### Removed
+- Phylo_Rooter six-criterion composite score: `--weights` and `--root_mode composite` / `score` are
+  refused with a message; `--root_mode outgroup_first` is accepted with a warning and changes nothing,
+  so 1.0 scripts keep working. In a pre-registered held-out test (1,600 simulated families) it was less accurate than
+  outgroup rooting in every tested class (0.57-0.67 vs 0.74-0.77 correctly rooted; 0.69-0.71 with re-fitted weights).
+- Command names `MulRF_Distance` and `SpeciesCluster_Distance` (use `Tree_Comparator`).
+- HaploFinder `--cluster_file`, `--n_permutations`, `--p_threshold` (they had no effect).
+- GD_Loss_Tracker `--parsimony_min_support_ratio` (always 1; now an error).
+- HaploFinder `split_subgenome_unknown.fasta` (it was always empty; genes without a call are listed by
+  count in `split_summary.txt`).
+- `example_data/run_command.ipynb` / `.html` (stale; use `example_data/run_all_examples.sh`), the copy
+  of `install_packages.sh` inside the package.
+
 ### Documentation
 - **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
   learned in the run (0-20, logged). The reliability thresholds (0.5, 2, 5) come from simulated runs
@@ -227,166 +389,6 @@
   case as the gene-to-species map does; example 13 has no `gd_loss_pie_visualizer.png`
   (GD_Loss_Visualizer writes a PDF only); 32 ratios in example 06 `delete_gene/*.tsv` differ in their
   last digits only.
-
-## 1.1.0
-
-Net change from 1.0.x. Many commands give different (corrected) results and several output
-formats change; read **Changed** before re-running an analysis. The limits found in tests are in
-`docs/limitations.rst`.
-
-### Added
-- **`Hybrid_Event`** (new command): where the duplicated genes of a candidate polyploid come from.
-  Eleven origin hypotheses (allopolyploid P1 x P2, one parent unsampled, autopolyploid, no event
-  specific to the candidate) are fitted to the rooted quintets of the gene trees by a composite
-  likelihood under the multispecies coalescent; a class is called only when the support set (hypotheses with cumulative
-  support >= 0.95) lies in one class, otherwise `undetermined`. Optional `--subgenome_labels`, `--gene_blocks`,
-  `--root_species`, `--max_copies` (default 4).
-- **`Tree_Comparator --metric mulrf`** (RF / MulRF / edge-side multiset distance on gene copies;
-  `--rooted`; mode 2 splits MulRF into `species_level_rf` and `copy_structure_term`).
-- **Phylo_Rooter**: the EBc score for trees without a clean outgroup branch at the species-tree root
-  split (see Changed); `--outgroup FILE`; `root_basis.tsv`; `stat_matrix.csv` columns
-  `root_method`, `outgroup_type`, `outgroup_species`, `outgroup_layer`, `outgroup_conflict`,
-  `score_gap`, `ambiguous`.
-- **GD_Detector**: `--ils_check` (second GD type corrected for incomplete lineage sorting; columns
-  `gd_type_ils_checked`, `ils_check_note`); columns `gd_node` and `single_copy_lineage` in
-  `gd_result_<mode>.txt`; `GD_clades` and `GD_clade_ratio` in `gd_type_<mode>.tsv`.
-- **GD_Loss_Tracker**: copy-resolved losses (`gd_loss.csv` columns `GD node`, `Lost copy`,
-  `Retained copy path`, `GD loss pattern by copy`, `Species in family`; new file
-  `gd_loss_events.tsv`); the GD detection thresholds of GD_Detector (`--gd_support`,
-  `--subclade_support`, `--dup_species_proportion`, `--dup_species_num`, `--deepvar`; same
-  defaults, so both commands report the same GDs); `--gd_node` (`--mrca_node` kept as alias).
-- **OrthoFilter_Mono**: per-gene nesting rule `--method nested` (default) with `--support_cutoff`
-  (default 70) and `--remove_clusters`.
-- **HaploFinder**: microsynteny plot of one region (`--micro_region`, `--micro_parent_region`,
-  `--micro_parent2`, `--micro_parent2_gff`, `--micro_parent2_region`, `--micro_synteny`,
-  `--micro_scale`; PDF, TSV and JCVI `.blocks/.bed/.layout` files); `--min_conv_run`.
-  `--micro_scale gene` aligns the tracks on the hybrid: per parent the longest one-to-one,
-  non-crossing chain of links is drawn vertical, extra columns are inserted (shared by both parents)
-  and every gene is kept in order. Gene boxes have a thin dark outline (none below 1 pt width) and on
-  a reversed track their strand shades follow the drawn direction (the legend says so).
-- **Ortho_Retriever**: `--synteny_threshold` (default 0.2); `--input_synteny_blocks` also takes a
-  directory of `SpeciesA.SpeciesB.anchors` files (SQLite cache) and MCScanX `.collinearity` files.
-- **Every command**: input checks before any output; `skipped_trees.tsv` with categories;
-  `run_info.json`; exit codes 0 / 1 / 2; `--skip_trees_with_errors` and
-  `--skip_trees_with_unmapped_genes`; `--output_dir`; `PhyloTracer --version`. `--threads N` with
-  byte-identical output for Phylo_Rooter, Tree_Comparator, PhyloTree_CollapseExpand,
-  PhyloSupport_Scaler, BranchLength_NumericConverter, OrthoFilter_LB, OrthoFilter_Mono, GD_Detector,
-  GD_Loss_Tracker and Hybrid_Event; Tree_Visualizer draws trees in parallel.
-- `pip install "PhyloTracer[viz]"` for PyQt5; `environment.lock.yml`; pinned Docker base image;
-  CONTRIBUTING.md and CODE_OF_CONDUCT.md.
-
-### Changed
-Behaviour changes users must know:
-- **Python 3.12 only** (ete3 cannot be imported on 3.13; 3.8-3.11 are no longer supported).
-- **Rooting rules (Phylo_Rooter).** The input root is ignored. A tree with genes of the outgroup at
-  the species-tree root split (or of the `--outgroup` species) and one branch separating exactly
-  these genes is rooted there (`outgroup`). Every other tree is rooted on the branch with the best
-  EBc score (duplication-loss reconciliation with per-branch rates learned from the run, plus a
-  molecular-clock term; `ebc`, margin in `score_gap`). A run with fewer than 20 trees to learn from
-  uses fallback rules: the outgroup branch of the deepest outgroup layer the tree spans, else the
-  outgroup rule of OrthoFinder (S_IO/S_AD; `outgroup_rule`), else the fewest duplications x 2 +
-  losses (`duplication_loss`). Trees of at most three genes are rooted on a clean outgroup branch,
-  otherwise left unscored (`kept_input_root` / `midpoint_skipped`). Ties go to the sorted gene names
-  and the children of written trees are ordered by their smallest gene name, so the Newick text of
-  every rooted tree changes. Simulated families with whole-genome duplications: 0.894 correctly
-  rooted (fallback rules alone: 0.803). Branch lengths are used only by the clock term.
-- **Support rule (all commands).** The support scale (0-1 or 0-100) is decided once per tree. In a
-  tree that has supports, an internal node without a label has an unknown support that fails every
-  positive cutoff; a cutoff of 0 accepts it (before: ete3's 1.0 = 100 %). The root edge takes the larger label of the two root
-  children; a child of a bifurcating root whose sibling is a leaf counts as 100 %; under a
-  multifurcating (unrooted) root every child keeps its own label. A support equal to a cutoff
-  passes; cutoffs strictly between 0 and 1 are fractions. Multi-value labels (`80/95`) give the
-  first value. Trees without any support value are treated as fully supported.
-- **GD rule.** A duplication mapped to a species-tree leaf (species-specific) is not reported by
-  GD_Detector or GD_Loss_Tracker, also with `--dup_species_num 1`; both commands report the same
-  GD set. Strict GD typing checks which lineages each copy reaches (22-species data:
-  AABB/AXBB/AABX/Complex 4,744/343/447/158 -> 3,236/946/1,475/35). A gene-tree polytomy that holds
-  one species in two child subtrees gives no GD; a warning gives the count.
-- **OrthoFilter_LB and OrthoFilter_Mono need rooted trees.** An unrooted tree (root with more than
-  two children) is skipped (`unrooted_gene_tree`, with a message to root it first, e.g. with
-  Phylo_Rooter); OrthoFilter_LB also skips trees without branch lengths (`no_branch_lengths`).
-- **OrthoFilter_Mono default is `--method nested`**; the earlier rule is `--method purity` (warning;
-  its `--max_remove_fraction` now also caps the whole tree).
-- **GD_Loss_Tracker** classifies species absent from the whole family by default
-  (`--include_unobserved_species` on; `--no-include_unobserved_species` gives the old `NA`);
-  parsimony clade covers are built per lost copy.
-- **Hybrid_Tracer**: `hyde_filtered_out.txt` uses Benjamini-Hochberg at FDR 0.05 over all tests of
-  the run (was Bonferroni per HyDe run); `P1` is the parent whose name sorts first and `Gamma` is the
-  share of `P1`; `--outgroup_species` requires `--mrca_node`.
-- **HaploFinder**: blue pairs come from every non-nested duplication node of a tree and every
-  speciation ortholog pair is written, so more pairs are reported; chromosome projection from
-  speciation anchors, with the one-to-one rule and the suffix fallback described in
-  `docs/analyze.rst`; conversion-like zones are scanned inside collinear chains and counted in genes
-  (`--min_conv_run`, default 5); `Homeologous_exchange_direction` only inside a zone; the subgenome
-  walk skips nodes inserted to resolve polytomies; `--visual_chr_a` / `--visual_chr_b` only restrict the
-  dotplot (analysis outputs unchanged) and either may be given alone.
-- **`MulRF_Distance` is now `Tree_Comparator`** (default `--metric species_rf`). Clusters formed by
-  copies of one species no longer count as conflict, so multi-copy values differ from 1.0. Output
-  `tree_comparator/tree_comparator_mode{1,2}.tsv` with new column names (`distance`,
-  `maximum_distance`, `normalized_distance`, ...). A rooted comparison skips unrooted gene trees;
-  `--mode 2` refuses an unrooted species tree for rooted metrics.
-- **GD_Visualizer and GD_Loss_Visualizer write into `--output_dir`** (`gd_visualizer/gd_visualizer.pdf`,
-  `gd_loss_visualizer/gd_loss_visualizer.pdf`); `--output FILE` is a deprecated alias.
-- **Input files.** Label and mapping files must have exactly two columns (a name with spaces needs a
-  tab); empty fields and conflicting duplicate keys stop the run (exit 2, file and line named). Map
-  files are read as text (IDs such as `001` or `3702` are kept), with a UTF-8 byte-order mark
-  accepted. A gene of a listed tree missing from `--input_imap` stops the run unless
-  `--skip_trees_with_unmapped_genes` is given. Reconciling commands refuse a non-bifurcating species
-  tree and (except Phylo_Rooter) species named `S<number>`.
-- **Written trees.** Branch lengths are written with 15 significant digits (lengths unchanged by a
-  command are reproduced exactly); trees without branch lengths or without supports are written
-  without them. PhyloTree_CollapseExpand adds a collapsed length to each child, never collapses the
-  root split, and `--revert` resolves polytomies arbitrarily (it does not restore the input).
-- **Row order.** Text outputs do not depend on `PYTHONHASHSEED` or `--threads`. Rows, running IDs
-  and node labels still follow the input order (see `docs/run_behaviour.rst`, "Row order").
-- TreeTopology_Summarizer: relative groups no longer depend on the order of the gene-tree list;
-  multi-copy and one-species trees are listed in `skipped_trees.tsv`.
-- Running a module directly (`python -m phylotracer.<Module>`) is the same as `PhyloTracer <Module>`.
-- PyQt5 is optional: the drawing commands stop with installation advice when it is missing.
-
-### Fixed
-- Phylo_Rooter: a node with one child in the input left an empty leaf in the output.
-- GD support: a real 1 % bootstrap was read as 100 %; 0-1 supports equal to a cutoff failed it
-  (0.29 x 100 = 28.999...); multi-value labels such as `80/95` were read as names (support 1.0).
-- GD_Loss_Tracker: two species that lost different copies could be merged into one ancestral loss;
-  `Affected species absent from family` was always empty with `--include_unobserved_species`;
-  an unknown `--target_species` or a `--gd_node` pair naming one species twice gave empty output
-  instead of an input error.
-- GD_Visualizer dropped GD events whose level is not a species-tree node (now an input error);
-  GD_Loss_Visualizer counted `2_0` as `1_0` and lost terminal losses without
-  `gd_loss_node_summary.tsv` (now rebuilt from `gd_loss_events.tsv`).
-- Tree_Visualizer: the species-tree family map marked every MRCA of two same-family genes (now only
-  GD nodes); heat-map rows and family IDs matched by prefix (`Aa_1` vs `Aa_10`).
-- Hybrid_Tracer: families with `-` in the ID lost all events; matrix rows in batch order tested the
-  same pair as (P1,H,P2) and (P2,H,P1); a missing gene shifted later genes. Hybrid_Visualizer: hidden
-  cells, crashes on `-` in species names and on pandas 3, BOM headers.
-- HaploFinder: larger independent duplications gave no pairs; zones joined genes 81 Mb apart; with
-  chromosome names without digits every unmatched pair was `homeologous` (false zones); malformed
-  position, lens and chromosome-list files, unknown species names and gene orders beyond the lens
-  length are input errors; genes missing from the position table are named in a warning.
-- Ortho_Retriever: pruned subtrees lost branch length; a polytomy or a node with one child aborted the
-  run; single-species groups were written; a gene without a length counted as 0 (now an input
-  error); ties depended on the Newick child order.
-- OrthoFilter_Mono: labels with `_` were cut; empty labels formed one pseudo-lineage; ranking ties
-  depended on child order.
-- PhyloSupport_Scaler and the other format tools wrote invented supports (`100` or `1`) on nodes or
-  trees without support values.
-- Mapping files with numeric IDs made every tree fail; output row order depended on
-  `PYTHONHASHSEED`; species vouchers could collide with species-tree node names `S<number>` (335 or
-  more species).
-
-### Removed
-- Phylo_Rooter six-criterion composite score: `--weights` and `--root_mode composite` / `score` are
-  refused with a message; `--root_mode outgroup_first` is accepted with a warning and changes nothing,
-  so 1.0 scripts keep working. In a pre-registered held-out test (1,600 simulated families) it was less accurate than
-  outgroup rooting in every tested class (0.57-0.67 vs 0.74-0.77 correctly rooted; 0.69-0.71 with re-fitted weights).
-- Command names `MulRF_Distance` and `SpeciesCluster_Distance` (use `Tree_Comparator`).
-- HaploFinder `--cluster_file`, `--n_permutations`, `--p_threshold` (they had no effect).
-- GD_Loss_Tracker `--parsimony_min_support_ratio` (always 1; now an error).
-- HaploFinder `split_subgenome_unknown.fasta` (it was always empty; genes without a call are listed by
-  count in `split_summary.txt`).
-- `example_data/run_command.ipynb` / `.html` (stale; use `example_data/run_all_examples.sh`), the copy
-  of `install_packages.sh` inside the package.
 
 ### Known limitations
 Details and numbers: `docs/limitations.rst`.

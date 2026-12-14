@@ -17,7 +17,6 @@
     Pypi: https://pypi.org/project/PhyloTracer                                               
     Github: https://github.com/YiyongZhao/PhyloTracer                                        
     License: MIT license                                                                     
-    Release Date: 2023-7                                                                     
     Contacts: Tao Li(l948777439@gmail.com); Yiyong Zhao(yz3676@cornell.edu)
                                                                          
 ###############################################################################################
@@ -48,6 +47,7 @@ All 18 modules share a consistent data model (gene-to-species mapping, Newick tr
 - [Features](#features)
 - [Getting started with PhyloTracer](#getting-started-with-phylotracer)
 - [Installation](#installation)
+- [Upgrading from 1.0.x](#upgrading-from-10x)
 - [Example input files](#example-input-files)
 - [Preparing synteny input](#preparing-synteny-input)
 - [PhyloTracer Results Files](#phylotracer-results-files)
@@ -57,6 +57,7 @@ All 18 modules share a consistent data model (gene-to-species mapping, Newick tr
 - [Bug Reports](#bug-reports)
 - [Contributing](#contributing)
 - [Version History](#version-history)
+- [Citation](#citation)
 - [License](#license)
 
 ---
@@ -110,52 +111,16 @@ PhyloTracer integrates 18 modular tools covering phylogenetic preprocessing, roo
 ---
 ## Getting started with PhyloTracer
 
-### Option A (recommended): clone + conda + editable install
+PhyloTracer 1.1.0 needs **Python 3.12** (see [Installation](#installation)). Install it, then run one command on the bundled example data. The example data are in the git repository, not in the PyPI package.
 
 ```bash
-git clone https://github.com/YiyongZhao/PhyloTracer.git
+conda create -n phylotracer python=3.12 -y
+conda activate phylotracer
+python -m pip install "PhyloTracer==1.1.0"
+PhyloTracer --version                      # PhyloTracer 1.1.0
+
+git clone --branch v1.1.0 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
-conda env create -f environment.yml
-conda activate PhyloTracer
-python -m pip install -e .
-```
-
-Why this is recommended:
-- `conda env create` installs dependencies.
-- `python -m pip install -e .` installs the current source in editable mode and registers the `PhyloTracer` command.
-
-Verify installation:
-```bash
-PhyloTracer -h
-```
-
-If `PhyloTracer` is not found in `PATH`, run via module entry:
-```bash
-PYTHONPATH=$(pwd) python -m phylotracer.Phylo_Tracer -h
-```
-
-### Option B: install released package from PyPI
-
-```bash
-python -m pip install PhyloTracer
-PhyloTracer -h
-```
-
-### Quick start from GitHub ZIP (download + extract)
-
-```bash
-# 1) Download and unzip PhyloTracer-main.zip from GitHub
-cd PhyloTracer-main
-
-# 2) Create environment and install editable source
-conda env create -f environment.yml
-conda activate PhyloTracer
-python -m pip install -e .
-
-# 3) Run help
-PhyloTracer -h
-
-# 4) Example run
 PhyloTracer GD_Detector \
   --input_GF_list example_data/10_GD_Detector/GF_ID2path.imap \
   --input_imap example_data/10_GD_Detector/gene2sps.imap \
@@ -164,25 +129,46 @@ PhyloTracer GD_Detector \
   --subclade_support 50 \
   --dup_species_proportion 0 \
   --dup_species_num 2 \
-  --deepvar 1
+  --deepvar 1 \
+  --output_dir quickstart_gd_detector
 ```
 
-Optional (Linux headless visualization compatibility):
-```bash
-export QT_QPA_PLATFORM=offscreen
-```
+The paths inside a gene-tree list are read relative to the list file, so the command runs from the repository root. `quickstart_gd_detector/` then holds `gd_result_relaxed.txt`, `gd_type_relaxed.tsv`, `numed_sptree.nwk`, `skipped_trees.tsv` and `run_info.json`; `example_data/10_GD_Detector/gd_detector/` holds the reference outputs of the same command. All 18 commands (23 example steps) run with `bash example_data/run_all_examples.sh`, and `python example_data/compare_example_outputs.py <output directory>` compares their text outputs with the reference outputs.
+
+If `PhyloTracer` is not found in `PATH`, run the module entry instead: `python -m phylotracer.Phylo_Tracer -h`. On a server without a display, set `export QT_QPA_PLATFORM=offscreen` before the commands that draw trees.
+
 ---
 ## Installation
 
-> **PhyloTracer supports Python 3.12 only.** Its dependency `ete3` uses the `cgi` module, which was removed in Python 3.13, and the dependency `phyde>=1.0.2` needs Python 3.9 or later; the test suite and the examples are run on Python 3.12. The conda commands below create a Python 3.12 environment; with another Python version, `pip install` stops with a message.
-> ```bash
-> conda create -n phylotracer python=3.12 -y
-> conda activate phylotracer
-> conda install -c conda-forge pyqt=5 -y
-> pip install PhyloTracer
-> export QT_QPA_PLATFORM=offscreen  # Required for headless/server environments
-> ```
-> Without conda, `pip install "PhyloTracer[viz]"` installs PyQt5 from PyPI. PyQt5 is needed only by the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer, Hybrid_Visualizer, and OrthoFilter_LB / OrthoFilter_Mono with `--visual`); without it these commands stop at once with this advice. TreeTopology_Summarizer writes its tables without PyQt5 but not its two PDF figures (a warning names them). All other commands work.
+> **PhyloTracer supports Python 3.12 only.** Its dependency `ete3` uses the `cgi` module, which was removed in Python 3.13, and the dependency `phyde>=1.0.2` needs Python 3.9 or later; the test suite and the examples are run on Python 3.12. With another Python version, `pip install` stops with a message.
+
+**From PyPI (pip).**
+```bash
+conda create -n phylotracer python=3.12 -y   # or any other Python 3.12 environment
+conda activate phylotracer
+conda install -c conda-forge pyqt=5 -y       # optional, see below
+python -m pip install "PhyloTracer==1.1.0"
+export QT_QPA_PLATFORM=offscreen             # required for headless/server environments
+```
+Without conda, `pip install "PhyloTracer[viz]==1.1.0"` installs PyQt5 from PyPI. PyQt5 is needed only by the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer, Hybrid_Visualizer, and OrthoFilter_LB / OrthoFilter_Mono with `--visual`); without it these commands stop at once with this advice. TreeTopology_Summarizer writes its tables without PyQt5 but not its two PDF figures (a warning names them). All other commands work.
+
+**From the repository with conda or mamba.** `environment.lock.yml` pins the versions with which the 1.1.0 tests and examples were run (conda-forge, Linux x86-64; the Docker image uses the same file). `environment.yml` lists the same packages without versions.
+```bash
+git clone --branch v1.1.0 https://github.com/YiyongZhao/PhyloTracer.git
+cd PhyloTracer
+mamba env create -f environment.lock.yml     # or: conda env create -f environment.lock.yml (or -f environment.yml)
+conda activate PhyloTracer
+python -m pip install --no-deps .            # every dependency comes from the environment
+PhyloTracer --version
+```
+For development, install the checkout in editable mode with the test tools: `python -m pip install -e ".[dev]"` (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+**Docker.** No image is published; build it from the repository (base image and package versions pinned by `environment.lock.yml`):
+```bash
+docker build -t phylotracer .
+docker run --rm -v "$(pwd)":/data phylotracer --version
+```
+The container starts in `/data`; the example lists use paths such as `../30sp_100_strict/...`, so mount the whole repository (or `example_data/`), not a single example folder.
 
 ### Required dependencies:
 
@@ -202,6 +188,30 @@ export QT_QPA_PLATFORM=offscreen
   * phyde>=1.0.2 (HyDe Python interface)
     
 Note: PhyloTracer uses basic analysis and visualization functions from [ete3](https://etetoolkit.org/) and evaluates admixture-compatible triplets with [HyDe](https://github.com/pblischak/HyDe).
+
+---
+## Upgrading from 1.0.x
+
+Many commands give different (corrected) results in 1.1.0, so do not mix 1.0.x and 1.1.0 outputs in one analysis; re-run it. The changes below alter output values, output file names or default behaviour. The full list, with the reasons, is in [CHANGELOG.md](CHANGELOG.md) (**Changed** and **Removed**).
+
+- **Python 3.12 only** (Python 3.8-3.11 are no longer supported; ete3 cannot be imported on 3.13).
+- **`MulRF_Distance` is now `Tree_Comparator`.** The old command name is not accepted. The default `--metric species_rf` is a rooted species-cluster distance, not the MulRF distance (clusters formed by copies of one species no longer count as conflict, so multi-copy values differ from 1.0.x); `--metric mulrf` gives MulRF. Output: `tree_comparator/tree_comparator_mode1.tsv` or `tree_comparator_mode2.tsv` with new column names (was `mulrf_distance.tsv`).
+- **Phylo_Rooter ignores the input root** and roots each tree on its outgroup branch or by the EBc score (see [Rooting principle](#rooting-principle-for-phylo_rooter)); the Newick text of every rooted tree changes. `--weights` and `--root_mode composite` / `score` are refused; `--root_mode outgroup_first` is accepted with a warning and changes nothing.
+- **A gene missing from `--input_imap` stops the run** (exit code 2) instead of a species being guessed from the gene name; `--skip_trees_with_unmapped_genes` skips those trees instead. Two-column input files must have exactly two columns; empty fields and conflicting duplicate keys stop the run; IDs are read as text (`001` stays `001`).
+- **Exit codes.** A tree that fails with an unexpected error is skipped and the run ends with exit code 1 (the other outputs are written); `--skip_trees_with_errors` accepts such skips (exit code 0). See [Input checks, skipped trees, exit codes and run records](#input-checks-skipped-trees-exit-codes-and-run-records).
+- **Support values.** In a tree that has supports, an internal node without a numeric label has an unknown support: it fails every positive cutoff (1.0.x read it as 100 %) and passes a cutoff of 0. A real 1 % bootstrap is no longer read as 100 %. Trees without supports are written without supports (1.0.x wrote invented supports, 1 or 100).
+- **Nodes with one child** are removed when a tree is read: the branch length is added to the child, which keeps its own support or, if it has none, takes the removed node's support.
+- **GD_Detector and GD_Loss_Tracker.** A duplication mapped to a species-tree leaf (species-specific) is not reported, also with `--dup_species_num 1`; strict GD typing changed (22-species data: AABB/AXBB/AABX/Complex 4,744/343/447/158 -> 3,236/946/1,475/35); a gene-tree polytomy that holds one species in two child subtrees gives no GD (a warning gives the count). GD_Loss_Tracker classifies species absent from the whole family by default (`--no-include_unobserved_species` gives the old `NA`); `--gd_node` replaces `--mrca_node` (kept as an alias); `--parsimony_min_support_ratio` is refused.
+- **OrthoFilter_LB and OrthoFilter_Mono need rooted trees**; an unrooted tree (root with more than two children) is skipped, and OrthoFilter_LB also skips trees without branch lengths. OrthoFilter_LB no longer resolves polytomies; the SRBR denominator has a floor of 0.1 x the tree's mean root-to-tip distance, and SRBR counts only for a tip whose RRBR is at least 0.25.
+- **OrthoFilter_Mono's default is `--method nested`**; the 1.0.x rule is `--method purity`.
+- **Hybrid_Tracer.** `hyde_filtered_out.txt` uses Benjamini-Hochberg at FDR 0.05 over all tests of the run (was Bonferroni per HyDe run); `P1` is the parent whose name sorts first and `Gamma` is the share of `P1`; `--outgroup_species` requires `--mrca_node`; unrooted gene trees are skipped.
+- **HaploFinder.** `Homeologous_exchange_direction` names the parents, `<from>_to_<to>`: for example `ari_to_ard` (was `B_to_A`) and `ard_to_ari` (was `A_to_B`), and it is given only inside a conversion-like zone. More pairs are reported (blue pairs from every non-nested duplication node, every speciation ortholog pair). Unrooted gene trees are skipped; with `--parental_sps`, families that lack a parent are drawn but not scanned for zones. `--cluster_file`, `--n_permutations` and `--p_threshold` (no effect in 1.0.x) were removed; `split_subgenome_unknown.fasta` is no longer written.
+- **GD_Visualizer and GD_Loss_Visualizer write into `--output_dir`**; `--output FILE` is a deprecated alias.
+- **PhyloTree_CollapseExpand** adds a collapsed branch length to each child, never collapses the root split, and `--support_value 0` collapses nothing; `--revert` resolves polytomies arbitrarily (it does not restore the input tree).
+- **Written trees** give branch lengths with 15 significant digits; lengths a command does not change are reproduced exactly.
+- **TreeTopology_Summarizer**: relative topology groups no longer depend on the order of the gene-tree list; multi-copy and one-species trees are skipped and listed in `skipped_trees.tsv`.
+
+New in 1.1.0: the command `Hybrid_Event`, `Tree_Comparator --metric mulrf`, input checks, `skipped_trees.tsv`, `run_info.json`, `--output_dir` and `PhyloTracer --version` for every command, and `--threads N` with byte-identical output for ten commands (see CHANGELOG, **Added**).
 
 ---
 ## Example input files
@@ -1080,6 +1090,10 @@ If you're interested in contributing code or reporting bugs, we welcome your ide
 ## Version History
 
 See [CHANGELOG.md](CHANGELOG.md) for changes between versions.
+
+## Citation
+
+If you use PhyloTracer, please cite the software version you used. Citation metadata (authors, version, release date) are in [CITATION.cff](CITATION.cff); GitHub shows them under "Cite this repository". Each GitHub release is archived on Zenodo, which gives it a DOI (listed on the Zenodo record of the release). `run_info.json` records the version and git commit of every run.
 
 ## License
 
