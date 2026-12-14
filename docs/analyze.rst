@@ -534,7 +534,8 @@ Also accepts ``--threads``, ``--output_dir`` (default ``collapse_expand_tree/``)
 ``--skip_trees_with_errors``. An internal node without a support label in a tree that has supports
 has an unknown support and is collapsed by any positive ``--support_value``; so is a named internal
 node (a label that is not a number, since 1.1.0), whose name is lost in the output. ``--support_value 0``
-collapses nothing.
+collapses nothing. The output trees keep no internal node names (with ``--support_value 0`` a
+named node stays but loses its name).
 
 PhyloSupport_Scaler
 ~~~~~~~~~~~~~~~~~~~
@@ -621,6 +622,7 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
 - SRBR counts only for a tip whose RRBR is at least 0.25 (root-to-tip distance at least
   1.25 x the tree mean). Without this, a sister close to the root made a tip of average or
   below-average length reach the SRBR cutoff, and the tip was removed for its sister's shortness.
+  A tip above 1.25 x the mean can still be removed only because its sister is short.
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
 ``--srbr_cutoff`` (with RRBR >= 0.25); with ``--lb_mode and`` only when both are. RRBR <= n - 1

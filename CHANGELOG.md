@@ -250,7 +250,8 @@ Behaviour changes users must know:
   shortness. The value was chosen by a pre-registered rule among 0 / 0.25 / 0.5 / 1 (folder 85): on the
   held-out test sets (34,008 trees) and 303 real trees it changed no cited number and none of 57 real
   removals; clean trees unchanged; 15 grafts at 1 x the mean root-to-tip distance (not cited, recall
-  0-2.6 % before) are now kept.
+  0-2.6 % before) are now kept. A tip above 1.25 x the mean can still be removed only because its
+  sister is short (Duet R5-01; documented in limitations.rst, criterion to be revisited in 1.1.1).
 - **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths (Duet R3-08).**
   ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
   weights are learned from the whole run. The weights are unchanged; the accuracy without branch
