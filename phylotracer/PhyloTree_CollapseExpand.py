@@ -19,8 +19,7 @@ from phylotracer import (
     read_tree,
     serialize_tree_by_input_branch_length_style,
     infer_support_scale,
-    get_node_support_percent,
-    normalize_support_threshold,
+    support_passes,
     source_has_no_supports,
 )
 from phylotracer.BranchLength_NumericConverter import write_tree_to_newick
@@ -41,7 +40,8 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
         phylo_tree (object): Phylogenetic tree object that provides ``copy`` and
             ``traverse`` methods and includes ``support`` on internal nodes.
         node_support_value (int): Minimum support threshold required to retain
-            an internal node.
+            an internal node. A value of 0 (or below) collapses nothing; with a
+            positive value a node whose support is unknown (NaN) is collapsed.
 
     Returns:
         object: A modified copy of the input tree with low-support nodes collapsed.
@@ -57,9 +57,11 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
         raise AttributeError("phylo_tree must have 'copy' and 'traverse' methods.")
     phylo_tree_copy = phylo_tree.copy()
     # Supports are compared on the tree's own scale (0-1 or 0-100, decided once
-    # per tree); a cutoff strictly between 0 and 1 is read as a fraction.
+    # per tree); a cutoff strictly between 0 and 1 is read as a fraction. The shared
+    # rule (``support_passes``): a cutoff <= 0 checks nothing, so no node is collapsed,
+    # also none with an unknown support (Duet R4-02, as watchdog 81 M1); a positive
+    # cutoff never accepts an unknown (NaN) support, so such a node is collapsed.
     scale = infer_support_scale(phylo_tree_copy)
-    cutoff = normalize_support_threshold(node_support_value)
     # The two children of a bifurcating root carry one split (its support is written on
     # both); collapsing them would make the rooted tree multifurcating at the root, i.e.
     # unrooted, so they are kept (WD2-01). The children of a multifurcating root are
@@ -68,7 +70,7 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     # collect nodes first to avoid mutate-during-traverse (ete3 skips nodes)
     nodes_to_delete = [node for node in phylo_tree_copy.traverse()
                        if not node.is_leaf() and not node.is_root() and node not in keep
-                       and not get_node_support_percent(node, scale) >= cutoff]  # unknown (NaN) is collapsed
+                       and not support_passes(node, node_support_value, scale)]
     for node in nodes_to_delete:
         # Move the collapsed branch onto each child so every root-to-tip
         # distance is unchanged (ete3's preserve_branch_length adds it to the

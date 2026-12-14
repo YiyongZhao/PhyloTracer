@@ -545,6 +545,7 @@ def mark_missing_supports(tree, tree_path) -> int:
             1 for node in tree.traverse()
             if not node.is_leaf() and not node.is_root() and len(node.children) != 1
             and math.isnan(get_node_support(node, 1.0))
+            and math.isnan(_support_after_unary_removal(node))
         )
         if unknown:
             src = tree_path if isinstance(tree_path, str) and len(tree_path) < 300 else "<newick string>"
@@ -554,14 +555,32 @@ def mark_missing_supports(tree, tree_path) -> int:
     return missing
 
 
+def _support_unknown(node) -> bool:
+    return math.isnan(float(node.support))
+
+
+def _support_after_unary_removal(node) -> float:
+    """The support ``node`` has after ``suppress_unary_nodes`` removed the unary nodes above it."""
+    support, up = node.support, node.up
+    while math.isnan(float(support)) and up is not None and up.up is not None and len(up.children) == 1:
+        support, up = up.support, up.up
+    return support
+
+
 def suppress_unary_nodes(tree):
     """Remove nodes with a single child; return the (possibly new) root.
 
     The child takes the node's place among its parent's children and its
     branch length grows by the node's (ete3 ``delete(preserve_branch_length=True)``,
-    but without moving the child to the end); the child keeps its own support
-    and name. A root with a single child is replaced by that child. A tree
-    without such nodes is returned unchanged.
+    but without moving the child to the end); the child keeps its own name.
+    The node and its child define the same bipartition, so the child keeps its
+    own support, and only if that is unknown (NaN, no label) does it take the
+    removed node's support: in ``((a,b))90`` the clade (a,b) gets 90 (Duet R4-01;
+    before, the 90 was lost and the GD above failed every positive support
+    cutoff). When both carry a value the child's own label is kept: it is the
+    one written on the clade, and the readers then behave as in 1.1.0 before
+    this fix. A root with a single child is replaced by that child (the root
+    support is never used). A tree without such nodes is returned unchanged.
 
     The shared readers (``read_tree``, ``read_phylo_tree``) call it: a node with
     one child does not define a bipartition of its own, but read as an internal
@@ -574,6 +593,8 @@ def suppress_unary_nodes(tree):
             continue
         child, parent = node.children[0], node.up
         child.dist += node.dist
+        if _support_unknown(child) and not _support_unknown(node):
+            child.support = node.support
         siblings = parent.children
         siblings[next(i for i, n in enumerate(siblings) if n is node)] = child
         child.up = parent

@@ -532,8 +532,9 @@ branches: length 0, support 0); this is not the original tree.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``collapse_expand_tree/``) and
 ``--skip_trees_with_errors``. An internal node without a support label in a tree that has supports
-has an unknown support and is collapsed; so does a named internal node (a label that is not a number,
-since 1.1.0), whose name is lost in the output.
+has an unknown support and is collapsed by any positive ``--support_value``; so is a named internal
+node (a label that is not a number, since 1.1.0), whose name is lost in the output. ``--support_value 0``
+collapses nothing.
 
 PhyloSupport_Scaler
 ~~~~~~~~~~~~~~~~~~~
