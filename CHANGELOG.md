@@ -401,6 +401,9 @@ Details and numbers: `docs/limitations.rst`.
 - GD_Loss_Tracker's per-species loss call is not better than counting the genes of each species.
 - Tree_Comparator values are comparable between families only for `species_rf` at similar copy numbers.
 - OrthoFilter_LB catches gross contaminants only.
+- OrthoFilter_LB: SRBR can still remove a tip with RRBR >= 0.25 (above 1.25 x the mean root-to-tip
+  distance) only because its sister is short, for example close to the root (Duet R5-01; written in
+  `docs/limitations.rst`); the criterion will be revisited in 1.1.1.
 - Hybrid_Tracer output is descriptive (calls in 17/50 simulated replicates without allopolyploid origin).
 - Hybrid_Event: treat a call from fewer than about 20 used families as unreliable.
 - HaploFinder: conversion-like zones are candidates, not validated; with chromosomes labelled by
