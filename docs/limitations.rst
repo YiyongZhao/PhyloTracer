@@ -102,8 +102,9 @@ Filters
   fewer leaves are filtered by SRBR only (with ``--lb_mode and``, not at all). Other cutoffs were
   not validated.
 - SRBR counts only for tips at least 1.25 x the tree's mean root-to-tip distance (RRBR >= 0.25):
-  a tip that is long only compared with a short sister (for example a sister close to the root)
-  is kept. The value 0.25 was chosen among 0, 0.25, 0.5 and 1 by a pre-registered rule; it
+  a tip below that is never removed by SRBR. A tip above it can still be removed only because its
+  sister is short (for example a sister close to the root), even when other tips of the same tree
+  are as far from the root; inspect the removed genes. The value 0.25 was chosen among 0, 0.25, 0.5 and 1 by a pre-registered rule; it
   changed no removal on the held-out test sets (clean, 2x and 4x contaminants, 10-fold stretched
   branches) or in 303 real trees, whereas 1 missed contaminants at 2x (clock-like simulation:
   1 of 485 found instead of 97).
