@@ -4,7 +4,7 @@ type: software
 title: "PhyloTracer"
 abstract: "A Comprehensive and User-Friendly Toolkit for Evolutionary Genomic Analysis"
 version: "1.1.0"
-# date-released: "YYYY-MM-DD"   # fill in (and uncomment) when the tag v1.1.0 is made
+date-released: "2026-12-14"
 # doi: "10.5281/zenodo.NNNNNNN"  # fill in after Zenodo mints the DOI of the v1.1.0 release (optional; see RELEASE_CHECKLIST)
 license: MIT
 repository-code: "https://github.com/YiyongZhao/PhyloTracer"

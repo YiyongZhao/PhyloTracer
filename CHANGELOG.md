@@ -1,7 +1,6 @@
 # Changelog
 
-## 1.1.0 - unreleased
-<!-- release date: set to YYYY-MM-DD when the tag v1.1.0 is made -->
+## 1.1.0 - 2026-12-14
 
 Net change from 1.0.x. Many commands give different (corrected) results and several output
 formats change; read **Changed** before re-running an analysis. The limits found in tests are in
