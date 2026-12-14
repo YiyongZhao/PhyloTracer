@@ -266,7 +266,7 @@ OrthoFilter_LB_parser = subparsers.add_parser('OrthoFilter_LB', help='Remove lon
 OrthoFilter_LB_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 OrthoFilter_LB_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, help='RRBR cutoff based on root-to-tip distance, default = 5. RRBR is at most n_leaves - 1, so a tree with at most cutoff + 1 leaves (6 with the default cutoff) loses no tip by RRBR; SRBR still applies')
-OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5')
+OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5; SRBR counts only for tips with RRBR >= 0.25 (at least 1.25 x the mean root-to-tip distance)')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
 OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
 OrthoFilter_LB_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')

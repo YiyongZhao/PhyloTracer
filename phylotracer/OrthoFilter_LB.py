@@ -268,6 +268,15 @@ def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
 #: switch SRBR off for every sister shallower than average (10 of 57). (Duet R3-02)
 SRBR_SISTER_FLOOR = 0.1
 
+#: SRBR counts only for a tip whose RRBR is at least this value (root-to-tip
+#: distance >= 1.25 x the tree mean). A sister close to the root made SRBR of a
+#: tip of average or below-average length >= 2.5, so the tip was removed for its
+#: sister's shortness (Duet R4-03). Pre-registered choice among 0 / 0.25 / 0.5 / 1
+#: (folder 85): 0 still removed an average tip (RRBR 0.12); 0.25 changed nothing
+#: on the folder-33 held-out sets (recall and clean removals identical) and none of
+#: 57 removals in 303 real trees; 1 lost most 2x grafts (clock recall 0.20 -> 0.002).
+SRBR_MIN_RRBR = 0.25
+
 
 def _sister_root_to_tip(tree: object, sisters: list) -> float:
     """Mean root-to-tip distance of the leaves of all sisters of a leaf.
@@ -304,7 +313,8 @@ def remove_long_branches(
     rrbr_cutoff : float
         Threshold on Root Relative Branch Ratio (RRBR), based on root-to-tip distance.
     srbr_cutoff : float
-        Threshold on Sister Relative Branch Ratio (SRBR), based on terminal branch comparison.
+        Threshold on Sister Relative Branch Ratio (SRBR), based on terminal branch comparison;
+        SRBR counts only for tips with RRBR >= ``SRBR_MIN_RRBR``.
     delete_handle : object
         File handle for recording removed genes only.
     tree_id : str
@@ -351,7 +361,7 @@ def remove_long_branches(
             srbr_denominator = max(sister_avg, SRBR_SISTER_FLOOR * avg_tip_root_distance)
             srbr_value = (tip_root_distance - srbr_denominator) / srbr_denominator
             is_rrbr = rrbr_value >= rrbr_cutoff
-            is_srbr = srbr_value >= srbr_cutoff
+            is_srbr = srbr_value >= srbr_cutoff and rrbr_value >= SRBR_MIN_RRBR
             should_remove = (is_rrbr and is_srbr) if use_and else (is_rrbr or is_srbr)
 
             if should_remove:
