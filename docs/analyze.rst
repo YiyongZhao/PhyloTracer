@@ -617,10 +617,13 @@ fixed ratios. It catches gross contaminants only (see Tested limits).
   tips); polytomies are not resolved and stay in the written tree. The sister distance is at least
   0.1 x the mean root-to-tip distance of the tree (a sister at the root would otherwise make any
   tip look long).
+- SRBR counts only for a tip whose RRBR is at least 0.25 (root-to-tip distance at least
+  1.25 x the tree mean). Without this, a sister close to the root made a tip of average or
+  below-average length reach the SRBR cutoff, and the tip was removed for its sister's shortness.
 
 With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
-``--srbr_cutoff``; with ``--lb_mode and`` only when both are. RRBR <= n - 1 for a tree with n
-leaves; with the default 5, trees with 6 or fewer leaves are filtered by SRBR only (with
+``--srbr_cutoff`` (with RRBR >= 0.25); with ``--lb_mode and`` only when both are. RRBR <= n - 1
+for a tree with n leaves; with the default 5, trees with 6 or fewer leaves are filtered by SRBR only (with
 ``--lb_mode and``, not at all). After the flagged tips are removed,
 both ratios are computed again on the pruned tree (new mean, new sisters) and the test is repeated
 until no tip is removed. Trees need branch lengths (a tree
@@ -653,7 +656,7 @@ measured from the root; root the trees first, e.g. with ``Phylo_Rooter``.
      - RRBR cutoff.
    * - ``--srbr_cutoff FLOAT``
      - 2.5
-     - SRBR cutoff.
+     - SRBR cutoff (SRBR counts only for tips with RRBR >= 0.25).
    * - ``--lb_mode {or,and}``
      - ``or``
      - Remove a tip when either ratio (``or``) or both ratios (``and``) reach their cutoff.

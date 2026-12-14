@@ -101,6 +101,12 @@ Filters
 - RRBR <= n - 1 for a tree with n leaves; with the default ``--rrbr_cutoff`` 5, trees with 6 or
   fewer leaves are filtered by SRBR only (with ``--lb_mode and``, not at all). Other cutoffs were
   not validated.
+- SRBR counts only for tips at least 1.25 x the tree's mean root-to-tip distance (RRBR >= 0.25):
+  a tip that is long only compared with a short sister (for example a sister close to the root)
+  is kept. The value 0.25 was chosen among 0, 0.25, 0.5 and 1 by a pre-registered rule; it
+  changed no removal on the held-out test sets (clean, 2x and 4x contaminants, 10-fold stretched
+  branches) or in 303 real trees, whereas 1 missed contaminants at 2x (clock-like simulation:
+  1 of 485 found instead of 97).
 - Both filters measure from the root (root-to-tip ratios; sister and aunt subtrees) and skip
   unrooted trees (``unrooted_gene_tree``). Midpoint rooting is not used instead: on the 100 example
   families it changed the LB removals in 26 families (36 -> 16 genes) compared with the

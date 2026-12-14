@@ -311,11 +311,12 @@ def _lb_rows(newick):
 
 
 def test_srbr_of_a_tip_next_to_a_zero_length_sister_uses_the_floor():
-    # folder 77 toy: A2 has an ordinary branch; its sister A1 sits at the root
-    rows = _lb_rows(f"((A1:0.000001,A2:0.05)100:0.000001,{LB_REST});")
-    mean = (2e-6 + 0.050001 + 4 * 0.15) / 6
-    assert set(rows) == {"A2"}          # still removed: rtt 0.46 x mean, SRBR (0.46 - 0.1) / 0.1 = 3.6 >= 2.5
-    assert abs(rows["A2"][1] - (0.050001 - 0.1 * mean) / (0.1 * mean)) < 1e-9
+    # folder 77 toy with A2 twice the mean root-to-tip distance; its sister A1 sits at the root.
+    # (With A2:0.05, below the mean, A2 is kept since Duet R4-03: SRBR needs RRBR >= 0.25.)
+    rows = _lb_rows(f"((A1:0.000001,A2:0.3)100:0.000001,{LB_REST});")
+    mean = (2e-6 + 0.300001 + 4 * 0.15) / 6
+    assert set(rows) == {"A2"}          # RRBR 1.0 < 5: removed by SRBR, (2.0 - 0.1) / 0.1 = 19 >= 2.5
+    assert abs(rows["A2"][1] - (0.300001 - 0.1 * mean) / (0.1 * mean)) < 1e-9
 
 
 def test_short_tip_next_to_a_zero_length_sister_is_kept():
