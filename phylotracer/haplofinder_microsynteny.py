@@ -3,8 +3,9 @@
 """HaploFinder microsynteny plot: one region of the hybrid (species_b) against one or two parents.
 
 Tracks, top to bottom: parent 1 (species_a), the hybrid region, and optionally parent 2. Genes
-are boxes coloured by strand, at their positions in the gene position table (``--micro_scale bp``)
-or in one equal slot per gene (``gene``). Links are filled ribbons between the two gene boxes
+are outlined boxes coloured by the strand as drawn, at their positions in the gene position table
+(``--micro_scale bp``) or in equal-width columns shared by all tracks and aligned on the hybrid
+(``gene``, ``gene_columns``). Links are filled ribbons between the two gene boxes
 (manuscript Methods: "gene pairs from the same or opposite child clades of duplication nodes"):
 
 * grey  = syntenic gene pair from the ``--micro_synteny`` file(s) (complete synteny of the shown
@@ -44,6 +45,7 @@ between consecutive pairs on both genomes), and the span of that chain's parent 
 import logging
 import os
 import re
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Tuple
 
@@ -88,8 +90,15 @@ GENE_COLOUR = "#7f7f7f"
 #: Gene box colours by strand in the gene position table (unknown strand: GENE_COLOUR).
 STRAND_COLOURS = {"+": "#4d4d4d", "-": "#a6a6a6"}
 STRAND_LABELS = {"+": "gene, + strand", "-": "gene, \u2212 strand"}
+#: Strand colours give the direction as drawn: on a reversed track (drawn right to left) + and - swap,
+#: and the legend says so when a track is reversed.
+STRAND_LABELS_REVERSED = {"+": "gene \u2192 (+ strand; \u2212 on reversed track)",
+                          "-": "gene \u2190 (\u2212 strand; + on reversed track)"}
+#: Gene box outline: colour, width (pt); boxes narrower than the third value (pt) get none, so that
+#: very dense tracks keep their strand colours.
+GENE_EDGE = ("#404040", 0.3, 1.0)
 MIN_BOX_WIDTH = 0.0015  # bp scale: narrowest gene box, in track widths
-SLOT_FILL = 0.7  # gene scale: fraction of a gene's slot filled by its box
+SLOT_FILL = 0.7  # gene scale: fraction of a column filled by a gene box
 #: Above this many genes on a track, boxes and links overlap (a warning is logged).
 DENSE_TRACK_GENES = 200
 
@@ -366,20 +375,92 @@ def _format_mb(start: int, end: int, reverse: bool) -> str:
     return f"{b}-{a} Mb" if reverse else f"{a}-{b} Mb"
 
 
-def gene_extents(track: dict, scale: str = "bp") -> Dict[str, Tuple[float, float]]:
+def anchor_chain(pairs) -> List[Tuple[int, int]]:
+    """Longest chain of (i, j) index pairs rising strictly in both i and j: one-to-one, no crossings.
+
+    Patience sorting over the pairs ordered by i, then by falling j (so a chain takes at most one pair
+    per i); the same pairs always give the same chain.
+    """
+    points = sorted(set(pairs), key=lambda p: (p[0], -p[1]))
+    tails, ends, back = [], [], []  # tails[k]: smallest j ending a chain of k + 1 pairs, ends[k]: its pair
+    for n, (_, j) in enumerate(points):
+        k = bisect_left(tails, j)
+        back.append(ends[k - 1] if k else -1)
+        if k == len(tails):
+            tails.append(j)
+            ends.append(n)
+        else:
+            tails[k], ends[k] = j, n
+    chain, n = [], ends[-1] if ends else -1
+    while n >= 0:
+        chain.append(points[n])
+        n = back[n]
+    return chain[::-1]
+
+
+def gene_columns(tracks: List[dict], links: List[dict], reference: int = 1) -> Tuple[List[Dict[str, int]], int]:
+    """Gene scale: equal-width columns shared by all tracks; returns (gene -> column per track, columns).
+
+    Genes are taken in drawn order (right to left on a ``reverse`` track). The ``reference`` track (the
+    hybrid) has one column per gene. For each other track, the longest one-to-one chain of its links to
+    the reference that do not cross (``anchor_chain``) puts each chained gene in its partner's column;
+    the genes between two chained genes fill the reference columns between them in order, and those
+    left over get new columns just before the next chained reference gene (after the last one at the
+    end). New columns at the same place are shared by the tracks. Every gene keeps its own column, in
+    drawn order; links off the chain are drawn slanted.
+    """
+    order = [[g for g, *_ in tr["genes"]][::-1 if tr["reverse"] else 1] for tr in tracks]
+    rank = [{g: k for k, g in enumerate(genes)} for genes in order]
+    n_ref = len(order[reference])
+    places = {}  # track -> per gene in drawn order: (reference index, -1 = its column / k = k-th new column before it)
+    for t in range(len(tracks)):
+        if t == reference:
+            continue
+        pairs = set()
+        for link in links:
+            ends = {link["top"]: link["top_gene"], link["bottom"]: link["bottom_gene"]}
+            if set(ends) == {t, reference}:
+                pairs.add((rank[reference][ends[reference]], rank[t][ends[t]]))
+        places[t], last_a, last_b = [], -1, -1
+        for a, b in anchor_chain(pairs) + [(n_ref, len(order[t]))]:
+            free = a - last_a - 1  # reference columns between the two chained genes
+            places[t] += [(last_a + 1 + k, -1) if k < free else (a, k - free) for k in range(b - last_b - 1)]
+            places[t].append((a, -1))
+            last_a, last_b = a, b
+        places[t].pop()  # the end marker
+    new = [0] * (n_ref + 1)  # new columns before reference gene a (a = n_ref: after the last one)
+    for where in places.values():
+        for a, k in where:
+            new[a] = max(new[a], k + 1)
+    ref_col = list(np.cumsum(new) + np.arange(n_ref + 1))
+    columns = [None] * len(tracks)
+    columns[reference] = {g: int(ref_col[a]) for a, g in enumerate(order[reference])}
+    for t, where in places.items():
+        columns[t] = {g: int(ref_col[a] - (0 if k < 0 else new[a] - k)) for g, (a, k) in zip(order[t], where)}
+    n_columns = int(ref_col[-1])
+    for genes, cols in zip(order, columns):  # every gene, in drawn order
+        assert [cols[g] for g in genes] == sorted(set(cols.values())) and len(cols) == len(genes)
+    return columns, n_columns
+
+
+def gene_extents(track: dict, scale: str = "bp", columns=None) -> Dict[str, Tuple[float, float]]:
     """gene -> (x0, x1) of its box on a track drawn over x = 0..1.
 
-    ``bp``: physical position (boxes at least ``MIN_BOX_WIDTH`` wide, centred on the gene).
-    ``gene``: one equal slot per gene in the track's gene order (position order), the box filling
-    ``SLOT_FILL`` of the slot. A ``reverse`` track runs right to left in both scales.
+    ``bp``: physical position (boxes at least ``MIN_BOX_WIDTH`` wide, centred on the gene); a
+    ``reverse`` track runs right to left.
+    ``gene``: equal-width columns, the box filling ``SLOT_FILL`` of its column; ``columns`` =
+    (gene -> column, number of columns) from ``gene_columns``, by default the track alone (one column
+    per gene in drawn order).
     """
     genes = track["genes"]
     extents = {}
     if scale == "gene":
-        n = len(genes)
-        for k, (gene, *_) in enumerate(genes):
-            slot = n - 1 - k if track["reverse"] else k
-            mid = (slot + 0.5) / n
+        if columns is None:
+            (cols,), n = gene_columns([track], [], 0)
+        else:
+            cols, n = columns
+        for gene, col in cols.items():
+            mid = (col + 0.5) / n
             extents[gene] = (mid - SLOT_FILL / (2 * n), mid + SLOT_FILL / (2 * n))
         return extents
     span = float(track["end"] - track["start"])
@@ -398,8 +479,11 @@ def ribbon(top: Tuple[float, float], bottom: Tuple[float, float], y_top: float, 
     return [(top[0], y_top), (top[1], y_top), (bottom[1], y_bottom), (bottom[0], y_bottom)]
 
 
-def gene_colour(strand) -> str:
-    """Box colour of a gene: by its strand in the gene position table, GENE_COLOUR if unknown."""
+def gene_colour(strand, reverse: bool = False) -> str:
+    """Box colour of a gene by its strand as drawn: the strand of the gene position table, swapped on a
+    ``reverse`` track (drawn right to left); GENE_COLOUR if unknown."""
+    if reverse:
+        strand = {"+": "-", "-": "+"}.get(strand, strand)
     return STRAND_COLOURS.get(strand, GENE_COLOUR)
 
 
@@ -408,8 +492,10 @@ def build_figure(tracks: List[dict], links: List[dict], scale: str = "bp") -> Fi
 
     track: name, chrom, start, end, reverse, genes [(gene, start, end[, strand])] in position order
     link: top / bottom track index, top_gene / bottom_gene, colour
-    scale: ``bp`` (physical positions) or ``gene`` (one equal slot per gene), see ``gene_extents``.
-    Links are filled ribbons spanning the two gene boxes. Artists carry gids: ``track_<i>``,
+    scale: ``bp`` (physical positions) or ``gene`` (equal-width columns aligned on track 1, the hybrid;
+    ``gene_columns``), see ``gene_extents``. Gene boxes: thin dark outline (``GENE_EDGE``), colour by the
+    strand as drawn (``gene_colour``; legend ``STRAND_LABELS_REVERSED`` when a track is reversed). Links
+    are filled ribbons spanning the two gene boxes. Artists carry gids: ``track_<i>``,
     ``genes_<i>``, ``label_name_<i>``, ``label_region_<i>``, ``links_<top>_<bottom>_<colour>``.
     """
     n = len(tracks)
@@ -420,20 +506,23 @@ def build_figure(tracks: List[dict], links: List[dict], scale: str = "bp") -> Fi
     ax.set_axis_off()
     box_h = 0.14
     xpos = []
-    strands_shown = set()
+    colours_shown = set()
+    columns = gene_columns(tracks, links, 1 if n > 1 else 0) if scale == "gene" else None
+    pt_per_x = ax.get_position().width * fig.get_figwidth() * 72  # box width in pt per x unit
     for i, tr in enumerate(tracks):
         y = n - 1 - i
-        extents = gene_extents(tr, scale)
+        extents = gene_extents(tr, scale, (columns[0][i], columns[1]) if columns else None)
         xpos.append(extents)
-        boxes, colours = [], []
+        boxes, colours, outlines = [], [], []
         for gene, *rest in tr["genes"]:
             x0, x1 = extents[gene]
-            strand = rest[2] if len(rest) > 2 else None
-            strands_shown.add(strand)
             boxes.append(Rectangle((x0, y - box_h / 2), x1 - x0, box_h))
-            colours.append(gene_colour(strand))
+            colours.append(gene_colour(rest[2] if len(rest) > 2 else None, tr["reverse"]))
+            outlines.append(GENE_EDGE[1] if (x1 - x0) * pt_per_x >= GENE_EDGE[2] else 0.0)
+        colours_shown.update(colours)
         ax.add_line(Line2D([0, 1], [y, y], color="#bdbdbd", linewidth=0.8, zorder=1, gid=f"track_{i}"))
-        genes = PatchCollection(boxes, facecolors=colours, edgecolor="none", zorder=3, gid=f"genes_{i}")
+        genes = PatchCollection(boxes, facecolors=colours, edgecolors=GENE_EDGE[0], linewidths=outlines,
+                                zorder=3, gid=f"genes_{i}")
         ax.add_collection(genes)
         ax.text(-0.02, y + 0.04, tr["name"].replace("_", " "), style="italic", fontsize=10,
                 ha="right", va="bottom", gid=f"label_name_{i}")
@@ -457,8 +546,10 @@ def build_figure(tracks: List[dict], links: List[dict], scale: str = "bp") -> Fi
             zorder=1.5 if colour == "grey" else 2, gid=f"links_{top}_{bottom}_{colour}",
         ))
     shown = [c for c in ("grey", "red", "blue") if any(link["colour"] == c for link in links)] or ["red", "blue"]
+    labels = STRAND_LABELS_REVERSED if any(tr["reverse"] for tr in tracks) else STRAND_LABELS
     rows = [[Patch(facecolor=LINK_COLOURS[c], alpha=LINK_ALPHA[c], label=LINK_LABELS[c]) for c in shown],
-            [Patch(facecolor=STRAND_COLOURS[s], label=STRAND_LABELS[s]) for s in ("+", "-") if s in strands_shown]]
+            [Patch(facecolor=STRAND_COLOURS[s], edgecolor=GENE_EDGE[0], linewidth=GENE_EDGE[1], label=labels[s])
+             for s in ("+", "-") if STRAND_COLOURS[s] in colours_shown]]
     rows = [row for row in rows if row]
     ncol = max(len(row) for row in rows)
     blank = Patch(visible=False, label="")

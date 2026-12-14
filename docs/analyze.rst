@@ -1549,7 +1549,8 @@ is removed when the tree is read, as in every command (before, such a tree stopp
      - A second parent drawn below species B (needs ``--micro_region``; no lens file needed).
    * - ``--micro_scale {bp,gene}``
      - bp
-     - x axis of the microsynteny plot: gene positions (``bp``) or one equal slot per gene (``gene``).
+     - x axis of the microsynteny plot: gene positions (``bp``) or equal-width gene columns aligned on
+       species B (``gene``).
    * - ``--hyb_sps``, ``--parental_sps``, ``--input_fasta``
      - none
      - Subgenome assignment and FASTA partitioning; see the subgenome section below.
@@ -1600,10 +1601,12 @@ the pairs of a gene tree that lacks a parental species are written and drawn but
 without it a warning is logged and every pair is scanned.
 
 **Microsynteny plot of one region.** ``--micro_region`` draws the species-A region on top, the
-species-B region in the middle and the optional second parent below. Genes are boxes coloured by
-the strand column of the gene position table (dark ``+``, light ``-``; the strand must be ``+`` or
-``-``: anything else, for example ``1``/``-1``, is drawn mid grey and written ``.`` to the ``.bed``
-file, without a message); links are filled ribbons from one gene box to the other. Each parent-gene /
+species-B region in the middle and the optional second parent below. Genes are boxes with a thin
+dark outline (none on boxes narrower than 1 pt, as in very dense tracks), coloured by the strand
+column of the gene position table as drawn (dark: pointing right, light: pointing left, i.e. ``+`` /
+``-`` on a track drawn left to right; the strand must be ``+`` or ``-``: anything else, for example
+``1``/``-1``, is drawn mid grey and written ``.`` to the ``.bed`` file, without a message); links are
+filled ribbons from one gene box to the other. Each parent-gene /
 species-B-gene pair is decided at its lowest common ancestor L in the gene tree:
 
 - blue: GD paralog, L is a qualifying GD node;
@@ -1633,12 +1636,19 @@ per drawn link (species-B gene and position, parent, parent gene and position, c
 ``syntenic``), ``# summary`` lines with per-parent red / blue / grey counts and partners outside
 the drawn region, and ``# region`` lines with each track's region, gene count, orientation and
 how it was chosen. A parent track whose pairs run opposite to species B is drawn right to left
-(label END-START); its genes keep the strand colour of the table.
+(label END-START); there ``+`` genes point left and are drawn light, ``-`` genes dark, and the
+legend says so (the ``.bed`` file keeps the strand of the table).
 
-``--micro_scale gene`` gives every gene of a track the same width, in position order, so that small
-genes and gene order are visible in gene-dense regions; distances and gene lengths are then not to
-scale and the tracks are not aligned to each other. Links, their colours and the ``.tsv`` do not
-depend on the scale.
+``--micro_scale gene`` draws every gene in an equal-width column, in position order (right to left
+on a reversed track), so that small genes and gene order are visible in gene-dense regions;
+distances and gene lengths are then not to scale. The columns are aligned on species B: for each
+parent, the longest chain of its links to species B (grey, red and blue alike) that is one-to-one
+and does not cross is drawn vertical; parent genes between two chain links take species B's columns
+between them in order, and those that do not fit get extra columns just before the next chain link
+(at the end after the last one), shared by both parents. Every gene of every track is drawn, in
+order. Links off the chain stay slanted and mark rearranged or extra (for example duplicated)
+partners. The track orientation is the same as with ``bp``. Links, their colours, the ``.tsv`` and
+the JCVI files do not depend on the scale.
 
 The JCVI files re-draw the plot with ``python -m jcvi.graphics.synteny <stem>.blocks <stem>.bed
 <stem>.layout`` (JCVI is not needed by PhyloTracer). ``.blocks`` has one row per drawn link,

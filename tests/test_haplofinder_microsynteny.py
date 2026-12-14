@@ -325,7 +325,7 @@ def test_two_parents_with_synteny_grey_links_and_counts(sim, monkeypatch, caplog
     assert ys[0] > ys[1] > ys[2]
     legend = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
     # first row: links; second row: gene strands (the legend fills column by column)
-    assert legend == ["syntenic pair", "gene, + strand", "GD ortholog (same child clade)", "",
+    assert legend == ["syntenic pair", hm.STRAND_LABELS["+"], "GD ortholog (same child clade)", "",
                       "GD paralog (opposite child clades)", ""]
 
 
@@ -445,12 +445,13 @@ def test_gene_scale_equal_slots_in_position_order_and_reversed():
     assert bp["g2"] == pytest.approx((0.01, 0.09))
     assert bp["g3"] == pytest.approx((0.0915 - hm.MIN_BOX_WIDTH / 2, 0.0915 + hm.MIN_BOX_WIDTH / 2))
     assert hm.gene_extents(_track("P", genes, reverse=True, start=0, end=1000), "bp")["g2"] == pytest.approx((0.91, 0.99))
-    # links follow the slots
+    # links follow the slots; the tracks share one set of columns (gene_columns): drawn order g4 g3 g2 g1,
+    # g1-h2 chained, so h2 moves to g1's column 3 of 4 and g3, g2 sit in new columns before it
     tracks = [_track("P", genes, reverse=True), _track("H", [("h1", 0, 1), ("h2", 50, 51)])]
     fig = hm.build_figure(tracks, [dict(top=0, bottom=1, top_gene="g1", bottom_gene="h2", colour="blue")], "gene")
     (path,) = [c for c in fig.axes[0].collections if c.get_gid() == "links_0_1_blue"][0].get_paths()
     xs = [x for x, _ in path.vertices[:4]]
-    assert xs == pytest.approx([0.875 - half, 0.875 + half, 0.75 + hm.SLOT_FILL / 4, 0.75 - hm.SLOT_FILL / 4])
+    assert xs == pytest.approx([0.875 - half, 0.875 + half, 0.875 + half, 0.875 - half])
 
 
 def test_gene_boxes_coloured_by_strand():
@@ -526,3 +527,188 @@ def test_jcvi_files_and_gene_scale_keep_the_table(sim, monkeypatch):
     assert all(len(t) == 8 and 0 <= float(t[0]) <= 1 and t[2] == "0" for t in tracks)
     assert float(tracks[1][1]) > float(tracks[0][1]) > float(tracks[2][1])  # ARD above ARH above ARI
     assert edges == [(0, 1), (0, 2)]
+
+
+# ---------------------------------------------------------------- gene scale: cross-track alignment
+
+
+def test_anchor_chain_longest_one_to_one_noncrossing_and_deterministic():
+    pairs = [(0, 0), (1, 2), (2, 1), (3, 3), (3, 4), (4, 4)]
+    chain = hm.anchor_chain(pairs)
+    assert chain == [(0, 0), (2, 1), (3, 3), (4, 4)]  # pinned tie choice
+    assert hm.anchor_chain(pairs[::-1]) == hm.anchor_chain(set(pairs)) == chain
+    assert hm.anchor_chain([]) == []
+    assert hm.anchor_chain([(5, 1), (5, 2), (6, 0)]) in ([(5, 1)], [(5, 2)], [(6, 0)])
+
+
+def _cols(tracks, links, reference=1):
+    columns, n = hm.gene_columns(tracks, links, reference)
+    return columns, n
+
+
+def _link(top, bottom, top_gene, bottom_gene, colour="red"):
+    return dict(top=top, bottom=bottom, top_gene=top_gene, bottom_gene=bottom_gene, colour=colour)
+
+
+def _genes(prefix, n, strand=None):
+    return [(f"{prefix}{k}", 10 * k, 10 * k + 5) + ((strand,) if strand else ()) for k in range(n)]
+
+
+H4 = _genes("h", 4)
+P6 = _genes("p", 6)
+
+
+def test_gene_columns_chain_gaps_and_crossing_link():
+    """Chain h0-p0, h1-p3, h3-p4 (the crossing h3-p1 is left out); p1, p2 do not fit between h0 and h1
+    and get new columns before h1, p5 one after h3."""
+    links = [_link(0, 1, "p0", "h0"), _link(0, 1, "p3", "h1"), _link(0, 1, "p4", "h3"),
+             _link(0, 1, "p1", "h3", "grey")]
+    (p, h), n = _cols([_track("P", P6), _track("H", H4)], links)
+    assert n == 7
+    assert h == {"h0": 0, "h1": 3, "h2": 4, "h3": 5}
+    assert p == {"p0": 0, "p1": 1, "p2": 2, "p3": 3, "p4": 5, "p5": 6}
+
+
+def test_gene_columns_two_parents_share_new_columns():
+    links = [_link(0, 1, "p0", "h0"), _link(0, 1, "p3", "h1"), _link(0, 1, "p4", "h3"),
+             _link(1, 2, "h0", "q0"), _link(1, 2, "h1", "q2")]
+    tracks = [_track("P", P6), _track("H", H4), _track("Q", _genes("q", 3))]
+    (p, h, q), n = _cols(tracks, links)
+    assert n == 7  # q1's new column before h1 is p1's, not an extra one
+    assert h == {"h0": 0, "h1": 3, "h2": 4, "h3": 5}
+    assert q == {"q0": 0, "q1": 1, "q2": 3}
+    assert p == {"p0": 0, "p1": 1, "p2": 2, "p3": 3, "p4": 5, "p5": 6}
+
+
+def test_gene_columns_reversed_track_uses_drawn_order():
+    """Inverted parent r0..r4 drawn right to left (r4 first); r2 fits under h2, r1 gets a new column."""
+    links = [_link(0, 1, "r4", "h0"), _link(0, 1, "r3", "h1"), _link(0, 1, "r0", "h3")]
+    (r, h), n = _cols([_track("R", _genes("r", 5), reverse=True), _track("H", H4)], links)
+    assert n == 5
+    assert h == {"h0": 0, "h1": 1, "h2": 2, "h3": 4}
+    assert r == {"r4": 0, "r3": 1, "r2": 2, "r1": 3, "r0": 4}
+
+
+def test_gene_columns_parent_without_links():
+    (p, h), n = _cols([_track("P", _genes("p", 3)), _track("H", H4)], [])
+    assert (n, p, h) == (4, {"p0": 0, "p1": 1, "p2": 2}, {"h0": 0, "h1": 1, "h2": 2, "h3": 3})
+    (p, h), n = _cols([_track("P", P6), _track("H", H4)], [])
+    assert (n, list(p.values()), list(h.values())) == (6, list(range(6)), list(range(4)))
+    fig = hm.build_figure([_track("P", P6), _track("H", H4), _track("Q", _genes("q", 2))],
+                          [_link(0, 1, "p0", "h0")], "gene")
+    assert {c.get_gid(): len(c.get_paths()) for c in fig.axes[0].collections
+            if c.get_gid().startswith("genes_")} == {"genes_0": 6, "genes_1": 4, "genes_2": 2}
+
+
+def test_gene_columns_random_tracks_keep_every_gene_in_order():
+    import random
+    rng = random.Random(83)
+    for _ in range(200):
+        tracks = [_track("P", _genes("p", rng.randint(1, 12)), reverse=rng.random() < 0.5),
+                  _track("H", _genes("h", rng.randint(1, 12))),
+                  _track("Q", _genes("q", rng.randint(1, 12)), reverse=rng.random() < 0.5)]
+        links = [_link(0, 1, rng.choice(tracks[0]["genes"])[0], rng.choice(tracks[1]["genes"])[0])
+                 for _ in range(rng.randint(0, 15))]
+        links += [_link(1, 2, rng.choice(tracks[1]["genes"])[0], rng.choice(tracks[2]["genes"])[0])
+                  for _ in range(rng.randint(0, 15))]
+        columns, n = hm.gene_columns(tracks, links)
+        used = set()
+        for tr, cols in zip(tracks, columns):
+            drawn = [g for g, *_ in tr["genes"]][::-1 if tr["reverse"] else 1]
+            assert sorted(cols) == sorted(drawn)
+            seq = [cols[g] for g in drawn]
+            assert seq == sorted(set(seq)) and 0 <= seq[0] and seq[-1] < n  # all genes, in drawn order
+            used |= set(seq)
+        assert used == set(range(n))  # no empty column
+        for t in (0, 2):  # chained links are vertical
+            cols_h = [g for g, *_ in tracks[1]["genes"]]
+            rank_h = {g: k for k, g in enumerate(cols_h)}
+            drawn = [g for g, *_ in tracks[t]["genes"]][::-1 if tracks[t]["reverse"] else 1]
+            rank_p = {g: k for k, g in enumerate(drawn)}
+            pairs = {(rank_h[lk["bottom_gene" if t == 0 else "top_gene"]],
+                      rank_p[lk["top_gene" if t == 0 else "bottom_gene"]])
+                     for lk in links if t in (lk["top"], lk["bottom"])}
+            for a, b in hm.anchor_chain(pairs):
+                assert columns[1][cols_h[a]] == columns[t][drawn[b]]
+
+
+def _ribbon_centres(fig, gid):
+    coll = [c for c in fig.axes[0].collections if c.get_gid() == gid]
+    out = []
+    for path in (coll[0].get_paths() if coll else []):
+        v = path.vertices
+        out.append(((v[0][0] + v[1][0]) / 2, (v[2][0] + v[3][0]) / 2))
+    return out
+
+
+def test_gene_scale_chained_ribbons_vertical_unchained_slanted():
+    links = [_link(0, 1, "p0", "h0"), _link(0, 1, "p3", "h1"), _link(0, 1, "p4", "h3"),
+             _link(0, 1, "p1", "h3", "grey")]
+    fig = hm.build_figure([_track("P", P6), _track("H", H4)], links, "gene")
+    for top, bottom in _ribbon_centres(fig, "links_0_1_red"):
+        assert top == pytest.approx(bottom)
+    ((top, bottom),) = _ribbon_centres(fig, "links_0_1_grey")
+    assert (top, bottom) == pytest.approx((1.5 / 7, 5.5 / 7))
+    # bp scale keeps the physical layout
+    fig = hm.build_figure([_track("P", P6), _track("H", H4)], links, "bp")
+    assert sorted(t for t, _ in _ribbon_centres(fig, "links_0_1_red")) == pytest.approx([0.025, 0.325, 0.425])
+
+
+def test_gene_scale_cli_aligns_a_longer_parent_region(sim, monkeypatch):
+    """10 hybrid genes, 15 parent genes (user region): the 9 GD links are chained and vertical, the
+    five extra parent genes get new columns after the hybrid's last gene."""
+    figures = _spy(monkeypatch)
+    extra = ("--micro_region", "chr01:1000-10500", "--micro_parent_region", "chr01:1k-15.5k", "--micro_scale", "gene")
+    assert _haplo(monkeypatch, sim, "a", *extra) == 0
+    assert _haplo(monkeypatch, sim, "b", *extra) == 0
+    fig = figures[0]
+    centres = _ribbon_centres(fig, "links_0_1_red") + _ribbon_centres(fig, "links_0_1_blue")
+    assert len(centres) == 9
+    for top, bottom in centres:
+        assert top == pytest.approx(bottom)
+    assert max(t for t, _ in centres) == pytest.approx(9.5 / 15)  # h10 in column 9 of 15
+    name = "microsynteny_chr01_1000_10500.pdf"
+    assert (sim / "a" / name).read_bytes() == (sim / "b" / name).read_bytes()  # deterministic
+
+
+# ---------------------------------------------------------------- strand colour as drawn, box outline
+
+
+def test_reversed_track_strand_colours_follow_the_drawn_direction():
+    from matplotlib.colors import to_hex
+    genes = [("g1", 10, 20, "+"), ("g2", 30, 40, "-"), ("g3", 50, 60, ".")]
+    for scale in ("bp", "gene"):
+        hybrid = [(g.replace("g", "h"),) + tuple(rest) for g, *rest in genes]
+        tracks = [_track("P", genes, reverse=True), _track("H", hybrid)]
+        coll = {c.get_gid(): c for c in hm.build_figure(tracks, [], scale).axes[0].collections}
+        assert [to_hex(c) for c in coll["genes_0"].get_facecolors()] == [
+            hm.STRAND_COLOURS["-"], hm.STRAND_COLOURS["+"], hm.GENE_COLOUR]  # reversed: + drawn as -
+        assert [to_hex(c) for c in coll["genes_1"].get_facecolors()] == [
+            hm.STRAND_COLOURS["+"], hm.STRAND_COLOURS["-"], hm.GENE_COLOUR]  # forward: unchanged
+    # a reversed track with only + genes shows the - legend entry; the labels name the drawn direction
+    ax = hm.build_figure([_track("P", [("p1", 1, 5, "+")], reverse=True), _track("H", [("h1", 1, 5)])], []).axes[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        hm.LINK_LABELS["red"], hm.STRAND_LABELS_REVERSED["-"], hm.LINK_LABELS["blue"], ""]
+    assert hm.STRAND_LABELS_REVERSED == {"+": "gene \u2192 (+ strand; \u2212 on reversed track)",
+                                         "-": "gene \u2190 (\u2212 strand; + on reversed track)"}
+    # no reversed track: the plain strand labels
+    ax = hm.build_figure([_track("P", [("p1", 1, 5, "+")]), _track("H", [("h1", 1, 5)])], []).axes[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()][1] == hm.STRAND_LABELS["+"] == "gene, + strand"
+
+
+@pytest.mark.parametrize("scale", ["bp", "gene"])
+def test_gene_boxes_have_a_thin_dark_outline(scale):
+    from matplotlib.colors import to_rgba
+    tracks = [_track("P", [("p1", 10, 20, "+"), ("p2", 30, 40, "-")]), _track("H", [("h1", 10, 20)])]
+    coll = {c.get_gid(): c for c in hm.build_figure(tracks, [], scale).axes[0].collections}
+    for gid in ("genes_0", "genes_1"):
+        edges = coll[gid].get_edgecolors()
+        assert len(edges) >= 1
+        for r, g, b, a in edges:
+            assert r == g == b and r < 0.4 and a == 1  # dark grey
+        assert list(coll[gid].get_linewidths()) == [pytest.approx(0.3)] * len(coll[gid].get_paths())
+        assert all(to_rgba(f) != to_rgba(e) for f, e in zip(coll[gid].get_facecolors(), edges))
+    # boxes narrower than 1 pt (here 600 genes on one track) get no outline, so they keep their colour
+    dense = [_track("P", _genes("p", 600, "+"), end=6000), _track("H", _genes("h", 600, "-"), end=6000)]
+    coll = {c.get_gid(): c for c in hm.build_figure(dense, [], scale).axes[0].collections}
+    assert set(coll["genes_0"].get_linewidths()) == {0.0}
