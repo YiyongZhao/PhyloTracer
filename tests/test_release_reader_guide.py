@@ -1,4 +1,4 @@
-"""Keep the concise landing page and worked examples usable alongside the parser."""
+"""Keep the single-page manual and worked examples usable alongside the parser."""
 import argparse
 import re
 import shlex
@@ -15,23 +15,48 @@ PARSERS = next(a for a in _parser._actions if isinstance(a, argparse._SubParsers
 
 
 def test_required_and_optional_arguments_are_separate():
-    """Check each option's classification including whole compact option rows."""
+    """Check every listed option against the parser for its command."""
     sections = re.split(r"(?m)^### (\w+)\s*$", README)
     blocks = dict(zip(sections[1::2], sections[2::2]))
     assert set(blocks) == set(PARSERS) and len(sections) == 2 * len(PARSERS) + 1
     for name, parser in PARSERS.items():
         options = {}
-        for kind, text in re.findall(
-                r"(?m)^- \*\*(Required|Options|Microsynteny)\*\* · (.*)$", blocks[name]):
-            for flag in re.findall(r"`(--[\w-]+)`", text):
+        # Single-column layout. Count only the leading flag of each entry,
+        # since a description can also mention related options.
+        for group in re.finditer(
+                r"(?m)^\*\*(Required inputs|Options and defaults|Microsynteny options)\*\*\n\n"
+                r"((?:^- .*\n)+)", blocks[name]):
+            for line in group[2].splitlines():
+                entry = re.match(r"^- `(--[\w-]+)` · \S", line)
+                assert entry, (name, line)
+                flag = entry[1]
                 assert flag not in options, (name, flag)
-                options[flag] = kind == "Required"
+                options[flag] = group[1] == "Required inputs"
         visible = [a for a in parser._actions if a.help != argparse.SUPPRESS and
                    a.dest not in {"help", "skip_trees_with_unmapped_genes", "skip_trees_with_errors"}]
         for action in visible:
             assert any(options.get(flag) is action.required for flag in action.option_strings), (
                 name, action.option_strings, action.required)
         assert set(options) <= {flag for a in visible for flag in a.option_strings}, name
+
+
+def test_readme_examples_cover_commands_and_parse():
+    """Check the actual manual commands, including paths into the example data."""
+    seen = set()
+    for block in re.findall(r"(?ms)^```bash\n(.*?)^```$", README):
+        example = ""
+        for line in block.replace("\\\n", " ").splitlines():
+            if line.startswith("ex="):
+                example = line[3:]
+            if not line.startswith("PhyloTracer ") or line.startswith("PhyloTracer --"):
+                continue
+            args = shlex.split(line.split(" >", 1)[0].replace("$ex/", example + "/"))[1:]
+            _parser.parse_args(args)
+            seen.add(args[0])
+            for value in args:
+                if value.startswith("example_data/"):
+                    assert (ROOT / value).is_file(), value
+    assert seen == set(PARSERS)
 
 
 def test_readme_links_and_workflows_exist():
