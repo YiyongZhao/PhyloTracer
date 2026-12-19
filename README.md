@@ -8,7 +8,9 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-316998)
 ![MIT license](https://img.shields.io/badge/License-MIT-465873)
 
-PhyloTracer connects the history of a gene family to the genes, species and chromosomes behind it. Its 18 commands accept individual family trees or collections of thousands of trees.
+PhyloTracer uses gene trees and a reference species tree to study the evolution of gene families. Its 18 commands cover rooting, topology comparison, orthology, gene duplication and loss, hybridization, and chromosome-level comparisons.
+
+A gene tree describes relationships among **gene copies**. A species tree describes relationships among **species**. The gene-to-species map connects the two. Several genes from one species can occur in the same family, so a count of genes, a count of species and a count of evolutionary events can differ even on a small tree.
 
 **Start with your question**
 
@@ -19,7 +21,30 @@ PhyloTracer connects the history of a gene family to the genes, species and chro
 
 Each example below starts in the source directory. The numbers on the examples match the folders in `example_data/`. Run only the steps relevant to your question. When a plot needs an earlier result, the command names the exact file.
 
-## Install and check the version
+**How the analyses fit together**
+
+```text
+Gene trees + gene-to-species map + reference species tree
+  │
+  ├─ Check the root and compare topologies
+  │    Phylo_Rooter → Tree_Comparator
+  │
+  ├─ Inspect outliers and recover candidate orthologs
+  │    OrthoFilter_LB / OrthoFilter_Mono → Ortho_Retriever
+  │
+  ├─ Trace duplications and losses on the reference tree
+  │    GD_Detector     → GD_Visualizer
+  │    GD_Loss_Tracker → GD_Loss_Visualizer
+  │
+  └─ Investigate a proposed hybrid history
+       + nucleotide alignments  → Hybrid_Tracer → Hybrid_Visualizer
+       + proposed H, P1, P2, E  → Hybrid_Event
+       + chromosome coordinates → HaploFinder
+```
+
+Keep the original multi-copy families for duplication and hybridization analyses. Extracting one gene per species first would remove the overlap used to recognize duplications. The filtering commands are optional. Compare the original and filtered trees before carrying a change into another analysis.
+
+## Installation
 
 Use the complete source tree to keep the software and examples together. Run these commands in Bash on Linux or macOS. If you already extracted the full v1.1.1 source archive, open its top-level directory and start at `conda create`.
 
@@ -32,7 +57,7 @@ python -m pip install ".[viz]"
 PhyloTracer --version
 ```
 
-Expected output is `PhyloTracer 1.1.1`. The `viz` extra installs PyQt5 for tree figures. For tables and Newick output alone, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
+Expected output is `PhyloTracer 1.1.1`. The `viz` extra installs PyQt5 for tree figures. For analyses that need only tables and Newick output, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
 
 **Without Conda** · Use a Python 3.12 virtual environment in the source directory.
 
@@ -50,7 +75,7 @@ docker build -t phylotracer:1.1.1 .
 docker run --rm -v "$PWD":/data phylotracer:1.1.1 --version
 ```
 
-## First analysis
+## First analysis and expected results
 
 **Root 100 example gene trees.** Run the following block from the directory containing `pyproject.toml`. Start with a new directory named `demo`. This command saves the console log to disk and the exit code in a shell variable.
 
@@ -131,7 +156,18 @@ Rooted species tree · `sptree.nwk`
 (O,(C,(A,B)));
 ```
 
-The two daughters of the node labelled 96 both contain A and B. Their shared species are {A, B}. The most recent common ancestor (MRCA) of A and B is where the duplication candidate maps on the species tree. The labels 98 and 94 describe support for the daughter branches.
+Map a gene-tree node to the most recent common ancestor (MRCA) of its descendant species. The orange dots below show that mapping for one candidate duplication. The branch lengths in the diagram are schematic.
+
+**Follow one duplication through the analyses**
+
+![The duplication at support 96 in OG001 maps to the A and B ancestor. Both daughter clades contain genes of both species.](docs/figures/gene-tree-mapping.svg)
+
+The internal numbers in the gene tree are branch supports. For the split labelled 96, both daughter clades contain A and B. At the split labelled 99, one side contains C and the other contains A and B. Only the first split has species overlap.
+
+- **Duplication detection** counts one event at the A–B ancestor. The pairs `A_1/A_2` and `B_1/B_2` describe that same event.
+- **Loss tracking** gives A and B the terminal state `2_2`. C diverged before the mapped event and falls outside its descendant set. A single C gene gives no evidence of loss at this event.
+- **Orthology** can retain `A_1` with `B_1` and `A_2` with `B_2` in separate groups. The split alone cannot tell which copy to prefer for a species-tree analysis.
+- **Hybridization screening** requires additional evidence. This event supplies just two focal species and cannot yield a three-species HyDe test.
 
 **4. Match any extra files by ID.** Each line below illustrates one record in a separate file.
 
@@ -146,7 +182,7 @@ The two daughters of the node labelled 96 both contain A and B. Their shared spe
 
 - Use a rooted, bifurcating species tree for reconciliation and reference-guided rooting. A gene tree with more than two root children is treated as unrooted by commands requiring a root.
 - Keep gene names free of whitespace and Newick delimiters. Avoid species names like `S12` that can collide with numbered internal nodes.
-- Use percentages for support thresholds. The shared support check treats a cutoff strictly between 0 and 1 as a fraction (0.5 means 50%), but exactly 1 means 1%. The program infers the input scale per tree from non-root internal labels. Any value above 1 signals a 0–100 scale. For a double label such as `80/95`, it reads the first value. Keep the original trees if both measures matter.
+- Use percentages for support thresholds. The shared support check treats a cutoff strictly between 0 and 1 as a fraction (0.5 means 50%), but exactly 1 means 1%. The program infers the input scale per tree from non-root internal labels. Any value above 1 signals a 0–100 scale. For a double label such as `80/95`, it reads the first value. Keep the original trees if both measures matter. PhyloSupport_Scaler preserves an entirely unlabelled tree without inventing support labels.
 - On a partially labelled tree, an unlabelled internal branch has unknown support and fails a positive support check. If the tree has no numeric support labels at all, the parser keeps its default of 1.0 on the unit scale. Such branches can pass a threshold even though their support was never measured.
 - Keep a numbered tree with the results from the same run. An internal label such as `S6` can refer to a different lineage on another tree.
 
@@ -165,11 +201,32 @@ Use `PhyloTracer --help` to list commands and `PhyloTracer GD_Detector --help` t
 
 **01 · Which edge should be the root?**
 
-**How it works**
+**Method**
 
-A separating edge for the reference outgroup provides a direct root. For other families, the empirical Bayes method (EBc) scores candidate edges using duplication–loss reconciliation and variation in root-to-tip distances. It learns rates and weights from the current collection. With fewer than 20 clean root-level outgroup families, the program falls back to outgroup rules.
+**1 · Find a separating branch.** Follow the species tree from the root to the first split represented on both sides in the family. The smaller reference clade provides the candidate outgroup. For `(((A,B),O2),O1);`, a family containing all four species first uses O1. If O1 is absent, the first represented split supplies O2. A manual outgroup takes precedence when present. The value `manual_absent` records a return to the reference rule.
 
-Supply comparable branch lengths across families. In a tree without lengths, the clock term reflects node depth. Small or single-species families may retain the input root or use a midpoint. Inspect the recorded rule before using them.
+For a multi-species family with more than three genes, a single edge separating all root-level or manually supplied outgroup genes fixes the root directly. With a fitted model, a clean split at a deeper reference layer alone does not fix the root. For a family without a direct root, EBc evaluates every edge when a model is available.
+
+**2 · Learn from families with an observable root split.** The empirical Bayes method (EBc) uses families that span both sides of the species-tree root and separate those sides on one gene-tree edge. The learning pass excludes trees with at most three genes or more than 300 genes. Larger trees can still be rooted.
+
+Reconcile these trees by mapping each gene-tree node to the most recent common ancestor of its species. Estimate branch-specific duplication and loss probabilities, distinguishing single entering lineages from multiple lineages that lose none, some or all of their copies. Five pooled pseudo-observations stabilize estimates on sparsely sampled branches.
+
+**3 · Score candidate edges.** For an edge `e`, let `R(e)` be the reconciliation log probability, `n` the number of tips and `V(e)` the smallest variance of root-to-tip distances attainable along that edge.
+
+```text
+Clock(e) = −(n / 2) × ln[V(e) + 10⁻¹²]
+Score(e) = w_rec × R(e) + w_clock × Clock(e)
+```
+
+The highest score wins. The reconciliation term rewards histories consistent with estimated duplication and loss rates. The clock term rewards more uniform root-to-tip distances. A lineage with an unusual evolutionary rate can pull these two criteria in different directions.
+
+To fit the weights, remove the smaller side of a known root split and ask which edge recovers its attachment. Split the learning trees into two sets so that rates for a training example come from the opposite set. A conditional logistic model fits the two nonnegative weights. With fewer than ten usable attachment examples, the weights become 1 and 0.
+
+**4 · Recognize the fallback.** With fewer than 20 eligible learning trees, the run uses the deepest represented outgroup split it can separate, then an outgroup placement rule for mixed branches, then the minimum cost `2 × duplications + losses` if necessary. Single-species trees and trees with at most three genes that lack a usable outgroup split keep an existing root or receive a midpoint root.
+
+**Read a close decision.** The example log reports 93 training examples, `w_rec = 0.366` and `w_clock = 0.02002`. In `stat_matrix.csv`, the first EBc decision has a gap of 0.002738 between the two best edges. Its `ambiguous` value is 0 because the scores differ. Such a small lead still warrants inspecting both placements. A gap has no universal probability interpretation.
+
+Keep branch-length conventions consistent. Without lengths the clock term reflects depth in edges. An old duplication followed by loss of an outgroup copy can also produce a perfectly separating edge with the wrong biological root.
 
 **Command** · The first analysis above is the complete rooting example. To run the same analysis on your own files, use a separate folder.
 
@@ -197,7 +254,7 @@ Each `<family_ID>.nwk` is a rooted tree. Open `root_basis.tsv` for the rule used
 
 - `--outgroup` · Override the reference outgroup with a file of species codes, one per line.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory.
+- `--output_dir` · Default `rooted_trees/`. The first analysis writes to `demo/01/` and the custom example to `my_roots/`.
 
 ---
 
@@ -205,11 +262,26 @@ Each `<family_ID>.nwk` is a rooted tree. Open `root_basis.tsv` for the rule used
 
 **02 · How far apart are two topologies?**
 
-**How it works**
+**Method**
 
 Mode 1 compares all pairs of gene trees. Mode 2 compares each family with the species tree. With `species_rf`, both trees are restricted to the shared species. Each nontrivial rooted cluster counts once. The distance is the number of clusters present in just one of the trees.
 
 **Worked calculation** · If the trees contain 8 and 10 clusters and share 7, their distance is (8 − 7) + (10 − 7) = 4. The normalized distance is 4 / 18 = 0.222. Use `mulrf` when copy structure matters. Under that metric a duplication alone can increase the distance.
+
+**Why the choice of distance matters**
+
+Consider `(C,((A_1,B_1),(A_2,B_2)));` against `(C,(A,B));`. After replacing genes by species, both copies of the A–B subtree give the same cluster. A cluster containing all shared species and a one-species cluster carry no information here.
+
+```text
+G = distinct nontrivial species clusters in the gene tree
+S = distinct nontrivial species clusters in the reference
+distance         = |G| + |S| − 2 × |G ∩ S|
+maximum_distance = |G| + |S|
+```
+
+Here `G = S = {{A,B}}`, so `species_rf` is zero despite the extra gene copies. In mode 1 the same calculation uses two gene trees. Each comparison uses its own shared taxa, so always inspect the overlap before ranking distances.
+
+With `mulrf`, a single leaf opposite several copies of the same species expands into a star with the matching copy count. The default compares unrooted edge splits with multiplicity. For two multi-copy trees the result is a lower bound on the multi-labelled tree RF distance. A value of zero can occur for distinct multi-copy trees. The `--rooted` option compares rooted clusters instead.
 
 ```bash
 ex=example_data/02_Tree_Comparator
@@ -239,7 +311,7 @@ Open `tree_comparator_mode2.tsv` or `tree_comparator_mode1.tsv`. Read `shared_sp
 - `--metric` · Use `species_rf` (default) for rooted species clusters or `mulrf` for gene copies.
 - `--rooted` · Compare rooted clusters for `mulrf`. By default it uses unrooted splits.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/02/`.
+- `--output_dir` · Default `tree_comparator/`. The example writes directly to `demo/02/`.
 
 ---
 
@@ -249,9 +321,13 @@ Open `tree_comparator_mode2.tsv` or `tree_comparator_mode1.tsv`. Read `shared_sp
 
 **03 · Which branches have too little support?**
 
-**How it works**
+**Method**
 
 Collapse weak internal branches into polytomies while preserving root-to-tip distances. The two immediate children of a bifurcating root are protected. For other internal branches, a support of 50 passes a cutoff of 50, and unknown support fails a positive cutoff.
+
+**What survives a collapse?** If a removed branch has length 0.02 and one child edge has length 0.03, that child reconnects with length 0.05. This preserves its distance to the root. The distance between former siblings can change because their shared ancestral edge has disappeared. Re-expanding the polytomy cannot recover the original split.
+
+Use a collapsed tree to examine sensitivity to weak branches. A downstream method that requires bifurcations may skip the family or impose a resolution, so record which tree version went into each command.
 
 ```bash
 ex=example_data/03_PhyloTree_CollapseExpand
@@ -276,7 +352,7 @@ Each `<family_ID>.nwk` preserves the tips and may contain multifurcations. Check
 - `--support_value` · Collapse internal branches below this percentage. Default 50. Equality retains the branch.
 - `--revert` · Resolve polytomies into an arbitrary binary order after collapsing. Inserted branches have length and support zero.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/03/`.
+- `--output_dir` · Default `collapse_expand_tree/`. The example writes directly to `demo/03/`.
 
 ---
 
@@ -284,9 +360,13 @@ Each `<family_ID>.nwk` preserves the tips and may contain multifurcations. Check
 
 **04 · How can I put support labels on one scale?**
 
-**How it works**
+**Method**
 
 Convert the numerical support scale between 0–1 and 0–100. For example, 0.95 on a unit scale becomes 95 on a percentage scale.
+
+**Identify the scale first.** A non-root internal value above 1 selects the percentage scale for the whole tree. For a unit-scale tree, multiplying by 100 maps 0.8 to 80. For a percentage-scale tree, dividing by 100 maps 80 to 0.8. A tree containing 0.8 alongside 95 will treat 0.8 as 0.8%. Check mixed labels before conversion.
+
+A double label such as `80/95` contributes its first value. If the second number is the statistic you need, select that statistic in the original data before running the scaler.
 
 ```bash
 ex=example_data/04_PhyloSupport_Scaler
@@ -310,7 +390,7 @@ Inspect the internal support labels in `<family_ID>.nwk`. Keep the method that p
 **Options and defaults**
 
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/04/`.
+- `--output_dir` · Default `support_scaler_tree/`. The example writes directly to `demo/04/`.
 
 ---
 
@@ -318,9 +398,11 @@ Inspect the internal support labels in `<family_ID>.nwk`. Keep the method that p
 
 **05 · How can I export branch lengths as decimals?**
 
-**How it works**
+**Method**
 
 Write branch lengths with fixed decimal precision. At seven decimal places, `1.23e-05` becomes `0.0000123`.
+
+**Choose the precision from the shortest meaningful branch.** At four decimal places, `0.0000123` becomes `0.0000`. At seven places it is retained. Repeated rounding can alter path lengths even when the branching order is unchanged. Inspect warnings about nonzero branches rounded to zero and keep the original file for distance-based filters or rooting.
 
 ```bash
 ex=example_data/05_BranchLength_NumericConverter
@@ -343,7 +425,7 @@ Open `<family_ID>.nwk` and check the shortest nonzero branches before passing th
 
 - `--decimal_place` · Digits after the decimal point. Default 10.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/05/`.
+- `--output_dir` · Default `converter_tree/`. The example writes directly to `demo/05/`.
 
 ---
 
@@ -353,11 +435,24 @@ Open `<family_ID>.nwk` and check the shortest nonzero branches before passing th
 
 **06 · Which tips have unusually long branches?**
 
-**How it works**
+**Method**
 
 For each tip, let d be its distance from the root, m the tree mean and s the mean for its sister tips. RRBR = (d − m) / m. SRBR = (d − s) / s, with s bounded below by 0.1 × m. A sister comparison counts only when RRBR ≥ 0.25.
 
 The program recalculates both ratios after each round of pruning until no further tips qualify. Use rooted trees with branch lengths. A very short sister can inflate SRBR.
+
+**Worked calculation · one fast tip**
+
+Suppose five root-to-tip distances are 0.30, 0.05, 0.05, 0.05 and 0.05 substitutions per site. The first gene has one sister at 0.05. The mean includes the focal tip.
+
+```text
+m       = (0.30 + 4 × 0.05) / 5 = 0.10
+s       = max(0.05, 0.1 × 0.10) = 0.05
+RRBR    = (0.30 − 0.10) / 0.10 = 2
+SRBR    = (0.30 − 0.05) / 0.05 = 5
+```
+
+The tree-wide rule fails because 2 is below 5. The sister rule passes because 5 reaches 2.5 and RRBR reaches 0.25. The default `or` rule removes this tip in the first round. With `and`, it survives that round. RRBR = 5 corresponds to a tip distance six times the mean. A high value can also reflect rate acceleration, a poor alignment or an incorrect root. Recheck the sequence and its placement before excluding the gene from later analyses.
 
 ```bash
 ex=example_data/06_OrthoFilter_LB
@@ -373,7 +468,7 @@ PhyloTracer OrthoFilter_LB \
 
 Use `delete_gene/` to inspect the gene IDs and both ratios. The corresponding Newick files are in `pruned_tree/`.
 
-**Check** · A gene with RRBR = 0.97 and SRBR = 18.69 passes the default sister criterion alone. Inspect nearby branches and the alignment before treating it as contamination.
+**Check** · In the example, `DUN_0004390` from `OG0000622_254` has RRBR = 0.97 and SRBR = 18.69. It meets the sister criterion alone. Inspect nearby branches and the alignment before treating it as contamination.
 
 **Required inputs**
 
@@ -387,7 +482,7 @@ Use `delete_gene/` to inspect the gene IDs and both ratios. The corresponding Ne
 - `--lb_mode` · Require either criterion with `or` (default) or both with `and`.
 - `--visual` · Write before-and-after tree PDFs. Requires the visualization dependencies.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/06/`.
+- `--output_dir` · Default `orthofilter_lb/`. The example writes directly to `demo/06/`.
 
 ---
 
@@ -395,9 +490,48 @@ Use `delete_gene/` to inspect the gene IDs and both ratios. The corresponding Ne
 
 **07 · Which genes are nested inside another lineage?**
 
-**How it works**
+**Method**
 
 The nested method examines the sister group of a gene and the sister group of its parent. If both contain only the same other lineage, the enclosing split has adequate support and the reference tree rules out that nesting, the gene is removed. The test repeats after pruning.
+
+**Default method · two neighbouring clades**
+
+```text
+                         ┌─ X     lineage b
+                ┌─ 92 ───┤
+                │        └─ A1    lineage a   (sister)
+enclosing clade ┤
+                └─ A2, A3         lineage a   (aunt)
+```
+
+At the default cutoff of 70, support 92 passes. If the species tree places b outside a, X qualifies for removal. If the aunt contains another lineage or an unlabelled gene, this configuration fails the test. A gene missing from `--input_taxa` is unlabelled and is never selected for removal. With no numeric supports in the whole tree, the program warns and judges nesting from topology alone.
+
+A nested group of two or more genes is reported by default. With `--remove_clusters` it must be smaller than its host and either separated from the rest of its own lineage or smaller than the neighbouring host genes. A split inserted to resolve a polytomy cannot supply positive support.
+
+**Alternative method · dominant-lineage purity**
+
+For `--method purity`, let `N` be the number of labelled tips in the focal clade, `T` the number from the dominant lineage and `k` the size of a candidate foreign group. The algorithm ranks candidate groups using both trees.
+
+- `D` measures how many levels the species-tree MRCA moves toward the root when the candidate species join the target species.
+- `H` measures how many gene-tree edges separate the candidate node from the root of the dominant clade.
+- `k/N` measures the candidate's share of the clade. Small, deeply nested, distantly related groups rank higher when other factors are equal.
+
+```text
+purity      = T / N
+scale(x)    = (x − min(x) + 1) / (max(x) − min(x) + 1)
+rank score  = scale(D) × scale(H) × [−log₁₀(k/N + 0.0001)]
+removal cap = max(1, floor(max_remove_fraction × N))
+```
+
+**Selection and stopping rules**
+
+1. Identify a dominant clade with at least two target tips and an initial purity of at least 0.90. The requested final purity is a separate threshold (0.95 by default).
+2. Rank candidates by decreasing score, using the smallest gene name to break ties. The first pass preserves at least one tip from every non-target lineage. If purity remains too low, a second pass may remove the last tip of such a lineage.
+3. In either pass, skip a group that would exceed the remaining allowance and consider smaller groups later in the ranking. Stop when the target purity is reached, the allowance is exhausted or no eligible candidates remain. A separate cap based on the original tree size limits removals across rounds.
+
+Use `removal_rank` to read candidate priority and `removed_flag` to see which candidates were actually removed.
+
+**Why the methods can disagree.** With 19 target genes and one foreign tip, purity is already 0.95. The default purity threshold therefore allows the tip to remain. The nested method can still flag it if both local neighbours support the same host lineage.
 
 ```bash
 ex=example_data/07_OrthoFilter_Mono
@@ -418,7 +552,7 @@ Read `removed_flag` in each `delete_gene/` report. A reported cluster with flag 
 **Required inputs**
 
 - `--input_GF_list` · Family ID and path to one Newick tree per row.
-- `--input_taxa` · Gene ID and independently defined lineage for every tip.
+- `--input_taxa` · Gene ID and independently defined lineage. Supply a label for each tip to be evaluated.
 - `--input_imap` · Gene ID and species code for every tree tip.
 - `--input_sps_tree` · Reference species tree in Newick format.
 
@@ -431,7 +565,7 @@ Read `removed_flag` in each `delete_gene/` report. A reported cluster with flag 
 - `--max_remove_fraction` · Removal cap in purity mode, per lineage and across the tree. Default 0.5, with a minimum allowance of one tip.
 - `--visual` · Write before-and-after tree PDFs. Requires the visualization dependencies.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/07/`.
+- `--output_dir` · Default `orthofilter_mono/`. The example writes directly to `demo/07/`.
 
 ---
 
@@ -439,11 +573,15 @@ Read `removed_flag` in each `delete_gene/` report. A reported cluster with flag 
 
 **14 · Which single-copy groups can I recover?**
 
-**How it works**
+**Method**
 
 When daughter clades share species, set aside the side with fewer species. For ties, keep the side with more genes, then the side with greater total gene length divided by its species count. If still tied, keep the side containing the lexicographically smallest original gene ID. Process the set-aside clades recursively. Each reported group contains at least two species.
 
 Unrooted trees are midpoint-rooted here. An internal polytomy causes a skip. When using anchors, a group of n genes has n(n − 1)/2 possible pairs. A missing species-pair file reduces the supported fraction.
+
+**Trace a split.** In `(((A_1,B_1),C_1),(A_2,B_2));` the left side has three species and the right has two. A and B occur on both sides. The three-species side stays in the current group. Reconsidering the two-species side yields a second group. If only a singleton remained, it would fail the minimum size rule.
+
+**Check the optional synteny filter.** A four-species group has six possible pairs. Two accepted anchor pairs give `2/6 = 0.333` and pass the default 0.2 cutoff. One gives `1/6 = 0.167` and fails. Supply comparable anchor coverage across species pairs. A missing anchor file and a true lack of collinearity both reduce the observed fraction. Inspect the group before interpreting a rejection as evidence of paralogy.
 
 ```bash
 ex=example_data/14_Ortho_Retriever
@@ -471,7 +609,7 @@ PhyloTracer Ortho_Retriever \
 - `--input_synteny_blocks` · File of syntenic gene pairs or a directory of species-pair anchor files.
 - `--synteny_threshold` · Minimum supported fraction of all cross-species pairs in a group. Default 0.2 with anchors. Requires `--input_synteny_blocks`.
 - `--add_outgroup` · Attach eligible genes from a sister clade whose species do not overlap the ingroup.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/14/`.
+- `--output_dir` · Default `ortho_retriever/`. The example writes directly to `demo/14/`.
 
 ---
 
@@ -504,11 +642,23 @@ This chain returned 766 groups in the example run. The standalone example and th
 
 **08 · Which rooted topologies recur across families?**
 
-**How it works**
+**Method**
 
 Replace gene IDs with species names and count identical rooted topologies. For relative groups, start with the most complete remaining tree and assign compatible trees with Robinson–Foulds distance zero on shared species. Repeat with the next unassigned tree.
 
 Supply rooted single-copy trees. Families containing a repeated species or only one species are skipped.
+
+**Why the representative matters**
+
+```text
+Seed       ((A,B),(C,D))
+Tree 2     ((A,B),C)
+Tree 3     ((A,B),D)
+```
+
+Each partial tree agrees with the seed after restriction. Both can join it. Now consider two complete trees `(((A,B),C),D);` and `(((A,B),D),C);`. The partial tree `((A,B),C);` agrees with both after D is removed. It joins the first compatible seed. The algorithm orders seeds by decreasing species count, then topology string and tree ID. Each input belongs to only one group.
+
+**What to report.** Use absolute counts for identical rooted topologies with a fixed species set. With differing taxon coverage, report relative counts as assignments to a representative. In the example, the largest absolute class contains 158 trees and the largest relative group contains 298. Those counts can refer to different representatives.
 
 ```bash
 ex=example_data/08_TreeTopology_Summarizer
@@ -532,7 +682,7 @@ PhyloTracer TreeTopology_Summarizer \
 **Options and defaults**
 
 - `--visual_top` · Number of leading topologies to plot. Default 10.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/08/`.
+- `--output_dir` · Default `tree_topology_summarizer/`. The example writes directly to `demo/08/`.
 
 ---
 
@@ -540,9 +690,19 @@ PhyloTracer TreeTopology_Summarizer \
 
 **09 · Where do gene annotations fall on the tree?**
 
-**How it works**
+**Method**
 
 Join each tip to its annotation layers by gene ID and draw the layers in input order. Numerical values are binned in steps of ten up to 100. Missing cells appear white. An optional duplication overlay applies the same overlap tests as GD_Detector.
+
+**Map the tracks before reading the colours.** For the example below, the two categorical layers are family and order. The numerical layer then adds one cell per sample, matched by gene ID. A value of 10 belongs to the first bin, 10.1 to the second and 100 to the last regular bin. Negative values and values above 100 share an overflow colour. Inspect the range of log-transformed or standardized data before plotting.
+
+```text
+gene ID       family       order        sample_1    sample_2
+A_1           Fabaceae     Fabales         10          43
+A_2           Fabaceae     Fabales         11          43
+```
+
+This is a reading example. Supply family and order as separate two-column maps, and numerical data as a matrix with its own header. Aligned tips make categorical patterns easy to compare. Use `--keep_branch 1` if the branch lengths themselves are part of the interpretation.
 
 ```bash
 ex=example_data/09_Tree_Visualizer
@@ -580,7 +740,7 @@ Open one of the 20 family PDFs in `demo/09/`. Read the family and order columns 
 - `--dup_species_num` · Minimum number of species present in both daughters. Default 2.
 - `--deepvar` · Maximum levels from the mapped node to the MRCA of shared species. Default 1.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/09/`.
+- `--output_dir` · Default `tree_visualizer/`. The example writes directly to `demo/09/`.
 
 ---
 
@@ -594,20 +754,33 @@ Run the next four blocks in order. The detector and loss tracker each infer dupl
 
 **10 · Where did a gene family duplicate?**
 
-**How it works**
+**Method**
 
-At each bifurcation, compare the species sets L and R in the two daughters. Map the node to the MRCA of their union. Shared species provide evidence of duplication. Support, overlap and depth filters decide whether to retain the event. Nodes that map to a single species are excluded.
+**1 · Locate the event and measure overlap.** Let `L` and `R` be the species sets of the two gene-tree daughters. Count each species once within each daughter. Map the parent to species-tree node `M`. Let `desc(M)` contain every sampled species under that reference node, including species absent from this family.
 
-**Worked calculation** · Suppose L = {A, B, C} and R = {A, B}. The shared count is 2. If the mapped reference node contains four species, the overlap proportion is 2 / 4. If the MRCA of A and B lies one level below that node, the depth difference is 1.
+```text
+M          = MRCA(L ∪ R)
+shared     = L ∩ R
+overlap    = |shared| / |desc(M)|
+depth gap  = depth(MRCA(shared)) − depth(M)
+```
 
-**Read the copy patterns**
+**2 · Apply the filters together.** The daughters must overlap and M must span more than one species. The node and daughter supports, shared-species count and overlap proportion must each reach their respective lower limits. The depth gap must be at most `--deepvar`. For a duplication at the root, the program uses support on the rooted edge. A zero support cutoff disables that check.
+
+**3 · Work through one event.** For reference `((A,B),(C,D));`, take `L = {A,B,C}` and `R = {A,B}`. M is the root. The shared species are A and B, the overlap is 2/4 and the depth gap is 1. With adequate support the event passes `--dup_species_num 2 --dup_species_proportion 0.5 --deepvar 1`. Increasing the overlap threshold to 0.6 or reducing the maximum gap to 0 rejects it.
+
+**4 · Classify retention.** In the next four codes, A and B denote the two descendant **lineages** of M in Newick order. They can each contain several species. In the worked example, the first lineage is {A,B} and the second is {C,D}. The first is represented in both daughters, the second only in L. The relaxed label is `AABX`.
 
 - `AABB` means both descendant lineages have evidence for both copies.
 - `AXBB` means lineage A has evidence for only one copy.
 - `AABX` means lineage B has evidence for only one copy.
 - `Complex` covers other patterns.
 
-A and B follow the order of the two children in the species-tree Newick. Read `single_copy_lineage` to identify the affected lineage. Relaxed mode accepts any represented species in a lineage. Strict mode also checks how deeply that representation is nested. Neither label establishes a whole-genome duplication.
+Reversing the children of M swaps `AXBB` and `AABX`. Use `single_copy_lineage` and the matching numbered tree to identify the affected descendant group.
+
+**Relaxed versus strict.** Relaxed mode counts a lineage as represented by a daughter when at least one species occurs there. Strict mode additionally measures the distance from that lineage root to the MRCA of its represented species in that daughter. It must be within `--deepvar`. This second use of the threshold can change the type even for an event that passed the initial depth check.
+
+**What can mimic a loss?** Incomplete lineage sorting can place both copies of a species on the same side. In relaxed mode, `--ils_check` adds a second assessment. It treats monophyletic groups from one species as a single copy and looks for additional copies within or near the event. Nested events with the same mapping may become `uncertain`. The original classification remains available. A duplication shared across several species can also produce extra copies, so report disagreement between the two assessments.
 
 ```bash
 ex=example_data/10_GD_Detector
@@ -642,7 +815,7 @@ PhyloTracer GD_Detector \
 - `--gdtype_mode` · Choose `relaxed` (default) for presence or `strict` for an additional lineage-depth check.
 - `--ils_check` · Add an incomplete lineage sorting (ILS) sensitivity annotation in relaxed mode only.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/10/`.
+- `--output_dir` · Default `gd_detector/`. The example writes directly to `demo/10/`.
 
 ---
 
@@ -650,9 +823,13 @@ PhyloTracer GD_Detector \
 
 **11 · How are duplication types distributed across the reference tree?**
 
-**How it works**
+**Method**
 
 Group the event records by their mapped species-tree node and draw the type composition at each node. Repeated gene pairs from one duplication belong to the same event.
+
+**From rows to a plotted count.** The detector example produces 11,556 pair rows representing 234 duplications. The first two rows share family `OG0000622_254`, event `1` and level `S1`. One row pairs BRA genes and the other ORY genes. They contribute a single `AABB` event to S1.
+
+In the PDF, red numbers give event counts and blue numbers identify reference nodes. At S1, all 36 detected events have the same type. The composition of the chart therefore differs from the fraction of mapped clades with a duplication, 28/162. To reproduce a panel, retain the detector run, classification mode and matching numbered tree together. Independent runs can reuse event IDs.
 
 **Before running** · Run GD_Detector above to create `demo/10/`.
 
@@ -678,7 +855,7 @@ Open `gd_visualizer.pdf` and match a node to the corresponding row of `gd_type_r
 
 **Options and defaults**
 
-- `--output_dir` · Write directly into the named directory. This example uses `demo/11/`.
+- `--output_dir` · Default `gd_visualizer/`. The example writes directly to `demo/11/`.
 - `--output` · Legacy PDF filename. Use this or `--output_dir`, never both.
 
 ---
@@ -687,11 +864,27 @@ Open `gd_visualizer.pdf` and match a node to the corresponding row of `gd_type_r
 
 **12 · Where does the evidence for a copy lineage disappear?**
 
-**How it works**
+**Method**
 
-For each duplication, trace membership in the two daughter lineages down the species tree. A descendant can represent two, one or zero daughter lineages. Count decreases either once on a shared ancestral branch or along every affected species path.
+**What the states count.** For each species below an accepted duplication, inspect the two gene-tree daughters. Three genes from daughter 1 and one from daughter 2 give state 2. Four genes from daughter 1 alone give state 1. Descendant presence of each daughter contributes at most one to an internal path state.
 
-**Read a path** · A path 2 → 1 → 0 has two successive decreases. A path 2 → 0 has one. Both can end with the same terminal label `2_0`. Inspect `Species in family` before attributing total absence to gene loss. Assembly, annotation and sampling gaps can produce the same observation.
+```text
+Path states       Recorded decreases     Terminal class
+2 → 2 → 1         2_1                    2_1
+2 → 1 → 0         2_1 and 1_0            2_0
+2 → 0 → 0         2_0                    2_0
+```
+
+A direct `2_0` contributes one transition record. Its resolution does not establish that the two biological losses happened simultaneously.
+
+**Where the transition is counted**
+
+- **Parsimony.** For each duplication, group affected species by transition type and by the daughter copy lost. Find the largest clades in which every species is affected in the same way. Count a qualifying clade once. A candidate internal clade below the support requirement is skipped. The algorithm does not subdivide a rejected clade into terminal losses.
+- **Accumulate.** Count each decrease on every exported species path at its destination node. A shared decrease appearing on 19 paths contributes 19 counts. These records share ancestry.
+
+For example, event 12 in family `OG0000629_253` has a `2_1` assignment at S10 affecting GLY and PHA. The report identifies lost daughter A and retained daughter B. Losing opposite daughters in those species would prevent this shared assignment.
+
+**Missing observations.** Check `Species in family` when a species appears in neither daughter. Under the default policy a missing family can contribute a terminal `2_0`. Repeat with `--no-include_unobserved_species` to assess dependence on missing families. The `--target_species` filter restricts the export after inference.
 
 ```bash
 ex=example_data/12_GD_Loss_Tracker
@@ -729,7 +922,7 @@ PhyloTracer GD_Loss_Tracker \
 - `--dup_species_num` · Minimum number of species present in both daughters. Default 2.
 - `--deepvar` · Maximum levels from the mapped node to the MRCA of shared species. Default 1.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/12/`.
+- `--output_dir` · Default `gd_loss_tracker/`. The example writes directly to `demo/12/`.
 
 ---
 
@@ -737,9 +930,11 @@ PhyloTracer GD_Loss_Tracker \
 
 **13 · Which branches carry the inferred decreases?**
 
-**How it works**
+**Method**
 
 Draw the tracker counts on its numbered reference tree. The visualizer first looks for the node summary beside `gd_loss.csv` and can reconstruct counts from the event table if the summary is absent.
+
+**Reconstruct one plotted total.** In `gd_loss_node_summary.tsv`, `Node loss count` is the sum of `P2_0`, `P2_1` and `P1_0`. The ACT row of the example contains 0, 18 and 0, respectively. Its 18 assigned decreases can coexist with zero duplications originating at ACT because the duplications occurred deeper in the tree. A loss count divided by the number of duplications originating at the same node would therefore have the wrong denominator.
 
 **Before running** · Run GD_Loss_Tracker above to create `demo/12/`.
 
@@ -763,7 +958,7 @@ Open `gd_loss_visualizer.pdf` and compare the plotted counts with `gd_loss_node_
 
 **Options and defaults**
 
-- `--output_dir` · Write directly into the named directory. This example uses `demo/13/`.
+- `--output_dir` · Default `gd_loss_visualizer/`. The example writes directly to `demo/13/`.
 - `--output` · Legacy PDF filename. Use this or `--output_dir`, never both.
 
 ---
@@ -783,13 +978,52 @@ These analyses can reuse the same genes. Agreement between them does not imply s
 
 **15 · Which species triplets show a site-pattern signal?**
 
-**How it works**
+**Method**
 
-First map gene duplications to the reference tree. A node needs at least 10 relaxed AABB, AXBB or AABX events in total. At least 10% of those events must be AXBB or AABX. This screen also applies when you specify a node.
+**1 · Select a reference node.** A candidate event must pass the duplication filters described under GD_Detector. The screen groups events by their mapped species-tree node. For each node, count relaxed copy patterns and calculate the fraction with asymmetric retention.
 
-For eligible events, extract candidate single-copy sets from the daughter clades and seek an outgroup gene. Group events by outgroup and batch, remove duplicate gene columns and apply the occupancy rule. Concatenate retained nucleotide alignments and test ordered triplets with HyDe. Benjamini-Hochberg correction covers all tests of the run, including batches created with `--split_groups`. To enter `hyde_filtered_out.txt`, a test must pass the correction at q = 0.05, have 0 < γ < 1 and have a Z-score that is neither NaN nor the HyDe error code ±99999.9.
+```text
+N = count(AABB) + count(AXBB) + count(AABX)
+F = [count(AXBB) + count(AABX)] / N
 
-**Choosing the outgroup** · By default, the program searches sister-branch species in order of topological distance and uses the first available outgroup gene for each event. For a chosen node, `--mrca_node ard,ari --outgroup_species MED` fixes the comparison. Changing the outgroup can change the contributing families. Compare the retained genes as well as the estimates.
+Continue when N ≥ 10 and F ≥ 0.10.
+```
+
+`Complex` events contribute to neither term. With 18 AABB and two AXBB events, F = 0.10 and the node qualifies. With 19 AABB and one AXBB it fails. These are screening rules. They do not measure the probability of hybridization. Supplying `--mrca_node` restricts the search to the specified ancestor and leaves both rules in force.
+
+**2 · Split a duplication into single-copy sets.** Starting at the duplication node, descend through any subtree in which a species occurs more than once. Stop at the first subtree on each path with at most one gene per species. Each stopped subtree forms a candidate column. If a daughter still contains paralogs, the event can yield more than two columns.
+
+```text
+Duplication
+├─ daughter 1   ((A_1,B_1),C_1)       → column 1
+└─ daughter 2   ((A_2,B_2),(A_3,C_2))
+                 ├─ (A_2,B_2)          → column 2
+                 └─ (A_3,C_2)          → column 3
+
+Species         column 1    column 2    column 3
+A               A_1         A_2         A_3
+B               B_1         B_2         -
+C               C_1         -           C_2
+O               O_1         O_1         O_1
+```
+
+Each column represents a set of genes from a family alignment. Each row represents a species. With A, B and C as the focal clade and O as the outgroup, only column 1 has all four species. Combining the B gene of column 2 with the C gene of column 3 would join different copy histories.
+
+**3 · Choose the outgroup gene.** By default, the program considers species from the sister branch of the focal reference node, nearest first by topological distance. For each event it searches the sister clades encountered while moving up the gene tree. For the first candidate species with a usable gene, it chooses the gene closest to the duplication node by tree distance and adds it to the event's columns.
+
+With `--mrca_node ard,ari --outgroup_species MED`, the requested species must lie outside the focal clade and occur in the map and reference tree. A more distant outgroup can change which families contribute and how many sites are informative. Compare event IDs, outgroup genes and retained columns before attributing a change in γ to a biological difference.
+
+**4 · Assemble one alignment per node, batch and outgroup.** Split the events into batches, group by the actual outgroup used and remove identical gene-ID columns within each group. For `k` focal species in the reference and `r` species rows in the assembled matrix, the minimum number of occupied rows per column is
+
+```text
+minimum occupied rows = min(r, max(4, k + 1))
+```
+
+Occupancy here means a gene ID is present. It says nothing about the number of informative nucleotide sites. Concatenate the surviving alignment blocks in the same order for all species. A missing sequence is padded with gaps to that block's length. Inspect the original alignment if a warning reports unequal sequence lengths.
+
+**5 · Test species triplets.** HyDe compares nucleotide site patterns for an ordered triplet `(P1, H, P2)` and an outgroup. Each set of three focal species gives three choices for H. The parental order follows the sorted species names. The estimate γ depends on this order. H is a proposed hybrid in this test and can represent a different species in the next test.
+
+Benjamini-Hochberg correction covers all tests of the run, including every node, outgroup and batch requested with `--split_groups`. Sort the P values from smallest to largest. For m tests, find the largest rank i satisfying `P(i) ≤ 0.05 × i/m`. Retain ranks through i only when their γ is strictly between 0 and 1 and their Z-score is neither NaN nor the error code ±99999.9. If no rank qualifies, the filtered table contains no signals.
 
 ```bash
 ex=example_data/15_Hybrid_Tracer
@@ -824,23 +1058,34 @@ Start with `hyde_summary.txt`. The `note` column explains why a node received no
 - `--dup_species_num` · Minimum number of species present in both daughters. Default 2.
 - `--deepvar` · Maximum levels from the mapped node to the MRCA of shared species. Default 1.
 - `--split_groups` · Number of event batches. Default 1. Batches can share families and sequences.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/15/`.
+- `--output_dir` · Default `hybrid_tracer/`. The example writes directly to `demo/15/`.
 
-**Example output from the bundled run**
+**Audit the example from the event list to the test**
 
-```text
-Node   Events   Tests   Retained
-S14        47       0          0
-S13       272       3          1
-S15        19       0          0
-S25        10       0          0
-```
+In `hyde_event_assignments.tsv`, S13 receives 37, 46, 79, 99 and 11 events from the five families, respectively. All use MED. Their sum is 272. Repeated events within a gene tree can share genes or alignment sites. Treating the 272 events as independent loci would exaggerate the evidence.
+
+An assignment marked `used` means the event entered a matrix. A column can still fail occupancy. For example, S14 has 47 assigned events and no tested triplets. Use `gd_node` and `gd_event_id` to connect the assignments to the gene IDs in `hyde_gene_matrices_unified.csv`, then inspect the node totals in `hyde_summary.txt`.
+
+![Of 348 duplication events, S13 has 272 and produces three tests and one retained signal. No tests were possible for S14 with 47 events, S15 with 19 or S25 with 10.](docs/figures/hyde-node-coverage.svg)
 
 **Why does the log say “HyDe not run”?** A column must cover at least the larger of four and the number of focal species plus one, capped at the number of matrix rows. In the example, no column for S14 spans its seven required species.
 
 Consider four focal species with an outgroup O. One daughter supplies {P1, H1, H2, O}, the other {H1, H2, P2, O}. Neither column covers all five rows. With complete coverage and usable alignments, four focal species allow 12 configurations (four sets of three species × three choices of H). H1 and H2 remain separate species. The program does not estimate a single γ for a pooled hybrid clade.
 
-**Interpreting γ** · Preserve the order P1, H, P2. The retained example has P1 = ard, H = arh, P2 = ari and γ ≈ 0.165. The corresponding value for the reversed parental order is complementary. A fitted mixing weight alone cannot identify a parent or establish hybrid origin.
+**Reproduce the decision at S13**
+
+```text
+P1    H     P2    Outgroup    P          γ         Outcome
+ard   arh   ari   MED         0.01317    0.16505   retained
+ard   ari   arh   MED         1.00000   −0.32692   invalid estimate
+arh   ard   ari   MED         1.00000    0.44516   not significant
+```
+
+The first P value is below 0.05/3 ≈ 0.01667. Neither remaining P value passes its rank threshold. The data therefore single out `arh` for follow-up with `ard` and `ari` as candidate relatives. Preserve their order when reporting γ. Reversing the parents gives the complementary value, about 0.835.
+
+**How to challenge the result.** Repeat the analysis with each large family omitted in turn, then with another defensible external species. Keep the original run intact. For each repeat record the node, number of families, species coverage, number of tests and ordered triplet. A disappearance caused by failure of the node or occupancy filter is an untested case. A loss of significance among comparable tests is a different result.
+
+Reducing `--deepvar` requires that the shared species span a broader part of the mapped clade. Ancient duplication followed by differential loss can still satisfy that condition. This filter alone cannot distinguish differential loss from hybrid ancestry.
 
 **Known limits** · If H is the only species in both daughters, the default two-species overlap threshold excludes that duplication. Lowering the threshold can retain more events while admitting other histories. A signal is not evidence of hybrid origin on its own.
 
@@ -854,9 +1099,13 @@ The pre-registered Bonferroni analysis of the same data yielded 22/50 = 0.44 (95
 
 **16 · Which tested combinations contribute to the heatmap?**
 
-**How it works**
+**Method**
 
 Group HyDe results by candidate hybrid species and place the parental pairs in species-tree order. The program uses 1 − γ when it reverses the parental order. It omits rows with missing or nonnumeric P values, γ outside the open interval (0, 1), or the HyDe error code |Z| = 99999.9.
+
+**Read a cell.** Suppose two records for the same proposed hybrid and parental pair have γ = 0.20 and 0.70, with the parents reversed in the second record. Orient both to the first record before averaging. The two values become 0.20 and 0.30, giving a count of two and a mean of 0.25. The complementary orientation gives 0.75. Match the row and column parents to the source table when reporting a value.
+
+In node mode each eligible record contributes once. A species with ten records therefore contributes ten times as much as one with a single record. An empty cell has no usable estimate. Do not replace it by zero when comparing panels.
 
 **Before running** · Run Hybrid_Tracer above. This example reuses its unfiltered output and the matching species tree.
 
@@ -881,7 +1130,7 @@ The three tests in `demo/15/hyde_out.txt` produce two plots, `ard.png` and `arh.
 **Options and defaults**
 
 - `--node` · Pool eligible records across candidate hybrid species within each clade. Each parental pair is summarized by its record count and mean γ. The default view separates hybrid species.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/16/`.
+- `--output_dir` · Default `hybrid_visualizer/`. The example writes directly to `demo/16/`.
 
 ---
 
@@ -889,9 +1138,22 @@ The three tests in `demo/15/hyde_out.txt` produce two plots, `ard.png` and `arh.
 
 **18 · Which origin models fit a proposed polyploid?**
 
-**How it works**
+**Method**
 
-Each eligible family supplies rooted five-gene trees containing two genes from H, one from each proposed parent and one from the outgroup E. Each family has total weight one, divided among its quintets. The method fits 11 base hypotheses under the multispecies coalescent by maximum composite likelihood.
+**1 · Enumerate rooted quintets.** Choose a proposed polyploid H, two proposed parental relatives P1 and P2 and an external species E. A family must supply two distinct H genes and at least one gene from each of P1, P2 and E. The optional rooting species O orients the tree before extraction. E remains a member of every quintet.
+
+With no subgenome labels, all unordered H pairs are eligible. With labels, use pairs containing one gene of each label. Prune the remaining genes from the rooted tree for each combination and count the resulting topologies. The command evaluates one supplied parent pair per run. It cannot search all unsupplied relatives.
+
+**2 · Balance contributions across families.** With h eligible H genes and p, q and e genes from P1, P2 and E, a family without labels contributes `h(h−1)/2 × p × q × e` quintets. Write `n(f,t)` for the count of topology t in family f and `N(f)` for its total.
+
+```text
+weight(f,t) = n(f,t) / N(f)
+score(M)    = Σ over f,t  weight(f,t) × ln Pr(t | M, fitted lengths)
+```
+
+In the example `F00008` contributes six quintets and `F00019` contributes one. Each quintet of the first family has weight 1/6. The single quintet of the second has weight 1. Each family contributes a total weight of one even when a large family produces many overlapping quintets.
+
+**3 · Fit competing histories.** The multispecies coalescent supplies rooted topology probabilities for each proposed history. The program fits positive branch lengths by maximizing the weighted composite log likelihood, using six starting points for the Nelder–Mead search. The 11 base hypotheses comprise one two-parent model, four unsampled-parent or stem alternatives, two focal-duplication models and four alternatives with shared older duplications. Subgenome labels distinguish orientations for the asymmetric hypotheses.
 
 **Four classes of origin**
 
@@ -900,7 +1162,9 @@ Each eligible family supplies rooted five-gene trees containing two genes from H
 - `autopolyploid` · The duplication occurs on the focal lineage after divergence.
 - `no_hybrid_specific_event` · A shared older duplication history explains the copies.
 
-At fixed fitted parameters, the method counts how often each model ranks first in family or block resamples. It takes the leading hypotheses until support reaches at least 95%. If the set spans classes, the call is `undetermined`.
+**4 · Decide how specific a call the data support.** Resample families or supplied blocks with replacement. Keep the fitted parameters fixed and recompute the score from the resampled contributions. Support is the fraction of replicates in which a hypothesis wins. Sort by support, then by fitted score and name to resolve ties. Accumulate hypotheses until their support reaches at least 95%. A single represented class determines the call. Multiple classes yield `undetermined`.
+
+For example, supports 0.72 and 0.25 reach 0.97 together. If the first hypothesis is an allopolyploid model and the second is a shared older duplication, the call remains unresolved even though one model wins most replicates. These frequencies describe stability under resampling. They are not posterior probabilities.
 
 ```bash
 ex=example_data/18_Hybrid_Event
@@ -919,7 +1183,7 @@ PhyloTracer Hybrid_Event \
 
 Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`. The program warns that calls based on fewer than 20 resampling units are unreliable. Compare model fits in `hybrid_event_hypotheses.tsv`. For each family, `hybrid_event_families.tsv` gives its status, quintet count and resampling unit.
 
-**Check** · The example uses 200 families, 200 resampling units and 500 resamples. Its call is `allopolyploid_P1xP2`. E supplies the outgroup gene in the quintet. O orients the input trees. The analysis assumes that you supplied H and both proposed parents.
+**Check** · The example uses 200 families, 200 resampling units and 500 resamples. The `allo` hypothesis wins 495 of 500 resamples (support 0.990). It alone reaches the 95% threshold, giving `allopolyploid_P1xP2`. E supplies the outgroup gene in the quintet. O orients the input trees. The analysis assumes that you supplied H and both proposed parents.
 
 **Required inputs**
 
@@ -938,7 +1202,7 @@ Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`
 - `--n_boot` · Number of bootstrap resamples. Default 500.
 - `--seed` · Seed for resampling. Default 1.
 - `--threads` · Worker processes. Default 1.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/18/`.
+- `--output_dir` · Default `hybrid_event/`. The example writes directly to `demo/18/`.
 
 **If only one parent is known** · A second candidate is still required. The unsampled-parent class describes a possible history. It cannot discover the missing species. An old duplication followed by losses in the sampled parents can generate the same distribution as an unsampled parent attached at that point. Preserve an unresolved result when the data cannot separate the alternatives.
 
@@ -948,9 +1212,29 @@ Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`
 
 **17 · Where do gene-tree relationships change along a chromosome?**
 
-**How it works**
+**Method**
 
-Use the common ancestor of each eligible pair to distinguish speciation and duplication. Project the pairs onto chromosomes using collinear coverage. Scan supported chromosome pairs for runs whose colour conflicts with the expected projection. The main analysis and both microsynteny comparisons use the same structurally eligible trees.
+**1 · Classify gene pairs on rooted trees.** A supported speciation relationship gives a red raw pair. Opposite children of a supported duplication give a blue raw pair. For nested duplications the main analysis selects the independent innermost ones. Both the duplication and its children must meet the support cutoff. A structurally rejected tree contributes no gene-tree votes to either microsynteny comparison.
+
+**2 · Establish chromosome correspondence.** The program checks explicit compatible chromosome suffixes, then numerical offsets for regularly numbered chromosome sets, and otherwise uses normalized anchor coverage with one-to-one matching. Suffix and offset rules check support across donor chromosomes. In the matching fallback a primary match is red. An unmatched B chromosome is assigned a blue homeologous link only to its strongest A partner when support reaches at least 1.15 times the runner-up. Ambiguous pairs keep their raw colour.
+
+**3 · Compare raw and projected relationships.** Read `Raw_pair_color` and `Pair_color` independently. The former comes from the gene tree and the latter is used in the dot plot. These are the four combinations in the bundled output.
+
+```text
+Raw colour    Projected colour    Pairs
+red           red                   236
+blue          blue                  235
+red           blue                   13
+blue          red                    17
+                                    ───
+Total                               501
+```
+
+Thirty pairs change colour. That count describes disagreements between two classifications. Several pairs can arise from the same duplication or belong to one continuous region.
+
+**4 · Look for local runs.** A confidently projected chromosome pair must have enough pairs for a scan. Consecutive anchors in a collinear chain can be at most 50 genes apart on each genome. The signal is raw blue on a primary projection or raw red on a homeologous projection. A qualifying run must reach the minimum gene count and have background pairs on both sides in the same chain. Near a chromosome end in B, background on the inner side can suffice.
+
+With the default minimum of five, a run involving six distinct A genes and only four distinct B genes has length four and fails. A reported zone is a follow-up candidate. Missing parental genes, assembly errors or differential loss can produce a similar pattern. Check independent sequence and read evidence before inferring conversion or exchange direction.
 
 **Prepare positions.** Supply a six-column WGDI-style gene table for each species. The columns are chromosome, gene ID, start, end, strand and gene order. A raw GFF3 file has a different layout.
 
@@ -1010,7 +1294,7 @@ Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pai
 - `--hyb_sps` · Polyploid for subgenome assignment. Supply `--parental_sps` as well.
 - `--parental_sps` · Quoted list of parental species, e.g. `"ard ari"`. Subgenome letters follow the text sort order of the species names, not the order in which they are given in `--parental_sps`.
 - `--input_fasta` · FASTA of polyploid sequences to partition by subgenome assignment.
-- `--output_dir` · Write directly into the named directory. This example uses `demo/17/`.
+- `--output_dir` · Default `haplofinder/`. The example writes directly to `demo/17/`.
 - `--min_shared_pairs` · Minimum pairs for a chromosome projection. Default 5.
 - `--min_conv_pairs` · Minimum pairs for a chromosome-pair scan. Default 10.
 - `--min_conv_run` · Minimum run of signal genes. Default 5, counted on the side with fewer distinct genes.
@@ -1026,6 +1310,8 @@ Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pai
 - `--micro_parent2_region` · Optional interval of the second reference.
 
 **Subgenome assignment** · With `--hyb_sps` and `--parental_sps`, a family must contain every supplied parent. For each hybrid gene the program walks toward the root, skipping duplication nodes. At a speciation it inspects the sister lineage. One parental species gives a label. Multiple parental species leave the gene unassigned. If none is present the walk continues. Report assignment coverage separately from agreement with chromosome labels.
+
+**Why the regional view can differ from the dot plot.** Microsynteny requires a supported duplication with B in both daughters and with its species inside the reference clade defined by B and the specified parents. A pair whose common ancestor is that duplication is blue. A supported speciation below a qualifying duplication can give a red link. A speciation outside all such duplications gets no red link here. Conflicting tree votes use the majority colour. Ties remain uncoloured.
 
 **Regional output** · Add `--micro_region chr05:100919436-101009464` for a region in matching coordinates. Choose a window covered by your gene list. The regional files share the prefix `microsynteny_<chr>_<start>_<end>` and include a PDF, a link table and JCVI input files. Grey links represent separately supplied synteny evidence. A tree excluded from the main analysis contributes no gene-tree votes to either parent.
 
@@ -1087,15 +1373,9 @@ head -n 6 demo/01/skipped_trees.tsv
 - **HaploFinder** · Structurally rejected trees no longer contribute microsynteny votes for either parent. Regenerate the regional plot, links and JCVI files if your input included skipped trees. Independently supplied synteny links remain available.
 - **Figure checks** · The PDF tests now tolerate differences in Qt letter spacing on macOS and Linux. The plotting settings are unchanged.
 
-## Reporting and citation
+## Reporting a reproducible analysis
 
 Record the version, the reference tree and rooting rule, the number of input and retained families, thresholds changed from their defaults, and the unit counted in each result. For a hybridization analysis also report taxon order, the outgroup and any shared families or resampling blocks. Keep the original inputs, command log, run record and skip report together.
-
-**Software citation** · Tao Li and Yiyong Zhao. PhyloTracer v1.1.1. 19 December 2026. Software release.
-
-```text
-https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.1
-```
 
 **Support** · Report reproducible issues in YiyongZhao/PhyloTracer on GitHub. Include the command, `PhyloTracer --version`, operating system and a minimal example. Remove private paths and unpublished identifiers from shared logs.
 

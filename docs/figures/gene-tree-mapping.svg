@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="407" viewBox="0 0 920 407" role="img" aria-labelledby="t d">
+<title id="t">One duplication, two gene pairs</title><desc id="d">OG001 contains two daughter clades, each with genes from A and B. Their species union maps the duplication to the common ancestor of A and B. C and O diverged earlier.</desc>
+<rect width="920" height="407" rx="14" fill="#f6f9fb"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="32" y="40" font-size="25" text-anchor="start" font-weight="700" fill="#15324b">Gene tree</text>
+<text x="163" y="40" font-size="17" text-anchor="start" font-weight="400" fill="#456179">OG001</text>
+<text x="495" y="40" font-size="25" text-anchor="start" font-weight="700" fill="#15324b">Species tree</text>
+<path d="M460 24V342" stroke="#ccdae1" fill="none" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="336" y="97" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">O_1</text>
+<text x="336" y="139" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">C_1</text>
+<text x="336" y="181" font-size="20" text-anchor="start" font-weight="600" fill="#007467">A_1</text>
+<text x="336" y="223" font-size="20" text-anchor="start" font-weight="600" fill="#007467">B_1</text>
+<text x="336" y="265" font-size="20" text-anchor="start" font-weight="600" fill="#335aa3">A_2</text>
+<text x="336" y="307" font-size="20" text-anchor="start" font-weight="600" fill="#335aa3">B_2</text>
+<path d="M41 139.75H70 M70 139.75V91H322 M70 139.75V185.5H129 M129 185.5V133H322 M129 185.5V238H202" stroke="#456179" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M202 238V196H261 M261 196V175H322 M261 196V217H322" stroke="#007467" fill="none" stroke-width="3.2" stroke-linejoin="round"/>
+<path d="M202 238V280H261 M261 280V259H322 M261 280V301H322" stroke="#335aa3" fill="none" stroke-width="3.2" stroke-linejoin="round"/>
+<circle cx="202" cy="238" r="8" fill="#b1480a" stroke="#fff" stroke-width="2"/>
+<text x="100" y="176" font-size="16" text-anchor="start" font-weight="400" fill="#456179">99</text>
+<text x="163" y="229" font-size="16" text-anchor="start" font-weight="400" fill="#456179">96</text>
+<text x="229" y="187" font-size="16" text-anchor="start" font-weight="400" fill="#456179">98</text>
+<text x="229" y="271" font-size="16" text-anchor="start" font-weight="400" fill="#456179">94</text>
+<text x="40" y="330" font-size="18" text-anchor="start" font-weight="600" fill="#b1480a">Duplication at support 96</text>
+<path d="M495 148.75H532 M532 148.75V91H812 M532 148.75V206.5H611 M611 206.5V154H812 M611 206.5V259H705 M705 259V217H812 M705 259V301H812" stroke="#456179" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
+<circle cx="705" cy="259" r="8" fill="#b1480a" stroke="#fff" stroke-width="2"/>
+<text x="826" y="97" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">O</text>
+<text x="826" y="160" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">C</text>
+<text x="826" y="223" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">A</text>
+<text x="826" y="307" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">B</text>
+<text x="495" y="330" font-size="18" text-anchor="start" font-weight="600" fill="#b1480a">Mapped to the A–B ancestor</text>
+<path d="M32 351H888" stroke="#ccdae1" fill="none" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="32" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#007467">Daughter 1</text>
+<text x="145" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A_1, B_1</text>
+<text x="317" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#335aa3">Daughter 2</text>
+<text x="430" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A_2, B_2</text>
+<text x="604" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#15324b">Shared species</text>
+<text x="763" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A and B</text>
+</g>
+</svg>

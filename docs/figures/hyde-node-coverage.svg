@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="364" viewBox="0 0 920 364" role="img" aria-labelledby="t d">
+<title id="t">From duplication events to HyDe tests</title><desc id="d">Five families contributed 348 duplication events across four nodes. Only S13 met column occupancy requirements, with three tests and one retained signal.</desc>
+<rect width="920" height="364" rx="14" fill="#f6f9fb"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="30" y="41" font-size="24" text-anchor="start" font-weight="700" fill="#15324b">Which nodes reached the HyDe test?</text>
+<text x="890" y="40" font-size="18" text-anchor="end" font-weight="500" fill="#456179">5 families  ·  348 events</text>
+<text x="32" y="88" font-size="17" text-anchor="start" font-weight="600" fill="#456179">Node</text>
+<text x="124" y="88" font-size="17" text-anchor="start" font-weight="600" fill="#456179">Duplication events</text>
+<text x="526" y="88" font-size="17" text-anchor="start" font-weight="600" fill="#456179">Tests</text>
+<text x="623" y="88" font-size="17" text-anchor="start" font-weight="600" fill="#456179">Retained</text>
+<text x="742" y="88" font-size="17" text-anchor="start" font-weight="600" fill="#456179">Outcome</text>
+<text x="32" y="134" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">S13</text>
+<rect x="124" y="118" width="312.80" height="20" rx="3" fill="#007467"/>
+<text x="450.79999999999995" y="134" font-size="18" text-anchor="start" font-weight="600" fill="#15324b">272</text>
+<text x="547" y="134" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">3</text>
+<text x="655" y="134" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">1</text>
+<text x="742" y="134" font-size="18" text-anchor="start" font-weight="600" fill="#007467">Tested</text>
+<text x="32" y="183" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">S14</text>
+<rect x="124" y="167" width="54.05" height="20" rx="3" fill="#70889e"/>
+<text x="192.05" y="183" font-size="18" text-anchor="start" font-weight="600" fill="#15324b">47</text>
+<text x="547" y="183" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="655" y="183" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="742" y="183" font-size="18" text-anchor="start" font-weight="400" fill="#456179">Low coverage</text>
+<text x="32" y="232" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">S15</text>
+<rect x="124" y="216" width="21.85" height="20" rx="3" fill="#70889e"/>
+<text x="159.85" y="232" font-size="18" text-anchor="start" font-weight="600" fill="#15324b">19</text>
+<text x="547" y="232" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="655" y="232" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="742" y="232" font-size="18" text-anchor="start" font-weight="400" fill="#456179">Low coverage</text>
+<text x="32" y="281" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">S25</text>
+<rect x="124" y="265" width="11.50" height="20" rx="3" fill="#70889e"/>
+<text x="149.5" y="281" font-size="18" text-anchor="start" font-weight="600" fill="#15324b">10</text>
+<text x="547" y="281" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="655" y="281" font-size="19" text-anchor="middle" font-weight="500" fill="#15324b">0</text>
+<text x="742" y="281" font-size="18" text-anchor="start" font-weight="400" fill="#456179">Low coverage</text>
+<path d="M32 304H888" stroke="#ccdae1" fill="none" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="32" y="339" font-size="18" text-anchor="start" font-weight="400" fill="#456179">Low coverage means no gene-set column met the species requirement for that node.</text>
+</g>
+</svg>
