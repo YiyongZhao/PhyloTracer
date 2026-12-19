@@ -856,7 +856,7 @@ Open `gd_visualizer.pdf` and match a node to the corresponding row of `gd_type_r
 **Options and defaults**
 
 - `--output_dir` · Default `gd_visualizer/`. The example writes directly to `demo/11/`.
-- `--output` · Legacy PDF filename. Use this or `--output_dir`, never both.
+- `--output` · Write to a specific PDF path. This option issues a deprecation warning. Prefer `--output_dir` and do not combine the two.
 
 ---
 
@@ -959,7 +959,7 @@ Open `gd_loss_visualizer.pdf` and compare the plotted counts with `gd_loss_node_
 **Options and defaults**
 
 - `--output_dir` · Default `gd_loss_visualizer/`. The example writes directly to `demo/13/`.
-- `--output` · Legacy PDF filename. Use this or `--output_dir`, never both.
+- `--output` · Write to a specific PDF path. This option issues a deprecation warning. Prefer `--output_dir` and do not combine the two.
 
 ---
 
@@ -1011,7 +1011,7 @@ Each column represents a set of genes from a family alignment. Each row represen
 
 **3 · Choose the outgroup gene.** By default, the program considers species from the sister branch of the focal reference node, nearest first by topological distance. For each event it searches the sister clades encountered while moving up the gene tree. For the first candidate species with a usable gene, it chooses the gene closest to the duplication node by tree distance and adds it to the event's columns.
 
-With `--mrca_node ard,ari --outgroup_species MED`, the requested species must lie outside the focal clade and occur in the map and reference tree. A more distant outgroup can change which families contribute and how many sites are informative. Compare event IDs, outgroup genes and retained columns before attributing a change in γ to a biological difference.
+When you specify an outgroup with `--outgroup_species`, the species must lie outside the focal clade and occur in the map and reference tree. A more distant outgroup can change which families contribute and how many sites are informative. Compare event IDs, outgroup genes and retained columns before attributing a change in γ to a biological difference.
 
 **4 · Assemble one alignment per node, batch and outgroup.** Split the events into batches, group by the actual outgroup used and remove identical gene-ID columns within each group. For `k` focal species in the reference and `r` species rows in the assembled matrix, the minimum number of occupied rows per column is
 
@@ -1025,6 +1025,14 @@ Occupancy here means a gene ID is present. It says nothing about the number of i
 
 Benjamini-Hochberg correction covers all tests of the run, including every node, outgroup and batch requested with `--split_groups`. Sort the P values from smallest to largest. For m tests, find the largest rank i satisfying `P(i) ≤ 0.05 × i/m`. Retain ranks through i only when their γ is strictly between 0 and 1 and their Z-score is neither NaN nor the error code ±99999.9. If no rank qualifies, the filtered table contains no signals.
 
+**Peanut example · Which of the three species is the candidate hybrid?**
+
+Use the five bundled gene families to test cultivated peanut and two wild relatives. Choose *Medicago truncatula* (`MED`) as the outgroup.
+
+![The common ancestor of ard and ari includes all three Arachis species. MED lies outside the focal clade.](docs/figures/peanut-hyde.svg)
+
+`--mrca_node ard,ari` selects the common ancestor of the two wild relatives. Its clade includes all three *Arachis* species. The program tests each in turn as the hybrid, with no parents fixed in advance.
+
 ```bash
 ex=example_data/15_Hybrid_Tracer
 PhyloTracer Hybrid_Tracer \
@@ -1032,14 +1040,24 @@ PhyloTracer Hybrid_Tracer \
   --input_Seq_GF_list "$ex/gf_aln.txt" \
   --input_sps_tree "$ex/sptree.nwk" \
   --input_imap "$ex/gene2sps.imap" \
+  --mrca_node ard,ari \
+  --outgroup_species MED \
   --output_dir demo/15
+cut -f1-7 demo/15/hyde_filtered_out.txt
 ```
 
 **Read the output**
 
-Start with `hyde_summary.txt`. The `note` column explains why a node received no tests. Compare `hyde_out.txt` with `hyde_filtered_out.txt`. Trace contributing genes through `hyde_gene_matrices_unified.csv` and `hyde_event_assignments.tsv`.
+Only one of the three tests passes the filter. The first seven columns are shown here with rounded values.
 
-**Check** · The five example families yield 348 candidate events at four processed nodes. Only S13 produces tests. Three configurations are tested and one passes the filter. A completed run with no skipped trees can still contain untested nodes.
+```text
+Outgroup   P1    Hybrid   P2    Zscore   Pvalue    Gamma
+MED        ard   arh      ari   2.2211   0.01317   0.16505
+```
+
+**Interpretation.** The retained row identifies cultivated peanut (*Arachis hypogaea*, `arh`) as the candidate hybrid. Its possible parental relatives are *A. duranensis* (`ard`, P1) and *A. ipaensis* (`ari`, P2). The estimate γ ≈ 0.165 applies to these five families and this parental order. It cannot establish exact historical parents or a genome-wide ancestry fraction.
+
+**Check** · In `demo/15/hyde_summary.txt`, the peanut node (`S13` in this tree) has 272 duplication events, three tests and one retained signal. Those events come from five families and can share sequences. Use `hyde_out.txt` to see all three tests.
 
 **Required inputs**
 
@@ -1060,34 +1078,9 @@ Start with `hyde_summary.txt`. The `note` column explains why a node received no
 - `--split_groups` · Number of event batches. Default 1. Batches can share families and sequences.
 - `--output_dir` · Default `hybrid_tracer/`. The example writes directly to `demo/15/`.
 
-**Audit the example from the event list to the test**
+**If the log says “HyDe not run”** · Check the `note` field in `hyde_summary.txt`. For the peanut example, a complete column needs `ard`, `arh`, `ari` and `MED` together. An event marked `used` in `hyde_event_assignments.tsv` can still yield no eligible column. Match its `gd_event_id` to `hyde_gene_matrices_unified.csv` to see which species are missing.
 
-In `hyde_event_assignments.tsv`, S13 receives 37, 46, 79, 99 and 11 events from the five families, respectively. All use MED. Their sum is 272. Repeated events within a gene tree can share genes or alignment sites. Treating the 272 events as independent loci would exaggerate the evidence.
-
-An assignment marked `used` means the event entered a matrix. A column can still fail occupancy. For example, S14 has 47 assigned events and no tested triplets. Use `gd_node` and `gd_event_id` to connect the assignments to the gene IDs in `hyde_gene_matrices_unified.csv`, then inspect the node totals in `hyde_summary.txt`.
-
-![Of 348 duplication events, S13 has 272 and produces three tests and one retained signal. No tests were possible for S14 with 47 events, S15 with 19 or S25 with 10.](docs/figures/hyde-node-coverage.svg)
-
-**Why does the log say “HyDe not run”?** A column must cover at least the larger of four and the number of focal species plus one, capped at the number of matrix rows. In the example, no column for S14 spans its seven required species.
-
-Consider four focal species with an outgroup O. One daughter supplies {P1, H1, H2, O}, the other {H1, H2, P2, O}. Neither column covers all five rows. With complete coverage and usable alignments, four focal species allow 12 configurations (four sets of three species × three choices of H). H1 and H2 remain separate species. The program does not estimate a single γ for a pooled hybrid clade.
-
-**Reproduce the decision at S13**
-
-```text
-P1    H     P2    Outgroup    P          γ         Outcome
-ard   arh   ari   MED         0.01317    0.16505   retained
-ard   ari   arh   MED         1.00000   −0.32692   invalid estimate
-arh   ard   ari   MED         1.00000    0.44516   not significant
-```
-
-The first P value is below 0.05/3 ≈ 0.01667. Neither remaining P value passes its rank threshold. The data therefore single out `arh` for follow-up with `ard` and `ari` as candidate relatives. Preserve their order when reporting γ. Reversing the parents gives the complementary value, about 0.835.
-
-**How to challenge the result.** Repeat the analysis with each large family omitted in turn, then with another defensible external species. Keep the original run intact. For each repeat record the node, number of families, species coverage, number of tests and ordered triplet. A disappearance caused by failure of the node or occupancy filter is an untested case. A loss of significance among comparable tests is a different result.
-
-Reducing `--deepvar` requires that the shared species span a broader part of the mapped clade. Ancient duplication followed by differential loss can still satisfy that condition. This filter alone cannot distinguish differential loss from hybrid ancestry.
-
-**Known limits** · If H is the only species in both daughters, the default two-species overlap threshold excludes that duplication. Lowering the threshold can retain more events while admitting other histories. A signal is not evidence of hybrid origin on its own.
+**Limits of the inference** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. If only the candidate hybrid occurs in both daughter clades, the default two-species overlap rule excludes the event. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
 
 **Simulation check** · In a pre-registered simulation (1,000 families, base condition), applying the current correction to the raw tests yielded signals in 17/50 replicates without allopolyploid origin and 17/20 with it. Some replicates in the first group included introgression, so 17/50 does not estimate a false-positive rate under a strict no-gene-flow model.
 
@@ -1118,7 +1111,7 @@ PhyloTracer Hybrid_Visualizer \
 
 **Read the output**
 
-The three tests in `demo/15/hyde_out.txt` produce two plots, `ard.png` and `arh.png`. The test with `ari` as the candidate hybrid has an invalid Z-score and a negative γ. Only `arh` passes the significance filter.
+Open `demo/16/arh.png` to see the retained peanut signal for the `ard`–`ari` pair. The unfiltered input also produces `ard.png` for a nonsignificant result. The test with `ari` as the candidate hybrid has an invalid Z-score and a negative γ, so it produces no plot.
 
 **Check** · The plot can show configurations that failed the significance filter. A blank cell can reflect an untested combination or an unusable estimate. The node view summarizes species-level tests. It does not test a clade for hybrid origin.
 
@@ -1364,14 +1357,6 @@ head -n 6 demo/01/skipped_trees.tsv
 **Why is there no hybridization test?** Read `hyde_summary.txt` in order. Check whether the focal node passed the event screen, whether an outgroup gene was available and whether any matrix column survived the occupancy threshold. An untested configuration provides no evidence about the presence or absence of hybridization.
 
 **Why is the best model labelled undetermined?** The leading model and the set of supported models answer different questions. The program withholds a class call when supported hypotheses span more than one origin class.
-
-## Release notes for v1.1.1
-
-**19 December 2026** · If you are updating an analysis from v1.1.0, check these two results first.
-
-- **Tree_Comparator** · In mode 2, `species_rf` now restricts the comparison to shared species directly. If a species tree with partially missing support labels produced unexpected NA rows, rerun those comparisons.
-- **HaploFinder** · Structurally rejected trees no longer contribute microsynteny votes for either parent. Regenerate the regional plot, links and JCVI files if your input included skipped trees. Independently supplied synteny links remain available.
-- **Figure checks** · The PDF tests now tolerate differences in Qt letter spacing on macOS and Linux. The plotting settings are unchanged.
 
 ## Reporting a reproducible analysis
 
