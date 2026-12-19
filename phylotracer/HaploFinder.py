@@ -1921,8 +1921,25 @@ def find_conversion_zones_with_ids_to_file(
 # ======================================================
 
 
+def eligible_haplo_tree(tree, tree_id, tree_path):
+    """Check the input structure before resolving any internal polytomies."""
+    if skip_if_unrooted(tree, tree_id, tree_path, "HaploFinder"):
+        return False
+    unary = next((n for n in tree.traverse() if len(n.children) == 1), None)
+    if unary is not None:
+        # ete3's event detection needs two children at every internal node (Duet R3-25)
+        record_skipped_tree(
+            tree_id, tree_path, "HaploFinder",
+            f"a node above [{', '.join(unary.get_leaf_names()[:3])}] has a single child; "
+            "remove such nodes (e.g. PhyloTracer Phylo_Rooter writes trees without them)",
+            category="unary_node_in_gene_tree",
+        )
+        return False
+    return True
+
+
 def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
-                      parental_sps=None, hyb_sps=None, unscanned_pairs=None):
+                      parental_sps=None, hyb_sps=None, unscanned_pairs=None, eligible_tree_ids=None):
     """Process gene-family trees to assign red/blue labels and optionally
     subgenome to species_b (hybrid) genes.
 
@@ -1987,18 +2004,11 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     for tre_ID, tre_path in tre_dic.items():
         n_lines_before = len(processed_lines)
         Phylo_t0 = read_phylo_tree(tre_path)
-        if skip_if_unrooted(Phylo_t0, tre_ID, tre_path, "HaploFinder"):
+        if not eligible_haplo_tree(Phylo_t0, tre_ID, tre_path):
             continue
-        unary = next((n for n in Phylo_t0.traverse() if len(n.children) == 1), None)
-        if unary is not None:
-            # ete3's event detection needs two children at every internal node (Duet R3-25)
-            record_skipped_tree(
-                tre_ID, tre_path, "HaploFinder",
-                f"a node above [{', '.join(unary.get_leaf_names()[:3])}] has a single child; "
-                "remove such nodes (e.g. PhyloTracer Phylo_Rooter writes trees without them)",
-                category="unary_node_in_gene_tree",
-            )
-            continue
+        # A tree without sp1 may still inform the second microsynteny parent.
+        if eligible_tree_ids is not None:
+            eligible_tree_ids.add(tre_ID)
         resolve_polytomy_marking_new_nodes(Phylo_t0)
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)

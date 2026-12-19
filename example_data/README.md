@@ -1,8 +1,8 @@
 # Example Data
 
 This directory contains runnable example inputs for the PhyloTracer modules.
-Each numbered subdirectory corresponds to one command-line workflow and includes
-the minimal files needed to reproduce the example.
+Keep the whole example directory together. Several numbered examples share inputs.
+For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
 ## Quick Start
 
@@ -31,7 +31,7 @@ python -m phylotracer.Phylo_Tracer Phylo_Rooter \
   --input_sps_tree example_data/01_Phylo_Rooter/sptree.nwk
 ```
 
-### 02. `Tree_Comparator` (earlier names: `SpeciesCluster_Distance`, `MulRF_Distance`)
+### 02. `Tree_Comparator`
 
 ```bash
 python -m phylotracer.Phylo_Tracer Tree_Comparator \

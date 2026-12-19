@@ -14,7 +14,6 @@ Relative groups (same topology on the shared species): T5 restricted to
 T4 ((A,C),B) agrees with neither T1 nor T3 ((A,B),C) -> {T3}, {T4}.
 """
 
-import re
 
 import pytest
 from ete3 import Tree
@@ -22,7 +21,7 @@ from ete3 import Tree
 import phylotracer.TreeTopology_Summarizer as tts
 from phylotracer.TreeTopology_Summarizer import statistical_main, visualize_top_trees
 
-from _cov_helpers import needs_qt, pdf_text, run, write_gf, write_imap
+from _cov_helpers import needs_qt, pdf_has_label, pdf_text, run, write_gf, write_imap
 from _release_helpers import skipped_rows
 
 TREES = {
@@ -85,12 +84,12 @@ def test_absolute_and_relative_tables_and_skips(tmp_path, monkeypatch):
     assert sorted(r["tree_id"] for r in skipped_rows(out / "skipped_trees.tsv")) == ["T6", "T7", "T8"]
 
     # two panels per PDF (--visual_top 2), titled with the group size
-    absolute_pdf = re.sub(r"\s+", " ", pdf_text(out / "merge_absolutely_top2.pdf"))
-    relative_pdf = re.sub(r"\s+", " ", pdf_text(out / "merge_relative_top2.pdf"))
-    assert "Topology 0 Gene trees: 2" in absolute_pdf and "Topology 1 Gene trees: 1" in absolute_pdf
-    assert "Topology 0 Gene trees: 3" in relative_pdf and "Topology 1 Gene trees: 1" in relative_pdf
-    assert "Topology 2" not in relative_pdf
-    assert "Topology 0 Gene trees: 3" not in absolute_pdf
+    absolute_pdf = pdf_text(out / "merge_absolutely_top2.pdf")
+    relative_pdf = pdf_text(out / "merge_relative_top2.pdf")
+    assert pdf_has_label(absolute_pdf, "Topology 0 Gene trees: 2") and pdf_has_label(absolute_pdf, "Topology 1 Gene trees: 1")
+    assert pdf_has_label(relative_pdf, "Topology 0 Gene trees: 3") and pdf_has_label(relative_pdf, "Topology 1 Gene trees: 1")
+    assert not pdf_has_label(relative_pdf, "Topology 2")
+    assert not pdf_has_label(absolute_pdf, "Topology 0 Gene trees: 3")
 
 
 def test_tables_without_drawing(tmp_path, monkeypatch):
@@ -114,8 +113,8 @@ def test_panels_merge_with_pypdf_when_pymupdf_is_missing(tmp_path, monkeypatch):
     trees = {"((A,B),C);": [("x", None)] * 3, "((A,C),B);": [("y", None)]}
     out = tmp_path / "panels"  # no .pdf suffix: the suffix is added
     visualize_top_trees(trees, str(out), {}, top_n=5)
-    text = re.sub(r"\s+", " ", pdf_text(tmp_path / "panels.pdf"))
-    assert "Topology 0 Gene trees: 3" in text and "Topology 1 Gene trees: 1" in text
+    text = pdf_text(tmp_path / "panels.pdf")
+    assert pdf_has_label(text, "Topology 0 Gene trees: 3") and pdf_has_label(text, "Topology 1 Gene trees: 1")
 
 
 @needs_qt

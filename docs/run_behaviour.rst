@@ -6,7 +6,7 @@ Input checks, skipped trees, exit codes and run records
 Version
 -------
 
-``PhyloTracer --version`` prints one line, for example ``PhyloTracer 1.1.0``.
+Run ``PhyloTracer --version`` to check the active installation. This manual covers version |release|.
 
 Checks before a run starts
 --------------------------

@@ -248,26 +248,11 @@ def compute_species_cluster_distance(
             "error": f"Only {n_shared} shared species (need >=2)",
         }
 
-    pruned_sp = sp_tree.copy("newick")
-    keep = sorted(shared_species & set(pruned_sp.get_leaf_names()))
-    if len(keep) < 2:
-        return {
-            "n_leaves": n_leaves,
-            "n_species": n_species,
-            "n_shared_species": n_shared,
-            "distance": None,
-            "max_distance": None,
-            "normalized_distance": None,
-            "shared_bipartitions": None,
-            "only_in_gene": None,
-            "only_in_sp": None,
-            "error": "Too few shared species after pruning",
-        }
-    if len(keep) != len(pruned_sp.get_leaf_names()):
-        pruned_sp.prune(keep, preserve_branch_length=True)
-
+    # Intersecting each cluster with the shared taxa, discarding trivial
+    # clusters and deduplicating gives the same clusters as pruning. This
+    # avoids serializing unknown supports or recursively copying deep trees.
     gene_bip = get_bipartitions_species_level(gene_tree, sp_map, shared_species)
-    sp_bip = get_bipartitions_species_tree(pruned_sp, shared_species)
+    sp_bip = get_bipartitions_species_tree(sp_tree, shared_species)
 
     shared = gene_bip & sp_bip
     only_gene = gene_bip - sp_bip

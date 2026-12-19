@@ -1,33 +1,70 @@
-PhyloTracer
-===========
+PhyloTracer user manual
+=======================
 
-**PhyloTracer** is a command-line toolkit for gene-family trees in comparative genomics. Its
-commands root gene trees on the species tree, reformat and filter them, compare topologies, retrieve
-single-copy orthologs, detect gene duplications and follow the loss of duplicated copies, summarize
-HyDe tests on duplication-derived gene sets, compare gene pairs between a diploid and a polyploid
-(HaploFinder), and draw the results.
+**PhyloTracer** maps the evolutionary history of gene families from trees,
+sequence alignments and genome annotations. The 18 commands can run independently.
+Use the same gene and family identifiers throughout a study to trace results
+back to their inputs.
 
-Every command takes a list of gene trees, writes one output folder with a record of the run
-(``run_info.json``) and a list of the trees it could not use (``skipped_trees.tsv``). Each section of
-the module reference states what was tested and where a command is unreliable; read
-:doc:`limitations` before interpreting results.
+.. only:: html
 
-.. code-block:: bash
+   .. note::
 
-   pip install PhyloTracer
-   PhyloTracer --help
-   PhyloTracer GD_Detector --help
+      This manual describes PhyloTracer |release|. Check the installed version
+      with ``PhyloTracer --version`` before reproducing an analysis.
 
-Documentation
--------------
+Getting started
+---------------
+
+#. Follow :doc:`installation` to set up Python 3.12 and optional visualization tools.
+#. Start with :doc:`workflows`. The examples include the expected output and checks
+   to make before interpreting results.
+#. Prepare your own data with :doc:`input_files`. See :doc:`run_behaviour` for
+   skipped families, record keeping and exit codes.
+
+Choose a command
+----------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 36 64
+
+   * - Task
+     - Commands
+   * - Root and compare gene trees
+     - Phylo_Rooter, Tree_Comparator
+   * - Standardize trees and numeric formats
+     - PhyloTree_CollapseExpand, PhyloSupport_Scaler, BranchLength_NumericConverter
+   * - Inspect filtering and retrieve ortholog candidates
+     - OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever
+   * - Summarize or annotate topologies
+     - TreeTopology_Summarizer, Tree_Visualizer
+   * - Locate duplications and trace copy states
+     - GD_Detector, GD_Visualizer, GD_Loss_Tracker, GD_Loss_Visualizer
+   * - Evaluate candidate polyploid histories
+     - Hybrid_Tracer, Hybrid_Visualizer, Hybrid_Event, HaploFinder
+
+Read :doc:`analyze` for the inputs, options and outputs of each command.
+Consult :doc:`limitations` before interpreting a root, a duplication, a
+missing copy or a candidate admixture signal.
 
 .. toctree::
    :maxdepth: 2
+   :caption: Using PhyloTracer
 
-   installation.rst
-   input_files.rst
+   installation
+   workflows
+   input_files
    run_behaviour.rst
-   analyze.rst
-   gd_loss_tracker.rst
-   limitations.rst
-   design_principles.rst
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Reference
+
+   analyze
+   gd_loss_tracker
+   limitations
+   design_principles
+
+The `project repository <https://github.com/YiyongZhao/PhyloTracer>`__ contains the source,
+example inputs and citation metadata. Cite the exact version you used.

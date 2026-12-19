@@ -7,6 +7,7 @@ and ``run`` also restores the environment variable the command sets.
 
 import importlib.util
 import os
+import re
 import shutil
 
 import pytest
@@ -44,6 +45,15 @@ def copy_example(tmp_path, folder, *names):
         else:
             shutil.copy(src, dst)
     return tmp_path
+
+
+def pdf_has_label(text, label):
+    """Qt may insert spaces between glyphs. Keep words on the same line and counts intact."""
+    words = [r" *".join(map(re.escape, word)) for word in label.split()]
+    pattern = r"(?<!\w)" + r"[ \t]+".join(words) + r"(?!\w)"
+    if label[-1].isdigit():
+        pattern += r"(?![ \t]*\d)"
+    return bool(re.search(pattern, text))
 
 
 def pdf_text(path):

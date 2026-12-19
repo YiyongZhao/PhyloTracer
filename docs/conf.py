@@ -7,9 +7,9 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'PhyloTracer'
-copyright = '2025, Yiyong Zhao and Tao Li'
+copyright = '2026, Yiyong Zhao and Tao Li'
 author = 'Yiyong Zhao and Tao Li'
-release = '1.1.0'
+release = '1.1.1'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -29,4 +29,11 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = []
+html_static_path = ['_static']
+html_css_files = ['manual.css']
+html_title = f'{project} {release} user manual'
+html_theme_options = {
+    'navigation_depth': 3,
+    'style_nav_header_background': '#124b56',
+}
+html_show_sourcelink = False

@@ -139,7 +139,7 @@ def test_auto_parent_region_reversed_chain_and_none():
 
 
 def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with_conflicts=False,
-        target_parents=("ARD", "ARI")):
+        target_parents=("ARD", "ARI"), eligible_tree_ids=None):
     """gd_link_pairs on hand-written gene trees (species = leaf prefix)."""
     leaves = set()
     with open(tmp_path / "gf.txt", "w") as gf:
@@ -151,7 +151,7 @@ def _gd(tmp_path, *newicks, parent="ARD", gd_support=50, hybrid_genes=None, with
     (tmp_path / "sp.nwk").write_text("(((ARH,ARI),ARD),MED);\n")
     pairs, conflicts = gd_link_pairs(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
                                      parent, "ARH", gd_support, 50, hybrid_genes=hybrid_genes,
-                                     target_parents=target_parents)
+                                     target_parents=target_parents, eligible_tree_ids=eligible_tree_ids)
     return (pairs, conflicts) if with_conflicts else pairs
 
 
@@ -712,3 +712,34 @@ def test_gene_boxes_have_a_thin_dark_outline(scale):
     dense = [_track("P", _genes("p", 600, "+"), end=6000), _track("H", _genes("h", 600, "-"), end=6000)]
     coll = {c.get_gid(): c for c in hm.build_figure(dense, [], scale).axes[0].collections}
     assert set(coll["genes_0"].get_linewidths()) == {0.0}
+
+
+def test_microsynteny_tree_structure(tmp_path):
+    assert _gd(tmp_path, GD_TREE.replace("MED_1:0.5", "MED_1:0.5,MED_2:0.5")) == {}
+    # The standard reader collapses unary nodes before either analysis.
+    assert _gd(tmp_path, GD_TREE.replace("MED_1:0.5", "(MED_1:0.5):0.1")) == _gd(tmp_path, GD_TREE)
+    assert _gd(tmp_path, GD_TREE, eligible_tree_ids=set()) == {}
+
+
+def test_only_structurally_eligible_families_vote(monkeypatch, sim):
+    _write_synteny(sim)
+    gf = sim / "gf.txt"
+    family = sim / "trees" / "F001.nwk"
+    original = family.read_text().strip()
+    # Only the second parent is present in this valid family.
+    family.write_text("((ARI_c1g02:0.1,ARH_c1g02:0.1)100:0.1,ARH_c3g02:0.1)100;\n")
+    args = ("--micro_region", "chr01:1000-20500", "--micro_parent2", "ARI",
+            "--micro_parent2_gff", "ARI.gff", "--micro_synteny", "ard.collinearity", "ari.anchors")
+    assert _haplo(monkeypatch, sim, "base", *args) == 0
+    bad = sim / "trees" / "unrooted.nwk"
+    bad.write_text(original[:-2] + ",MED_c2g01:0.5);\n")
+    gf.write_text(gf.read_text() + f"bad\t{bad}\n")
+    assert _haplo(monkeypatch, sim, "mixed", *args) == 0
+    stem = "microsynteny_chr01_1000_20500"
+    for name in ["haplofinder_output.tsv"] + [stem + ext for ext in (".tsv", ".blocks", ".bed", ".layout")]:
+        assert (sim / "base" / name).read_bytes() == (sim / "mixed" / name).read_bytes()
+    rows = _rows(sim / "mixed" / (stem + ".tsv"))
+    assert any(r["parent_gene"] == "ARI_c1g02" and r["colour"] == "red" for r in rows)
+    assert any(r["parent_gene"] == "ARD_c1g02" and r["colour"] == "grey" for r in rows)
+    skipped = (sim / "mixed" / "skipped_trees.tsv").read_text().splitlines()
+    assert len([line for line in skipped if "bad" in line.split("\t")]) == 1

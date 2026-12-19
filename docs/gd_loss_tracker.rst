@@ -58,8 +58,7 @@ in the input species tree; quote the argument if a name contains spaces. Repeat
 ``--gd_node`` to select the union of several origin nodes. Generated S-node IDs
 such as ``S20`` are not accepted by this option.
 
-``--mrca_node`` is retained as a compatible legacy spelling for this module.
-Hybrid_Tracer's separate ``--mrca_node`` option is unchanged.
+GD_Loss_Tracker also accepts ``--mrca_node`` as an alias for ``--gd_node``.
 
 Check the log's exact-MRCA message and the output ``GD burst node`` values.
 A pair that is not of the form ``SpeciesA,SpeciesB`` or names a species that is
@@ -114,9 +113,7 @@ Parsimony support gates
 * A candidate that fails the gate is skipped; it is not recursively re-expanded
   after rejection (re-expansion splits one ancestral loss into terminal ones; on
   simulated families it lowered precision from 0.98 to 0.47). The parameter is
-  ignored in accumulate mode. The former ``--parsimony_min_support_ratio`` was
-  removed: the clade cover selects only fully affected clades, so the fraction
-  was always 1.
+  ignored in accumulate mode. The clade cover selects only fully affected clades.
 
 Endpoint and missing-data policies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -125,11 +122,10 @@ Endpoint and missing-data policies
 species. Transition inference is performed before this filter, so a restricted
 export is not a fresh parsimony inference on only those terminal species.
 
-By default (``--include_unobserved_species``, on since version 1.1.0), a species
+By default (``--include_unobserved_species``), a species
 absent from the entire gene family is classified from GD-child presence and marked
 ``Species in family`` = ``no``. With ``--no-include_unobserved_species`` it receives
-terminal ``NA`` instead (internal reason ``missing_data``; the behaviour before
-1.1.0), which suits incomplete genomes or transcriptomes. The option changes terminal
+terminal ``NA`` instead (internal reason ``missing_data``), which suits incomplete genomes or transcriptomes. The option changes terminal
 labels, not GD detection or numeric path states. An ``NA`` row may still have a numeric
 path ending in 0, and those numeric transitions can enter node counts in either
 mode. ``NA`` is not automatically excluded from path-based calculations. Absence
@@ -262,7 +258,7 @@ the visualizer can use that adjacent table to choose mode-specific counts.
 使用输入树中的准确物种名；名称含空格时对整个参数加引号。
 可以重复指定以保留多个起源节点的并集，不接受直接输入 ``S20``。
 
-本模块保留 ``--mrca_node`` 作为旧名兼容别名，Hybrid_Tracer 的同名参数不变。
+GD_Loss_Tracker 也接受 ``--gd_node`` 的别名 ``--mrca_node``。
 检查日志中的 EXACT MRCA 信息和结果中的 ``GD burst node``。
 任何一个格式不对、或含物种树中不存在的物种的物种对都会使程序在输出前
 停止（退出码 2），即使其他物种对有效；不会静默放弃所要求的限制。
@@ -300,13 +296,13 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
 ~~~~~~~~~~~~~~~~~~~~~~
 
 * ``--parsimony_min_support_species`` 默认 2，只限制内部候选节点，终端豁免。
-  不满足门槛的候选会被跳过，不会再拆回终端；该参数在 accumulate 中不使用。原 ``--parsimony_min_support_ratio`` 已删除：完整类群覆盖只选完全受影响的类群，该比例恒为 1。
+  不满足门槛的候选会被跳过，不会再拆回终端；该参数在 accumulate 中不使用。完整类群覆盖只选完全受影响的类群。
 * ``--target_species`` 在每个事件推断完成后筛选输出终点，不会在仅保留的
   物种集合上重新做一次简约推断。
-* 默认（``--include_unobserved_species``，1.1.0 起默认开启）整个家族均未观察到的物种
+* 默认（``--include_unobserved_species``）整个家族均未观察到的物种
   按 GD 子支有无基因分类，并标记 ``Species in family`` = ``no``；
   ``--no-include_unobserved_species`` 则标为终端 ``NA``（内部原因 ``missing_data``，
-  1.1.0 之前的行为，适合基因组或转录组不完整的数据）。该选项只改变终端分类，不改变数值路径。
+  适合基因组或转录组不完整的数据）。该选项只改变终端分类，不改变数值路径。
   NA 行仍可能有终点为 0 的数值路径，相关下降仍可进入两模式的路径计数，
   不能假定 NA 已自动排除。基因树缺失和路径 0 本身不证明生物学丢失。
 

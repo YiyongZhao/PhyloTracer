@@ -1,7 +1,7 @@
 {
   "title": "PhyloTracer",
   "upload_type": "software",
-  "description": "A Comprehensive and User-Friendly Toolkit for Evolutionary Genomic Analysis",
+  "description": "A toolkit for gene tree analysis, ortholog retrieval, duplication and loss inference, and the study of polyploid evolution.",
   "creators": [
     {
       "name": "Li, Tao"

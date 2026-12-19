@@ -38,6 +38,7 @@ from phylotracer.Tree_Visualizer import (
 from _cov_helpers import (
     example,
     needs_qt,
+    pdf_has_label,
     pdf_text,
     rows_by_label,
     run,
@@ -97,7 +98,7 @@ def test_tip_labels_categories_heat_map_and_gd_stars_match_the_inputs(tmp_path, 
                  "--visual_gd", "--keep_branch", "1")
     assert code == 0
     out = tmp_path / "out"
-    assert "T1" in pdf_text(out / "T1.pdf")
+    assert pdf_has_label(pdf_text(out / "T1.pdf"), "T1")
     items = svg_items(out / "T1.svg")
     texts = [i for i in items if i["kind"] == "text"]
     labels = {i["text"] for i in texts}

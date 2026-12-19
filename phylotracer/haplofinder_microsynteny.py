@@ -70,6 +70,7 @@ from phylotracer.HaploFinder import (
     _supported,
     collect_duplication_nodes_legacy,
     collinear_chains,
+    eligible_haplo_tree,
     infer_support_scale,
     read_gff,
     resolve_polytomy_marking_new_nodes,
@@ -236,7 +237,7 @@ _LEAF_NAME = re.compile(r"[(,]\s*([^:(),;\s]+)")
 
 
 def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_support: float,
-                  pair_support: float = 50, hybrid_genes=None, target_parents=None):
+                  pair_support: float = 50, hybrid_genes=None, target_parents=None, eligible_tree_ids=None):
     """Red/blue (parent gene, hybrid gene) pairs from all gene trees of ``gf``.
 
     Returns ``(pairs, conflicts)``: pairs = {(parent gene, hybrid gene): 'red' | 'blue'};
@@ -245,7 +246,9 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
     of the trees. Trees are read, resolved, renamed and reconciled as in ``process_gd_result``.
     With ``hybrid_genes``, only trees holding one of these genes are reconciled and only their
     pairs are returned. ``target_parents`` (default: ``[parent]``): parent species whose species-tree
-    LCA with the hybrid bounds the qualifying GD nodes.
+    LCA with the hybrid bounds the qualifying GD nodes. Pass the structurally validated
+    family IDs from process_gd_result to avoid reading and reporting rejected trees twice.
+    Without that set, validate each candidate here.
     """
     gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
     parent_code, hybrid_code = taxa2voucher[parent], taxa2voucher[hybrid]
@@ -254,12 +257,16 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
     clade = set(renamed_sptree.get_common_ancestor(codes).get_leaf_names())
     wanted = set(hybrid_genes) if hybrid_genes is not None else None
     votes: Dict[Tuple[str, str], Counter] = defaultdict(Counter)
-    for tree_path in read_and_return_dict(gf).values():
+    for tree_id, tree_path in read_and_return_dict(gf).items():
+        if eligible_tree_ids is not None and tree_id not in eligible_tree_ids:
+            continue
         if wanted is not None:
             with open(tree_path, encoding="utf-8") as handle:
                 if not wanted & set(_LEAF_NAME.findall(handle.read())):
                     continue
         tree = read_phylo_tree(tree_path)
+        if eligible_tree_ids is None and not eligible_haplo_tree(tree, tree_id, tree_path):
+            continue
         resolve_polytomy_marking_new_nodes(tree)
         tree.sort_descendants()
         tree = rename_input_tre(tree, gene2new)

@@ -10,15 +10,14 @@ otherwise; :doc:`limitations` collects them in one place.
 
 **Running the examples.** Every command below runs from the root of a clone of the
 repository (the bundled data are in ``example_data/``). Without a clone, download
-``example_data/`` from GitHub or run ``python -m phylotracer.Phylo_Tracer`` instead of
-``PhyloTracer``. Paths inside a gene-tree list are read relative to the list file.
+``example_data/`` from GitHub with all of its subdirectories.
+Both ``PhyloTracer`` and ``python -m phylotracer.Phylo_Tracer`` require those files for these examples. Paths inside a gene-tree list are read relative to the list file.
 
 **Options shared by many commands.** They are described once in :doc:`run_behaviour`:
 
 - ``--output_dir DIR``: write all outputs directly into ``DIR``. Without it, each command
   writes into its own folder in the current directory (named in each section below).
-- ``--threads N``: worker processes for the per-tree work (default 1); output files are
-  byte-identical for any ``N``.
+- ``--threads N``: worker processes for the per-tree work (default 1); use ``1`` for serial execution.
 - ``--skip_trees_with_unmapped_genes``: skip, instead of refusing, gene trees with genes that
   are missing from ``--input_imap``.
 - ``--skip_trees_with_errors``: exit code 0 instead of 1 when a tree failed with an
@@ -101,7 +100,7 @@ read with length 1 on every branch, so its clock term measures node depth, not t
 trees with and without lengths gets a warning. Without branch lengths EBc roots are less accurate: on
 seven cells of the WGD-simulation confirmation data (763 families rooted by EBc), 0.511 were rooted
 correctly with all lengths removed against 0.780 with lengths; setting the clock weight to 0 gave 0.554
-overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the default.
+overall but changed single cells by -0.23 to +0.36, so it is not the default.
 
 **Command.**
 
@@ -139,9 +138,6 @@ overall but changed single cells by -0.23 to +0.36 (folder 77), so it is not the
 
 Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
-The composite score of earlier versions was removed: ``--weights`` and ``--root_mode composite`` /
-``score`` are refused; ``--root_mode outgroup_first`` is accepted with a warning and changes nothing,
-so 1.0 scripts keep working.
 
 **Outputs** (in ``rooted_trees/``).
 
@@ -233,16 +229,6 @@ branch lengths). Fraction rooted on the true root (95 % Wilson interval):
      - outgroup duplication older than the outgroup split (n = 198)
      - one root side with outgroup and ingroup genes (n = 381)
      - all (n = 1,600)
-   * - composite score (1.0.x default, removed)
-     - 0.733 [0.70, 0.76]
-     - 0.374 [0.31, 0.44]
-     - 0.129 [0.10, 0.17]
-     - 0.544 [0.52, 0.57]
-   * - outgroup candidates scored (development version, not released)
-     - 1.000
-     - 0.374 [0.31, 0.44]
-     - 0.026 [0.01, 0.05]
-     - 0.691 [0.67, 0.71]
    * - outgroup rules (outgroup branch, then OrthoFinder S_IO/S_AD)
      - 1.000
      - 0.742 [0.68, 0.80]
@@ -255,7 +241,7 @@ branch lengths). Fraction rooted on the true root (95 % Wilson interval):
      - 0.728 [0.71, 0.75]
 
 Without branch lengths the outgroup rules give the same roots; with the oldest outgroup lineage
-removed from every family (1,236 families) they recover 0.693 (composite 0.557). In the third class
+removed from every family (1,236 families) they recover 0.693. In the third class
 no outgroup-based rule finds the root; 299 of these 381 trees even have a clean outgroup branch. A
 wrong root still implied the same duplications as the true tree in most trees of the second class
 (0.985) but not of the third (0.304). Of the 280 trees rooted by the OrthoFinder rule, 0.47 had a
@@ -263,53 +249,6 @@ wrong root: 0.61 of the 72 tied trees (``ambiguous`` = 1), 0.71 of the 72 untied
 candidate and 0.28 of the 136 trees with a single candidate. ``root_method`` = ``outgroup_rule`` is
 therefore the main warning sign of these rules.
 
-*3. The removed composite score.* Versions 1.0.x chose every root by a weighted score of six
-criteria (outgroup depth, branch-length variance, duplication count, species overlap, duplication
-consistency, species-cluster distance). In the 30-species plant data set of the PhyloTracer paper it
-chose another root than the clean outgroup branch in 3,635 of 8,829 trees, always at a higher
-duplication + loss cost. Pre-registered held-out test (SimPhy and an independent duplication-loss
-simulator, two species trees, low/high duplication and incomplete lineage sorting, new seeds; 1,600
-families, each with and without branch lengths and with and without its outgroup genes; true gene
-trees), fraction correctly rooted:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 15 15 15 15
-
-   * - Rule
-     - outgroup genes, branch lengths
-     - no branch lengths
-     - outgroup genes removed
-     - removed, no lengths
-   * - outgroup rooting
-     - 0.773
-     - 0.773
-     - 0.742
-     - 0.742
-   * - composite score, default weights
-     - 0.572
-     - 0.654
-     - 0.585
-     - 0.667
-   * - composite score, weights re-fitted on separate training trees
-     - 0.688
-     - 0.706
-     - 0.703
-     - 0.710
-   * - as fallback (outgroup not used): composite score
-     - 0.436
-     - 0.195
-     - 0.506
-     - 0.429
-   * - as fallback: fewest duplications x 2 + losses
-     - 0.759
-     - 0.759
-     - 0.734
-     - 0.734
-
-The composite score was not better than outgroup rooting in any pre-registered class of trees, with
-the default or re-fitted weights; even weights chosen on the test trees reached only 0.70 overall
-(outgroup rooting 0.76).
 
 
 Tree_Comparator
@@ -368,9 +307,7 @@ example (``example_data/01_Phylo_Rooter/rooted_trees/``, included in the reposit
        always rooted.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``tree_comparator/``),
-``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``. The command names
-``SpeciesCluster_Distance`` and ``MulRF_Distance`` of earlier versions were removed;
-``--metric species_rf`` gives the numbers of ``SpeciesCluster_Distance``.
+``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
 
 **What the two metrics measure.**
 
@@ -533,7 +470,7 @@ branches: length 0, support 0); this is not the original tree.
 Also accepts ``--threads``, ``--output_dir`` (default ``collapse_expand_tree/``) and
 ``--skip_trees_with_errors``. An internal node without a support label in a tree that has supports
 has an unknown support and is collapsed by any positive ``--support_value``; so is a named internal
-node (a label that is not a number, since 1.1.0), whose name is lost in the output. ``--support_value 0``
+node (a nonnumeric label), whose name is lost in the output. ``--support_value 0``
 collapses nothing. The output trees keep no internal node names (with ``--support_value 0`` a
 named node stays but loses its name).
 
@@ -712,8 +649,8 @@ unrooted tree (root with more than two children) is skipped (category ``unrooted
 In trees without support values ``--support_cutoff`` cannot be applied and nestings are judged on
 the topology alone (one warning per run).
 
-``--method purity`` keeps the rule of earlier versions (dominant-lineage purity with a removal
-cap); it depends on the size of the host lineage and is not recommended. In each target clade the
+``--method purity`` uses dominant-lineage purity with a removal cap.
+The result depends on host lineage size. Prefer the nested rule. In each target clade the
 purity of the dominant lineage is N_target / N_dominant_tips. Alien lineages inside it are
 removed in order of the score PhyloDist' x AlienDepth' x (-log10(AlienCov + 0.0001)), where
 PhyloDist = Depth(MRCA(target)) - Depth(MRCA(target and alien)) in the species tree, AlienDepth =

@@ -2,10 +2,9 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "PhyloTracer"
-abstract: "A Comprehensive and User-Friendly Toolkit for Evolutionary Genomic Analysis"
-version: "1.1.0"
-date-released: "2026-12-14"
-# doi: "10.5281/zenodo.NNNNNNN"  # fill in after Zenodo mints the DOI of the v1.1.0 release (optional; see RELEASE_CHECKLIST)
+abstract: "A toolkit for gene tree analysis, ortholog retrieval, duplication and loss inference, and the study of polyploid evolution."
+version: "1.1.1"
+date-released: 2026-12-19
 license: MIT
 repository-code: "https://github.com/YiyongZhao/PhyloTracer"
 authors:

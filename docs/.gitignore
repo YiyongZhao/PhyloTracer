@@ -2,6 +2,7 @@
 *.ipynb
 old
 _build
-_static
+_static/*
+!_static/manual.css
 _templates
 make.bat

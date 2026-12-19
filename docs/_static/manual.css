@@ -1,0 +1,57 @@
+/* Keep command names and wide benchmark tables legible at reading size. */
+:root {
+  --pt-teal: #005e68;
+  --pt-ink: #183341;
+  --pt-edge: #c6dee1;
+}
+.wy-nav-content { max-width: 1130px; }
+.wy-nav-side { background-color: #192f3b; }
+.wy-menu-vertical header, .wy-menu-vertical p.caption { color: #8fdad7; }
+.wy-side-nav-search .wy-dropdown > a, .wy-side-nav-search > a { font-size: 1.1rem; }
+.rst-content h1, .rst-content h2, .rst-content h3 {
+  font-family: inherit;
+  color: var(--pt-ink);
+  overflow-wrap: anywhere;
+}
+.rst-content h1 {
+  padding-bottom: .45em;
+  border-bottom: 3px solid var(--pt-teal);
+}
+.rst-content h2 { margin-top: 1.65em; }
+.rst-content h3 { color: var(--pt-teal); }
+.rst-content h4 { margin-top: 1.2em; }
+.rst-content p, .rst-content li { line-height: 1.59; }
+.rst-content p { max-width: 88ch; }
+.rst-content a { color: #005c88; }
+.rst-content a:hover, .rst-content a:focus { text-decoration: underline; }
+.rst-content code.literal {
+  color: #004a53;
+  background: #f0f7f8;
+  border-color: #d1e6e9;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rst-content div[class^="highlight-"] {
+  border: 1px solid var(--pt-edge);
+  border-left: 4px solid var(--pt-teal);
+}
+.rst-content .highlight pre { font-size: .875rem; line-height: 1.52; }
+.rst-content .wy-table-responsive table.docutils td,
+.rst-content .wy-table-responsive table.docutils th {
+  vertical-align: top;
+  white-space: normal;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  min-width: 7.5rem;
+}
+.rst-content table.docutils thead th { background: #e4f1f2; color: var(--pt-ink); }
+@media print {
+  .rst-content .wy-table-responsive table.docutils td,
+  .rst-content .wy-table-responsive table.docutils th {
+    min-width: 0;
+    font-size: 9pt;
+  }
+  .rst-content h2, .rst-content h3 { break-after: avoid; }
+  .rst-content tr { break-inside: avoid; }
+  .rst-content .highlight pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

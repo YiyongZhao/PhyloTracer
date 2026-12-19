@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1 - 2026-12-19
+
+- Tree_Comparator now restricts clusters to shared species directly in mode 2 with
+  `species_rf`. Missing support on a subset of internal branches no longer
+  turns otherwise valid comparisons into NA rows. Re-run affected comparisons.
+- HaploFinder excludes structurally rejected gene trees from microsynteny
+  votes for both parents. If the input included skipped trees, regenerate the
+  microsynteny plot, link table and JCVI files. External synteny evidence
+  remains available independently.
+- The PDF tests handle Qt inter-letter spacing on macOS and Linux. Figure
+  generation and analysis settings are unchanged.
+- The [user manual](docs/index.rst) includes four [worked examples](docs/workflows.rst)
+  with commands, expected output and interpretation checks. The README lists
+  the required inputs and options for all 18 commands.
+
 ## 1.1.0 - 2026-12-14
 
 Net change from 1.0.x. Many commands give different (corrected) results and several output
@@ -12,7 +27,7 @@ entries "before" can mean the behaviour of 1.1.0-rc1 rather than of 1.0.x.
 
 ### Upgrade notes
 Changes that alter output values, output file names or default behaviour for users of 1.0.x are
-summarized in the README, section "Upgrading from 1.0.x"; the full list is under **Changed** and
+listed under **Changed** and
 **Removed** below.
 
 ### Added
@@ -62,7 +77,7 @@ summarized in the README, section "Upgrading from 1.0.x"; the full list is under
   made calls in 19/20 instead of 15/20 replicates with an allopolyploid origin and in 20/50 instead
   of 17/50 without one (three-species clade: 19/20 and 21/50 instead of 19/20 and 19/50); the
   defaults were therefore not changed. Even when detected, the duplication created by an
-  allopolyploidy gives HyDe no data (each child clade lacks one parent; see README).
+  allopolyploidy gives HyDe no data (each child clade lacks one parent, see docs/analyze.rst).
 
 ### Changed
 Behaviour changes users must know:

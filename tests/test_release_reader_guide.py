@@ -1,0 +1,63 @@
+"""Keep the concise landing page and worked examples usable alongside the parser."""
+import argparse
+import re
+import shlex
+import textwrap
+from pathlib import Path
+
+from phylotracer.Phylo_Tracer import _parser
+
+
+ROOT = Path(__file__).resolve().parents[1]
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+MANUAL = (ROOT / "docs" / "workflows.rst").read_text(encoding="utf-8")
+PARSERS = next(a for a in _parser._actions if isinstance(a, argparse._SubParsersAction)).choices
+
+
+def test_required_and_optional_arguments_are_separate():
+    """Check each option's classification including whole compact option rows."""
+    sections = re.split(r"(?m)^### (\w+)\s*$", README)
+    blocks = dict(zip(sections[1::2], sections[2::2]))
+    assert set(blocks) == set(PARSERS) and len(sections) == 2 * len(PARSERS) + 1
+    for name, parser in PARSERS.items():
+        options = {}
+        for kind, text in re.findall(
+                r"(?m)^- \*\*(Required|Options|Microsynteny)\*\* · (.*)$", blocks[name]):
+            for flag in re.findall(r"`(--[\w-]+)`", text):
+                assert flag not in options, (name, flag)
+                options[flag] = kind == "Required"
+        visible = [a for a in parser._actions if a.help != argparse.SUPPRESS and
+                   a.dest not in {"help", "skip_trees_with_unmapped_genes", "skip_trees_with_errors"}]
+        for action in visible:
+            assert any(options.get(flag) is action.required for flag in action.option_strings), (
+                name, action.option_strings, action.required)
+        assert set(options) <= {flag for a in visible for flag in a.option_strings}, name
+
+
+def test_readme_links_and_workflows_exist():
+    for target in re.findall(r"\]\(([^)]+)\)", README):
+        if target.startswith(("https://", "#")):
+            continue
+        assert (ROOT / target).exists(), target
+    assert "workflows" in (ROOT / "docs" / "index.rst").read_text(encoding="utf-8")
+
+
+def test_workflow_examples_parse_and_resolve_paths():
+    """Check the shell blocks without executing external commands."""
+    used = set()
+    for block in re.findall(r"\.\. code-block:: bash\n\n((?:   [^\n]*\n)+)", MANUAL):
+        example = ""
+        for raw in textwrap.dedent(block).replace("\\\n", " ").splitlines():
+            if raw.startswith("ex="):
+                example = raw[3:]
+            if not raw.startswith("PhyloTracer "):
+                continue
+            tokens = shlex.split(raw.replace("$ex/", example + "/"))
+            _parser.parse_args(tokens[1:])
+            used.add(tokens[1])
+            for value in tokens:
+                if value.startswith("example_data/"):
+                    assert (ROOT / value).is_file(), value
+    assert used >= {"Phylo_Rooter", "Ortho_Retriever", "Tree_Comparator", "TreeTopology_Summarizer",
+                    "GD_Detector", "GD_Visualizer", "GD_Loss_Tracker", "Hybrid_Tracer", "Hybrid_Event",
+                    "HaploFinder"}

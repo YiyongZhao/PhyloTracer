@@ -1,142 +1,83 @@
-.. include:: links.rst
-
-.. _Installation:
-
 Installation
 ============
 
-PhyloTracer requires **Python 3.12** (the only supported version), ete3, HyDe, pandas, numpy, scipy, seaborn, biopython, pillow, tqdm, pypdf and matplotlib; PyQt5 is optional and needed only by the commands that draw trees (``pip install "PhyloTracer[viz]"``).
+Use **Python 3.12**. Install from a matching GitHub source archive so that
+the command line, manual and bundled examples refer to the same version.
+The tree drawing commands also require PyQt5. Commands that only write
+tables or Newick trees can run without it.
 
-.. warning::
+Get the source
+--------------
 
-   **Python 3.13 is NOT supported.** PhyloTracer depends on ``ete3``, which uses
-   the ``cgi`` module that was removed in Python 3.13. Please use Python 3.12.
+Download the source ZIP for your version from the
+`release archive <https://github.com/YiyongZhao/PhyloTracer/releases>`__.
+Extract the complete archive and open a terminal in its root directory.
+You should see ``pyproject.toml`` and ``example_data/``. The examples
+share files across folders, so keep the directory structure intact.
 
-Quick Install (Recommended)
----------------------------
+Install with Conda
+------------------
 
-.. code:: bash
+To use the supplied dependency list, run the following from the source directory.
 
-  # Create a conda environment with Python 3.12
-  conda create -n phylotracer python=3.12 -y
-  conda activate phylotracer
+.. code-block:: bash
 
-  # Install PyQt5 (required by ete3 for tree visualization)
-  conda install -c conda-forge pyqt=5 -y
+   conda env create -f environment.yml
+   conda activate PhyloTracer
+   python -m pip install .
+   PhyloTracer --version
 
-  # Install from PyPI
-  pip install PhyloTracer
+The environment file installs PyQt5. The final installation step installs
+the CLI itself. Use a fresh environment if another copy is already installed.
 
-  # For headless/server environments
-  export QT_QPA_PLATFORM=offscreen
+Install with pip
+----------------
 
-  # Verify installation
-  PhyloTracer --help
+Alternatively, use a Python 3.12 virtual environment. On macOS or Linux
+the following commands include the optional tree drawing tools.
 
-Miniconda
----------
+.. code-block:: bash
 
-We recommend using a Python distribution such as Miniconda to make it easier
-to manage modules and environments.
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip
+   python -m pip install ".[viz]"
+   PhyloTracer --version
+   PhyloTracer GD_Detector --help
 
-.. code:: bash
+For an analysis-only environment use ``python -m pip install .``.
+You can add visualization support later by running ``python -m pip install ".[viz]"``
+from the same source directory. See :doc:`workflows` for your first run.
 
-  # Get Miniconda for your operating system (Mac or Linux)
-  # Answer yes to the questions the Installer asks
-  # These commands will download Python 3 for Mac OSX
-  curl -O https://repo.anaconda.com/miniconda/Miniconda3-latest-MacOSX-x86_64.sh
-  bash Miniconda3-latest-MacOSX-x86_64.sh
+Build a Docker image
+--------------------
 
-Required Python Packages
-------------------------
+The supplied Dockerfile uses a pinned base image and ``environment.lock.yml``.
+Mount the full source directory so relative paths in the examples still resolve.
 
-With Miniconda installed, we can use ``pip`` (or ``conda``) to install all of the Python
-modules that PhyloTracer requires (ete3, six, numpy, pandas, scipy, matplotlib, seaborn, tqdm, biopython,
-pypdf, pillow, phyde (HyDe); pyqt5 only for the commands that draw trees). ``pip install PhyloTracer``
-installs all of them except pyqt5; ``environment.yml`` lists the same set for conda.
+.. code-block:: bash
 
-.. code:: bash
-
-  # Install packages with conda
-  conda install -c conda-forge ete3 six numpy pandas scipy matplotlib seaborn tqdm biopython "pypdf>=3" pillow pyqt=5
-  pip install "phyde>=1.0.2"
-
-Installing PhyloTracer
-----------------------
-
-There are two ways that PhyloTracer can be installed once you have all of the required Python modules:
-(1) install from PyPI using pip or (2) clone from GitHub and install manually.
-
-To install from PyPI, all we need to do is type the following command:
-
-.. code:: bash
-
-  # Installing from PyPI
-  pip install PhyloTracer
-
-Next, we'll take a look at how to install PhyloTracer by cloning it from GitHub.
-The commands below take you through every step to accomplish this:
-
-.. code:: bash
-
-    # A convenient one-click installation by using conda
-    # (https://docs.conda.io/projects/conda/en/stable/user-guide/install/index.html)
-    git clone https://github.com/YiyongZhao/PhyloTracer.git
-    cd PhyloTracer
-    conda env create -f environment.yml
-    conda activate PhyloTracer
-
-    # Alternatively, with pip into an existing Python 3.12 (includes PyQt5)
-    bash install_packages.sh
-
-Docker
-------
-
-PhyloTracer is also available as a Docker image for fully reproducible environments:
-
-.. code:: bash
-
-    # Build the image (base image and package versions are pinned: environment.lock.yml)
-    docker build -t phylotracer .
-
-    # Run PhyloTracer
-    docker run --rm -v $(pwd):/data phylotracer --help
-
-The example lists use paths such as ``../01_Phylo_Rooter/...``, so mount the whole
-``example_data/`` folder (or the repository), not a single example folder.
+   docker build -t phylotracer .
+   docker run --rm -v "$PWD":/data phylotracer --version
 
 Troubleshooting
 ---------------
 
-**ImportError: cannot import name 'NodeStyle' from 'ete3':**
+**Command missing or wrong version.** Confirm that ``python -m pip show PhyloTracer``
+and ``command -v PhyloTracer`` point to the same environment. An editable
+installation may use a different checkout. Check the version with ``PhyloTracer --version``.
 
-This happens when PyQt5 is not installed. ``ete3`` requires PyQt5 for tree
-visualization components (``NodeStyle``, ``TreeStyle``, ``TextFace``, etc.).
-Install it via conda:
+**Missing cgi module.** The tree library ete3 uses the Python ``cgi`` module.
+Create a Python 3.12 environment before installing PhyloTracer.
 
-.. code:: bash
+**Missing tree drawing components.** If ete3 cannot import ``NodeStyle`` or
+``TreeStyle``, check that PyQt5 is installed in the active environment.
+On a Linux server without a display, set the offscreen platform before plotting.
 
-    conda install -c conda-forge pyqt=5 -y
+.. code-block:: bash
 
-TreeTopology_Summarizer writes its tables without PyQt5 but not its two PDF figures (a warning
-names them).
+   export QT_QPA_PLATFORM=offscreen
 
-**Qt platform plugin error:**
-
-If you encounter ``qt.qpa.plugin: Could not load the Qt platform plugin "xcb"``
-when running on a headless server, set the following environment variable:
-
-.. code:: bash
-
-    export QT_QPA_PLATFORM=offscreen
-
-**Python 3.13 error (``ModuleNotFoundError: No module named 'cgi'``):**
-
-This is caused by ``ete3`` using the deprecated ``cgi`` module which was removed
-in Python 3.13. The solution is to downgrade to Python 3.12:
-
-.. code:: bash
-
-    conda create -n phylotracer python=3.12 -y
-    conda activate phylotracer
-    pip install PhyloTracer
+**An example reports missing trees.** Paths inside a tree list start at the
+location of that list. Download the complete example directory before running
+the commands from the root of the source archive.

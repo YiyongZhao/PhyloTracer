@@ -127,3 +127,67 @@ def test_output_is_byte_identical_for_any_number_of_threads(tmp_path, mode):
     one = _run(tmp_path, mode, "--threads", "1", out="t1")
     three = _run(tmp_path, mode, "--threads", "3", out="t3")
     assert one == three
+
+
+def test_partial_support_mode2(tmp_path):
+    _inputs(tmp_path)
+    (tmp_path / "sp.nwk").write_text("(((A,B)97:1,(C,D):1)0:1,E);")
+    one = _run(tmp_path, "2", "--threads", "1")
+    assert one == _run(tmp_path, "2", "--threads", "2", out="parallel")
+    assert {r["tre_id"]: r["distance"] for r in _table(one)[1]} == {"GF1": "0", "GF2": "0", "GF3": "4"}
+
+
+@pytest.mark.parametrize("label", ["", "Named"])
+def test_species_tree_preserved_across_pruning(tmp_path, label):
+    from phylotracer import read_phylo_tree
+    from phylotracer.Tree_Comparator import compute_species_cluster_distance
+
+    def snapshot(tree):
+        return [(n.name, n.dist, str(n.support), tuple(n.get_leaf_names())) for n in tree.traverse()]
+
+    path = tmp_path / "sp.nwk"
+    path.write_text(f"(((A,B)97:1,C){label}:1,(D,E)0:1);")
+    sp = read_phylo_tree(str(path))
+    before = snapshot(sp)
+    assert {"nan", "0.0", "97.0"} <= {r[2] for r in before}
+    for genes, expected in [("((A,B),(C,D));", 2), ("(((A,B),C),(D,E));", 0)]:
+        path.write_text(genes)
+        result = compute_species_cluster_distance(read_phylo_tree(str(path)), sp, {x: x for x in "ABCDE"})
+        assert result["distance"] == expected
+        assert snapshot(sp) == before
+
+
+def test_deep_species_tree_projection():
+    from ete3 import Tree
+
+    from phylotracer.Tree_Comparator import compute_species_cluster_distance
+
+    nwk = "g0:1"
+    for i in range(1, 240):
+        nwk = f"({nwk},g{i}:1)95:1"
+    sp = Tree(nwk + ";")
+    gene = Tree("((g0,g1),g239);")
+    result = compute_species_cluster_distance(gene, sp, {g: g for g in gene.get_leaf_names()})
+    assert result["distance"] == 0
+    assert result["shared_bipartitions"] == 1
+    assert len(sp) == 240
+
+
+@pytest.mark.parametrize("nwk", [
+    "(((A,B),C),((D,E),F));", "((A,B,C),D,(E,F));", "(A,B,C,D,E,F);", "(((((A,B),C),D),E),F);",
+])
+def test_shared_clusters_match_explicit_pruning(nwk):
+    from itertools import combinations
+
+    from ete3 import Tree
+
+    from phylotracer.Tree_Comparator import get_bipartitions_species_tree
+
+    tree = Tree(nwk)
+    for k in range(2, 7):
+        for keep in combinations("ABCDEF", k):
+            pruned = Tree(nwk)
+            pruned.prune(keep)
+            expected = {frozenset(n.get_leaf_names()) for n in pruned.traverse()
+                        if not n.is_leaf() and not n.is_root()}
+            assert get_bipartitions_species_tree(tree, set(keep)) == expected

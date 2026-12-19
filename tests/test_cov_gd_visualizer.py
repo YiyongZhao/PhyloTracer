@@ -11,7 +11,7 @@ from phylotracer.GD_Visualizer import (
 
 import pytest
 
-from _cov_helpers import example, needs_qt, pdf_text, pie_fraction, run, svg_also, svg_items
+from _cov_helpers import example, needs_qt, pdf_has_label, pdf_text, pie_fraction, run, svg_also, svg_items
 
 TYPE_COLOURS = {"#1f77b4": "AABB", "#ff7f0e": "AXBB", "#2ca02c": "AABX", "#d62728": "Complex"}
 
@@ -74,14 +74,14 @@ def test_species_tree_is_drawn_with_node_totals_and_present_types_only(tmp_path)
     text = pdf_text(out)
     # leaves are labelled with the taxa names; C has no taxa name and keeps its own
     for label in ("Alpha", "Beta", "C", "S0", "S1"):
-        assert label in text
+        assert pdf_has_label(text, label)
     # totals per node (red numbers): 3 at S1, 4 at S0
     tokens = text.split()
     assert "3" in tokens and "4" in tokens
     # the legend lists only the GD types that occur
     for gd_type in ("AABB", "AXBB", "Complex"):
-        assert gd_type in text
-    assert "AABX" not in text
+        assert pdf_has_label(text, gd_type)
+    assert not pdf_has_label(text, "AABX")
     # the input tree keeps its leaf names
     assert sorted(sptree.get_leaf_names()) == ["A", "B", "C"]
 
@@ -92,7 +92,7 @@ def test_default_output_is_named_after_the_gd_table(tmp_path, monkeypatch):
     table = _gd_table(tmp_path)
     gd_visualizer_main(Tree("((A:1,B:1)S1:1,C:1)S0;", format=1), str(table), {})
     text = pdf_text(tmp_path / "gd_result_test.pdf")
-    assert "AXBB" in text and "Complex" in text
+    assert pdf_has_label(text, "AXBB") and pdf_has_label(text, "Complex")
 
 
 @needs_qt
@@ -108,7 +108,7 @@ def test_command_draws_the_example_tables(tmp_path, monkeypatch):
         )
         assert code == 0
         text = pdf_text(out)
-        assert "GD" in text and "S28" in text and "ARH" in text
+        assert pdf_has_label(text, "GD") and pdf_has_label(text, "S28") and pdf_has_label(text, "ARH")
 
 
 def test_command_with_a_missing_gd_table_stops_with_an_input_error(tmp_path, monkeypatch):
@@ -234,3 +234,15 @@ def test_level_check_passes_when_every_level_is_a_node():
     from phylotracer.GD_Visualizer import check_levels_in_species_tree
     tree = Tree("((A:1,B:1)S0:1,C:1)S1;", format=1)
     check_levels_in_species_tree(tree, {"S0": {"AABB": 1}, "S1": {"Complex": 2}, "A": {"AABB": 1}})
+
+
+def test_pdf_label_boundaries():
+    assert pdf_has_label("S 1\nC o m p l e x", "S1")
+    assert pdf_has_label("Topology\t0\tG ene\ttrees:\t2", "Topology 0 Gene trees: 2")
+    assert pdf_has_label("T opology\t2", "Topology 2")
+    for other in ("S10", "S 1 0", "S\n1", "XS1", "S2"):
+        assert not pdf_has_label(other, "S1")
+    assert not pdf_has_label("C o m p l x", "Complex")
+    assert not pdf_has_label("AABB AXBB", "Complex")
+    assert not pdf_has_label("Topology 0 Gene trees: 23", "Topology 0 Gene trees: 2")
+    assert not pdf_has_label("Topology 0 Gene trees: 3", "Topology 0 Gene trees: 2")
