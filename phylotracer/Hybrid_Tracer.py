@@ -23,6 +23,7 @@ except ImportError:
     hd = None
 from Bio import SeqIO
 
+from phylotracer import cross_run
 from phylotracer import (
     annotate_gene_tree,
     find_dup_node,
@@ -571,8 +572,7 @@ def event_batches(events, count, original):
 
     def key(event):
         event_id, node = event
-        sides = [tuple(sorted(original[g] for g in child.get_leaf_names())) for child in node.children]
-        return event_id.rsplit("-", 1)[0], sorted(sides)
+        return event_id.rsplit("-", 1)[0], sorted(cross_run.daughters(node, original))
 
     ordered = sorted(events, key=key)
     width, extra = divmod(len(ordered), count)
@@ -653,7 +653,7 @@ def hyde_main(
     target_node : object, optional
         Specific species-tree node to focus on.
     gd_group : int, optional
-        Number of parallel processing groups.
+        Number of ordinary event batches per node.
     requested_outgroup_species : str, optional
         Explicit outgroup species requested by the user.
     gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
@@ -712,6 +712,7 @@ def hyde_main(
         gd_clades.sort(key=lambda item: sorted((rename_sptree & item[0]).get_leaf_names()))
     overall_stats["gd_nodes_detected"] = len(gd_clades)
 
+    identities = {}
     for gd in gd_clades:
         gd_name, gds = gd
         if target_node and gd_name != target_node:
@@ -719,7 +720,7 @@ def hyde_main(
 
         logger.info("%s is processing", gd_name)
         logger.info("Total gene duplication events in dataset: %d", len(gds))
-        logger.info("Number of parallel processing groups: %d", gd_group)
+        logger.info("Requested event batches: %d", gd_group)
 
         # Calculate target clade size for adaptive matrix filtering
         target_node_obj = rename_sptree & (target_node if target_node else gd_name)
@@ -738,6 +739,9 @@ def hyde_main(
         }
 
         split_gds = event_batches(gds, gd_group, original)
+        for event_id, node in gds:
+            family = event_id.rsplit("-", 1)[0]
+            identities[event_id] = cross_run.event(family, node, original)
         outgroup_species_candidates = get_outgroup_species_candidates_for_gd_node(gd_name, rename_sptree)
         if target_node and requested_outgroup_voucher:
             outgroup_species_candidates = [requested_outgroup_voucher]
@@ -806,6 +810,11 @@ def hyde_main(
 
     write_summary_report("hyde_summary.txt", overall_stats, per_node_stats)
     write_event_assignment_report("hyde_event_assignments.tsv", event_assignments, gd_group > 1)
+    with open("duplication_ids.jsonl", "w", encoding="utf-8") as stream:
+        for assignment in event_assignments:
+            node, event_id, family = assignment[:3]
+            cross_run.write_event(stream, family, event_id, node, identities[event_id],
+                                  batch=int(assignment[-1]) if gd_group > 1 else 1)
     if gd_group > 1:
         # Preserve the public 22-column HyDe tables and index their data rows separately.
         with open("hyde_batches.tsv", "w") as stream:
@@ -1344,7 +1353,8 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
     ]
 
 
-def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None, counts=None):
+def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None, counts=None,
+                   family=None, identities=None):
     """Yield complete quartets and audit records from GDs mapped exactly to target.
 
     Keep a trio within a single recursively resolved daughter. In a nested
@@ -1360,6 +1370,8 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
     for i, gd in enumerate(events, 1):
         if gd.map != target:
             continue
+        if identities is not None:
+            identities[i] = cross_run.event(family, gd, original)
         out = get_outgroup_gene(gd, vouchers[outgroup], seqs, original)
         if out is None:
             yield i, None, (), "missing_outgroup"

@@ -716,6 +716,10 @@ def get_single_copy_trees(
         renamed_source,
         new_named_gene2gene_dic,
     )
+    # Keep the principal copy first. The size sort below is stable, so equally
+    # large minor groups are ranked by their original genes, never traversal.
+    minor_othologs_L = sorted(minor_othologs_L,
+                               key=lambda og: sorted(new_named_gene2gene_dic.get(g, g) for g in og))
     ordered_name_OG_L = rename_OGs_tre_name(principal_gene_S, minor_othologs_L, tre_ID)
     for tre_name, OG_S in ordered_name_OG_L:
         OG_L = [new_named_gene2gene_dic.get(OG, None) for OG in OG_S]
@@ -1289,6 +1293,7 @@ def split_main(
     Input trees can be rooted and pruned without identifier conflicts.
     """
     import csv
+    from phylotracer.Phylo_Rooter import _canonical_child_order
 
     if synteny_blocks_path and gene_to_species is None:
         raise ValueError("gene_to_species is required when synteny filtering is enabled")
@@ -1394,6 +1399,7 @@ def split_main(
                         )
                     )
 
+                _canonical_child_order(tree_to_write, {})
                 processed_lines.append(
                     tre_name + "\t" + serialize_tree_by_input_branch_length_style(
                         tree_to_write,
@@ -1402,13 +1408,16 @@ def split_main(
                     ) + "\n"
                 )
 
-                leaf_names = [leaf.name for leaf in Phylo_t_OG_L]
-                tree_ortholog_trees.append(",".join(leaf_names))
+                # A filtered group keeps its T number in all reports. Leave a
+                # blank OG column if an earlier group was excluded.
+                group_no = int(tre_name.rsplit("_T", 1)[1].split("_", 1)[0])
+                tree_ortholog_trees.extend([""] * (group_no - len(tree_ortholog_trees)))
+                tree_ortholog_trees[group_no - 1] = ",".join(sorted(Phylo_t_OG_L.get_leaf_names()))
 
             if tree_ortholog_trees:
                 tsv_data[tre_ID] = tree_ortholog_trees
 
-        sorted_lines = sorted(processed_lines, key=lambda x: len(x.split("\t")[1]), reverse=True)
+        sorted_lines = sorted(processed_lines, key=lambda x: (-len(x.split("\t")[1]), x))
         for line in sorted_lines:
             o.write(line)
 

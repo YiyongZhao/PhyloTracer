@@ -47,7 +47,15 @@ def test_grouped_results_are_invariant(tmp_path):
         assert [int(x["result_row"]) for x in links] == list(range(1, 16))
         selected = [(int(x["filtered_row"]), r) for x, r in zip(links, rows) if x["filtered_row"]]
         assert selected == list(enumerate(passed, 1))
-        observed = (rows, passed, [(e["batch"], e["tree_id"], e["outgroup"]) for e in events])
+        from _cross_run_checks import read_ids
+        ids = read_ids(out)
+        assert len(ids) == len(events)
+        membership = {}
+        for e in events:
+            record = ids[e["gd_event_id"]]
+            assert record["batch"] == int(e["batch"])
+            membership[record["event_key"]] = (record["batch"], e["tree_id"], e["outgroup"])
+        observed = rows, passed, membership
         if baseline is None:
             baseline = observed
         assert observed == baseline, variant

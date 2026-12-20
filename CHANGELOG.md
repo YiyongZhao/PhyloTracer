@@ -2,6 +2,16 @@
 
 ## Unreleased · 1.2.0.dev1
 
+- Re-run ordinary Hybrid_Tracer analyses using multiple batches. Family and
+  child order could change the sites in a batch and the significant results.
+  Batches now follow family and daughter membership. A separate row index
+  links grouped tests to event assignments. The pooled test and integrated
+  family partition retain their previous definitions.
+- Match duplications using `duplication_ids.jsonl` and `lineage_ids.json`.
+  Local node numbers still refer to each run's tree. Family order, minor
+  ortholog ties and long-branch reports now use deterministic ordering.
+  Filtered T groups keep their corresponding OG column.
+
 - Use a fresh output directory for every run. The CLI rejects existing results
   and output symlinks. Logs redirected by the shell belong outside that directory.
 - Run records include a source fingerprint and the Git revision when available.

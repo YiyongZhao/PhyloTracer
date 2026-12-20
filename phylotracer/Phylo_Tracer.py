@@ -31,6 +31,7 @@ from phylotracer import (
 )
 from phylotracer._version import __version__
 from phylotracer.run_info import RUN_INFO_FILE, RunInfo
+from phylotracer import cross_run
 from phylotracer.input_checks import (
     EXIT_INPUT_ERROR,
     EXIT_RUN_ERROR,
@@ -634,7 +635,7 @@ def handle_phylo_rooter(cli_args):
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
         manual_outgroup = None
         if cli_args.outgroup:
             names = read_name_list(cli_args.outgroup, "--outgroup", "species")
@@ -676,7 +677,7 @@ def handle_phylo_rooter(cli_args):
 def handle_tree_comparator(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.mode:
         start_time = time.time()
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
 
         if cli_args.mode == '2' and not cli_args.input_sps_tree:
             raise InputError("--mode 2 requires --input_sps_tree.")
@@ -771,7 +772,7 @@ def handle_tree_topology_summarizer(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap:
         start_time = time.time()
         gene2new_named_gene_dic, _, voucher2taxa_dic, _ = gene_id_transfer(cli_args.input_imap)
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
         statistical_main(tre_dic, 'topology', gene2new_named_gene_dic, voucher2taxa_dic, cli_args.visual_top)
         report_execution_time(start_time)
     else:
@@ -898,6 +899,7 @@ def handle_gd_detector(cli_args):
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
         sptree.write(outfile='numed_sptree.nwk', format=1, format_root_node=True)
+        index = cross_run.species_index(sptree)
         # Use the classifier's exact child ordering, with the original species names.
         import json
         lineages = {node.name: {label: sorted(child.get_leaf_names())
@@ -906,7 +908,7 @@ def handle_gd_detector(cli_args):
         with open("gd_lineages.json", "w", encoding="utf-8") as handle:
             json.dump(lineages, handle, indent=2, sort_keys=True)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
         output_file = f"gd_result_{cli_args.gdtype_mode}.txt"
         if cli_args.ils_check and cli_args.gdtype_mode != "relaxed":
             raise InputError("--ils_check is defined for --gdtype_mode relaxed only.")
@@ -925,6 +927,7 @@ def handle_gd_detector(cli_args):
             gdtype_mode=cli_args.gdtype_mode,
             threads=cli_args.threads,
             ils_check=cli_args.ils_check,
+            lineage_index=index,
         )
         report_execution_time(start_time)
     else:
@@ -950,7 +953,7 @@ def handle_gd_loss_tracker(cli_args):
         num_sptree(sptree)
         sptree.write(format=1, outfile="numed_sptree.nwk", format_root_node=True)
         logger.info("Numbered species tree saved to numed_sptree.nwk")
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
 
         allowed_gd_species_sets = set()
         if cli_args.gd_node:
@@ -994,6 +997,15 @@ def handle_gd_loss_tracker(cli_args):
             deepvar=cli_args.deepvar,
             threads=getattr(cli_args, 'threads', 1),
         )
+        cross_run.species_index(sptree)
+        with open("duplication_ids.jsonl", "w", encoding="utf-8") as stream:
+            seen = set()
+            for record in filtered_records:
+                gid = record["gd_id"]
+                if gid not in seen:
+                    seen.add(gid)
+                    cross_run.write_event(stream, record["tre_id"], gid, record["gd_node_name"],
+                                          record["identity"], gene_node=record["gd_gene_tree_node"])
         write_gd_loss_csv(filtered_records, 'gd_loss.csv', 'numed_sptree.nwk', node_count_mode=cli_args.node_count_mode)
         write_gd_loss_node_summary_tsv(
             filtered_records,
@@ -1030,7 +1042,7 @@ def handle_ortho_retriever(cli_args):
     if cli_args.input_GF_list and cli_args.input_imap and cli_args.input_gene_length:
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, _ = gene_id_transfer(cli_args.input_imap)
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
         len_dic = read_gene_lengths(cli_args.input_gene_length)
         renamed_len_dic = rename_len_dic(len_dic, gene2new_named_gene_dic)
         split_main(
@@ -1108,7 +1120,7 @@ def handle_hybrid_tracer(cli_args):
         else:
             logger.info("No --mrca_node provided, processing all GD nodes.")
 
-        tre_dic = read_and_return_dict(cli_args.input_GF_list)
+        tre_dic = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
         seq_path_dic = {
             key: value for _, key, value in read_two_columns(
                 cli_args.input_Seq_GF_list, "--input_Seq_GF_list", "GF_ID<TAB>alignment_path", path_column=True)
@@ -1116,15 +1128,16 @@ def handle_hybrid_tracer(cli_args):
         gene2new_named_gene_dic, _, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         rename_sptree = rename_input_tre(sptree, taxa2voucher_dic)
 
+        cross_run.species_index(sptree)
         if cli_args.integrated:
             from phylotracer.hybrid_workflow import run_integrated
             run_integrated(cli_args, sptree, rename_sptree, target_node_name, requested_outgroup_species,
                            tre_dic, seq_path_dic, gene2new_named_gene_dic, taxa2voucher_dic)
-            sptree.write(outfile='numed_sptree.nwk', format=1)
+            sptree.write(outfile='numed_sptree.nwk', format=1, format_root_node=True)
             report_execution_time(start_time)
             return
 
-        sptree.write(outfile='numed_sptree.nwk', format=1)
+        sptree.write(outfile='numed_sptree.nwk', format=1, format_root_node=True)
         hyde_main(
             tre_dic,
             seq_path_dic,

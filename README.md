@@ -599,7 +599,7 @@ PhyloTracer Ortho_Retriever \
 
 **Read the output**
 
-`ortho_retriever_summary.txt` contains one Newick tree per group. `ortholog_trees.tsv` has one row per family with at least one retained group. Each populated OG column lists the ingroup gene IDs for that group, separated by commas. With `--add_outgroup`, check `ortholog_outgroup_report.tsv` for the added genes. With anchors, `ortholog_synteny_report.tsv` gives the support fraction.
+`ortho_retriever_summary.txt` contains one Newick tree per group. `ortholog_trees.tsv` has one row per family with at least one retained group. Each populated OG column lists the ingroup gene IDs for that group, separated by commas. The principal group is T1. Minor groups follow in decreasing size, with ties resolved by sorted original gene IDs. OG_n always corresponds to Tn, so filtering can leave an empty column. For example, if T2 is removed and T3 remains, its genes stay in OG_3. With `--add_outgroup`, check `ortholog_outgroup_report.tsv` for the added genes. With anchors, `ortholog_synteny_report.tsv` gives the support fraction.
 
 **Check** · The standalone example yields 770 groups from 100 supplied families. Reciprocal loss can leave different paralogs in different species even when a group has one sequence per species.
 
@@ -825,6 +825,22 @@ PhyloTracer GD_Detector \
 ---
 
 **Compare the same split across runs.** In `gd_lineages.json` each node lists the species on sides A and B. AXBB places the single-copy lineage on A and AABX on B. Rotating a species-tree node can switch these codes. Match the two species sets and the single-copy lineage before comparing runs.
+
+**Match duplications across runs**
+
+GD_Detector, GD_Loss_Tracker and both Hybrid_Tracer modes write two lookup files. Keep the original gene, species and family IDs consistent across inputs.
+
+| File | How to use it |
+|---|---|
+| `duplication_ids.jsonl` | One JSON record per reported event. Join `family` and `local_id` to the module's GD ID, ordinary `gd_event_id`, or integrated `gd`. Match `event_key` across runs. It identifies a family and the two complete daughter gene sets, independent of their order. |
+| `lineage_ids.json` | Look up each local S number. `clade_key` identifies the descendant species set. Compare `sides` as well to check the same split. |
+
+The first side in each comparison is the one whose sorted list of original IDs comes first alphabetically. The two axes have different meanings.
+
+- **Gene copies.** `copy_1` identifies the local gene-tree child A (gene1) or B (gene2) that comes first. If it is B, exchange the two copy labels consistently when comparing loss paths, retained genes and lost copies.
+- **Species lineages.** `lineage_1` identifies the local species-tree side A or B that comes first. GD_Detector reports `stable_type` and, when requested, `stable_ils_type` in this orientation. For example, an AXBB event becomes AABX in this comparison if lineage B comes first.
+
+These keys describe membership. A change in taxon sampling or gene naming can prevent a match. A shared key does not imply a shared historical origin.
 
 ### GD_Visualizer
 
@@ -1138,8 +1154,10 @@ MED        ard   arh      ari   2.2211   0.01317   0.16505
 - `--dup_species_proportion` · Minimum shared species divided by all reference species below the mapped node. Default 0.
 - `--dup_species_num` · Minimum number of species present in both daughters. Default 2.
 - `--deepvar` · Maximum levels from the mapped node to the MRCA of shared species. Default 1.
-- `--split_groups` · Number of event batches. Default 1. Batches can share families and sequences.
+- `--split_groups` · Number of event batches. Default 1. For multiple batches, order events within each node by family ID and the two sorted sets of original daughter gene IDs, then split into batches differing by at most one event. Batches can share families and sequences. For replication across families or blocks, use `--integrated`.
 - `--output_dir` · Default `hybrid_tracer/`. The example writes directly to `demo/15/`.
+
+**Trace an ordinary batch.** With `--split_groups` greater than 1, look up the one-based data row of `hyde_out.txt` in `hyde_batches.tsv`. A blank `filtered_row` means that the test did not pass the run-wide filter. Use `gd_node`, `batch` and `outgroup` to find the events in `hyde_event_assignments.tsv`. The assignments include events even when a batch yields no test.
 
 **If the log says “HyDe not run”** · Check the `note` field in `hyde_summary.txt`. For the peanut example, a complete column needs `ard`, `arh`, `ari` and `MED` together. An event marked `used` in `hyde_event_assignments.tsv` can still yield no eligible column. Match its `gd_event_id` to `hyde_gene_matrices_unified.csv` to see which species are missing.
 

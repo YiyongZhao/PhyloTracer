@@ -123,7 +123,7 @@ Several processes
 ``PhyloSupport_Scaler``, ``BranchLength_NumericConverter``, ``OrthoFilter_LB``,
 ``OrthoFilter_Mono``, ``GD_Detector``, ``GD_Loss_Tracker`` and ``Hybrid_Event`` accept
 ``--threads N`` (default 1). Each gene tree (Hybrid_Event: each model fit) is processed
-independently and results are collected in input order, so all output files are
+independently and results are collected in a fixed order, so all output files are
 byte-identical for any ``N``.
 ``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The
 integrated Hybrid_Tracer workflow also accepts ``--threads N`` for family
@@ -141,18 +141,25 @@ all files directly into ``DIR`` instead.
 Row order
 ---------
 
-Text outputs do not depend on ``PYTHONHASHSEED`` or ``--threads``: the same input
-gives the same bytes. They do depend on the order of the input, and some labels also depend on child order. Match biological identities before comparing results.
+Phylo_Rooter, Tree_Comparator, TreeTopology_Summarizer, GD_Detector,
+GD_Loss_Tracker, Ortho_Retriever and Hybrid_Tracer process families in
+lexicographic family-ID order. Minor ortholog groups of the same size are
+ordered by their original genes. Filtered groups can leave gaps between
+OG columns. Removed genes in OrthoFilter_LB are sorted within each pass.
 
-- rows and running numbers (GD IDs of GD_Detector and GD_Loss_Tracker, Ortho_Retriever
-  T# numbers, Tree_Comparator mode-1 pairs, TreeTopology_Summarizer ID lists) follow the
-  order of the gene-tree list;
-- gene-tree node names (N#), the gene1/gene2 order of a GD pair, the A/B copies of
-  GD_Loss_Tracker, Hybrid_Tracer event numbers and the order of removed genes in
-  OrthoFilter_LB follow the child order of the Newick files (Phylo_Rooter writes its trees in a
-  canonical child order);
-- species-tree node names (S#, ``numed_sptree.nwk``), the rows of
-  ``gd_loss_node_summary.tsv`` and AXBB/AABX follow the child order of the species tree.
+The numbered tree remains the reference for local S and N labels. To
+compare GD_Detector, GD_Loss_Tracker or Hybrid_Tracer runs, read
+``duplication_ids.jsonl`` one line at a time. Use family and local_id
+to identify the original row. The event_key hashes the family and the two
+sorted daughter gene sets, ordered lexicographically, using SHA-256 on compact
+UTF-8 JSON. Use copy_1 for the orientation of local gene copies.
+In ``lineage_ids.json``, clade_key hashes the sorted descendant species
+list. Check sides before comparing splits. The lineage_1 field orders
+species lineages independently of gene copies. Stable GD types use this
+species orientation. Changed membership can change the key.
 
-Join tables of different runs on family ID and gene names (GD_Detector and
-GD_Loss_Tracker: ``Tree ID`` + gene-tree node), not on running numbers.
+Ordinary Hybrid_Tracer orders events by family and paired gene sets before
+splitting each node into multiple batches. For these runs,
+``hyde_batches.tsv`` maps one-based test and filtered data rows to the
+node, batch and outgroup. The same family may occur in several batches.
+Integrated runs keep entire families or linkage units together.

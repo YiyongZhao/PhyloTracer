@@ -375,7 +375,7 @@ def remove_long_branches(
             break  # not pruned, so nothing is logged as deleted
         pruned_tree.prune(keep_leaves, preserve_branch_length=True)
         if delete_handle is not None:
-            delete_handle.writelines(pending_rows)
+            delete_handle.writelines(sorted(pending_rows))
     return pruned_tree
 
 

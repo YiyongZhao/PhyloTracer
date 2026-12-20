@@ -18,6 +18,7 @@ from tqdm import tqdm
 
 from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer.parallel import map_ordered
+from phylotracer import cross_run
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -66,6 +67,7 @@ def write_gene_duplication_results(
     gdtype_mode: str = "relaxed",
     threads: int = 1,
     ils_check: bool = False,
+    lineage_index=None,
 ) -> None:
     """
     Detect gene duplications and write detailed and summary outputs.
@@ -126,7 +128,10 @@ def write_gene_duplication_results(
     gd_num = 1
     pbar = tqdm(total=len(tree_paths), desc="Processing trees", unit="tree")
 
-    with open(output_file, "w") as fout:
+    from contextlib import nullcontext
+    index_file = (open("duplication_ids.jsonl", "w", encoding="utf-8")
+                  if lineage_index is not None else nullcontext())
+    with index_file as index_out, open(output_file, "w") as fout:
         fout.write(
             "#tree_ID\tgd_id\tgd_support\tgene1\tgene2\t"
             "level\tspecies\tGD_dup_sps\tdup_ratio\tgd_type\tcomment\t"
@@ -173,7 +178,13 @@ def write_gene_duplication_results(
                 gd_clade_count[level] = gd_clade_count.get(level, 0) + 1
             for level in result["gd_clade_levels"]:
                 gd_clades_with_gd[level] = gd_clades_with_gd.get(level, 0) + 1
-            for level, gd_type_for_output, row_tails in result["gd_events"]:
+            for i, (level, gd_type_for_output, row_tails) in enumerate(result["gd_events"]):
+                if index_out is not None:
+                    node, identity, checked = result["identities"][i]
+                    first = lineage_index[level]["lineage_1"]
+                    cross_run.write_event(index_out, tree_id, gd_num, level, identity, gene_node=node,
+                                          stable_type=cross_run.canonical_type(gd_type_for_output, first),
+                                          stable_ils_type=cross_run.canonical_type(checked, first))
                 gd_num_dict[level] = gd_num_dict.get(level, 0) + 1
                 gd_type_dict.setdefault(level, []).append(gd_type_for_output)
                 for tail in row_tails:
@@ -245,7 +256,7 @@ def _analyse_tree_task(item):
     """Analyse one tree; returns ``(tree_id, tree_path, result, failure)``."""
     tree_id, tree_path = item
     try:
-        return tree_id, tree_path, analyse_gene_tree(tree_path, *_DETECTION_ARGUMENTS), None
+        return tree_id, tree_path, analyse_gene_tree(tree_path, *_DETECTION_ARGUMENTS, family=tree_id), None
     except Exception as exc:
         return tree_id, tree_path, None, describe_exception(exc)
 
@@ -263,6 +274,7 @@ def analyse_gene_tree(
     max_topology_distance: int,
     gdtype_mode: str = "relaxed",
     ils_check: bool = False,
+    family=None,
 ) -> dict:
     """Detect and type the duplications of one gene tree.
 
@@ -332,6 +344,7 @@ def analyse_gene_tree(
             node = node.up
         return node
 
+    identities = []
     gd_events = []
     gd_clade_tops = {}
     for clade in dup_node_list:
@@ -377,6 +390,9 @@ def analyse_gene_tree(
                 f"{clade.name}\t{single_copy_label}{ils_tail}"
             )
         gd_events.append((level_key, gd_type_for_output, row_tails))
+        if family is not None:
+            identities.append((clade.name, cross_run.event(family, clade, new_name_to_gene),
+                               ils_tail.split("\t")[1] if ils_tail else None))
         gd_clade_tops[id(_chain_top(clade))] = level_key
 
     return {
@@ -384,6 +400,7 @@ def analyse_gene_tree(
         "clade_levels": clade_levels,
         "gd_clade_levels": list(gd_clade_tops.values()),
         "gd_events": gd_events,
+        "identities": identities,
     }
 
 

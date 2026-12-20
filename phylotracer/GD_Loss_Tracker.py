@@ -20,6 +20,7 @@ from ete3 import PhyloTree
 
 from phylotracer.input_checks import InputError, extend_skipped_trees, record_skipped_tree
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
+from phylotracer import cross_run
 from phylotracer import (
     read_phylo_tree,
     rename_input_tre,
@@ -607,6 +608,7 @@ def get_path_str_with_count_num_lst(
             continue
 
         left_child, right_child = children
+        identity = cross_run.event(tre_id, dup_node, new_named_gene2gene_dic)
         left_species = get_species_set(left_child)
         right_species = get_species_set(right_child)
         node_leaf_sets = {n.name: set(n.get_leaf_names()) for n in max_clade2sp.traverse()}
@@ -692,6 +694,7 @@ def get_path_str_with_count_num_lst(
                     "gd_id": gd_id,
                     "support": get_node_support(dup_node, support_scale),
                     "gd_gene_tree_node": dup_node.name,
+                    "identity": identity,
                     "gd_level_name": gd_level_name,
                     "species_display": voucher2taxa_dic.get(species_voucher, species_voucher),
                     "species_voucher": species_voucher,

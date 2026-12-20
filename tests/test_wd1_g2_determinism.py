@@ -9,13 +9,9 @@ Every command that reads gene trees is run on a small subset of its example
 * ``sptree_child_order`` children of every species-tree node written in reverse order
 * ``threads``            ``--threads 3`` instead of the default 1
 
-Text outputs (not run_info.json, not PDFs) must be byte-identical. For the two child-order
-variants, Newick lines (lines starting with ``(`` and ending with ``;``) are compared in a
-canonical child order, because a tree written in another child order is the same tree;
-every other line (tables, IDs, pairs, counts) must still be identical.
-
-A failing combination is marked ``xfail(strict=True, reason="WD1-<id>")`` with the finding
-of FINDINGS.md, so a fix turns it into an XPASS that fails the suite until the mark is removed.
+Check exact output except for local labels tied to a drawing. For rotations
+compare those tables by stable event and species membership, retaining every
+copy, loss path and gene column. Also check the original content comparison.
 """
 
 import functools
@@ -83,18 +79,14 @@ CASES = {
 
 VARIANTS = ("gf_order", "imap_order", "child_order", "sptree_child_order", "threads")
 
-# Known byte-level failures (FINDINGS.md of 5_revision/57_watchdog_r1)
-_GF_ORDER = ("Phylo_Rooter", "Tree_Comparator_m1", "Tree_Comparator_mulrf", "TreeTopology_Summarizer",
-             "GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils", "GD_Loss_Tracker_parsimony",
-             "GD_Loss_Tracker_accumulate", "Ortho_Retriever", "Hybrid_Tracer")
-_CHILD_ORDER = ("GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils", "GD_Loss_Tracker_parsimony",
-                "GD_Loss_Tracker_accumulate", "Ortho_Retriever", "Hybrid_Tracer", "OrthoFilter_LB")
-_SPTREE_ORDER = ("GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils", "GD_Loss_Tracker_parsimony",
-                 "GD_Loss_Tracker_accumulate", "Hybrid_Tracer")
-KNOWN = {**{(c, "gf_order"): "WD1-01" for c in _GF_ORDER},
-         **{(c, "child_order"): "WD1-02" for c in _CHILD_ORDER},
-         **{(c, "sptree_child_order"): "WD1-03" for c in _SPTREE_ORDER}}
-# WD1-05 (GD_Loss_Tracker imap order) and WD1-04 (Hybrid_Tracer P1/P2 orientation) fixed in 58
+ROTATED = {"GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils",
+           "GD_Loss_Tracker_parsimony", "GD_Loss_Tracker_accumulate", "Hybrid_Tracer"}
+ORDER_CASES = ROTATED | {"Phylo_Rooter", "Tree_Comparator_m1", "Tree_Comparator_mulrf",
+                         "TreeTopology_Summarizer", "Ortho_Retriever"}
+ORDER_CHECKS = {(case, variant) for variant, cases in (
+    ("gf_order", sorted(ORDER_CASES)),
+    ("child_order", sorted(ROTATED | {"Ortho_Retriever", "OrthoFilter_LB"})),
+    ("sptree_child_order", sorted(ROTATED))) for case in cases}
 
 
 def biological_content(folder):
@@ -132,10 +124,7 @@ def _params():
                 continue
             if variant == "sptree_child_order" and not spec["sptree"]:
                 continue
-            marks = []
-            if (case, variant) in KNOWN:
-                marks.append(pytest.mark.xfail(strict=True, reason=KNOWN[(case, variant)]))
-            yield pytest.param(case, variant, id=f"{case}-{variant}", marks=marks)
+            yield pytest.param(case, variant, id=f"{case}-{variant}")
 
 
 @functools.lru_cache(maxsize=None)
@@ -161,6 +150,15 @@ def test_outputs_do_not_depend_on_input_order(case, variant, tmp_path_factory):
     b = text_outputs(f"{work}/out", canonical_trees=canonical)
     assert a, f"{case}: no text output"
     different = diff_outputs(a, b)
+    if case in ROTATED and canonical:
+        from _cross_run_checks import rotated_content
+        assert set(a) == set(b)
+        assert rotated_content(base_dir) == rotated_content(work)
+        local = {"numed_sptree.nwk", "gd_result_strict.txt", "gd_result_relaxed.txt",
+                 "gd_type_strict.tsv", "gd_type_relaxed.tsv", "gd_loss.csv", "gd_loss_events.tsv",
+                 "gd_loss_node_summary.tsv", "hyde_event_assignments.tsv",
+                 "hyde_gene_matrices_unified.csv", "hyde_summary.txt"}
+        different = [n for n in different if n not in local]
     detail = "; ".join(f"{n}: {first_difference(a.get(n, ''), b.get(n, ''))}" for n in different[:4])
     assert different == [], f"{case}/{variant}: {len(different)} file(s) differ: {detail}"
 
@@ -170,14 +168,14 @@ def _content_params():
         for variant in ("gf_order", "imap_order", "child_order", "sptree_child_order"):
             if (variant == "imap_order" and not spec["imaps"]) or (variant == "sptree_child_order" and not spec["sptree"]):
                 continue
-            if (case, variant) not in KNOWN:
-                continue  # byte-identical already
+            if (case, variant) not in ORDER_CHECKS:
+                continue
             yield pytest.param(case, variant, id=f"{case}-{variant}")
 
 
 @pytest.mark.parametrize("case, variant", list(_content_params()))
 def test_content_does_not_depend_on_input_order(case, variant, tmp_path_factory):
-    """Where bytes differ (KNOWN), the content must not: same rows up to order, running IDs,
+    """Check the original 25 controls as well: same rows up to order, running IDs,
     gene-tree node numbers N#, copy letters A/B, species-tree numbers S# (mapped to leaf sets)."""
     root = str(tmp_path_factory.getbasetemp())
     base_dir, code, err = _base(case, root)

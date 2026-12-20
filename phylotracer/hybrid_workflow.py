@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from Bio import SeqIO
 
+from phylotracer import cross_run
 from phylotracer import Hybrid_Event as event
 from phylotracer import Hybrid_Tracer as tracer
 from phylotracer import read_phylo_tree
@@ -105,21 +106,21 @@ def extract_family(job, design):
     genes = tree.get_leaf_names()
     seqs = read_alignment(aln, family, genes)
     if len(tree.children) != 2:
-        return genes, [], [], {}, counts, "unrooted_gene_tree"
+        return genes, [], [], {}, counts, {}, "unrooted_gene_tree"
     if any(len(n.children) > 2 for n in tree.traverse()):
-        return genes, [], [], {}, counts, "polytomy_in_gene_tree"
+        return genes, [], [], {}, counts, {}, "polytomy_in_gene_tree"
     if any(len(n.children) == 1 for n in tree.traverse()):
-        return genes, [], [], {}, counts, "unary_node_in_gene_tree"
+        return genes, [], [], {}, counts, {}, "unary_node_in_gene_tree"
     # The copy-number selection must not see the GD calls or the HyDe tests.
     quintets = {}
     for trio in design.trios:
         for p1, h, p2 in directions(trio):
             quintets[p1, h, p2] = event.family_quintets(
                 tree, design.gene2sp, h, p1, p2, design.out, max_copies=4)
-    audit, fragments = [], []
+    audit, fragments, identities = [], [], {}
     for i, trio, ids, reason in tracer.focal_quartets(
             tree, design.tree, design.target, design.trios, design.out,
-            design.rename, design.vouchers, design.settings, seqs, counts):
+            design.rename, design.vouchers, design.settings, seqs, counts, family, identities):
         length = 0
         if reason == "used":
             rows = complete_sites([seqs[g] for g in ids])
@@ -129,7 +130,7 @@ def extract_family(job, design):
             else:
                 reason = "no_complete_sites"
         audit.append((family, i, *list(ids or ("",)*4), length, reason))
-    return genes, fragments, audit, quintets, counts, None
+    return genes, fragments, audit, quintets, counts, identities, None
 
 
 def _init_worker(design):
@@ -324,9 +325,11 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     jobs = [(f, trees[f], alignments[f]) for f in sorted(trees)]
     genes, parts, audit, available = {}, {}, [], defaultdict(dict)
     status = []
+    event_ids = {}
     counts = Counter()
     for (f, path, _), result in zip(jobs, extract_all(jobs, design, threads)):
-        leaves, fragments, records, quintets, tally, skipped = result
+        leaves, fragments, records, quintets, tally, identities, skipped = result
+        event_ids[f] = identities
         counts.update(tally)
         if skipped:
             record_skipped_tree(f, path, "Hybrid_Tracer", skipped, category=skipped)
@@ -342,6 +345,10 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     tracer.write_filter_counts(counts, target)
     weights = {f: sum(len(r[0]) for _, r in fragments) for f, fragments in parts.items()}
     assignment = partition(weights, units, k, seed)
+    with open("duplication_ids.jsonl", "w", encoding="utf-8") as stream:
+        for family, ids in event_ids.items():
+            for i, identity in ids.items():
+                cross_run.write_event(stream, family, i, target, identity, group=assignment.get(family))
     table("details/family_groups.tsv", "family unit group quartet_sites",
           ((f, units[f], assignment[f], weights[f]) for f in genes))
     table("details/gd_assignments.tsv", "family gd gene1 gene2 gene3 outgroup_gene sites status", audit)
