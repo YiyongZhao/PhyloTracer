@@ -1,6 +1,7 @@
 {
   "title": "PhyloTracer",
   "upload_type": "software",
+  "version": "1.1.2",
   "description": "A toolkit for gene tree analysis, ortholog retrieval, duplication and loss inference, and the study of polyploid evolution.",
   "creators": [
     {

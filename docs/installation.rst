@@ -9,16 +9,16 @@ tables or Newick trees can run without it.
 Get the source
 --------------
 
-For the development workflow, clone the main branch and record the exact revision.
+Clone the **v1.1.2** tag and record the exact revision used in your analysis.
 
 .. code-block:: bash
 
-   git clone --depth 1 --branch main https://github.com/YiyongZhao/PhyloTracer.git
+   git clone --depth 1 --branch v1.1.2 https://github.com/YiyongZhao/PhyloTracer.git
    cd PhyloTracer
    git rev-parse HEAD
 
-For a stable analysis download the source ZIP for your version from the
-`release archive <https://github.com/YiyongZhao/PhyloTracer/releases>`__.
+Alternatively, download the complete source ZIP from the
+`v1.1.2 release <https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2>`__.
 Extract the complete archive and open a terminal in its root directory.
 You should see ``pyproject.toml`` and ``example_data/``. The examples
 share files across folders, so keep the directory structure intact.
@@ -65,8 +65,8 @@ Mount the full source directory so relative paths in the examples still resolve.
 
 .. code-block:: bash
 
-   docker build -t phylotracer .
-   docker run --rm -v "$PWD":/data phylotracer --version
+   docker build -t phylotracer:1.1.2 .
+   docker run --rm -v "$PWD":/data phylotracer:1.1.2 --version
 
 Troubleshooting
 ---------------

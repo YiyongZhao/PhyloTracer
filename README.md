@@ -4,7 +4,7 @@
 
 # PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics
 
-![Version 1.2.0.dev1](https://img.shields.io/badge/Version-1.2.0.dev1-146B74)
+![Version 1.1.2](https://img.shields.io/badge/Version-1.1.2-146B74)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-316998)
 ![MIT license](https://img.shields.io/badge/License-MIT-465873)
 
@@ -37,6 +37,7 @@ Gene trees + gene-to-species map + reference species tree
   │    GD_Loss_Tracker → GD_Loss_Visualizer
   │
   └─ Investigate a proposed hybrid history
+       + alignments, focal node → Hybrid_Tracer --integrated
        + nucleotide alignments  → Hybrid_Tracer → Hybrid_Visualizer
        + proposed H, P1, P2, E  → Hybrid_Event
        + chromosome coordinates → HaploFinder
@@ -46,12 +47,12 @@ Keep the original multi-copy families for duplication and hybridization analyses
 
 ## Installation
 
-**Choose the version.** The [stable v1.1.1 release](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.1) includes a matching manual and example archive. This page documents the development version. For a reproducible analysis, save the commit printed by the installation commands together with the run record.
+**PhyloTracer v1.1.2** · [Release and downloads](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2) · [User manual (PDF)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual.pdf)
 
-Use the complete source tree to keep the software and examples together. The `main` branch includes the exploratory `Hybrid_Tracer --integrated` workflow. Run these commands in Bash on Linux or macOS. If you already extracted the source archive, open its top-level directory and start at `conda create`.
+Clone the release tag to get the software and examples together. Record the commit with your analysis. If you downloaded the full source ZIP, extract it and run the commands from `conda create` onward in the directory containing `pyproject.toml`. Use Bash on Linux or macOS.
 
 ```bash
-git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch v1.1.2 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 git rev-parse HEAD
 conda create -n phylotracer python=3.12 -y
@@ -60,7 +61,7 @@ python -m pip install ".[viz]"
 PhyloTracer --version
 ```
 
-Expected output is `PhyloTracer 1.2.0.dev1`. The `viz` extra installs PyQt5 for tree figures. For analyses that need only tables and Newick output, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
+Expected output is `PhyloTracer 1.1.2`. The `viz` extra installs PyQt5 for tree figures. For analyses that need only tables and Newick output, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
 
 **Without Conda** · Use a Python 3.12 virtual environment in the source directory.
 
@@ -74,8 +75,8 @@ PhyloTracer --version
 **With Docker** · Build from the same checkout. Mount the complete directory to preserve relative paths.
 
 ```bash
-docker build -t phylotracer:1.2.0.dev1 .
-docker run --rm -v "$PWD":/data phylotracer:1.2.0.dev1 --version
+docker build -t phylotracer:1.1.2 .
+docker run --rm -v "$PWD":/data phylotracer:1.1.2 --version
 ```
 
 ## First analysis and expected results

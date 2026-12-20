@@ -7,4 +7,4 @@ badge repeat the number as text; ``tests/test_release_provenance.py`` fails when
 one of them differs.
 """
 
-__version__ = "1.2.0.dev1"
+__version__ = "1.1.2"

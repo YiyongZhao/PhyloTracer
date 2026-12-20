@@ -46,6 +46,7 @@ def test_pyproject_reads_the_version_from_the_package():
 
 
 @pytest.mark.parametrize("parts,pattern", [
+    ((".zenodo.json",), r'^  "version": "([^"]+)"'),
     (("CITATION.cff",), r'^version: "([^"]+)"'),
     (("Dockerfile",), r'^LABEL version="([^"]+)"'),
     (("docs", "conf.py"), r"^release = '([^']+)'"),

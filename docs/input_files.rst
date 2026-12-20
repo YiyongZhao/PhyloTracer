@@ -6,7 +6,7 @@ Input files
 ===========
 
 Examples of every file are in ``example_data/`` of the repository (`on GitHub
-<https://github.com/YiyongZhao/PhyloTracer/tree/main/example_data/>`__).
+<https://github.com/YiyongZhao/PhyloTracer/tree/v1.1.2/example_data/>`__).
 
 Two-column tables
 -----------------

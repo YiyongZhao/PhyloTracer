@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · 1.2.0.dev1
+## 1.1.2 - 2026-12-20
 
 - Integrated Hybrid_Tracer now records all GD filter failures, lineage coverage
   and quartet contributions for each target split. A second table shows HyDe

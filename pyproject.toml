@@ -55,7 +55,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/YiyongZhao/PhyloTracer"
-Documentation = "https://github.com/YiyongZhao/PhyloTracer/blob/main/README.md"
+Documentation = "https://github.com/YiyongZhao/PhyloTracer/blob/v1.1.2/README.md"
 
 [project.scripts]
 PhyloTracer = "phylotracer.Phylo_Tracer:main"
