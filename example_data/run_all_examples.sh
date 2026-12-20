@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Run all 18 PhyloTracer example modules (23 steps) with low CPU pressure and per-module outputs.
+# Run all 18 PhyloTracer example modules (24 steps) with low CPU pressure and per-module outputs.
 # Usage:
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
@@ -193,6 +193,13 @@ run_cmd m15 1 Hybrid_Tracer \
   --input_Seq_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf_aln.txt" \
   --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/sptree.nwk" \
   --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/gene2sps.imap"
+
+run_cmd m15_integrated 1 Hybrid_Tracer --integrated \
+  --input_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf.txt" \
+  --input_Seq_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf_aln.txt" \
+  --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/sptree.nwk" \
+  --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/gene2sps.imap" \
+  --mrca_node ard,ari --outgroup_species MED --split_groups 5 --threads 2 --visualize
 
 run_cmd m16 1 Hybrid_Visualizer \
   --hyde_out "${SCRIPT_DIR}/16_Hybrid_Visualizer/hyde_out.txt" \

@@ -75,6 +75,7 @@ def test_unexpected_error_in_one_tree(tmp_path, monkeypatch):
     monkeypatch.setattr(lb, "remove_long_branches", flaky)
     trees = {"F1": TREE, "F2": TREE}
     assert _lb(monkeypatch, tmp_path, trees) == 1
+    (tmp_path / "out").rename(tmp_path / "strict_run")
     assert _lb(monkeypatch, tmp_path, trees, "--skip_trees_with_errors") == 0
     rows = skipped_rows(tmp_path / "out" / "skipped_trees.tsv")
     assert [r["tree_id"] for r in rows] == ["F2"] and "boom" in rows[0]["reason"]

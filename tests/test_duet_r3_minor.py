@@ -337,7 +337,8 @@ def he_stub(monkeypatch):
     def stub(families, labelled=False, blocks=None, **kw):
         seen.update(families=families)
         names = [n for n, _, _ in he.hypothesis_list(labelled)]
-        return {"names": names, "cll": {n: 0.0 for n in names},
+        return {"diagnostics": {n: (1, 0, 20) for n in names}, "tied_resamples": 0,
+                "names": names, "cll": {n: 0.0 for n in names},
                 "params": {n: [1.0] * he.NPAR[he.base_of(n)] for n in names},
                 "support": {n: (1.0 if n == names[0] else 0.0) for n in names}, "confidence_set": [names[0]],
                 "call": "undetermined", "n_families": len(families), "n_units": len(families)}

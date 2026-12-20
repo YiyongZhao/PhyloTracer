@@ -22,6 +22,9 @@ concurrency:
 env:
   QT_QPA_PLATFORM: offscreen
   MPLBACKEND: Agg
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
 
 defaults:
   run:
@@ -32,8 +35,8 @@ jobs:
     name: Lint (errors only)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install ruff
@@ -52,9 +55,9 @@ jobs:
       matrix:
         python-version: ["3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create the conda environment (environment.yml)
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: environment.yml
           environment-name: phylotracer
@@ -67,23 +70,40 @@ jobs:
           python --version
           PhyloTracer --version
           python -m pip list
+      - name: Check PDF and YAML test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          command -v pdftoppm
+          python -c "import yaml, PyQt5"
       - name: Run the test suite
-        run: python -m pytest tests -q --cov=phylotracer --cov-report=term --cov-report=xml:coverage.xml
+        run: python -m pytest tests -q -ra -n 3 --dist worksteal --junitxml=tests.xml --cov=phylotracer --cov-report=term --cov-report=xml:coverage.xml
+      - name: Reject unexpected skips on the supported Linux environment
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          skipped = [t.get("name") for t in ET.parse("tests.xml").iter("testcase")
+                     if t.find("skipped") is not None and t.find("skipped").get("type") != "pytest.xfail"]
+          if skipped:
+              raise SystemExit(f"Unexpected skips: {skipped}")
+          PY
       - name: Upload the coverage report
-        if: matrix.python-version == '3.12'
-        uses: actions/upload-artifact@v4
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
-          path: coverage.xml
+          path: |
+            coverage.xml
+            tests.xml
           retention-days: 30
 
   examples:
     name: Examples against the bundled reference outputs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create the conda environment (environment.yml)
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@v3
         with:
           environment-file: environment.yml
           environment-name: phylotracer
@@ -97,21 +117,21 @@ jobs:
         run: python example_data/compare_example_outputs.py "$RUNNER_TEMP/example_run"
       - name: Upload the logs of the example run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: example-run-logs
           path: |
             ${{ runner.temp }}/example_run/run.log
-            ${{ runner.temp }}/example_run/*/stdout.log
-            ${{ runner.temp }}/example_run/*/stderr.log
+            ${{ runner.temp }}/example_run/logs/*/stdout.log
+            ${{ runner.temp }}/example_run/logs/*/stderr.log
           retention-days: 14
 
   package:
     name: Build the wheel and run it in a clean environment
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build the wheel and the source distribution
@@ -130,13 +150,44 @@ jobs:
           echo "expected: $expected"
           echo "actual:   $actual"
           test "$actual" = "$expected"
+          python "$GITHUB_WORKSPACE/.github/smoke_install.py" "$RUNNER_TEMP/clean/bin/PhyloTracer"
+          "$RUNNER_TEMP/clean/bin/python" -c 'from phylotracer.run_info import git_commit; import os; assert git_commit()[0] == os.environ["GITHUB_SHA"]'
 
   docker:
     name: Docker image builds and runs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the image (pinned base image and environment.lock.yml)
         run: docker build -t phylotracer .
       - name: Run it
-        run: docker run --rm phylotracer --version
+        run: |
+          docker run --rm phylotracer --version
+          python .github/smoke_install.py docker
+
+  docs:
+    name: Build the manual with warnings treated as errors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r docs/requirements.txt .
+      - run: python -m sphinx -W --keep-going -b html docs "$RUNNER_TEMP/manual"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: html-manual
+          path: ${{ runner.temp }}/manual
+
+  macos:
+    name: macOS PDF and SVG rendering
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[dev,viz]"
+      - run: python -c "from PyQt5 import QtWidgets"
+      - run: python -m pytest -q -ra tests/test_release_viz_output_dir.py tests/test_hybrid_workflow.py::test_grouped_cli_direct_hyde_and_determinism

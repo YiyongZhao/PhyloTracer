@@ -22,6 +22,8 @@ when no file differs otherwise and no expected file is missing, 1 if not.
 from __future__ import annotations
 
 import argparse
+import csv
+import gzip
 import math
 import os
 import re
@@ -33,12 +35,6 @@ IGNORED_SUFFIXES = (".run_info.json", ".skipped_trees.tsv")
 IGNORED_DIRS = {"mplcache"}
 
 FLOAT_RELATIVE_TOLERANCE = 1e-9
-
-# Outputs for which no reference is bundled (large intermediate tables). They
-# are listed as "not compared"; any other output without a reference is an error.
-NOT_COMPARED = {
-    "m15": {"hyde_gene_matrices_unified.csv"},
-}
 
 # run tag -> reference directory (relative to example_data/). A tag may map
 # single files instead of a directory: {"file in run": "file in example_data"}.
@@ -58,6 +54,7 @@ REFERENCE_MAP = {
     "m12_accumulate": "12_GD_Loss_Tracker/gd_loss_tracker/accumulate",
     "m14": "14_Ortho_Retriever/ortho_retriever_no_synteny",
     "m15": "15_Hybrid_Tracer/hybrid_tracer",
+    "m15_integrated": "15_Hybrid_Tracer/integrated",
     "m17": "17_Haplofinder/haplofinder",
     "m18": "18_Hybrid_Event/hybrid_event",
 }
@@ -81,7 +78,8 @@ def list_text_files(root: str) -> list[str]:
 
 
 def _read(path: str) -> bytes:
-    with open(path, "rb") as handle:
+    reader = gzip.open if path.endswith(".gz") else open
+    with reader(path, "rb") as handle:
         return handle.read()
 
 
@@ -140,6 +138,22 @@ def compare_pairs(pairs, label, report):
     )
 
 
+def validate_fits(folder, report):
+    name = "hybrid_event_fits.tsv"
+    try:
+        with open(os.path.join(folder, name)) as stream:
+            fits = list(csv.DictReader(stream, delimiter="\t"))
+        with open(os.path.join(folder, "hybrid_event_hypotheses.tsv")) as stream:
+            models = [row["hypothesis"] for row in csv.DictReader(stream, delimiter="\t")]
+        if not models or [row["hypothesis"] for row in fits] != models or not all(
+                1 <= int(row["converged"]) <= 6 and int(row["failed"]) + int(row["converged"]) == 6
+                and int(row["total_iterations"]) > 0 and 0 <= int(row["tied_resamples"]) <= 500
+                for row in fits):
+            raise ValueError("invalid fit diagnostics")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        report["different"].append(("m18", name, str(exc)))
+
+
 def compare_with_reference(run_dir: str, example_dir: str) -> dict:
     report = {"lines": [], "different": [], "missing": [], "notes": []}
     used_reference = {}
@@ -162,13 +176,31 @@ def compare_with_reference(run_dir: str, example_dir: str) -> dict:
         else:
             ref_dir = os.path.join(example_dir, target)
             ref_files = set(list_text_files(ref_dir)) if os.path.isdir(ref_dir) else set()
+            matrix = "hyde_gene_matrices_unified.csv"
+            if tag == "m15":
+                ref_files.add(matrix)
+            if tag == "m15_integrated":
+                ref_files.add("hybrid_summary.txt")
+                for plot in ("hybrid_gamma", "group_consistency"):
+                    for ext in ("pdf", "svg"):
+                        path = os.path.join(tag_dir, "figures", f"{plot}.{ext}")
+                        if not os.path.isfile(path) or os.path.getsize(path) < 500:
+                            report["missing"].append((tag, os.path.basename(path), "empty or missing plot"))
+            if tag == "m18":
+                # Iteration counts can differ between SciPy builds. Check every model.
+                validate_fits(tag_dir, report)
             used_reference.setdefault(target, [ref_files, set()])
             for rel in list_text_files(tag_dir):
+                if tag == "m18" and rel == "hybrid_event_fits.tsv":
+                    continue
                 if rel in ref_files:
-                    pairs.append((rel, os.path.join(tag_dir, rel), os.path.join(ref_dir, rel)))
+                    ref = rel + ".gz" if tag == "m15" and rel == matrix else rel
+                    path = os.path.join(ref_dir, ref)
+                    if not os.path.isfile(path):
+                        report["missing"].append((tag, ref, "missing reference"))
+                    else:
+                        pairs.append((rel, os.path.join(tag_dir, rel), path))
                     used_reference[target][1].add(rel)
-                elif rel in NOT_COMPARED.get(tag, ()):
-                    report["notes"].append(f"NOTE [{tag}] {rel}: not compared (no reference is bundled for this file)")
                 else:
                     report["missing"].append((tag, rel, "no reference file"))
         compare_pairs(pairs, tag, report)

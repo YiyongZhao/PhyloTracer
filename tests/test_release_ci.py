@@ -54,13 +54,20 @@ def test_workflow_has_the_four_jobs_and_their_key_commands():
     assert "python -m build" in text and "PhyloTracer\" --version" in text
 
 
+def test_workflow_exercises_installed_commands_and_plotting():
+    text = "\n".join(_workflow_lines())
+    for required in ("poppler-utils", "pdftoppm", "import yaml", "--junitxml",
+                     "sphinx -W", "test_release_viz_output_dir.py", "smoke_install.py"):
+        assert required in text
+
+
 def test_workflow_is_valid_yaml():
-    yaml = pytest.importorskip("yaml")
+    import yaml
     with open(WORKFLOW, encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
-    assert set(data["jobs"]) == {"lint", "test", "examples", "package", "docker"}
+    assert set(data["jobs"]) == {"lint", "test", "examples", "package", "docker", "macos", "docs"}
     for name, job in data["jobs"].items():
-        assert job["runs-on"] == "ubuntu-latest" and job["steps"], name
+        assert job["runs-on"] == ("macos-latest" if name == "macos" else "ubuntu-latest") and job["steps"], name
         for step in job["steps"]:
             assert "uses" in step or "run" in step, (name, step)
 
@@ -127,7 +134,7 @@ def test_every_example_step_with_text_outputs_has_a_reference_entry():
     module = _compare_module()
     with open(os.path.join(REPO, "example_data", "run_all_examples.sh"), encoding="utf-8") as handle:
         steps = re.findall(r"^run_cmd (\S+) ", handle.read(), re.M)
-    assert len(steps) == 23
+    assert len(steps) == 24 and "m15_integrated" in steps
     figures_only = {"m09", "m11", "m13", "m16"} | {s for s in steps if s.startswith(("m09", "m11", "m13", "m16"))}
     assert set(module.REFERENCE_MAP) | figures_only >= set(steps)
     for target in module.REFERENCE_MAP.values():

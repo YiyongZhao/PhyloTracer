@@ -40,7 +40,8 @@ def seen(monkeypatch):
     def stub(families, labelled=False, blocks=None, **kw):
         rec.update(families=families, blocks=blocks)
         names = [n for n, _, _ in he.hypothesis_list(labelled)]
-        return {"names": names, "cll": {n: 0.0 for n in names},
+        return {"diagnostics": {n: (1, 0, 20) for n in names}, "tied_resamples": 0,
+                "names": names, "cll": {n: 0.0 for n in names},
                 "params": {n: [1.0] * he.NPAR[he.base_of(n)] for n in names},
                 "support": {n: 1.0 / len(names) for n in names}, "confidence_set": names,
                 "call": "undetermined", "n_families": len(families),

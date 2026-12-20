@@ -96,9 +96,33 @@ KNOWN = {**{(c, "gf_order"): "WD1-01" for c in _GF_ORDER},
          **{(c, "sptree_child_order"): "WD1-03" for c in _SPTREE_ORDER}}
 # WD1-05 (GD_Loss_Tracker imap order) and WD1-04 (Hybrid_Tracer P1/P2 orientation) fixed in 58
 # content-level failures (after removing order, running IDs and labels)
-KNOWN_CONTENT = {("Hybrid_Tracer", "child_order"): "WD1-02",
-                 **{(c, "sptree_child_order"): "WD1-03" for c in ("GD_Detector_relaxed", "GD_Detector_strict",
-                                                                   "GD_Detector_ils")}}
+KNOWN_CONTENT = {("Hybrid_Tracer", "child_order"): "WD1-02"}
+
+
+def biological_content(folder):
+    """Compare losses by species membership, retaining the identity of the missing side."""
+    import json
+    from pathlib import Path
+    directory = Path(folder) / "out"
+    outputs = text_outputs(str(directory))
+    if (directory/"gd_lineages.json").exists():
+        mappings = json.loads((directory/"gd_lineages.json").read_text())
+        for filename, text in list(outputs.items()):
+            if not filename.startswith("gd_result_"):
+                continue
+            header, *data = text.splitlines()
+            fields = header.split("\t")
+            columns = [i for i, col in enumerate(fields) if col in ("gd_type", "gd_type_ils_checked")]
+            converted = []
+            for line in data:
+                row = line.split("\t")
+                for col in columns:
+                    if row[col] in ("AXBB", "AABX"):
+                        sides = mappings[row[fields.index("level")]]
+                        row[col] = "single:" + "|".join(sides["A" if row[col] == "AXBB" else "B"])
+                converted.append("\t".join(row))
+            outputs[filename] = "\n".join([header] + converted)
+    return normalise_content(outputs)
 
 
 def _params():
@@ -167,8 +191,7 @@ def test_content_does_not_depend_on_input_order(case, variant, tmp_path_factory)
     args = build_case(str(work), CASES[case], variant)
     proc = run_cli(work, [*args, "--output_dir", "out"])
     assert proc.returncode == 0, proc.stderr[-2000:]
-    a = normalise_content(text_outputs(f"{base_dir}/out"))
-    b = normalise_content(text_outputs(f"{work}/out"))
+    a, b = biological_content(base_dir), biological_content(work)
     different = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
     detail = "; ".join(f"{n}: -{sorted(set(a.get(n, [])) - set(b.get(n, [])))[:1]} "
                        f"+{sorted(set(b.get(n, [])) - set(a.get(n, [])))[:1]}" for n in different[:3])

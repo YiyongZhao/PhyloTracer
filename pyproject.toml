@@ -48,6 +48,8 @@ viz = [
 dev = [
     "pytest",
     "pytest-cov",
+    "PyYAML",
+    "pytest-xdist>=3.6",
     "ruff",
 ]
 

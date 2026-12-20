@@ -130,6 +130,7 @@ def test_one_failing_tree_is_skipped_and_its_partial_outputs_removed(tmp_path, m
     monkeypatch.setattr(mono, "prune_nested_genes", flaky)
     # an unexpected error gives exit code 1 unless the user accepts such skips
     assert _mono(monkeypatch, tmp_path) == 1
+    (tmp_path / "out").rename(tmp_path / "strict_run")
     assert _mono(monkeypatch, tmp_path, "--skip_trees_with_errors") == 0
     rows = skipped_rows(tmp_path / "out" / "skipped_trees.tsv")
     assert [r["tree_id"] for r in rows] == ["GF2"] and "boom" in rows[0]["reason"]
