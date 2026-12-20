@@ -37,9 +37,6 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
-# Local tooling
-.claude/
-
 # Python runtime caches
 __pycache__/
 *.pyc
