@@ -142,7 +142,7 @@ C_1	C
 O_1	O
 ```
 
-**3. Check the two levels of the tree.** These short examples illustrate names and topology. Use the bundled data for the executable commands.
+**3. Match the two trees.** Gene-tree tips must match the gene IDs in the first column of the map. Species-tree tips must match the species names in the second column.
 
 Gene tree · `trees/OG001.nwk`
 
@@ -156,18 +156,20 @@ Rooted species tree · `sptree.nwk`
 (O,(C,(A,B)));
 ```
 
-Map a gene-tree node to the most recent common ancestor (MRCA) of its descendant species. The orange dots below show that mapping for one candidate duplication. The branch lengths in the diagram are schematic.
-
 **Follow one duplication through the analyses**
 
-![The duplication at support 96 in OG001 maps to the A and B ancestor. Both daughter clades contain genes of both species.](docs/figures/gene-tree-mapping.svg)
+Why does `OG001` yield two gene pairs but only one duplication? Follow the grey lines from the six genes in panel **a** to the four species in panel **b**.
 
-The internal numbers in the gene tree are branch supports. For the split labelled 96, both daughter clades contain A and B. At the split labelled 99, one side contains C and the other contains A and B. Only the first split has species overlap.
+![The gene tree has two daughter clades at support 96. Both contain A and B. Grey lines connect each gene to its species. Orange dots mark this duplication and its mapped ancestor on the species tree.](docs/figures/gene-tree-mapping.svg)
 
-- **Duplication detection** counts one event at the A–B ancestor. The pairs `A_1/A_2` and `B_1/B_2` describe that same event.
-- **Loss tracking** gives A and B the terminal state `2_2`. C diverged before the mapped event and falls outside its descendant set. A single C gene gives no evidence of loss at this event.
-- **Orthology** can retain `A_1` with `B_1` and `A_2` with `B_2` in separate groups. The split alone cannot tell which copy to prefer for a species-tree analysis.
-- **Hybridization screening** requires additional evidence. This event supplies just two focal species and cannot yield a three-species HyDe test.
+**a · Find the duplication.** The numbers are branch supports. At 96, both daughter clades contain A and B. At 99, one daughter contains only C and the other contains A and B. Only the split at 96 has species in common between daughters.
+
+**b · Place it on the species tree.** Map the duplication to the most recent common ancestor (MRCA) of A and B. The two orange dots mark the same event on the two trees. Branch lengths are schematic.
+
+- **GD_Detector** reports `A_1/A_2` and `B_1/B_2`. Both rows carry `tree_ID = OG001` and `gd_id = 1` when this family is run alone. Count the event once.
+- **GD_Loss_Tracker** assigns `2_2` to both A and B because each retains both daughter lineages. C diverged before the duplication, so its single gene does not imply a loss.
+- **Ortho_Retriever** groups `A_1` with `B_1` and `A_2` with `B_2`. The within-species pairs above connect different copies.
+- **Hybrid_Tracer** needs at least three focal species for a HyDe test. This duplication spans only A and B.
 
 **4. Match any extra files by ID.** Each line below illustrates one record in a separate file.
 
@@ -1027,11 +1029,11 @@ Benjamini-Hochberg correction covers all tests of the run, including every node,
 
 **Peanut example · Which of the three species is the candidate hybrid?**
 
-Use the five bundled gene families to test cultivated peanut and two wild relatives. Choose *Medicago truncatula* (`MED`) as the outgroup.
+Use the five bundled gene families to test cultivated peanut and two wild relatives. The orange dot marks the selected ancestor. The reference tree shows only the four species used here, with schematic branch lengths.
 
-![The common ancestor of ard and ari includes all three Arachis species. MED lies outside the focal clade.](docs/figures/peanut-hyde.svg)
+![The common ancestor of Arachis duranensis and Arachis ipaensis also includes cultivated peanut, Arachis hypogaea. Medicago truncatula is the outgroup.](docs/figures/peanut-hyde.svg)
 
-`--mrca_node ard,ari` selects the common ancestor of the two wild relatives. Its clade includes all three *Arachis* species. The program tests each in turn as the hybrid, with no parents fixed in advance.
+Use `--mrca_node ard,ari` to select the common ancestor of *A. duranensis* (`ard`) and *A. ipaensis* (`ari`). This includes *A. hypogaea* (`arh`). Each species takes a turn as the candidate hybrid. The outgroup is *Medicago truncatula* (`MED`).
 
 ```bash
 ex=example_data/15_Hybrid_Tracer
@@ -1055,7 +1057,7 @@ Outgroup   P1    Hybrid   P2    Zscore   Pvalue    Gamma
 MED        ard   arh      ari   2.2211   0.01317   0.16505
 ```
 
-**Interpretation.** The retained row identifies cultivated peanut (*Arachis hypogaea*, `arh`) as the candidate hybrid. Its possible parental relatives are *A. duranensis* (`ard`, P1) and *A. ipaensis* (`ari`, P2). The estimate γ ≈ 0.165 applies to these five families and this parental order. It cannot establish exact historical parents or a genome-wide ancestry fraction.
+**Interpretation.** The retained row identifies cultivated peanut as the candidate hybrid, with *A. duranensis* and *A. ipaensis* as possible parental relatives. The estimate γ ≈ 0.165 applies to these five families and this parental order. It cannot establish exact historical parents or a genome-wide ancestry fraction.
 
 **Check** · In `demo/15/hyde_summary.txt`, the peanut node (`S13` in this tree) has 272 duplication events, three tests and one retained signal. Those events come from five families and can share sequences. Use `hyde_out.txt` to see all three tests.
 

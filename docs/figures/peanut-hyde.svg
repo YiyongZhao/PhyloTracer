@@ -1,39 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 321" width="920" height="321" role="img" aria-labelledby="t d">
-  <title id="t">Selecting the peanut clade with --mrca_node ard,ari</title>
-  <desc id="d">The reference tree is pruned to the four species in the example. Arachis duranensis and A. ipaensis identify the node that also contains cultivated peanut. Medicago truncatula is the outgroup. Branch lengths are schematic.</desc>
-  <rect width="920" height="321" rx="14" fill="#f6f9fb"/>
-  <rect x="110" y="111" width="784" height="156" rx="12" fill="#e0f3ef"/>
-  <g font-family="Arial, Helvetica, sans-serif" fill="#15324b">
-    <g font-size="17" fill="#456179" font-weight="600">
-      <text x="28" y="36">Reference tree</text>
-      <text x="335" y="36">Code</text>
-      <text x="432" y="36">Species</text>
-      <text x="706" y="36">Sample</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 254" width="800" height="254" role="img" aria-labelledby="title desc">
+  <title id="title">Peanut clade selected for hybridization screening</title>
+  <desc id="desc">The orange marker identifies the common ancestor of Arachis duranensis and Arachis ipaensis. Its descendants include cultivated peanut, Arachis hypogaea. Medicago truncatula is the outgroup. The reference tree is pruned to these four species. Branch lengths are schematic.</desc>
+  <rect width="800" height="254" fill="#fff"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#172329">
+    <g id="reference-tree">
+      <path d="M322 158 L234 158 L234 218 L322 218" fill="none" stroke="#005F9C" stroke-width="3"/>
+      <path d="M322 98 L151 98 L151 188.0 L234 188.0" fill="none" stroke="#005F9C" stroke-width="3"/>
+      <path d="M322 38 L61 38 L61 143.0 L151 143.0" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M22 90.5 L61 90.5" fill="none" stroke="#172329" stroke-width="2.6"/>
     </g>
-    <path d="M28 49H891" stroke="#ccdae1" stroke-width="1.4"/>
-    <path d="M29 129H65 M65 129V80H309 M65 129V178H147" fill="none" stroke="#456179" stroke-width="3"/>
-    <path d="M147 178V139H309 M147 178V217H229 M229 217V191H309 M229 217V243H309" fill="none" stroke="#007467" stroke-width="3"/>
-    <circle cx="147" cy="178" r="8" fill="#b1480a" stroke="#fff" stroke-width="2"/>
-    <g font-size="21" font-weight="700" fill="#007467">
-      <text x="335" y="87" fill="#456179">MED</text>
-      <text x="335" y="146">ard</text>
-      <text x="335" y="198">ari</text>
-      <text x="335" y="250">arh</text>
+    <g id="focal-node">
+      <path d="M85 192 L85 183 L151 143.0" fill="none" stroke="#44545B" stroke-width="1.5"/>
+      <circle cx="151" cy="143.0" r="8.5" fill="#D25812" stroke="#fff" stroke-width="2"/>
+      <text x="85" y="213" font-size="18.5" text-anchor="middle">Selected</text>
+      <text x="85" y="234" font-size="18.5" text-anchor="middle">ancestor</text>
     </g>
-    <g font-size="21" font-style="italic">
-      <text x="432" y="87">Medicago truncatula</text>
-      <text x="432" y="146">Arachis duranensis</text>
-      <text x="432" y="198">Arachis ipaensis</text>
-      <text x="432" y="250">Arachis hypogaea</text>
+    <g id="species-and-sampling">
+      <text x="338" y="45.5" font-size="22" font-style="italic">Medicago truncatula</text>
+      <text x="599" y="45" font-size="20">Outgroup</text>
+      <text x="338" y="105.5" font-size="22" font-style="italic">Arachis duranensis</text>
+      <text x="599" y="105" font-size="20">Wild relative</text>
+      <text x="338" y="165.5" font-size="22" font-style="italic">Arachis ipaensis</text>
+      <text x="599" y="165" font-size="20">Wild relative</text>
+      <text x="338" y="225.5" font-size="22" font-style="italic">Arachis hypogaea</text>
+      <text x="599" y="225" font-size="20">Cultivated peanut</text>
     </g>
-    <g font-size="18">
-      <text x="706" y="87">Outgroup</text>
-      <text x="706" y="146">Wild relative</text>
-      <text x="706" y="198">Wild relative</text>
-      <text x="706" y="250" font-weight="600">Cultivated peanut</text>
-    </g>
-    <circle cx="36" cy="294" r="7" fill="#b1480a"/>
-    <text x="53" y="300" fill="#15324b" font-size="17">Selected ancestor</text>
-    <text x="891" y="300" text-anchor="end" font-size="17" fill="#456179">Four species shown · Branch lengths schematic</text>
   </g>
 </svg>

@@ -1,39 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="407" viewBox="0 0 920 407" role="img" aria-labelledby="t d">
-<title id="t">One duplication, two gene pairs</title><desc id="d">OG001 contains two daughter clades, each with genes from A and B. Their species union maps the duplication to the common ancestor of A and B. C and O diverged earlier.</desc>
-<rect width="920" height="407" rx="14" fill="#f6f9fb"/>
-<g font-family="Arial, Helvetica, sans-serif">
-<text x="32" y="40" font-size="25" text-anchor="start" font-weight="700" fill="#15324b">Gene tree</text>
-<text x="163" y="40" font-size="17" text-anchor="start" font-weight="400" fill="#456179">OG001</text>
-<text x="495" y="40" font-size="25" text-anchor="start" font-weight="700" fill="#15324b">Species tree</text>
-<path d="M460 24V342" stroke="#ccdae1" fill="none" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="336" y="97" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">O_1</text>
-<text x="336" y="139" font-size="20" text-anchor="start" font-weight="600" fill="#15324b">C_1</text>
-<text x="336" y="181" font-size="20" text-anchor="start" font-weight="600" fill="#007467">A_1</text>
-<text x="336" y="223" font-size="20" text-anchor="start" font-weight="600" fill="#007467">B_1</text>
-<text x="336" y="265" font-size="20" text-anchor="start" font-weight="600" fill="#335aa3">A_2</text>
-<text x="336" y="307" font-size="20" text-anchor="start" font-weight="600" fill="#335aa3">B_2</text>
-<path d="M41 139.75H70 M70 139.75V91H322 M70 139.75V185.5H129 M129 185.5V133H322 M129 185.5V238H202" stroke="#456179" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
-<path d="M202 238V196H261 M261 196V175H322 M261 196V217H322" stroke="#007467" fill="none" stroke-width="3.2" stroke-linejoin="round"/>
-<path d="M202 238V280H261 M261 280V259H322 M261 280V301H322" stroke="#335aa3" fill="none" stroke-width="3.2" stroke-linejoin="round"/>
-<circle cx="202" cy="238" r="8" fill="#b1480a" stroke="#fff" stroke-width="2"/>
-<text x="100" y="176" font-size="16" text-anchor="start" font-weight="400" fill="#456179">99</text>
-<text x="163" y="229" font-size="16" text-anchor="start" font-weight="400" fill="#456179">96</text>
-<text x="229" y="187" font-size="16" text-anchor="start" font-weight="400" fill="#456179">98</text>
-<text x="229" y="271" font-size="16" text-anchor="start" font-weight="400" fill="#456179">94</text>
-<text x="40" y="330" font-size="18" text-anchor="start" font-weight="600" fill="#b1480a">Duplication at support 96</text>
-<path d="M495 148.75H532 M532 148.75V91H812 M532 148.75V206.5H611 M611 206.5V154H812 M611 206.5V259H705 M705 259V217H812 M705 259V301H812" stroke="#456179" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
-<circle cx="705" cy="259" r="8" fill="#b1480a" stroke="#fff" stroke-width="2"/>
-<text x="826" y="97" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">O</text>
-<text x="826" y="160" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">C</text>
-<text x="826" y="223" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">A</text>
-<text x="826" y="307" font-size="21" text-anchor="start" font-weight="600" fill="#15324b">B</text>
-<text x="495" y="330" font-size="18" text-anchor="start" font-weight="600" fill="#b1480a">Mapped to the A–B ancestor</text>
-<path d="M32 351H888" stroke="#ccdae1" fill="none" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="32" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#007467">Daughter 1</text>
-<text x="145" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A_1, B_1</text>
-<text x="317" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#335aa3">Daughter 2</text>
-<text x="430" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A_2, B_2</text>
-<text x="604" y="385" font-size="18" text-anchor="start" font-weight="700" fill="#15324b">Shared species</text>
-<text x="763" y="385" font-size="18" text-anchor="start" font-weight="400" fill="#15324b">A and B</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 362" width="800" height="362" role="img" aria-labelledby="title desc">
+  <title id="title">Mapping a gene duplication in OG001 to the species tree</title>
+  <desc id="desc">The left tree shows the supports of gene-family splits. At support 96 the two daughters both contain A and B. Thin lines link genes to their species. Orange points identify the duplication and the common ancestor of A and B, respectively. Branch lengths are schematic.</desc>
+  <rect width="800" height="362" fill="#fff"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#172329">
+    <g id="panel-labels">
+      <text x="18" y="35" font-size="25.37" font-weight="700">a</text>
+      <text x="48" y="35" font-size="21" font-weight="700">Gene tree (OG001)</text>
+      <text x="469" y="35" font-size="25.37" font-weight="700">b</text>
+      <text x="499" y="35" font-size="21" font-weight="700">Species tree</text>
+    </g>
+    <g id="gene-to-species-map">
+      <path d="M339 75 C388 75 420 75 468 75" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+      <path d="M339 125 C388 125 420 125 468 125" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+      <path d="M339 175 C388 175 420 200 468 200" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+      <path d="M339 225 C388 225 420 300 468 300" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+      <path d="M339 275 C388 275 420 200 468 200" fill="none" stroke="#FFFFFF" stroke-width="7"/>
+      <path d="M339 275 C388 275 420 200 468 200" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+      <path d="M339 325 C388 325 420 300 468 300" fill="none" stroke="#9CAEB7" stroke-width="1.8"/>
+    </g>
+    <g id="gene-tree">
+      <path d="M284 175 L221 175 L221 225 L284 225" fill="none" stroke="#005F9C" stroke-width="3"/>
+      <path d="M284 275 L221 275 L221 325 L284 325" fill="none" stroke="#008F70" stroke-width="3"/>
+      <path d="M221 200.0 L155 200.0 L155 250" fill="none" stroke="#005F9C" stroke-width="3"/>
+      <path d="M155 250 L155 300.0 L221 300.0" fill="none" stroke="#008F70" stroke-width="3"/>
+      <path d="M284 125 L95 125 L95 250 L155 250" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M284 75 L42 75 L42 187.5 L95 187.5" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M17 131.25 L42 131.25" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <text x="294" y="82" font-size="20">O_1</text>
+      <text x="294" y="132" font-size="20">C_1</text>
+      <text x="294" y="182" font-size="20">A_1</text>
+      <text x="294" y="232" font-size="20">B_1</text>
+      <text x="294" y="282" font-size="20">A_2</text>
+      <text x="294" y="332" font-size="20">B_2</text>
+      <text x="70" y="178" font-size="17.6" text-anchor="middle">99</text>
+      <text x="124" y="240" font-size="17.6" text-anchor="middle">96</text>
+      <text x="188" y="190" font-size="17.6" text-anchor="middle">98</text>
+      <text x="188" y="290" font-size="17.6" text-anchor="middle">94</text>
+    </g>
+    <g id="reference-tree">
+      <path d="M504 200 L627 200 L627 300 L504 300" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M504 125 L700 125 L700 250.0 L627 250.0" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M504 75 L758 75 L758 187.5 L700 187.5" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <path d="M758 131.25 L783 131.25" fill="none" stroke="#172329" stroke-width="2.6"/>
+      <text x="486" y="82" font-size="20" text-anchor="middle">O</text>
+      <text x="486" y="132" font-size="20" text-anchor="middle">C</text>
+      <text x="486" y="207" font-size="20" text-anchor="middle">A</text>
+      <text x="486" y="307" font-size="20" text-anchor="middle">B</text>
+    </g>
+    <g id="mapped-nodes">
+      <path d="M155 250 L87 300 L87 311" fill="none" stroke="#44545B" stroke-width="1.5"/>
+      <path d="M627 250 L707 300 L707 311" fill="none" stroke="#44545B" stroke-width="1.5"/>
+      <circle cx="155" cy="250" r="8.5" fill="#D25812" stroke="#fff" stroke-width="2"/>
+      <circle cx="627" cy="250" r="8.5" fill="#D25812" stroke="#fff" stroke-width="2"/>
+      <text x="87" y="334" font-size="18.5" text-anchor="middle">Duplication</text>
+      <text x="707" y="334" font-size="18.5" text-anchor="middle">A–B ancestor</text>
+    </g>
+  </g>
 </svg>
