@@ -1,6 +1,6 @@
 # Example Data
 
-This directory contains runnable example inputs for the PhyloTracer modules.
+This directory contains runnable inputs and expected results for the 18 commands. The full suite runs 24 steps, including the five-family integrated example. Its tiny sample illustrates untestable directions and insufficient origin evidence.
 Keep the whole example directory together. Several numbered examples share inputs.
 For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
@@ -13,7 +13,18 @@ bash example_data/run_all_examples.sh
 ```
 
 The script writes timestamped outputs under `example_data/_example_runs/`. Those
-runtime outputs are local artifacts and are excluded from version control.
+runtime outputs are local artifacts and are excluded from version control. Each step uses a fresh folder and writes its logs under `logs/<step>/`. Use `python example_data/compare_example_outputs.py RUN_DIR` to compare your run with the supplied reference tables. The unified HyDe matrix is stored as compressed CSV and checked after decompression.
+
+**Download only the integrated example**
+
+```bash
+git clone --filter=blob:none --sparse --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+cd PhyloTracer
+git sparse-checkout set phylotracer example_data/15_Hybrid_Tracer
+python -m pip install ".[viz]"
+```
+
+Run the integrated example in the main README. Use `git sparse-checkout disable` before running the full suite. To rerun an individual command, choose a fresh output folder with `--output_dir`.
 
 ## Running Individual Examples
 
@@ -38,7 +49,7 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --mode 1 \
   --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
   --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
-  --output_dir example_data/02_Tree_Comparator
+  --output_dir demo/02-mode1
 ```
 
 ```bash
@@ -47,7 +58,7 @@ python -m phylotracer.Phylo_Tracer Tree_Comparator \
   --input_GF_list example_data/02_Tree_Comparator/GF_ID2path.imap \
   --input_imap example_data/02_Tree_Comparator/gene2sps.imap \
   --input_sps_tree example_data/02_Tree_Comparator/sptree.nwk \
-  --output_dir example_data/02_Tree_Comparator
+  --output_dir demo/02-mode2
 ```
 
 The gene trees are the rooted trees of example 01 (`01_Phylo_Rooter/rooted_trees`): `species_rf`

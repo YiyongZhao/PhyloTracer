@@ -9,7 +9,15 @@ tables or Newick trees can run without it.
 Get the source
 --------------
 
-Download the source ZIP for your version from the
+For the development workflow, clone the main branch and record the exact revision.
+
+.. code-block:: bash
+
+   git clone --depth 1 --branch main https://github.com/YiyongZhao/PhyloTracer.git
+   cd PhyloTracer
+   git rev-parse HEAD
+
+For a stable analysis download the source ZIP for your version from the
 `release archive <https://github.com/YiyongZhao/PhyloTracer/releases>`__.
 Extract the complete archive and open a terminal in its root directory.
 You should see ``pyproject.toml`` and ``example_data/``. The examples

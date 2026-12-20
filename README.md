@@ -46,11 +46,14 @@ Keep the original multi-copy families for duplication and hybridization analyses
 
 ## Installation
 
+**Choose the version.** The [stable v1.1.1 release](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.1) includes a matching manual and example archive. This page documents the development version. For a reproducible analysis, save the commit printed by the installation commands together with the run record.
+
 Use the complete source tree to keep the software and examples together. The `main` branch includes the exploratory `Hybrid_Tracer --integrated` workflow. Run these commands in Bash on Linux or macOS. If you already extracted the source archive, open its top-level directory and start at `conda create`.
 
 ```bash
 git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
+git rev-parse HEAD
 conda create -n phylotracer python=3.12 -y
 conda activate phylotracer
 python -m pip install ".[viz]"
@@ -190,7 +193,7 @@ Why does `OG001` yield two gene pairs but only one duplication? Follow the grey 
 
 ## Shared command options
 
-- `--output_dir DIR` writes files directly into DIR. Without it, each command uses its own default folder under the current directory.
+- `--output_dir DIR` writes files directly into DIR. Without it, each command uses its own default folder under the current directory. Use a new or empty directory for every run. A nonempty folder, an output symlink or an existing destination PDF is refused. Send shell logs to a separate path such as `demo/01.log`.
 - `--threads N` sets the worker count where supported. The default is 1. Keep related families together in a rooting run so that the model sees the same training data.
 - `--skip_trees_with_unmapped_genes` excludes the entire affected tree in commands that read a family list and gene map. Without it, unmapped genes stop the run before analysis.
 - Give `--skip_trees_with_errors` only if you intend to accept unexpected per-tree errors with exit code 0. Review every error before using partial results. The option exists for the commands `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `Tree_Comparator`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`.
@@ -821,6 +824,8 @@ PhyloTracer GD_Detector \
 
 ---
 
+**Compare the same split across runs.** In `gd_lineages.json` each node lists the species on sides A and B. AXBB places the single-copy lineage on A and AABX on B. Rotating a species-tree node can switch these codes. Match the two species sets and the single-copy lineage before comparing runs.
+
 ### GD_Visualizer
 
 **11 · How are duplication types distributed across the reference tree?**
@@ -1013,7 +1018,11 @@ This five-family example illustrates the output. It has too few families to infe
 
 **Sequence evidence.** Use duplications mapped exactly to the selected node, without the whole-tree count and asymmetry screen. Each trio must occur in one recursively resolved single-copy subtree. In `((A,B1),(B2,C))`, neither daughter contains all three species. This event provides no complete HyDe quartet. Nested events contributing the same three genes are counted once, at the deepest usable duplication. The same outgroup gene can serve multiple daughter sets within a family. Whole families or linked units are assigned to groups, largest first, to balance total complete quartet sites across trios. A fixed seed resolves equal sizes.
 
-**Replication across groups.** For each ordered hypothesis, set r to a strict majority of the K planned groups. Sort the one-sided HyDe P values and calculate `P_rep = min(1, (K − r + 1) × P_(r))`, a Bonferroni partial conjunction test. A missing group, invalid estimate or nonpositive Z contributes P = 1. If fewer than r groups have valid estimates, the result is untestable. Holm adjustment includes all planned directions across all trios in the run. The screening threshold is 0.05. HyDe may round a very small P value to zero. Inspect the corresponding Z-score. Median γ and its interquartile range describe valid estimates in fixed alphabetical parent order. The count of groups with nominal P < 0.05 is descriptive. This procedure assumes valid within-group tests. Linkage, shared selection of duplications and systematic copy loss can still affect the results.
+**Replication across groups.** For each ordered hypothesis, set r to a strict majority of the K planned groups. Sort the one-sided HyDe P values and calculate `P_rep = min(1, (K − r + 1) × P_(r))`, a Bonferroni partial conjunction test. A missing group, invalid estimate or nonpositive Z contributes P = 1. If fewer than r groups have valid estimates, the result is untestable. Holm adjustment includes all planned directions across all trios in the run. The screening threshold is 0.05. For a valid positive Z with a rounded zero in `Pvalue`, `P_tail` recovers the one-sided normal tail with erfc for use in the group test. The raw column is retained. Invalid estimates have a blank tail probability. Median γ and its interquartile range describe valid estimates in fixed alphabetical parent order. The count of groups with nominal P < 0.05 is descriptive. This procedure assumes valid within-group tests. Linkage, shared selection of duplications and systematic copy loss can still affect the results.
+
+**Outgroup copies and filtering.** Among copies within 10⁻¹² of the shortest tree distance, prefer the most A, C, G and T bases in the alignment. Resolve any remaining tie by the original gene ID. This rule applies to both modes. Inspect the log for ties and `gd_filters.json` for candidate and accepted duplication counts plus the first reason for each exclusion. A single shared species or deeply nested overlap can fail the default screen. Zero eligible duplications leave the question unresolved.
+
+**Workload.** Three lineages with a, b and c species give a × b × c trios. With K groups each trio needs up to 3K HyDe tests and 33 model fits. Family extraction and concatenation run in batches. All trios share the family partition and Holm correction. Memory still grows with retained fragments and combinations.
 
 **Origin evidence.** For each H, Hybrid_Event uses all qualifying original families, including those without a usable HyDe quartet. It requires two or more H copies and at least one copy of each relative and outgroup, with at most four copies per species. Below 20 resampling units it reports `insufficient_data`. Otherwise it compares the 11 origin hypotheses described under Hybrid_Event. Compare support within a direction only. Different H choices may use different families.
 
@@ -1022,6 +1031,7 @@ This five-family example illustrates the output. It has too few families to infe
 | File | Contents |
 |---|---|
 | `hyde/hyde_group_results.tsv`, `hyde/hyde_combined.tsv` | Sites, status and raw statistics per group, then summary estimates and corrected P values |
+| `event/fit_diagnostics.tsv` | Converged and failed starts, total iterations and tied resamples per direction |
 | `event/family_support.tsv`, `event/origin_models.tsv` | Family eligibility, quintet counts, model fits and resampling support |
 | `details/family_groups.tsv`, `details/gd_assignments.tsv` | Group assignments, quartet genes, complete sites and exclusions |
 | `details/lineage_coverage.tsv` | Sampled, testable and signal-bearing species per lineage |
@@ -1208,7 +1218,7 @@ In the example `F00008` contributes six quintets and `F00019` contributes one. E
 - `autopolyploid` · The duplication occurs on the focal lineage after divergence.
 - `no_hybrid_specific_event` · A shared older duplication history explains the copies.
 
-**4 · Decide how specific a call the data support.** Resample families or supplied blocks with replacement. Keep the fitted parameters fixed and recompute the score from the resampled contributions. Support is the fraction of replicates in which a hypothesis wins. Sort by support, then by fitted score and name to resolve ties. Accumulate hypotheses until their support reaches at least 95%. A single represented class determines the call. Multiple classes yield `undetermined`.
+**4 · Decide how specific a call the data support.** Resample families or supplied blocks with replacement. Keep the fitted parameters fixed and recompute the score from the resampled contributions. Each replicate contributes one vote, divided equally among tied best scores. Sort by support and then fitted score. Retain all tied hypotheses at the 95% cumulative support boundary. A single represented class determines the call. Multiple classes yield `undetermined`.
 
 For example, supports 0.72 and 0.25 reach 0.97 together. If the first hypothesis is an allopolyploid model and the second is a shared older duplication, the call remains unresolved even though one model wins most replicates. These frequencies describe stability under resampling. They are not posterior probabilities.
 
@@ -1227,7 +1237,7 @@ PhyloTracer Hybrid_Event \
 
 **Read the output**
 
-Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`. The program warns that calls based on fewer than 20 resampling units are unreliable. Compare model fits in `hybrid_event_hypotheses.tsv`. For each family, `hybrid_event_families.tsv` gives its status, quintet count and resampling unit.
+Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`. The program warns that calls based on fewer than 20 resampling units are unreliable. Compare model fits in `hybrid_event_hypotheses.tsv` and check `hybrid_event_fits.tsv` for failed starts, iteration totals and the number of resamples with ties. Only converged finite fits compete. A model with no successful start stops the comparison. For each family, `hybrid_event_families.tsv` gives its status, quintet count and resampling unit.
 
 **Check** · The example uses 200 families, 200 resampling units and 500 resamples. The `allo` hypothesis wins 495 of 500 resamples (support 0.990). It alone reaches the 95% threshold, giving `allopolyploid_P1xP2`. E supplies the outgroup gene in the quintet. O orients the input trees. The analysis assumes that you supplied H and both proposed parents.
 
@@ -1413,7 +1423,7 @@ head -n 6 demo/01/skipped_trees.tsv
 
 ## Reporting a reproducible analysis
 
-Record the version, the reference tree and rooting rule, the number of input and retained families, thresholds changed from their defaults, and the unit counted in each result. For a hybridization analysis also report taxon order, the outgroup and any shared families or resampling blocks. Keep the original inputs, command log, run record and skip report together.
+Keep the source fingerprint (`source_sha256`) and Git revision when available in `run_info.json`. Record the version, the reference tree and rooting rule, the number of input and retained families, thresholds changed from their defaults, and the unit counted in each result. For a hybridization analysis also report taxon order, the outgroup and any shared families or resampling blocks. Keep the original inputs, command log, run record and skip report together.
 
 **Support** · Report reproducible issues in YiyongZhao/PhyloTracer on GitHub. Include the command, `PhyloTracer --version`, operating system and a minimal example. Remove private paths and unpublished identifiers from shared logs.
 

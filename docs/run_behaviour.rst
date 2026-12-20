@@ -107,15 +107,14 @@ Run record
 Every run that passes the input checks writes ``run_info.json`` into its output
 directory (``<PDF>.run_info.json`` when ``GD_Visualizer`` or ``GD_Loss_Visualizer`` is run
 with the deprecated ``--output PDF``):
-PhyloTracer version, git commit of the source tree if it is a git checkout, the
+PhyloTracer version, source fingerprint, Git revision when recorded at build time or available locally, the
 full command line, working and output directory, start and end time, status and
 exit code, number of listed and skipped trees (also per category), Python version, platform,
 versions of the installed dependencies, and the SHA-256 of every input file,
-including every file named in a gene-tree or alignment list. A second run into
-the same output directory replaces the file.
-A run that stops at the input checks (exit code 2) writes no ``run_info.json``; a file from an
-earlier run in the same directory is then left as it is and describes that earlier run, not the
-refused one.
+including every file named in a gene-tree or alignment list. Choose a new or empty
+folder for each run. A nonempty target or an output symlink is refused with
+exit code 2. A previous run record remains unchanged. Keep redirected shell
+logs outside the output directory.
 
 Several processes
 -----------------
@@ -126,8 +125,11 @@ Several processes
 ``--threads N`` (default 1). Each gene tree (Hybrid_Event: each model fit) is processed
 independently and results are collected in input order, so all output files are
 byte-identical for any ``N``.
-``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The other
-commands run in one process.
+``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The
+integrated Hybrid_Tracer workflow also accepts ``--threads N`` for family
+extraction, grouped tests and model fits. All batches use the same family
+assignment and a single correction over planned directions. The other commands
+run in one process.
 
 Output directory
 ----------------
@@ -140,8 +142,7 @@ Row order
 ---------
 
 Text outputs do not depend on ``PYTHONHASHSEED`` or ``--threads``: the same input
-gives the same bytes. They do depend on the order of the input, and the content is
-the same after sorting:
+gives the same bytes. They do depend on the order of the input, and some labels also depend on child order. Match biological identities before comparing results.
 
 - rows and running numbers (GD IDs of GD_Detector and GD_Loss_Tracker, Ortho_Retriever
   T# numbers, Tree_Comparator mode-1 pairs, TreeTopology_Summarizer ID lists) follow the

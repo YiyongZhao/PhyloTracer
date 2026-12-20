@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased · 1.2.0.dev1
+
+- Use a fresh output directory for every run. The CLI rejects existing results
+  and output symlinks. Logs redirected by the shell belong outside that directory.
+- Run records include a source fingerprint and the Git revision when available.
+- Hybrid_Tracer can test three focal lineages using grouped HyDe and conditional
+  origin models with `--integrated`. This exploratory analysis requires matched
+  alignments. Review family coverage before interpreting signal or absence.
+- Equal-distance outgroup copies now follow a deterministic sequence-quality
+  and gene-ID rule. Recheck analyses that include such ties. Group assignments
+  and gamma estimates can change. The group table retains raw P values.
+- Hybrid_Event reports convergence and shared bootstrap wins. An entirely
+  unsuccessful fit blocks the origin call.
+- GD_Detector records the species sets underlying A and B. Hybrid_Tracer
+  reports the number of candidates passing or failing duplication filters.
+- The example suite includes the integrated workflow and a compressed reference
+  for the unified HyDe gene matrix.
+
 ## 1.1.1 - 2026-12-19
 
 - Tree_Comparator now restricts clusters to shared species directly in mode 2 with
@@ -21,9 +39,7 @@ Net change from 1.0.x. Many commands give different (corrected) results and seve
 formats change; read **Changed** before re-running an analysis. The limits found in tests are in
 `docs/limitations.rst`.
 
-Entries that name a review item (Duet R3-.., R4-.., watchdog folder 81) or an internal test folder
-were made after the internal release candidate 1.1.0-rc1, which was not published; in these
-entries "before" can mean the behaviour of 1.1.0-rc1 rather than of 1.0.x.
+The notes include fixes made during pre-release testing. Some affected behaviours were confined to a development build.
 
 ### Upgrade notes
 Changes that alter output values, output file names or default behaviour for users of 1.0.x are
@@ -150,14 +166,13 @@ Behaviour changes users must know:
 - **Hybrid_Event**: the set of hypotheses with cumulative bootstrap support >= 0.95 is called the
   "support set" (it was "95 % confidence set"; the resampling does not refit the branch lengths and
   has no coverage guarantee). Column `in_confidence_set` -> `in_support_set`; call-file line
-  `confidence_set` -> `support_set ... (cumulative support >= 0.95)`. The rule is unchanged (Duet R3-31).
+  `confidence_set` -> `support_set ... (cumulative support >= 0.95)`. The rule is unchanged.
 - **Hybrid_Event**: the `description` column of `hybrid_event_hypotheses.tsv` names the two H
   copies X and Y of the hypotheses allo, ghost1, ghost2, p1stem and p2stem. X is the copy sister to
   P1 in allo, ghost1 and p1stem, and to P2 in ghost2 and p2stem; with `--subgenome_labels`, `[A=X]`
-  means the copy labelled A is X. Reading `[A=X]` always as "A from P1" is wrong for ghost2/p2stem
-  (Duet R3-29).
+  means the copy labelled A is X. Reading `[A=X]` always as "A from P1" is wrong for ghost2/p2stem.
 - **HaploFinder `split_summary.txt`** no longer has the line `subgenome_unknown=`, which was always 0
-  (genes without a call are counted in `skipped_unassigned`) (Duet R3-28).
+  (genes without a call are counted in `skipped_unassigned`).
 
 ### Fixed
 - Phylo_Rooter: a node with one child in the input left an empty leaf in the output.
@@ -189,34 +204,34 @@ Behaviour changes users must know:
 - Mapping files with numeric IDs made every tree fail; output row order depended on
   `PYTHONHASHSEED`; species vouchers could collide with species-tree node names `S<number>` (335 or
   more species).
-- **PhyloTree_CollapseExpand** `--support_value 0` collapses nothing (Duet R4-02). Before, it still
+- **PhyloTree_CollapseExpand** `--support_value 0` collapses nothing. Before, it still
   collapsed internal nodes without a support label in a tree that has supports (unknown support); it
-  now follows the rule of the other support cutoffs (a cutoff of 0 checks nothing, watchdog 81 M1).
+  now follows the rule of the other support cutoffs (a cutoff of 0 checks nothing).
   With a positive cutoff such nodes are still collapsed.
 - **Hybrid_Tracer** skips unrooted gene trees (root with more than two children) and lists them in
   `skipped_trees.tsv` (`unrooted_gene_tree`), like OrthoFilter_LB, OrthoFilter_Mono and GD_Detector.
   Before, such a tree was read with its root wherever the file put it, so its duplications, GD types
   and outgroup genes depended on how the tree was written.
-- **Phylo_Rooter: support of the former root edge (Duet R3-01).** When the input root is removed, the
+- **Phylo_Rooter: support of the former root edge.** When the input root is removed, the
   two root branches become one edge. Its support was `max` of the two root children, which depended on
   their order when one of them had no label (unknown support): `((A,B)95,(C,D));` gave an unknown
   support, `((C,D),(A,B)95);` gave 95. The labelled value is now used in both orders (the same rule
   as the root-edge support elsewhere); with two labels the larger one, with none it stays unknown.
 - **Synteny files with numeric gene IDs (Ortho_Retriever `--input_synteny_blocks`, HaploFinder
-  `--micro_synteny`; Duet R3-03).** A row `101 205 0.9` was read as a WGDI row (column 2 an
+  `--micro_synteny`).** A row `101 205 0.9` was read as a WGDI row (column 2 an
   integer), giving the pair 101-0.9. A row is now read as WGDI only when it has four or more columns
-  with integer columns 2 and 4 (watchdog m3: the first R3-03 rule, column 2 an integer and column 3
+  with integer columns 2 and 4 (the earlier rule, column 2 an integer and column 3
   not a number, read `837463 1 841205 3 1` as the pair 837463-1). Ortho_Retriever warns when a synteny file has pairs but none of its genes is in
   `--input_imap` (directory input: checked when a file is indexed).
-- **Double quotes in two-column files (Duet R3-05).** The input checks keep a double quote as part of
+- **Double quotes in two-column files.** The input checks keep a double quote as part of
   a name, but the commands read the same files with pandas, which stripped `"OG4"` to `OG4` and
   stopped with a parser error on an unbalanced quote after the checks had passed. Both now keep
   quotes as text (`read_and_return_dict`: `quoting=csv.QUOTE_NONE`).
-- **HaploFinder skips unrooted gene trees (Duet R3-10).** A gene tree whose root has three or more
+- **HaploFinder skips unrooted gene trees.** A gene tree whose root has three or more
   children had its root polytomy resolved arbitrarily, which decided the duplication and speciation
   nodes at the root. Such trees are now skipped (`unrooted_gene_tree` in `skipped_trees.tsv`), as in
   OrthoFilter_LB and OrthoFilter_Mono.
-- **HaploFinder: families without the other parent are not scanned for exchange zones (Duet R3-09).**
+- **HaploFinder: families without the other parent are not scanned for exchange zones.**
   Without the other parent in a gene tree, the loss of a species_a-derived copy and an exchange in
   either direction all give speciation (red) pairs on the homeologous projection, i.e. the signal of
   a species_a -> other exchange. In a toy allotetraploid with the other parent removed, HaploFinder
@@ -224,58 +239,58 @@ Behaviour changes users must know:
   With `--parental_sps`, pairs of a gene tree that lacks a parental species are now written and drawn
   but left out of the zone scan (and get no direction); without `--parental_sps` a warning says that
   zones and directions assume both parents in every tree. Example 17 (no `--parental_sps`) is unchanged.
-- **HaploFinder subgenome labels at polytomies (Duet R3-12).** The walk took the speciation /
+- **HaploFinder subgenome labels at polytomies.** The walk took the speciation /
   duplication label of an input polytomy from ete3's arbitrary resolution of it, so `(H_1,A_1,A_2)`
   inside the A clade gave H_1 the label A, B or no call depending on the child order (2 of 6 orders
   right). A node is now a speciation node for the gene when the gene's clade on the input tree shares
   no species with the rest of the node, the same as the species-overlap rule on binary nodes; all
   child orders give A. Binary trees are unchanged.
-- **HaploFinder: shared chromosome suffixes no longer override contrary anchor density (Duet R3-13).**
+- **HaploFinder: shared chromosome suffixes no longer override contrary anchor density.**
   With suffixes such as 1A/1B in both genomes, one speciation pair on 1A x 1A was enough for the
   suffix rule, because every same-suffix chromosome pair with only duplication anchors counted towards
   the 60 % donor coverage; in a toy whose speciation anchors all said donor nA ~ target nB it
   recoloured 200 of 201 pairs. Donors now count only with speciation anchors on their same-suffix
   target, and when another suffix group has at least 1.15 times the same-suffix density (the margin a
   density-based mapping needs) all pairs are `ambiguous` with a warning.
-- **OrthoFilter_LB / OrthoFilter_Mono at polytomies (Duet R3-04).** Both resolved polytomies in the
+- **OrthoFilter_LB / OrthoFilter_Mono at polytomies.** Both resolved polytomies in the
   order of the input file, so the removed genes depended on that order (toy: 2 of 6 orders removed a
-  gene; folder 77: 1 of 100 and 1 of 203 real trees after collapsing supports < 50, none for
+  gene. In a sensitivity check, 1 of 100 and 1 of 203 real trees after collapsing supports < 50, none for
   binary trees). OrthoFilter_LB no longer resolves polytomies: SRBR compares a tip with all other
   children of its parent, and polytomies stay in the written tree. OrthoFilter_Mono resolves them
   after sorting the children by their gene names (reproducible; not more accurate). Binary trees are
   unchanged.
-- **HaploFinder `Homeologous_exchange_direction` names the parents (Duet R3-11).** The values were
+- **HaploFinder `Homeologous_exchange_direction` names the parents.** The values were
   `B_to_A` / `A_to_B` with A = the species_a-derived subgenome, while the A/B letters of
   `<species_b>_subgenome` follow the sorted parental names, so the two columns of one row could use
   A for different parents. The direction is now `<from>_to_<to>` with species_a for its subgenome and,
   for the other one, the second name of `--parental_sps` (when it lists species_a and one other
   species) or `other`: e.g. `ari_to_ard` (was `B_to_A`) and `ard_to_ari` (was `A_to_B`). The header
   comment of `haplofinder_output.tsv` says so (example 17: only this comment line changed).
-- **OrthoFilter_LB: SRBR when the sister sits at the root (Duet R3-02).** The SRBR denominator (the
+- **OrthoFilter_LB: SRBR when the sister sits at the root.** The SRBR denominator (the
   sister's root-to-tip distance) now has a floor of 0.1 x the tree's mean root-to-tip distance. A
   sister at almost zero distance from the root gave an ordinary tip SRBR 25,000, and a sister at
   exactly zero skipped the tip altogether (RRBR included). The floor changed none of 57 removals in
-  303 real trees (folder 77); the mean itself as the floor would have switched SRBR off for every
+  303 real trees; the mean itself as the floor would have switched SRBR off for every
   sister shallower than average (10 of the 57). The floor alone did not stop SRBR from removing a tip
-  of ordinary length next to a sister near the root; see the RRBR >= 0.25 gate (Duet R4-03) below.
-- **OrthoFilter_LB: SRBR counts only for a tip whose RRBR is at least 0.25 (Duet R4-03)**, i.e. whose
+  of ordinary length next to a sister near the root; see the RRBR >= 0.25 gate below.
+- **OrthoFilter_LB: SRBR counts only for a tip whose RRBR is at least 0.25**, i.e. whose
   root-to-tip distance is at least 1.25 x the tree mean. Before, a sister close to the root made a tip
   of average or below-average length reach the SRBR cutoff, so the tip was removed for its sister's
-  shortness. The value was chosen by a pre-registered rule among 0 / 0.25 / 0.5 / 1 (folder 85): on the
+  shortness. The value was chosen by a pre-registered rule among 0 / 0.25 / 0.5 / 1: on the
   held-out test sets (34,008 trees) and 303 real trees it changed no cited number and none of 57 real
   removals; clean trees unchanged; 15 grafts at 1 x the mean root-to-tip distance (not cited, recall
   0-2.6 % before) are now kept. A tip above 1.25 x the mean can still be removed only because its
-  sister is short (Duet R5-01; documented in limitations.rst, criterion to be revisited in 1.1.1).
-- **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths (Duet R3-08).**
+  sister is short (see limitations.rst).
+- **Phylo_Rooter: warning for EBc runs that mix trees with and without branch lengths.**
   ete3 reads a missing length as 1, so in such trees the clock term measures node depth while the
   weights are learned from the whole run. The weights are unchanged; the accuracy without branch
   lengths is now documented (0.511 vs 0.780 with lengths on 763 EBc-rooted simulated families).
-- **HaploFinder: numeric chromosome names without an offset structure (Duet R3-24).** When all
+- **HaploFinder: numeric chromosome names without an offset structure.** When all
   chromosome names are numbers but the anchors support no whole-genome offset (subgenomes not
   numbered N -> N + k*n, e.g. interleaved), every chromosome pair was ambiguous (no recolouring, no
   exchange-zone scan); the one-to-one anchor-density matching used for other names now decides.
   Offset systems and example 17 are unchanged.
-- **HaploFinder: gene tree with a node of one child (Duet R3-25).** One such gene tree stopped the
+- **HaploFinder: gene tree with a node of one child.** One such gene tree stopped the
   whole run (IndexError in ete3's event detection). The shared tree readers now remove such nodes
   (see the next entry), so HaploFinder reads these trees like every other command; the skip category
   `unary_node_in_gene_tree` is kept as a guard and no longer occurs.
@@ -285,8 +300,8 @@ Behaviour changes users must know:
   node's support when it has none (in ``((a,b))90`` the clade (a,b) has support 90). Before, such a node
   was counted as an unknown support, so the GD above it failed every support cutoff (GD_Detector,
   GD_Loss_Tracker, Hybrid_Tracer), Hybrid_Event skipped the family ("node with one child"), and
-  HaploFinder stopped with an IndexError (Duet R3-18).
-- **Support cutoff 0 (watchdog folder 81 M1): GD_Detector, GD_Loss_Tracker, Hybrid_Tracer,
+  HaploFinder stopped with an IndexError.
+- **Support cutoff 0: GD_Detector, GD_Loss_Tracker, Hybrid_Tracer,
   Tree_Visualizer --visual_gd, OrthoFilter_Mono, HaploFinder.** A cutoff of 0 (the default of
   `--subclade_support`) is no filter and also accepts a node whose support is unknown (an unlabelled
   or named internal node in a tree that has supports). Before, such a node failed even the cutoff 0
@@ -296,42 +311,40 @@ Behaviour changes users must know:
 - **Phylo_Rooter, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever** and the other commands that
   write gene trees no longer write a support of 1 on every internal node of an input tree without
   supports. Such a tree is written without supports, so a later command again sees "no support
-  values" (and OrthoFilter_Mono warns about it) instead of reading every node as fully supported
-  (Duet R3-20).
+  values" (and OrthoFilter_Mono warns about it) instead of reading every node as fully supported.
 - **Every command** that writes gene trees stops (exit code 2, before any output) when a gene name
   contains a character that ete3 replaces by `_` when it writes Newick (`: ; ( ) , [ ] =`, tab,
-  newline). Before, the written trees named genes that are not in the map (`A=1` became `A_1`)
-  (Duet R3-16).
+  newline). Before, the written trees named genes that are not in the map (`A=1` became `A_1`).
 - **Every command that reads gene trees** also warns (once per run) about negative supports; they
   fail every cutoff. Both this warning and the one about supports above 100 say that
-  PhyloSupport_Scaler scales such values as given (150 -> 1.5, -5 -> -0.05) (Duet R3-23).
+  PhyloSupport_Scaler scales such values as given (150 -> 1.5, -5 -> -0.05).
 - **Every command**: `nan` and `inf` are refused by the numeric options with a range (usage error,
   exit code 2). Before, `--gd_support nan` passed the range check and gave an empty result with exit
-  code 0 (Duet R3-34).
+  code 0.
 - **Phylo_Rooter**: the warning for `--root_mode outgroup_first` (still accepted so that old scripts
-  run) now says that the option changes nothing and how trees are rooted (Duet R3-19).
+  run) now says that the option changes nothing and how trees are rooted.
 - **Phylo_Rooter** warns when the `--outgroup` species are not one side of the species-tree root
   (for example an ingroup species). Such trees are rooted on these species anyway; the roots then
-  disagree with the species tree, and `outgroup_conflict` does not flag it (watchdog folder 81 m2).
+  disagree with the species tree, and `outgroup_conflict` does not flag it.
 - **run_info.json** also records the SHA-256 of `Phylo_Rooter --outgroup` and of `Hybrid_Event
   --subgenome_labels` and `--gene_blocks`. A run refused at the input checks writes none, so a file
-  from an earlier run in the same directory describes that earlier run (Duet R3-35).
+  from an earlier run in the same directory describes that earlier run.
 - **TreeTopology_Summarizer** without PyQt5: the warning now says that the two PDF figures were not
-  written (the tables were) and how to install PyQt5 (Duet R3-43).
+  written (the tables were) and how to install PyQt5.
 - The source distribution (sdist) no longer ships a partial test suite (setuptools added
   tests/test_*.py without conftest.py, helpers or data, so 49 tests errored). Run the tests from a
-  git checkout (Duet R3-42).
+  git checkout.
 - **Hybrid_Event** lists the families it cannot use for structural reasons in `skipped_trees.tsv`
   (stage `Hybrid_Event`): `unrooted_gene_tree`, `polytomy_in_gene_tree`, and the new categories
   `no_root_species_gene` and `root_species_not_monophyletic` (`--root_species`). Before, the log
   said "Skipped trees: 0". Families skipped for copy number or `--max_copies` stay in
-  `hybrid_event_families.tsv` only (they are not input problems) (Duet R3-32).
+  `hybrid_event_families.tsv` only (they are not input problems).
 - **Hybrid_Event --subgenome_labels**: genes of other species and genes not in `--input_imap` were
-  ignored without a message; a warning now gives their numbers and examples (Duet R3-33).
+  ignored without a message; a warning now gives their numbers and examples.
 - **Hybrid_Visualizer** warns when the HyDe table has no data row, and stops (exit code 2, nothing
   drawn) when a hybrid of the table is not a leaf of the species tree (default leaf mode). Before,
   an empty table gave exit 0 without a message and an unknown hybrid gave a figure with nothing
-  marked (Duet R3-27).
+  marked.
 
 ### Removed
 - Phylo_Rooter six-criterion composite score: `--weights` and `--root_mode composite` / `score` are
@@ -347,56 +360,56 @@ Behaviour changes users must know:
   of `install_packages.sh` inside the package.
 
 ### Documentation
-- **Phylo_Rooter `score_gap` scale (Duet R3-07).** The gap of an EBc root is weighted by the weights
+- **Phylo_Rooter `score_gap` scale.** The gap of an EBc root is weighted by the weights
   learned in the run (0-20, logged). The reliability thresholds (0.5, 2, 5) come from simulated runs
   with learned weights 0-0.80 (reconciliation) and 0.10-0.90 (clock) and do not hold for other
   weights, e.g. w = (1, 0) in runs with fewer than 10 training examples (README, docs/analyze.rst,
   docs/limitations.rst).
-- **Named internal nodes in trees with supports (Duet R3-06).** An internal node labelled with a
+- **Named internal nodes in trees with supports.** An internal node labelled with a
   name (not a number) kept ete3's default support 1.0, and the warning said it counted as fully
   supported. On a 0-100 scale 1.0 is 1 %, so it failed every cutoff above 1; on a 0-1 scale it
   passed every cutoff. Its support is now unknown (it never passes a positive cutoff), like an internal node
   without a label, and the warning says so. A tree without any numeric support keeps the rule for
   trees without supports (every node passes). A name on the root is not counted.
-- **OrthoFilter_LB: RRBR bound (Duet R3-21).** RRBR is at most n_leaves - 1, so the default
+- **OrthoFilter_LB: RRBR bound.** RRBR is at most n_leaves - 1, so the default
   `--rrbr_cutoff 5` cannot remove a tip in trees with 6 or fewer leaves; the unvalidated advice to
   relax the cutoff to 8-10 (or tighten it to 3) was removed from the help text and README.
-- **Phylo_Rooter: EBc roots depend on the run (Duet R3-17).** Rates and weights are learned from the
+- **Phylo_Rooter: EBc roots depend on the run.** Rates and weights are learned from the
   trees of one run, split into halves by sorted tree ID, so adding, removing or renaming families can
   move some EBc roots (1 of 190 changed when only the tree IDs of a 300-tree run were changed). Root
   all families of a study in one run and keep the tree IDs; outgroup roots are not affected.
-- **Hybrid_Event fitted lengths (Duet R3-30)** in `hybrid_event_hypotheses.tsv` are not branch-length
+- **Hybrid_Event fitted lengths** in `hybrid_event_hypotheses.tsv` are not branch-length
   estimates (one shared duplication in every hypothesis, histories outside every parameter family,
   values at their bounds); read the ranking and the call.
-- **Allopolyploid duplications in GD_Detector and GD_Loss_Tracker (watchdog folder 81 M2).** With the
+- **Allopolyploid duplications in GD_Detector and GD_Loss_Tracker.** With the
   default `--deepvar 1` an allopolyploid duplication is dropped when the hybrid lineage sits two or
-  more levels below the last common ancestor of the hybrid and its parents (simulation, folder 76:
+  more levels below the last common ancestor of the hybrid and its parents (simulation,
   found in 30 of 60 replicates; `--deepvar 2`: all 60, with more duplications that no simulated
   duplication explains). When detected it is placed at that ancestor and typed like a WGD there with
   loss on one side, and GD_Loss_Tracker infers losses that never happened; test the origin with
   Hybrid_Event.
-- **Hybrid_Tracer: third simulation test (folder 76).** At the defaults, calls in 68/120 (six-species
+- **Hybrid_Tracer: third simulation test.** At the defaults, calls in 68/120 (six-species
   clade) and 70/120 (three-species clade) replicates without an allopolyploid origin, the true hybrid
   in 35/60 and 38/60 with one, a wrong hybrid in 32 and 5 of these 60; introgression scenarios gave
   calls in 19-20 of 20 replicates (docs/limitations.rst).
-- Number corrections (Duet R3-37, watchdog folder 81): WGD events at the exact node 0.34-0.82 in the
+- Number corrections: WGD events at the exact node 0.34-0.82 in the
   README (as in the docs); Hybrid_Event `--max_copies` in peanut skipped 3,232 of the 7,440 families
   with at least one quintet.
-- **Hybrid_Tracer `--split_groups`** (Duet R3-26): nested duplications at the same node share gene
+- **Hybrid_Tracer `--split_groups`**: nested duplications at the same node share gene
   columns, so the same genes can enter several batches; the batches are not independent samples of
   sites (docs/analyze.rst, docs/limitations.rst; code unchanged).
-- **Support labels (watchdog folder 81 m1, m4, m5, m6).** IQ-TREE `SH-aLRT/UFBoot` double labels give
+- **Support labels.** IQ-TREE `SH-aLRT/UFBoot` double labels give
   SH-aLRT (the first value) as the support; a label such as `Node4/100` is a node name; BEAST/MrBayes
   `[&...]` and ASTRAL `-t 2` annotations are not read (tree skipped as `not_newick`);
   PhyloTree_CollapseExpand collapses named internal nodes of trees with supports and drops their
   names (README, docs/input_files.rst, docs/analyze.rst).
-- **Reference outputs in `example_data` (Duet R3-46)**, changes not described by the entries above.
+- **Reference outputs in `example_data`**, changes not described by the entries above.
   Since 1.1.0-rc1: example 08 `absolute_topology.txt` lists topologies with the same count in a fixed
   order (species number, then topology string) instead of input order, so 2,833 rows got another
   `Topology_ID` (same topologies, counts and trees); example 17 was rerun with the documented roles
   (`--species_a ard --species_b arh`; same 501 pairs and raw colours, projection colours and
-  directions changed); in example 06 one SRBR value changed with the floor of Duet R3-02 (the gene is
-  still removed), and with the RRBR >= 0.25 gate of Duet R4-03 DUN_0009923 in
+  directions changed); in example 06 one SRBR value changed with the new SRBR floor (the gene is
+  still removed), and with the RRBR >= 0.25 gate, DUN_0009923 in
   `OG0004491_64.delete_gene.tsv` is removed one round later (RRBR column 0.230 -> 0.323; same removed
   genes and pruned trees). Since 1.0.0: example 17 holds the files of the unified HaploFinder
   (`haplofinder_output.tsv`, `haplofinder_pairs_dotplot.pdf` / `.png` instead of `gene_conversion*.txt`,
@@ -416,8 +429,7 @@ Details and numbers: `docs/limitations.rst`.
 - Tree_Comparator values are comparable between families only for `species_rf` at similar copy numbers.
 - OrthoFilter_LB catches gross contaminants only.
 - OrthoFilter_LB: SRBR can still remove a tip with RRBR >= 0.25 (above 1.25 x the mean root-to-tip
-  distance) only because its sister is short, for example close to the root (Duet R5-01; written in
-  `docs/limitations.rst`); the criterion will be revisited in 1.1.1.
+  distance) only because its sister is short, for example close to the root (see `docs/limitations.rst`).
 - Hybrid_Tracer output is descriptive (calls in 17/50 simulated replicates without allopolyploid origin).
 - Hybrid_Event: treat a call from fewer than about 20 used families as unreliable.
 - HaploFinder: conversion-like zones are candidates, not validated; with chromosomes labelled by

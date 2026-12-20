@@ -887,6 +887,9 @@ Duplication and loss
 GD_Detector
 ~~~~~~~~~~~
 
+Use ``gd_lineages.json`` to identify the species in A and B at each binary node.
+AXBB and AABX refer to the same single-copy lineage after swapping A and B.
+
 Finds gene duplications (GDs) in rooted gene trees, places each on the species tree, and
 classifies how the two copies were kept in the two child lineages of that species-tree node.
 
@@ -1160,6 +1163,11 @@ Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and s
 admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
 on its own (see Tested limits).
 
+Both modes write ``gd_filters.json`` with counts before and after GD screening
+and the first reason for each exclusion. Among outgroup copies within 1e-12
+of the minimum distance, select the most callable bases (A, C, G, T), then
+the first original gene ID in lexical order. The run log reports ties.
+
 **Integrated focal analysis (exploratory).** Supply the same four inputs and add
 ``--integrated --mrca_node A,C`` to rotate three focal species through the hybrid role.
 For larger clades, ``--lineage_map`` assigns every focal species to one of three monophyletic
@@ -1288,6 +1296,10 @@ and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The t
 scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
 
 
+In integrated runs, ``P_tail`` retains a valid HyDe P value or recomputes a
+rounded zero from a positive Z with the one-sided normal tail. The original
+``Pvalue`` is preserved. Check ``event/fit_diagnostics.tsv`` for model convergence.
+
 Hybrid_Event
 ~~~~~~~~~~~~
 
@@ -1309,7 +1321,12 @@ one gene each of P1, P2, E) is pruned from the rooted tree; a family weighs 1 (e
 under the multispecies coalescent; branch lengths (coalescent units) are fitted by maximum
 composite likelihood (Nelder-Mead, 6 starts). Support is the fraction of 500 bootstrap resamples
 of families (or of ``--gene_blocks`` blocks, for linkage) in which a hypothesis has the highest
-composite likelihood at its fitted lengths. The support set takes hypotheses in order of
+composite likelihood at its fitted lengths. A tied resample divides its vote
+equally. Scores are compared to the maximum with relative tolerance 1e-12
+and absolute tolerance 1e-10. Keep all ties at the support boundary.
+Only finite, converged starts contribute. The comparison stops if any model
+has no successful start. See ``hybrid_event_fits.tsv`` for the successful and
+failed starts, total iterations and tied resamples. The support set takes hypotheses in order of
 support (ties by composite likelihood) until their supports add up to at least 0.95; the call is its
 class if all members share one class, else ``undetermined``.
 
