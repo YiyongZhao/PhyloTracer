@@ -183,11 +183,20 @@ jobs:
   macos:
     name: macOS PDF and SVG rendering
     runs-on: macos-latest
+    # A login shell can put Homebrew's Python ahead of setup-python on macOS.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[dev,viz]"
-      - run: python -c "from PyQt5 import QtWidgets"
-      - run: python -m pytest -q -ra tests/test_release_viz_output_dir.py tests/test_hybrid_workflow.py::test_grouped_cli_direct_hyde_and_determinism
+      - name: Install with the selected Python
+        run: |
+          "$pythonLocation/bin/python3" -c 'import sys; print(sys.executable, sys.version); assert sys.version_info[:2] == (3, 12)'
+          "$pythonLocation/bin/python3" -m pip install ".[dev,viz]"
+      - name: Exercise PDF and SVG rendering
+        run: |
+          "$pythonLocation/bin/python3" -c "from PyQt5 import QtWidgets"
+          "$pythonLocation/bin/python3" -m pytest -q -ra tests/test_release_viz_output_dir.py tests/test_hybrid_workflow.py::test_grouped_cli_direct_hyde_and_determinism
