@@ -1,4 +1,6 @@
-<img src="logo/PhyloTracer_logo.png" width="92" alt="PhyloTracer logo">
+<p align="center">
+  <img src="logo/PhyloTracer_logo.png" width="92" alt="PhyloTracer logo">
+</p>
 
 # PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics
 
