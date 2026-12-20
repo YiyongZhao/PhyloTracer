@@ -16,7 +16,6 @@ import os
 logger = logging.getLogger(__name__)
 from collections import Counter, defaultdict
 
-import numpy as np
 import pandas as pd
 try:
     import phyde as hd
@@ -565,10 +564,32 @@ def write_summary_report(summary_path, overall_stats, per_node_stats):
             )
 
 
-def write_event_assignment_report(assignments_path, event_assignments):
+def event_batches(events, count, original):
+    """Preserve pooled order. Split multiple batches by actual daughter membership."""
+    if count == 1:
+        return [events]
+
+    def key(event):
+        event_id, node = event
+        sides = [tuple(sorted(original[g] for g in child.get_leaf_names())) for child in node.children]
+        return event_id.rsplit("-", 1)[0], sorted(sides)
+
+    ordered = sorted(events, key=key)
+    width, extra = divmod(len(ordered), count)
+    batches = []
+    start = 0
+    for i in range(min(count, len(events))):
+        end = start + width + (i < extra)
+        batches.append(ordered[start:end])
+        start = end
+    return batches
+
+
+def write_event_assignment_report(assignments_path, event_assignments, grouped=False):
     """Write per-event outgroup assignment details for traceability."""
     with open(assignments_path, "w") as out:
-        out.write("gd_node\tgd_event_id\ttree_id\tstatus\toutgroup\tcandidates\n")
+        header = "gd_node\tgd_event_id\ttree_id\tstatus\toutgroup\tcandidates"
+        print(header + ("\tbatch" if grouped else ""), file=out)
         for row in event_assignments:
             out.write("\t".join(row) + "\n")
 
@@ -685,6 +706,10 @@ def hyde_main(
         )
     data = count_elements_in_lists(gd_type_dic)
     gd_clades = get_process_gd_clade(data, gd_count_dic)
+    original = {v: k for k, v in gene2new_named_gene_dic.items()}
+    test_batches = []
+    if gd_group > 1:
+        gd_clades.sort(key=lambda item: sorted((rename_sptree & item[0]).get_leaf_names()))
     overall_stats["gd_nodes_detected"] = len(gd_clades)
 
     for gd in gd_clades:
@@ -712,7 +737,7 @@ def hyde_main(
             "notes": [],
         }
 
-        split_gds = np.array_split(gds, gd_group)
+        split_gds = event_batches(gds, gd_group, original)
         outgroup_species_candidates = get_outgroup_species_candidates_for_gd_node(gd_name, rename_sptree)
         if target_node and requested_outgroup_voucher:
             outgroup_species_candidates = [requested_outgroup_voucher]
@@ -732,7 +757,7 @@ def hyde_main(
         logger.info("Gene duplication events partitioned into %d processing batches", len(split_gds))
         for i, sub_group in enumerate(split_gds):
             logger.info("Batch %d: %d gene duplication events", i+1, len(sub_group))
-        for sub_group in split_gds:
+        for batch, sub_group in enumerate(split_gds, 1):
             hyde_result_lst, group_stats, group_event_assignments, gene_matrices_data = process_gd_group(
                 sub_group,
                 rename_sptree,
@@ -746,7 +771,11 @@ def hyde_main(
             )
             hyde_tuple_lst.extend(hyde_result_lst)
             hyde_node_lst.extend([gd_name] * len(hyde_result_lst))
-            event_assignments.extend(group_event_assignments)
+            if gd_group > 1:
+                test_batches.extend([batch] * len(hyde_result_lst))
+                event_assignments.extend((*row, str(batch)) for row in group_event_assignments)
+            else:
+                event_assignments.extend(group_event_assignments)
             all_gene_matrices_data.extend(gene_matrices_data)  # Collect matrix data
             overall_stats["gd_events_skipped_no_outgroup"] += group_stats.get("skipped_no_outgroup", 0)
             overall_stats["hyde_triples_tested"] += len(hyde_result_lst)
@@ -776,11 +805,20 @@ def hyde_main(
                 write_out(res, t, filtered_out_file, outgroup_species=outgroup_species)
 
     write_summary_report("hyde_summary.txt", overall_stats, per_node_stats)
-    write_event_assignment_report("hyde_event_assignments.tsv", event_assignments)
+    write_event_assignment_report("hyde_event_assignments.tsv", event_assignments, gd_group > 1)
+    if gd_group > 1:
+        # Preserve the public 22-column HyDe tables and index their data rows separately.
+        with open("hyde_batches.tsv", "w") as stream:
+            print("result_row\tfiltered_row\tgd_node\tbatch\toutgroup", file=stream)
+            filtered = 0
+            entries = zip(hyde_node_lst, test_batches, hyde_tuple_lst, passed, strict=True)
+            for row, (node, batch, result, ok) in enumerate(entries, 1):
+                if ok:
+                    filtered += 1
+                print(row, filtered if ok else "", node, batch, result[0], sep="\t", file=stream)
 
     # Write unified gene matrix CSV
-    new_named_gene2gene_dic = {v: k for k, v in gene2new_named_gene_dic.items()}
-    write_unified_gene_matrix_csv(all_gene_matrices_data, voucher2taxa_dic, new_named_gene2gene_dic)
+    write_unified_gene_matrix_csv(all_gene_matrices_data, voucher2taxa_dic, original)
 
 
 def process_gd_group(
