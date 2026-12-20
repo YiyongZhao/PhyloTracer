@@ -481,7 +481,7 @@ def test_r3_41_ortho_retriever_tie_uses_input_names_not_renamed_ids(tmp_path):
             "--input_gene_length", "len.txt", "--output_dir", "out")
     assert p.returncode == 0, p.stderr[-1500:]
     summary = (d / "out" / "ortho_retriever_summary.txt").read_text()
-    assert "(C_1:1,(A_1:1,B_1:1):2);" in summary and "(A_2:1,B_2:1);" in summary
+    assert summary.splitlines()[1:] == ["f1_T1_3\t((A_1:1,B_1:1):2,C_1:1);", "f1_T2_2\t(A_2:1,B_2:1);"]
 
 
 def test_r3_41_haplofinder_reads_fractional_supports_on_their_own_scale():
