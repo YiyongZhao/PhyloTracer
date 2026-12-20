@@ -1,8 +1,6 @@
 <img src="logo/PhyloTracer_logo.png" width="92" alt="PhyloTracer logo">
 
-# PhyloTracer
-
-**Gene tree analysis for comparative genomics**
+# PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics
 
 ![Version 1.1.1](https://img.shields.io/badge/Version-1.1.1-146B74)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-316998)
@@ -46,10 +44,10 @@ Keep the original multi-copy families for duplication and hybridization analyses
 
 ## Installation
 
-Use the complete source tree to keep the software and examples together. Run these commands in Bash on Linux or macOS. If you already extracted the full v1.1.1 source archive, open its top-level directory and start at `conda create`.
+Use the complete source tree to keep the software and examples together. The `main` branch includes the exploratory `Hybrid_Tracer --integrated` workflow. Run these commands in Bash on Linux or macOS. If you already extracted the source archive, open its top-level directory and start at `conda create`.
 
 ```bash
-git clone --branch v1.1.1 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 conda create -n phylotracer python=3.12 -y
 conda activate phylotracer
