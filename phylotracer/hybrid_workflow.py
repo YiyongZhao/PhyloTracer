@@ -6,7 +6,7 @@ import csv
 import hashlib
 import logging
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from itertools import product
@@ -101,14 +101,15 @@ class Design:
 def extract_family(job, design):
     family, path, aln = job
     tree = read_phylo_tree(path)
+    counts = Counter()
     genes = tree.get_leaf_names()
     seqs = read_alignment(aln, family, genes)
     if len(tree.children) != 2:
-        return genes, [], [], {}, "unrooted_gene_tree"
+        return genes, [], [], {}, counts, "unrooted_gene_tree"
     if any(len(n.children) > 2 for n in tree.traverse()):
-        return genes, [], [], {}, "polytomy_in_gene_tree"
+        return genes, [], [], {}, counts, "polytomy_in_gene_tree"
     if any(len(n.children) == 1 for n in tree.traverse()):
-        return genes, [], [], {}, "unary_node_in_gene_tree"
+        return genes, [], [], {}, counts, "unary_node_in_gene_tree"
     # The copy-number selection must not see the GD calls or the HyDe tests.
     quintets = {}
     for trio in design.trios:
@@ -118,7 +119,7 @@ def extract_family(job, design):
     audit, fragments = [], []
     for i, trio, ids, reason in tracer.focal_quartets(
             tree, design.tree, design.target, design.trios, design.out,
-            design.rename, design.vouchers, design.settings, seqs):
+            design.rename, design.vouchers, design.settings, seqs, counts):
         length = 0
         if reason == "used":
             rows = complete_sites([seqs[g] for g in ids])
@@ -128,7 +129,7 @@ def extract_family(job, design):
             else:
                 reason = "no_complete_sites"
         audit.append((family, i, *list(ids or ("",)*4), length, reason))
-    return genes, fragments, audit, quintets, None
+    return genes, fragments, audit, quintets, counts, None
 
 
 def _init_worker(design):
@@ -147,7 +148,10 @@ def extract_all(jobs, design, threads):
     else:
         with ProcessPoolExecutor(min(threads, len(jobs)), initializer=_init_worker,
                                  initargs=(design,)) as pool:
-            yield from pool.map(_extract, jobs)
+            # Bound the number of queued results, keeping the global family order.
+            step = 4 * threads
+            for start in range(0, len(jobs), step):
+                yield from pool.map(_extract, jobs[start:start+step])
 
 
 def family_units(genes_by_family, blocks):
@@ -203,12 +207,21 @@ def valid(t):
             and tracer.hyde_result_shape_ok(t))
 
 
+def tail_probability(t):
+    """Recover a rounded zero only for a valid, positive HyDe Z score."""
+    if not valid(t):
+        return None
+    if t["Pvalue"] == 0 and t["Zscore"] > 0:
+        return .5 * math.erfc(t["Zscore"] / math.sqrt(2))
+    return t["Pvalue"]
+
+
 def combine(tests):
     """Bonferroni partial conjunction for a pre-specified strict majority."""
     k = len(tests)
     r = k // 2 + 1
     good = [t for t in tests if valid(t)]
-    ps = sorted(t["Pvalue"] if valid(t) and t["Zscore"] > 0 else 1.0 for t in tests)
+    ps = sorted(tail_probability(t) if valid(t) and t["Zscore"] > 0 else 1.0 for t in tests)
     gamma = [t["Gamma"] for t in good]
     quartiles = np.percentile(gamma, [25, 50, 75]) if gamma else None
     return dict(groups=k, valid_groups=len(good), nominal_groups=sum(p < .05 for p in ps),
@@ -244,16 +257,22 @@ def hyde_groups(trios, fragments, assignment, k, threads):
     for f in sorted(fragments):
         for trio, rows in fragments[f]:
             buckets[trio, assignment[f]].append(rows)
-    groups = {}
-    for key, parts in buckets.items():
-        groups[key] = tuple("".join(column) for column in zip(*parts))
-    results = {}
-    if groups:
-        if threads > 1:
-            with ProcessPoolExecutor(min(threads, len(groups))) as pool:
-                results = dict(zip(groups, pool.map(tracer.test_focal_group, groups.values())))
-        else:
-            results = {key: tracer.test_focal_group(rows) for key, rows in groups.items()}
+    # Limit simultaneous concatenations. All batches share one assignment
+    # and a single final Holm correction across the planned directions.
+    results, sizes = {}, {}
+    keys = list(buckets)
+    width = max(1, threads)
+    pool = ProcessPoolExecutor(min(width, len(keys))) if width > 1 and len(keys) > 1 else None
+    try:
+        for i in range(0, len(keys), width):
+            batch = keys[i:i+width]
+            joined = [tuple("".join(col) for col in zip(*buckets.pop(key))) for key in batch]
+            sizes.update((key, len(rows[0])) for key, rows in zip(batch, joined))
+            mapper = pool.map if pool else map
+            results.update(zip(batch, mapper(tracer.test_focal_group, joined)))
+    finally:
+        if pool:
+            pool.shutdown()
     raw, rows, tests = [], [], {}
     for trio in trios:
         for i, direction in enumerate(directions(trio)):
@@ -262,13 +281,13 @@ def hyde_groups(trios, fragments, assignment, k, threads):
                 key = trio, j
                 t = results[key][i] if key in results else None
                 series.append(t)
-                raw.append((*direction, j, len(groups[key][0]) if t else 0,
+                raw.append((*direction, j, sizes.get(key, 0),
                             "valid" if valid(t) else "invalid" if t else "no_sites",
-                            *((t["Zscore"], t["Pvalue"], t["Gamma"]) if t else (None,)*3)))
+                            *((t["Zscore"], t["Pvalue"], t["Gamma"]) if t else (None,)*3), tail_probability(t)))
             tests[direction] = series
             rows.append(dict(zip(("P1", "Hybrid", "P2"), direction), **combine(series)))
     holm(rows)
-    table("hyde/hyde_group_results.tsv", "P1 Hybrid P2 group sites status Zscore Pvalue Gamma", raw)
+    table("hyde/hyde_group_results.tsv", "P1 Hybrid P2 group sites status Zscore Pvalue Gamma P_tail", raw)
     table("hyde/hyde_combined.tsv", rows[0].keys(), (r.values() for r in rows))
     return rows, tests
 
@@ -292,7 +311,9 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     seed = args.seed if args.seed is not None else 1
     n_boot = args.n_boot or 500
     k = args.split_groups
-    log.info("Integrated analysis of %s with %d trios, outgroup %s and %d groups", target, len(trios), out, k)
+    log.info("Integrated analysis of %s with %d trios, outgroup %s and %d groups. "
+             "Up to %d group tests and %d model fits across %d families.",
+             target, len(trios), out, k, 3*k*len(trios), 3*len(event.hypothesis_list(False))*len(trios), len(trees))
     inverse = {v: s for s, v in vouchers.items()}
     gene2sp = {g: inverse[v.split("_")[0]] for g, v in rename.items()}
     settings = dict(gd_support=args.gd_support, clade_support=args.subclade_support,
@@ -303,8 +324,10 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     jobs = [(f, trees[f], alignments[f]) for f in sorted(trees)]
     genes, parts, audit, available = {}, {}, [], defaultdict(dict)
     status = []
+    counts = Counter()
     for (f, path, _), result in zip(jobs, extract_all(jobs, design, threads)):
-        leaves, fragments, records, quintets, skipped = result
+        leaves, fragments, records, quintets, tally, skipped = result
+        counts.update(tally)
         if skipped:
             record_skipped_tree(f, path, "Hybrid_Tracer", skipped, category=skipped)
             continue
@@ -316,6 +339,7 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
             if q:
                 available[direction][f] = q
     units = family_units(genes, blocks)
+    tracer.write_filter_counts(counts, target)
     weights = {f: sum(len(r[0]) for _, r in fragments) for f, fragments in parts.items()}
     assignment = partition(weights, units, k, seed)
     table("details/family_groups.tsv", "family unit group quartet_sites",
@@ -323,17 +347,19 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     table("details/gd_assignments.tsv", "family gd gene1 gene2 gene3 outgroup_gene sites status", audit)
     table("event/family_support.tsv", "P1 Hybrid P2 family quintets status", status)
     rows, tests = hyde_groups(trios, parts, assignment, k, threads)
-    models = []
+    models, diagnostics = [], []
     for row in rows:
         direction = row["P1"], row["Hybrid"], row["P2"]
         result = event.focal_origin(available[direction], units, n_boot=n_boot, seed=seed, threads=threads)
         for name, support in result["support"].items():
+            diagnostics.append((*direction, name, *result["diagnostics"][name], result["tied_resamples"]))
             models.append((*direction, name, event.CLASSES[event.base_of(name)], support,
                            name in result["confidence_set"], result["cll"][name]))
         row.update(outgroup=out, H_lineage=labels[direction[1]], P1_lineage=labels[direction[0]],
                    P2_lineage=labels[direction[2]], origin=result["call"],
                    event_families=result["n_families"], event_units=result["n_units"])
         row["interpretation"] = interpret(row)
+    table("event/fit_diagnostics.tsv", "P1 Hybrid P2 model converged failed total_iterations tied_resamples", diagnostics)
     table("event/origin_models.tsv", "P1 Hybrid P2 model class support in_support_set composite_log_likelihood", models)
     table("hybrid_results.tsv", rows[0].keys(), (row.values() for row in rows))
     report(rows, target, out, seed, k, n_boot, settings)

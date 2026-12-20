@@ -303,6 +303,15 @@ def count_elements_in_lists(data):
     return {key: Counter(value) for key, value in data.items()}
 
 
+def write_filter_counts(counts, target):
+    """First failing criterion per mapped duplication, before quartet selection."""
+    import json
+    counts.setdefault("candidates", 0)
+    counts.setdefault("accepted", 0)
+    with open("gd_filters.json", "w", encoding="utf-8") as stream:
+        json.dump({"target": target or "all", "counts": counts}, stream, sort_keys=True, indent=2)
+
+
 def get_gd_count_dic_and_gd_type_dic(
     tre_dic,
     gene2new_named_gene_dic,
@@ -312,6 +321,8 @@ def get_gd_count_dic_and_gd_type_dic(
     dup_species_num=2,
     dup_species_proportion=0,
     deepvar=1,
+    audit=None,
+    audit_target=None,
 ):
     """
     Collect duplication counts and model types across gene trees.
@@ -357,7 +368,7 @@ def get_gd_count_dic_and_gd_type_dic(
             clade_support=subclade_support,
             dup_species_num=dup_species_num,
             dup_species_percent=dup_species_proportion,
-            max_topology_distance=deepvar,
+            max_topology_distance=deepvar, audit=audit, audit_target=audit_target,
         )
 
         for gd in gds:
@@ -655,6 +666,7 @@ def hyde_main(
     )
     check_node_options(rename_sptree, voucher2taxa_dic, target_node, requested_outgroup_voucher,
                        requested_outgroup_species)
+    counts = Counter()
     gd_count_dic, gd_type_dic = get_gd_count_dic_and_gd_type_dic(
         tre_dic,
         gene2new_named_gene_dic,
@@ -663,8 +675,9 @@ def hyde_main(
         subclade_support=subclade_support,
         dup_species_num=dup_species_num,
         dup_species_proportion=dup_species_proportion,
-        deepvar=deepvar,
+        deepvar=deepvar, audit=counts, audit_target=target_node,
     )
+    write_filter_counts(counts, target_node)
     if requested_outgroup_voucher:
         logger.info(
             "[Hybrid_Tracer] Requested outgroup species resolved to %s",
@@ -1293,7 +1306,7 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
     ]
 
 
-def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None):
+def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None, counts=None):
     """Yield complete quartets and audit records from GDs mapped exactly to target.
 
     Keep a trio within a single recursively resolved daughter. In a nested
@@ -1302,7 +1315,7 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
     """
     renamed = rename_input_tre(tree, rename)
     annotate_gene_tree(renamed, species_tree)
-    events = find_dup_node(renamed, species_tree, **settings)
+    events = find_dup_node(renamed, species_tree, audit=counts, audit_target=target, **settings)
     original = {rename[g]: g for g in tree.get_leaf_names()}
     seqs = {g: sequences[name] for g, name in original.items()} if sequences else {}
     seen = set()

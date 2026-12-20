@@ -223,3 +223,24 @@ def test_cli_input_errors_exit_2(tmp_path, change):
     r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=REPO))
     assert r.returncode == 2, r.stderr
     assert not (tmp_path / "bad" / "hybrid_event_call.txt").exists()
+
+
+def test_exact_ties_share_support_in_both_orders(monkeypatch):
+    families = {str(i): ["x"] for i in range(20)}
+    hypotheses = [("allo", "allo", False), ("dip1", "dip1", False)]
+    monkeypatch.setattr(he, "_fit", lambda job: (job[0], 0., [], {"x": 1.}, (1, 0, 8)))
+    for order in (hypotheses, hypotheses[::-1]):
+        monkeypatch.setattr(he, "hypothesis_list", lambda labelled, current=order: current)
+        result = he.analyse(families, n_boot=500, starts=1)
+        assert result["support"] == {"allo": .5, "dip1": .5}
+        assert result["tied_resamples"] == 500
+        assert result["call"] == "undetermined"
+        assert len(he.confidence_set(result["support"], result["cll"], level=.5)) == 2
+
+
+def test_no_call_if_all_starts_failed(monkeypatch):
+    from types import SimpleNamespace
+    failed = SimpleNamespace(success=False, nit=3000, fun=0.)
+    monkeypatch.setattr(he, "minimize", lambda *args, **kw: failed)
+    with pytest.raises(he.RunError, match="failed to converge"):
+        he.analyse({"f": ["x"]}, n_boot=1, starts=2)

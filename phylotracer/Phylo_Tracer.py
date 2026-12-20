@@ -58,7 +58,7 @@ from phylotracer.input_checks import (
     read_two_columns,
 )
 from phylotracer.BranchLength_NumericConverter import branch_length_numeric_converter_main
-from phylotracer.GD_Detector import write_gene_duplication_results
+from phylotracer.GD_Detector import write_gene_duplication_results, order_children_by_name
 from phylotracer.GD_Loss_Tracker import (
     get_path_str_num_dic,
     write_gd_loss_csv,
@@ -898,6 +898,13 @@ def handle_gd_detector(cli_args):
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
         sptree.write(outfile='numed_sptree.nwk', format=1, format_root_node=True)
+        # Use the classifier's exact child ordering, with the original species names.
+        import json
+        lineages = {node.name: {label: sorted(child.get_leaf_names())
+                               for label, child in zip("AB", order_children_by_name(node))}
+                    for node in sptree.traverse() if len(node.children) == 2}
+        with open("gd_lineages.json", "w", encoding="utf-8") as handle:
+            json.dump(lineages, handle, indent=2, sort_keys=True)
         renamed_sptree = rename_input_tre(sptree, taxa2voucher_dic)
         tre_dic = read_and_return_dict(cli_args.input_GF_list)
         output_file = f"gd_result_{cli_args.gdtype_mode}.txt"

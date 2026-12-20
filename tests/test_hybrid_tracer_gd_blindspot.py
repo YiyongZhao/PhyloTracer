@@ -133,7 +133,7 @@ def test_hyde_main_passes_detection_options(monkeypatch):
         ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {}, gd_support=70, subclade_support=20,
                      dup_species_num=1, dup_species_proportion=0.25, deepvar=3)
     assert stop.value.args[0] == dict(gd_support=70, subclade_support=20, dup_species_num=1,
-                                      dup_species_proportion=0.25, deepvar=3)
+                                      dup_species_proportion=0.25, deepvar=3, audit={}, audit_target=None)
 
 
 def test_allopolyploid_gd_gives_no_matrix_column_with_both_parents():

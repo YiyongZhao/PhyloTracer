@@ -195,3 +195,14 @@ def test_outgroup_ties_preserve_callable_copy(tmp_path):
     for name in ("hybrid_results.tsv", "details/gd_assignments.tsv"):
         assert (tmp_path/"one"/name).read_bytes() == (tmp_path/"two"/name).read_bytes()
     assert read(tmp_path/"one/hybrid_results.tsv")[1]["valid_groups"] == "5"
+
+
+def test_tail_and_target_audit(tmp_path):
+    import json
+    assert wf.tail_probability(result(0., z=14)) == pytest.approx(7.7935368191928e-45, abs=1e-55)
+    assert wf.tail_probability(result(0., z=-99999.9)) is None
+    fixture_files(tmp_path, 5)
+    assert run(tmp_path, "few", "--dup_species_num", "2") == 0
+    counts = json.loads((tmp_path/"few/gd_filters.json").read_text())["counts"]
+    assert counts["candidates"] == counts["shared_species"] == 5
+    assert counts["accepted"] == 0

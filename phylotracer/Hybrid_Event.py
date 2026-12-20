@@ -59,6 +59,7 @@ from phylotracer import read_tree
 from phylotracer.hybrid_event_msc import INF, gene_tree_dist, observed, pair, relabel_prune
 from phylotracer.input_checks import (
     InputError,
+    RunError,
     read_gene_to_species,
     read_two_column_map,
     read_two_columns,
@@ -339,6 +340,11 @@ def family_quintets(tree, gene2sp, hybrid, parent1, parent2, outgroup, root_spec
 # ----------------------------------------------------------------------
 
 
+# Preserve the original per-model random streams even when evaluation order changes.
+_MODEL_SEEDS = {labelled: {name: i for i, (name, _, _) in enumerate(hypothesis_list(labelled))}
+                for labelled in (False, True)}
+
+
 def _fit(args):
     name, h, swap, labelled, weights, seed, starts = args
     keys = list(weights)
@@ -350,23 +356,34 @@ def _fit(args):
         return -float(np.sum(w * np.log(np.maximum([s.get(k, 0.0) for k in keys], 1e-300))))
 
     best = (math.inf, None)
+    successes = iterations = 0
     for _ in range(starts):
         x0 = rng.normal(math.log(0.6), 1.0, NPAR[h])
         r = minimize(nll, x0, method="Nelder-Mead", options={"maxiter": 3000, "xatol": 1e-4, "fatol": 1e-7})
+        iterations += r.nit
+        if not (r.success and np.isfinite(r.fun) and np.isfinite(r.x).all()):
+            continue
+        successes += 1
         if r.fun < best[0]:
             best = (r.fun, r.x)
+    if successes == 0:
+        raise RunError(f"Hybrid_Event: {name} failed to converge in all {starts} starts "
+                       f"({iterations} iterations). No origin call.")
     p = np.exp(np.clip(best[1], -7, 3))
-    return name, -best[0], [float(v) for v in p], spectrum(h, p, labelled, swap)
+    return name, -best[0], [float(v) for v in p], spectrum(h, p, labelled, swap), (successes, starts-successes, iterations)
 
 
 def confidence_set(support, cll, level=SUPPORT_LEVEL):
     order = sorted(support, key=lambda n: (-support[n], -cll[n], n))
     out, total = [], 0.0
     for n in order:
+        if out and total >= level - 1e-12:
+            last = out[-1]
+            if (abs(support[n] - support[last]) > 1e-12
+                    or not math.isclose(cll[n], cll[last], rel_tol=1e-12, abs_tol=1e-10)):
+                break
         out.append(n)
         total += support[n]
-        if total >= level - 1e-12:
-            break
     return out
 
 
@@ -396,7 +413,8 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
         for k, x in d.items():
             weights[k] += x
     hyps = hypothesis_list(labelled)
-    jobs = [(name, h, swap, labelled, dict(weights), [seed, i], starts) for i, (name, h, swap) in enumerate(hyps)]
+    jobs = [(name, h, swap, labelled, dict(weights), [seed, _MODEL_SEEDS[labelled][name]], starts)
+            for name, h, swap in hyps]
     if threads > 1:
         with Pool(threads) as pool:
             fits = pool.map(_fit, jobs)
@@ -406,7 +424,7 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
     cll = {f[0]: f[1] for f in fits}
     params = {f[0]: f[2] for f in fits}
     m = np.array([[sum(x * math.log(max(spec.get(k, 0.0), 1e-300)) for k, x in perfam[f].items()) for f in fams]
-                  for _, _, _, spec in fits])
+                  for _, _, _, spec, _ in fits])
     if blocks:
         units = sorted({blocks[f] for f in fams})
         idx = {u: i for i, u in enumerate(units)}
@@ -417,12 +435,18 @@ def analyse(families, labelled=False, blocks=None, n_boot=500, seed=1, starts=6,
     rng = np.random.default_rng(seed)
     wins = np.zeros(len(names))
     n_units = m.shape[1]
+    ties = 0
     for _ in range(n_boot):
         pick = rng.integers(0, n_units, n_units)
-        wins[int(np.argmax(m[:, pick].sum(1)))] += 1
+        scores = m[:, pick].sum(1)
+        top = np.isclose(scores, scores.max(), rtol=1e-12, atol=1e-10)
+        count = int(top.sum())
+        wins[top] += 1.0 / count
+        ties += int(count > 1)
     support = {n: wins[i] / n_boot for i, n in enumerate(names)}
     conf = confidence_set(support, cll)
-    return {"names": names, "cll": cll, "params": params, "support": support,
+    return {"diagnostics": {f[0]: f[4] for f in fits}, "tied_resamples": ties,
+            "names": names, "cll": cll, "params": params, "support": support,
             "confidence_set": conf, "call": make_call(conf), "n_families": len(fams), "n_units": n_units}
 
 
@@ -540,6 +564,10 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
     best = max(cll.values())
     order = sorted(names, key=lambda n: (-sup[n], -cll[n], n))
     conf = set(res["confidence_set"])
+    with open(os.path.join(output_dir, "hybrid_event_fits.tsv"), "w") as fh:
+        print("hypothesis", "converged", "failed", "total_iterations", "tied_resamples", sep="\t", file=fh)
+        for name in order:
+            print(name, *res["diagnostics"][name], res["tied_resamples"], sep="\t", file=fh)
     with open(os.path.join(output_dir, "hybrid_event_hypotheses.tsv"), "w") as fh:
         fh.write("rank\thypothesis\tclass\tsupport\tin_support_set\tcomposite_loglik\tdelta_loglik\t"
                  "parameters\tparameter_values\tdescription\n")
@@ -560,7 +588,9 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
     with open(os.path.join(output_dir, "hybrid_event_call.txt"), "w") as fh:
         fh.write("call\t%s\n" % res["call"])
         fh.write("support_set\t%s\t(cumulative support >= %.2f)\n" % (",".join(res["confidence_set"]), SUPPORT_LEVEL))
-        fh.write("best_hypothesis\t%s\n" % order[0])
+        leaders = [n for n in order if abs(sup[n] - sup[order[0]]) <= 1e-12
+                   and math.isclose(cll[n], cll[order[0]], rel_tol=1e-12, abs_tol=1e-10)]
+        fh.write("best_hypothesis\t%s\n" % ",".join(leaders))
         fh.write("hybrid\t%s\nparent1\t%s\nparent2\t%s\noutgroup\t%s\n" % (
             meta["hybrid"], meta["parent1"], meta["parent2"], meta["outgroup"]))
         if labelled:

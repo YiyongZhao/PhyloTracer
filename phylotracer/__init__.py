@@ -1347,6 +1347,8 @@ def find_dup_node(
     max_topology_distance: int = 1,
     support_scale_mode: str = "auto",
     lookup=None,
+    audit=None,
+    audit_target=None,
 ) -> List:
     """Identify duplication nodes using reconciliation and overlap criteria.
 
@@ -1368,6 +1370,8 @@ def find_dup_node(
             PhyloTracer <= 1.0 (``judge_support``, which converts every value
             <= 1 to percent, and ete3's default 1.0 at the root) and is kept
             only for comparisons with old results.
+        audit: optional counter of candidate nodes and their first exclusion reason.
+        audit_target: restrict these counts to one mapped species node.
         lookup: optional ``SpeciesTreeLookup`` of ``species_tree`` to reuse
             across gene trees (results are the same without it).
 
@@ -1400,24 +1404,39 @@ def find_dup_node(
         if node.is_leaf() or not getattr(node, "is_gd", False):
             continue
         
+        record = audit is not None and (audit_target is None or getattr(node, "map", None) == audit_target)
+        if record:
+            audit["candidates"] += 1
         if not passes(node, gd_cutoff):
+            if record:
+                audit["gd_support"] += 1
             continue
         
         children = node.get_children()
         if len(children) != 2:
+            if record:
+                audit["nonbinary"] += 1
             continue
 
         if any(not passes(c, clade_cutoff) for c in children):
+            if record:
+                audit["clade_support"] += 1
             continue
 
         if not hasattr(node, 'map') or node.map == "unknown":
+            if record:
+                audit["unmapped"] += 1
             continue
 
         try:  # guard against TreeError when node.map not in species_tree
             species_set = lookup.species_below(node.map)
         except Exception:
+            if record:
+                audit["unmapped"] += 1
             continue
         if not species_set:
+            if record:
+                audit["unmapped"] += 1
             continue
 
         if species_of is None:
@@ -1427,22 +1446,32 @@ def find_dup_node(
 
         # Exclude small-scale duplications by enforcing a minimum overlap.
         if overlap_num < dup_species_num:
+            if record:
+                audit["shared_species"] += 1
             continue
 
         if overlap_num / len(species_set) < dup_species_percent:
+            if record:
+                audit["overlap_fraction"] += 1
             continue
 
         # Map overlap species to the species-tree LCA for topology validation.
         dup_map = lookup.overlap_node(overlap_sps)
 
         if dup_map is None:
+            if record:
+                audit["no_overlap_lca"] += 1
             continue
 
         clade_map = lookup.node_by_name(node.map)
 
         if abs(clade_map.depth - dup_map.depth) > max_topology_distance:
+            if record:
+                audit["deepvar"] += 1
             continue
 
+        if record:
+            audit["accepted"] += 1
         dup_nodes.append(node)
 
     return dup_nodes
