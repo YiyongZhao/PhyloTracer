@@ -1160,6 +1160,30 @@ Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and s
 admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
 on its own (see Tested limits).
 
+**Integrated focal analysis (exploratory).** Supply the same four inputs and add
+``--integrated --mrca_node A,C`` to rotate three focal species through the hybrid role.
+For larger clades, ``--lineage_map`` assigns every focal species to one of three monophyletic
+groups (species and lineage, tab-separated). Each trio contains one member of each group.
+Choose a fixed ``--outgroup_species`` outside the shared duplication history. The automatic
+choice is the nearest mapped external species by topology and cannot verify that assumption.
+
+At this one node the GD screen accepts one shared species and unlimited depth by default,
+without the node count or asymmetry requirement. Each complete quartet comes from a single
+resolved daughter plus the outgroup. Only complete A/C/G/T columns enter HyDe. Each gene
+must belong to just one family. The tree and alignment lists must cover the same families.
+Five groups of whole families are balanced by total usable quartet sites. Use ``--gene_blocks``
+(gene ID and block ID, tab-separated) to keep linked units together. Set ``--split_groups 1``
+to concatenate once. For K groups let r be a strict majority. The replication test uses
+the r-th smallest P multiplied by K - r + 1, capped at one. Missing, invalid or nonpositive
+Z tests contribute P = 1. Fewer than r valid estimates make a direction untestable.
+Holm correction covers the planned roles across all trios. The origin comparison uses
+all eligible original families, regardless of the GD and HyDe results. It requires at least
+20 resampling units and runs 500 resamples by default (``--n_boot``). Set ``--threads``
+and ``--seed`` to control computation. Both default to one.
+
+Read ``hybrid_summary.txt`` and ``hybrid_results.tsv``. Use ``--visualize`` for group-level
+SVG and PDF figures. The default screen described below has a separate output format.
+
 **Rule.** Duplications are detected with the GD_Detector rule and its thresholds (same options
 and defaults as GD_Detector). With the defaults, the duplication created by an allopolyploidy is
 not detected when a single species descends from the hybrid (only it occurs in both child

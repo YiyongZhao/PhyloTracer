@@ -980,6 +980,57 @@ These analyses can reuse the same genes. Agreement between them does not imply s
 
 **15 · Which species triplets show a site-pattern signal?**
 
+**Integrated focal analysis · exploratory**
+
+Choose one ancestor and supply rooted, bifurcating gene trees and aligned nucleotide FASTA files. The program rotates the three species through the candidate hybrid role (H). It compares origin models for each direction without requiring a proposed H or a parental pair. The other two species are sampled relatives (P1 and P2). Their historical identity as donors remains an open question.
+
+```bash
+ex=example_data/15_Hybrid_Tracer
+PhyloTracer Hybrid_Tracer --integrated \
+  --input_GF_list "$ex/gf.txt" \
+  --input_Seq_GF_list "$ex/gf_aln.txt" \
+  --input_sps_tree "$ex/sptree.nwk" \
+  --input_imap "$ex/gene2sps.imap" \
+  --mrca_node ard,ari --outgroup_species MED \
+  --split_groups 5 --threads 4 --visualize \
+  --output_dir demo/15-integrated
+cat demo/15-integrated/hybrid_summary.txt
+```
+
+This five-family example illustrates the output. It has too few families to infer an origin. Use a fresh output directory. Tree and alignment lists must have matching family IDs. Each tree gene must occur in its alignment, and gene IDs must be unique across families. Each alignment must have equal-length sequences. Only columns with A, C, G or T in all four selected sequences contribute.
+
+**Options and defaults**
+
+- `--integrated` · Enable the focal analysis. Supply exactly one `--mrca_node`. The default settings in this mode are one shared species, unrestricted depth and five family groups. Use `--split_groups 1` for one concatenation without a replication check.
+- `--lineage_map` · For larger clades, assign every focal species to one of three monophyletic groups, one `species<TAB>lineage` per line without a header. Each trio takes one species from each group.
+- `--gene_blocks` · Optional `gene_id<TAB>block_id` file. Families connected by any shared block stay together in both grouping and origin resampling. Unlinked families remain separate.
+- `--threads` · Worker processes. Default 1.
+- `--seed` · Seed for grouping, optimisation and resampling. Default 1.
+- `--n_boot` · Origin resamples. Default 500, minimum 100.
+- `--visualize` · Save SVG and PDF heatmaps and group plots for sampled trios when there are valid HyDe estimates. Off by default.
+
+**Outgroup choice.** Prefer a species that diverged before the shared duplications under study. If `--outgroup_species` is omitted, the nearest mapped species outside the node is fixed for all tests, with ties resolved by name. Check its coverage and evolutionary position. Automatic selection cannot establish either.
+
+**Sequence evidence.** Use duplications mapped exactly to the selected node, without the whole-tree count and asymmetry screen. Each trio must occur in one recursively resolved single-copy subtree. In `((A,B1),(B2,C))`, neither daughter contains all three species. This event provides no complete HyDe quartet. Nested events contributing the same three genes are counted once, at the deepest usable duplication. The same outgroup gene can serve multiple daughter sets within a family. Whole families or linked units are assigned to groups, largest first, to balance total complete quartet sites across trios. A fixed seed resolves equal sizes.
+
+**Replication across groups.** For each ordered hypothesis, set r to a strict majority of the K planned groups. Sort the one-sided HyDe P values and calculate `P_rep = min(1, (K − r + 1) × P_(r))`, a Bonferroni partial conjunction test. A missing group, invalid estimate or nonpositive Z contributes P = 1. If fewer than r groups have valid estimates, the result is untestable. Holm adjustment includes all planned directions across all trios in the run. The screening threshold is 0.05. HyDe may round a very small P value to zero. Inspect the corresponding Z-score. Median γ and its interquartile range describe valid estimates in fixed alphabetical parent order. The count of groups with nominal P < 0.05 is descriptive. This procedure assumes valid within-group tests. Linkage, shared selection of duplications and systematic copy loss can still affect the results.
+
+**Origin evidence.** For each H, Hybrid_Event uses all qualifying original families, including those without a usable HyDe quartet. It requires two or more H copies and at least one copy of each relative and outgroup, with at most four copies per species. Below 20 resampling units it reports `insufficient_data`. Otherwise it compares the 11 origin hypotheses described under Hybrid_Event. Compare support within a direction only. Different H choices may use different families.
+
+**Read the results.** Start with `hybrid_summary.txt` and `hybrid_results.tsv`. A `concordant_candidate` combines a Holm-adjusted signal with an allopolyploid origin model for that direction. `signal_only` and `origin_only` indicate support from just one analysis. `hyde_untestable` indicates missing usable evidence. Multiple supported directions remain ambiguous. Shared data make these analyses dependent. A signal in some members of a clade cannot establish an ancestral event. The procedure has no calibrated error rate for inferring historical hybrid origins.
+
+| File | Contents |
+|---|---|
+| `hyde/hyde_group_results.tsv`, `hyde/hyde_combined.tsv` | Sites, status and raw statistics per group, then summary estimates and corrected P values |
+| `event/family_support.tsv`, `event/origin_models.tsv` | Family eligibility, quintet counts, model fits and resampling support |
+| `details/family_groups.tsv`, `details/gd_assignments.tsv` | Group assignments, quartet genes, complete sites and exclusions |
+| `details/lineage_coverage.tsv` | Sampled, testable and signal-bearing species per lineage |
+| `figures/` | Optional group heatmaps and consistency plots |
+
+**Default HyDe screen**
+
+The following method and peanut example apply when `--integrated` is omitted.
+
 **Method**
 
 **1 · Select a reference node.** A candidate event must pass the duplication filters described under GD_Detector. The screen groups events by their mapped species-tree node. For each node, count relaxed copy patterns and calculate the fraction with asymmetric retention.
@@ -1084,7 +1135,7 @@ MED        ard   arh      ari   2.2211   0.01317   0.16505
 
 **Limits of the inference** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. If only the candidate hybrid occurs in both daughter clades, the default two-species overlap rule excludes the event. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
 
-**Simulation check** · In a pre-registered simulation (1,000 families, base condition), applying the current correction to the raw tests yielded signals in 17/50 replicates without allopolyploid origin and 17/20 with it. Some replicates in the first group included introgression, so 17/50 does not estimate a false-positive rate under a strict no-gene-flow model.
+**Default screen simulation check** · In a pre-registered simulation (1,000 families, base condition), applying the current correction to the raw tests yielded signals in 17/50 replicates without allopolyploid origin and 17/20 with it. Some replicates in the first group included introgression, so 17/50 does not estimate a false-positive rate under a strict no-gene-flow model.
 
 The pre-registered Bonferroni analysis of the same data yielded 22/50 = 0.44 (95 % interval 0.300-0.587) and 17/20 = 0.85 (0.621-0.968), respectively. These frequencies describe the simulated scenarios. They do not give the probability of hybrid origin for a particular lineage.
 

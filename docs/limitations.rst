@@ -143,6 +143,11 @@ Row order and node labels
 Hybridization (Hybrid_Tracer)
 -----------------------------
 
+- The exploratory ``--integrated`` workflow tests a fixed set of three lineages. Shared
+  data, systematic losses and unmodelled linkage can produce repeated signals. Valid
+  group P values are an assumption. A supported combination identifies sampled relatives
+  only, and does not establish an ancestral hybrid or absolute ploidy. The following
+  default screen benchmarks do not measure integrated performance.
 - Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
