@@ -90,3 +90,19 @@ def test_abbreviations_cannot_turn_one_option_into_the_other(command):
 def test_help_names_both_options(tmp_path, command):
     text = cli(tmp_path, command, "--help").stdout
     assert "--output_dir" in text and "Deprecated, use --output_dir" in text
+
+
+@needs_qt
+def test_legacy_manifest_preserves_neighbors_and_refuses_existing_sidecar(tmp_path):
+    command = "GD_Visualizer"
+    _, _, args = COMMANDS[command]
+    neighbor = tmp_path / "figure.pdf.run_info.json.tmp"
+    neighbor.write_text("keep")
+    p = cli(tmp_path, command, *args, "--output", "figure.pdf")
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert neighbor.read_text() == "keep"
+    manifest = tmp_path / "other.pdf.run_info.json"
+    manifest.write_text("reserved")
+    p = cli(tmp_path, command, *args, "--output", "other.pdf")
+    assert p.returncode == 2 and manifest.read_text() == "reserved"
+    assert not (tmp_path / "other.pdf").exists()

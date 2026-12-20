@@ -14,6 +14,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 
 from pathlib import Path
@@ -253,8 +254,13 @@ class RunInfo:
         self._write()
 
     def _write(self) -> None:
-        tmp_path = f"{self.path}.tmp"
-        with open(tmp_path, "w", encoding="utf-8") as handle:
-            json.dump(self.data, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
-        os.replace(tmp_path, self.path)
+        directory = os.path.dirname(os.path.abspath(self.path))
+        temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+        try:
+            with temp:
+                json.dump(self.data, temp, indent=2, ensure_ascii=False)
+                temp.write("\n")
+            os.replace(temp.name, self.path)
+        except BaseException:
+            Path(temp.name).unlink(missing_ok=True)
+            raise

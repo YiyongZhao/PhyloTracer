@@ -1599,9 +1599,14 @@ def _execute_command(args, handler) -> int:
             except FileExistsError as exc:
                 raise InputError(f"Output directory already in use: {directory}") from exc
         elif getattr(args, "output", None):
-            for path in (args.output, _side_file_path(args, RUN_INFO_FILE)):
-                if os.path.lexists(path):
-                    raise InputError(f"Output file already exists: {path}")
+            if os.path.lexists(args.output):
+                raise InputError(f"Output file already exists: {args.output}")
+            sidecar = _side_file_path(args, RUN_INFO_FILE)
+            try:
+                with open(sidecar, "x", encoding="utf-8"):
+                    pass
+            except FileExistsError as exc:
+                raise InputError(f"Output file already exists: {sidecar}") from exc
         started = True
         run_info.start(_side_file_path(args, RUN_INFO_FILE), args)
         if report.n_trees_listed and report.n_trees_skipped >= report.n_trees_listed:

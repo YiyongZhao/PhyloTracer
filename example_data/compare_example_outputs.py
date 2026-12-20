@@ -26,7 +26,6 @@ import csv
 import gzip
 import math
 import os
-import re
 import sys
 
 TEXT_EXTENSIONS = (".nwk", ".txt", ".tsv", ".csv")
@@ -84,7 +83,11 @@ def _read(path: str) -> bytes:
 
 
 def _split_fields(line: bytes) -> list:
-    return re.split(rb"[\t, ]+", line.strip())
+    # Empty cells encode missing orthologs. Never collapse adjacent delimiters.
+    for delimiter in (b"\t", b","):
+        if delimiter in line:
+            return line.split(delimiter)
+    return line.split(b" ")
 
 
 def _same_up_to_float_noise(a: bytes, b: bytes) -> bool:
@@ -101,6 +104,8 @@ def _same_up_to_float_noise(a: bytes, b: bytes) -> bool:
         for field_a, field_b in zip(fields_a, fields_b):
             if field_a == field_b:
                 continue
+            if not any(c in field_a.lower() or c in field_b.lower() for c in (b".", b"e")):
+                return False  # Integer counts and IDs must match exactly.
             try:
                 x, y = float(field_a), float(field_b)
             except ValueError:
@@ -115,6 +120,9 @@ def compare_files(path_a: str, path_b: str) -> str:
     a, b = _read(path_a), _read(path_b)
     if a == b:
         return "same"
+    if any(os.path.basename(path).removesuffix(".gz") == "hyde_gene_matrices_unified.csv"
+           for path in (path_a, path_b)):
+        return "content"  # Even numeric gene identifiers are literal.
     if _same_up_to_float_noise(a, b):
         return "float"
     if sorted(a.splitlines()) == sorted(b.splitlines()):

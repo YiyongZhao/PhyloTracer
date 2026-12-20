@@ -1,5 +1,6 @@
 """B6: the CI workflow must not hide failures, and the example comparison it runs must be strict."""
 
+import gzip
 import importlib.util
 import os
 import re
@@ -158,3 +159,21 @@ def test_six_is_declared_because_ete3_imports_it_without_declaring_it():
     with open(os.path.join(REPO, "pyproject.toml"), encoding="utf-8") as handle:
         block = re.search(r"^dependencies = \[(.*?)^\]", handle.read(), re.S | re.M).group(1)
     assert '"six"' in block
+
+
+@pytest.mark.parametrize("sep", [b",", b"\t"])
+def test_comparison_preserves_empty_cells_and_integer_ids(sep):
+    compare = _compare_module()._same_up_to_float_noise
+    assert not compare(sep.join([b"", b"CEC_0030366", b""]), sep.join([b"", b"", b"CEC_0030366"]))
+    assert not compare(b"2000000000", b"2000000001")
+
+
+def test_matrix_gene_ids_always_match_literally(tmp_path):
+    module = _compare_module()
+    run = tmp_path / "hyde_gene_matrices_unified.csv"
+    ref = str(run) + ".gz"
+    with gzip.open(ref, "wb") as handle:
+        handle.write(b"group_6,group_7\n1.0000000001,\n")
+    for row in (b",1.0000000001", b"1.0000000002,"):
+        run.write_bytes(b"group_6,group_7\n" + row + b"\n")
+        assert module.compare_files(str(run), ref) == "content"
