@@ -1537,6 +1537,20 @@ def _side_file_path(args, name: str) -> str:
 
 
 def run_command(args, handler) -> int:
+    """Restore caller state even on a failed embedded invocation."""
+    cwd = os.getcwd()
+    explicit = os.environ.get("PHYLTR_OUTPUT_DIR_EXPLICIT")
+    try:
+        return _execute_command(args, handler)
+    finally:
+        os.chdir(cwd)
+        if explicit is None:
+            os.environ.pop("PHYLTR_OUTPUT_DIR_EXPLICIT", None)
+        else:
+            os.environ["PHYLTR_OUTPUT_DIR_EXPLICIT"] = explicit
+
+
+def _execute_command(args, handler) -> int:
     """Validate the inputs, run one command and return the process exit code.
 
     0: finished. 1: the command failed, none of the listed gene trees could be
@@ -1560,9 +1574,27 @@ def run_command(args, handler) -> int:
         temp_files_to_cleanup = _normalize_input_paths(args)
         report = preflight(args)
         if hasattr(args, 'output_dir') and args.output_dir:
-            created_output_dir = not os.path.isdir(args.output_dir)
-            os.makedirs(args.output_dir, exist_ok=True)
-            os.chdir(args.output_dir)
+            directory = args.output_dir
+            if os.path.islink(directory) or (os.path.exists(directory) and not os.path.isdir(directory)):
+                raise InputError(f"Choose a new output directory, not a file or link: {directory}")
+            try:
+                os.makedirs(directory)
+                created_output_dir = True
+            except FileExistsError:
+                pass
+            # Exclusive reservation prevents simultaneous launches from both passing an empty check.
+            if os.listdir(directory):
+                raise InputError(f"Output directory is not empty: {directory}. Choose a new --output_dir.")
+            os.chdir(directory)
+            try:
+                with open(RUN_INFO_FILE, "x", encoding="utf-8"):
+                    pass
+            except FileExistsError as exc:
+                raise InputError(f"Output directory already in use: {directory}") from exc
+        elif getattr(args, "output", None):
+            for path in (args.output, _side_file_path(args, RUN_INFO_FILE)):
+                if os.path.lexists(path):
+                    raise InputError(f"Output file already exists: {path}")
         started = True
         run_info.start(_side_file_path(args, RUN_INFO_FILE), args)
         if report.n_trees_listed and report.n_trees_skipped >= report.n_trees_listed:

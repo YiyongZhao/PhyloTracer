@@ -176,3 +176,22 @@ def test_linked_cli_and_lineage_metadata(tmp_path, monkeypatch):
     assert groups[0]["group"] == groups[1]["group"]
     assert "--lineage_map" in (tmp_path/"linked/run_info.json").read_text()
     assert read(tmp_path/"linked/hybrid_results.tsv")[1]["event_units"] == "4"
+
+
+def test_outgroup_ties_preserve_callable_copy(tmp_path):
+    fixture_files(tmp_path, 5)
+    for i in range(5):
+        with (tmp_path/"imap").open("a") as f:
+            f.write(f"x{i}\tO\n")
+        with (tmp_path/f"f{i}.fa").open("a") as f:
+            f.write(f">x{i}\n" + "N"*240 + "\n")
+        p = tmp_path/f"f{i}.nwk"
+        p.write_text(p.read_text().replace(f"o{i}", f"(x{i},o{i})"))
+    assert run(tmp_path, "one") == 0
+    for i in range(5):
+        p = tmp_path/f"f{i}.nwk"
+        p.write_text(p.read_text().replace(f"(x{i},o{i})", f"(o{i},x{i})"))
+    assert run(tmp_path, "two", "--threads", "2") == 0
+    for name in ("hybrid_results.tsv", "details/gd_assignments.tsv"):
+        assert (tmp_path/"one"/name).read_bytes() == (tmp_path/"two"/name).read_bytes()
+    assert read(tmp_path/"one/hybrid_results.tsv")[1]["valid_groups"] == "5"

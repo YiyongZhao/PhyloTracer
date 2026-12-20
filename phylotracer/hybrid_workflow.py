@@ -118,7 +118,7 @@ def extract_family(job, design):
     audit, fragments = [], []
     for i, trio, ids, reason in tracer.focal_quartets(
             tree, design.tree, design.target, design.trios, design.out,
-            design.rename, design.vouchers, design.settings):
+            design.rename, design.vouchers, design.settings, seqs):
         length = 0
         if reason == "used":
             rows = complete_sites([seqs[g] for g in ids])

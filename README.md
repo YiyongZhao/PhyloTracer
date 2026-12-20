@@ -4,7 +4,7 @@
 
 # PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics
 
-![Version 1.1.1](https://img.shields.io/badge/Version-1.1.1-146B74)
+![Version 1.2.0.dev1](https://img.shields.io/badge/Version-1.2.0.dev1-146B74)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-316998)
 ![MIT license](https://img.shields.io/badge/License-MIT-465873)
 
@@ -57,7 +57,7 @@ python -m pip install ".[viz]"
 PhyloTracer --version
 ```
 
-Expected output is `PhyloTracer 1.1.1`. The `viz` extra installs PyQt5 for tree figures. For analyses that need only tables and Newick output, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
+Expected output is `PhyloTracer 1.2.0.dev1`. The `viz` extra installs PyQt5 for tree figures. For analyses that need only tables and Newick output, use `python -m pip install .` instead. On a Linux server without a display, set `export QT_QPA_PLATFORM=offscreen` before plotting.
 
 **Without Conda** · Use a Python 3.12 virtual environment in the source directory.
 
@@ -71,8 +71,8 @@ PhyloTracer --version
 **With Docker** · Build from the same checkout. Mount the complete directory to preserve relative paths.
 
 ```bash
-docker build -t phylotracer:1.1.1 .
-docker run --rm -v "$PWD":/data phylotracer:1.1.1 --version
+docker build -t phylotracer:1.2.0.dev1 .
+docker run --rm -v "$PWD":/data phylotracer:1.2.0.dev1 --version
 ```
 
 ## First analysis and expected results

@@ -9,7 +9,7 @@
 project = 'PhyloTracer'
 copyright = '2026, Yiyong Zhao and Tao Li'
 author = 'Yiyong Zhao and Tao Li'
-release = '1.1.1'
+release = '1.2.0.dev1'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

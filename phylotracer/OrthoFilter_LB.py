@@ -7,7 +7,6 @@ orthology-aware analyses.
 """
 
 import os
-import shutil
 from typing import Dict, Optional, TextIO
 
 try:
@@ -443,15 +442,12 @@ def prune_main_LB(
     if visual:
         # Keep visualization directory name consistent with OrthoFilter_Mono.
         pdf_dir = os.path.join(module_root, "visual")
-        # Backward-compat cleanup for legacy directory name.
-        shutil.rmtree(os.path.join(module_root, "pruned_tree_pdf"), ignore_errors=True)
     else:
         pdf_dir = None
 
     for d in (pruned_dir, delete_gene_dir, pdf_dir):
         if d is not None:
-            shutil.rmtree(d, ignore_errors=True)
-            os.makedirs(d, exist_ok=True)
+            os.makedirs(d, exist_ok=False)
 
     # Each tree is filtered and written on its own; skipped trees are listed in
     # input order, so the output does not depend on ``threads``.

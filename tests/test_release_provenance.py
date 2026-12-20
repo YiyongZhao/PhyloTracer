@@ -34,7 +34,7 @@ def _sha256(path):
 
 def test_package_version_comes_from_the_version_module():
     assert phylotracer.__version__ == __version__
-    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
+    assert re.fullmatch(r"\d+\.\d+\.\d+(?:\.dev\d+)?", __version__)
 
 
 def test_pyproject_reads_the_version_from_the_package():
@@ -49,7 +49,7 @@ def test_pyproject_reads_the_version_from_the_package():
     (("CITATION.cff",), r'^version: "([^"]+)"'),
     (("Dockerfile",), r'^LABEL version="([^"]+)"'),
     (("docs", "conf.py"), r"^release = '([^']+)'"),
-    (("README.md",), r"badge/Version-([0-9.]+)-"),
+    (("README.md",), r"badge/Version-([0-9.a-z]+)-"),
 ])
 def test_files_that_repeat_the_version_agree_with_the_package(parts, pattern):
     found = re.findall(pattern, _read(*parts), re.M)

@@ -7,7 +7,6 @@ standardized Newick outputs for downstream analyses and visualization.
 
 import logging
 import os
-import shutil
 
 logger = logging.getLogger(__name__)
 
@@ -137,8 +136,8 @@ def branch_length_numeric_converter_main(
         else os.path.join(cwd, f"{default_dir}/")
     )
     try:
-        if dir_path != cwd and os.path.exists(dir_path):
-            shutil.rmtree(dir_path)
+        if dir_path != cwd and os.path.exists(dir_path) and os.listdir(dir_path):
+            raise FileExistsError(dir_path)
         os.makedirs(dir_path, exist_ok=True)
     except Exception as exc:
         raise OSError(f"Failed to prepare output directory: {exc}") from exc

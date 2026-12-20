@@ -58,6 +58,10 @@ Documentation = "https://phylotracer.readthedocs.io"
 [project.scripts]
 PhyloTracer = "phylotracer.Phylo_Tracer:main"
 
+[tool.setuptools.cmdclass]
+build_py = "build_info.BuildPy"
+sdist = "build_info.Sdist"
+
 [tool.setuptools.dynamic]
 version = {attr = "phylotracer._version.__version__"}
 

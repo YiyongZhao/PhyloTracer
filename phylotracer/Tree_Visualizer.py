@@ -12,7 +12,6 @@ import math
 import multiprocessing
 import os
 import re
-import shutil
 import string
 
 import numpy as np
@@ -1322,8 +1321,8 @@ def view_main(
         if os.path.basename(os.path.normpath(cwd)) == default_dir
         else os.path.join(cwd, default_dir)
     )
-    if dir_path != cwd and os.path.exists(dir_path):
-        shutil.rmtree(dir_path)
+    if dir_path != cwd and os.path.exists(dir_path) and os.listdir(dir_path):
+        raise FileExistsError(dir_path)
     os.makedirs(dir_path, exist_ok=True)
     color_dicts = generate_color_dict(gene_categories)
     sps_color_dict = get_color_dict(voucher2taxa_dic)

@@ -7,7 +7,6 @@ low-support internal nodes and to optionally resolve polytomies after collapsing
 
 import logging
 import os
-import shutil
 
 logger = logging.getLogger(__name__)
 
@@ -127,8 +126,8 @@ def collapse_expand_main(
         else os.path.join(base, f"{default_dir}/")
     )
     try:
-        if dir_path != base and os.path.exists(dir_path):
-            shutil.rmtree(dir_path)
+        if dir_path != base and os.path.exists(dir_path) and os.listdir(dir_path):
+            raise FileExistsError(dir_path)
         os.makedirs(dir_path, exist_ok=True)
     except Exception as exc:
         raise OSError(f"Failed to prepare output directory: {exc}") from exc

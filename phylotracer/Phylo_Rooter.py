@@ -18,7 +18,6 @@ Remaining ties between candidate roots are broken by the input gene names.
 from dataclasses import dataclass
 import logging
 import os
-import shutil
 
 logger = logging.getLogger(__name__)
 
@@ -958,8 +957,8 @@ def root_main(
         if os.path.basename(os.path.normpath(cwd)) == default_dir
         else os.path.join(cwd, f"{default_dir}/")
     )
-    if dir_path != cwd and os.path.exists(dir_path):
-        shutil.rmtree(dir_path)
+    if dir_path != cwd and os.path.exists(dir_path) and os.listdir(dir_path):
+        raise FileExistsError(dir_path)
     os.makedirs(dir_path, exist_ok=True)
 
 

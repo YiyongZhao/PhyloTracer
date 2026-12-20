@@ -182,7 +182,7 @@ def get_outgroup_species_candidates_for_gd_node(gd_node_name, sptree):
     return [species for _, species in species_distances]
 
 
-def get_outgroup_gene(gd_clade, outgroup_species):
+def get_outgroup_gene(gd_clade, outgroup_species, sequences=None, original=None):
     """
     Identify the closest outgroup gene of a fixed outgroup species.
 
@@ -203,21 +203,24 @@ def get_outgroup_gene(gd_clade, outgroup_species):
     Candidate outgroup genes are searched only in sister lineages of the GD
     clade along the path to the root.
     """
-    sisters = get_sister_nodes(gd_clade)
-    best_gene = None
-    best_distance = None
+    distances = {leaf.name: gd_clade.get_distance(leaf)
+                 for sister in get_sister_nodes(gd_clade) for leaf in sister.iter_leaves()
+                 if leaf.name.split("_")[0] == outgroup_species}
+    if not distances:
+        return None
+    nearest = min(distances.values())
+    tied = [gene for gene, distance in distances.items() if distance <= nearest + 1e-12]
+    if len(tied) == 1:
+        return tied[0]
 
-    for sister_node in sisters:
-        for leaf in sister_node.get_leaves():
-            species = leaf.name.split("_")[0]
-            if species != outgroup_species:
-                continue
-            distance = gd_clade.get_distance(leaf)
-            if best_distance is None or distance < best_distance:
-                best_distance = distance
-                best_gene = leaf.name
-
-    return best_gene
+    # Prefer callable DNA, then the original identifier. Internal vouchers
+    # can change when the input map is reordered. Never use a HyDe result.
+    names = original or {}
+    quality = {g: sum(b in "ACGT" for b in (sequences or {}).get(g, "").upper()) for g in tied}
+    winner = min(tied, key=lambda g: (-quality[g], names.get(g, g)))
+    logger.info("Outgroup tie at distance %.16g, callable bases %s, selected %s",
+                nearest, sorted((names.get(g, g), quality[g]) for g in tied), names.get(winner, winner))
+    return winner
 
 
 def normalize_requested_outgroup_species(requested_outgroup_species, voucher2taxa_dic):
@@ -814,6 +817,7 @@ def process_gd_group(
     target_node_name = target_node if target_node else gd_name
     target_clade = rename_sptree & target_node_name
     bucket_matrices = defaultdict(list)
+    original_ids = {v: k for k, v in gene2new_named_gene_dic.items()}
     bucket_seq_dic = defaultdict(dict)
     bucket_col_counter = defaultdict(lambda: 1)
     skipped_no_outgroup = 0
@@ -834,7 +838,7 @@ def process_gd_group(
         selected_outgroup_species = None
         outgroup_gene = None
         for outgroup_species in outgroup_species_candidates or []:
-            outgroup_gene = get_outgroup_gene(gd_clade, outgroup_species)
+            outgroup_gene = get_outgroup_gene(gd_clade, outgroup_species, seq_dic, original_ids)
             if outgroup_gene is not None:
                 selected_outgroup_species = outgroup_species
                 break
@@ -1289,7 +1293,7 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
     ]
 
 
-def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings):
+def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None):
     """Yield complete quartets and audit records from GDs mapped exactly to target.
 
     Keep a trio within a single recursively resolved daughter. In a nested
@@ -1300,11 +1304,12 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
     annotate_gene_tree(renamed, species_tree)
     events = find_dup_node(renamed, species_tree, **settings)
     original = {rename[g]: g for g in tree.get_leaf_names()}
+    seqs = {g: sequences[name] for g, name in original.items()} if sequences else {}
     seen = set()
     for i, gd in enumerate(events, 1):
         if gd.map != target:
             continue
-        out = get_outgroup_gene(gd, vouchers[outgroup])
+        out = get_outgroup_gene(gd, vouchers[outgroup], seqs, original)
         if out is None:
             yield i, None, (), "missing_outgroup"
             continue

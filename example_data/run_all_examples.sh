@@ -37,7 +37,7 @@ run_cmd() {
   local use_output_dir="$2"
   shift 2
   local out="${BASE_OUT}/${tag}"
-  mkdir -p "${out}"
+  mkdir -p "${out}" "${BASE_OUT}/logs/${tag}"
 
   {
     echo "===== ${tag} ====="
@@ -51,12 +51,12 @@ run_cmd() {
   if [[ "${use_output_dir}" == "1" ]]; then
     (
       cd "${REPO_DIR}" || exit 1
-      python -m phylotracer.Phylo_Tracer "$@" --output_dir "${out}" >"${out}/stdout.log" 2>"${out}/stderr.log"
+      python -m phylotracer.Phylo_Tracer "$@" --output_dir "${out}" >"${BASE_OUT}/logs/${tag}/stdout.log" 2>"${BASE_OUT}/logs/${tag}/stderr.log"
     )
   else
     (
       cd "${REPO_DIR}" || exit 1
-      python -m phylotracer.Phylo_Tracer "$@" >"${out}/stdout.log" 2>"${out}/stderr.log"
+      python -m phylotracer.Phylo_Tracer "$@" >"${BASE_OUT}/logs/${tag}/stdout.log" 2>"${BASE_OUT}/logs/${tag}/stderr.log"
     )
   fi
   local code=$?

@@ -16,7 +16,19 @@ import subprocess
 import sys
 import time
 
+from pathlib import Path
+
 from phylotracer._version import __version__
+
+
+def source_digest():
+    """Stable identifier even for snapshots built without Git metadata."""
+    data = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.glob("*.py")):
+        if path.name != "_revision.py":
+            data.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return data.hexdigest()
+
 
 RUN_INFO_FILE = "run_info.json"
 
@@ -77,12 +89,16 @@ def _now() -> str:
 def git_commit():
     """Commit of the source tree this package is imported from, if it is a git checkout.
 
-    Returns ``(commit, modified)``; both ``None`` for an installed package
+    Returns ``(commit, modified)``; both ``None`` for an unstamped snapshot
     (no ``.git`` next to the package directory) or when git cannot be run.
     """
     source_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if not os.path.exists(os.path.join(source_dir, ".git")):
-        return None, None
+        try:
+            from phylotracer._revision import REVISION
+        except ImportError:
+            return None, None
+        return REVISION
     try:
         commit = subprocess.run(
             ["git", "-C", source_dir, "rev-parse", "HEAD"],
@@ -190,6 +206,7 @@ class RunInfo:
         self.data = {
             "phylotracer_version": __version__,
             "git_commit": commit,
+            "source_sha256": source_digest(),
             "git_source_modified": modified,
             "command": command,
             "command_line": list(argv),

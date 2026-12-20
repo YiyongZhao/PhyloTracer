@@ -18,7 +18,6 @@ Long-branch filtering is intentionally excluded and handled in a separate module
 
 import logging
 import os
-import shutil
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -998,17 +997,12 @@ def prune_main_Mono(
     out_tree_dir = os.path.join(module_root, "pruned_tree")
     out_delete_gene_dir = os.path.join(module_root, "delete_gene")
     out_visual_dir = os.path.join(module_root, "visual")
-    # Backward-compat cleanup: remove legacy duplicated insert logs.
-    shutil.rmtree(os.path.join(module_root, "insert_gene"), ignore_errors=True)
-    if visual:
-        os.makedirs(out_visual_dir, exist_ok=True)
-    else:
+    if not visual:
         out_visual_dir = None
 
     for d in (out_tree_dir, out_delete_gene_dir, out_visual_dir):
         if d is not None:
-            shutil.rmtree(d, ignore_errors=True)
-            os.makedirs(d, exist_ok=True)
+            os.makedirs(d, exist_ok=False)
 
 
     # Each tree is filtered and written on its own; skipped trees are listed in

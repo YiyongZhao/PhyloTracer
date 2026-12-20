@@ -1072,6 +1072,9 @@ def preflight(args) -> PreflightReport:
         # read from the temporary copy (absolute tree paths, same line numbers),
         # report with the name of the user's file
         entries = _read_tree_list(gf_list, gf_list_user)
+        for line, family, _ in entries:
+            if family in (".", "..") or any(c in family for c in ("/", "\\", "\x00")):
+                raise InputError(f"{gf_list_user}, line {line}: unsafe family ID {family!r}")
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
         if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
             mismatch = {f for _, f, _ in entries} ^ {f for _, f, _ in seq_entries}
