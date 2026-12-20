@@ -95,8 +95,6 @@ KNOWN = {**{(c, "gf_order"): "WD1-01" for c in _GF_ORDER},
          **{(c, "child_order"): "WD1-02" for c in _CHILD_ORDER},
          **{(c, "sptree_child_order"): "WD1-03" for c in _SPTREE_ORDER}}
 # WD1-05 (GD_Loss_Tracker imap order) and WD1-04 (Hybrid_Tracer P1/P2 orientation) fixed in 58
-# content-level failures (after removing order, running IDs and labels)
-KNOWN_CONTENT = {("Hybrid_Tracer", "child_order"): "WD1-02"}
 
 
 def biological_content(folder):
@@ -174,10 +172,7 @@ def _content_params():
                 continue
             if (case, variant) not in KNOWN:
                 continue  # byte-identical already
-            marks = []
-            if (case, variant) in KNOWN_CONTENT:
-                marks.append(pytest.mark.xfail(strict=True, reason=KNOWN_CONTENT[(case, variant)]))
-            yield pytest.param(case, variant, id=f"{case}-{variant}", marks=marks)
+            yield pytest.param(case, variant, id=f"{case}-{variant}")
 
 
 @pytest.mark.parametrize("case, variant", list(_content_params()))
