@@ -48,7 +48,8 @@ FILE_OPTIONS = (
     # added after Duet R3-35 (run_info.json lacked them although the docs say "every input file")
     ("outgroup", "--outgroup"),                    # Phylo_Rooter species list
     ("subgenome_labels", "--subgenome_labels"),    # Hybrid_Event
-    ("gene_blocks", "--gene_blocks"),              # Hybrid_Event
+    ("gene_blocks", "--gene_blocks"),
+    ("lineage_map", "--lineage_map"),
 )
 # options that name a two-column list of files (argparse attribute of the user's file, option)
 LIST_OPTIONS = (

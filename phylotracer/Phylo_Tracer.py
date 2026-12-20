@@ -410,6 +410,13 @@ Ortho_Retriever_parser.add_argument('--add_outgroup', action='store_true', defau
 Ortho_Retriever_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Hybrid_Tracer
+class _HybridSetting(argparse.Action):
+    """Keep explicit GD cutoffs, including zero, independent of argument order."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        setattr(namespace, self.dest + '_specified', True)
+
+
 Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Prepare HYDE input from GD-supported candidate triplets', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nThe output is a summary and visualisation of HyDe output, not evidence of hybrid origin on its own.\nFor its call rates in a pre-registered simulation test see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
 Hybrid_Tracer_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs')
@@ -420,9 +427,19 @@ Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', defau
 Hybrid_Tracer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
 Hybrid_Tracer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
 Hybrid_Tracer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
-Hybrid_Tracer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
-Hybrid_Tracer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1')
-Hybrid_Tracer_parser.add_argument('--split_groups', type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
+Hybrid_Tracer_parser.add_argument('--dup_species_num', action=_HybridSetting, metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
+Hybrid_Tracer_parser.add_argument('--deepvar', action=_HybridSetting, metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1')
+Hybrid_Tracer_parser.add_argument('--split_groups', action=_HybridSetting, type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
+integrated = Hybrid_Tracer_parser.add_argument_group('Integrated focal analysis (exploratory)')
+integrated.add_argument('--integrated', action='store_true',
+    help='Test all three roles at one --mrca_node using grouped HyDe and Hybrid_Event. '
+         'Defaults in this mode: --dup_species_num 1, unlimited depth, --split_groups 5.')
+integrated.add_argument('--lineage_map', metavar='FILE', help='species<TAB>lineage for three focal clades')
+integrated.add_argument('--gene_blocks', metavar='FILE', help='gene_id<TAB>block_id for linkage-aware grouping')
+integrated.add_argument('--threads', type=bounded_int(1), help='Worker processes (default 1)')
+integrated.add_argument('--seed', type=bounded_int(0), help='Grouping and resampling seed (default 1)')
+integrated.add_argument('--n_boot', type=bounded_int(100), help='Event bootstrap replicates (default 500)')
+integrated.add_argument('--visualize', action='store_true', help='Draw grouped HyDe results in SVG and PDF')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Hybrid_Event
@@ -1027,6 +1044,15 @@ def handle_ortho_retriever(cli_args):
 def handle_hybrid_tracer(cli_args):
     if cli_args.input_GF_list and cli_args.input_Seq_GF_list and cli_args.input_sps_tree and cli_args.input_imap:
         start_time = time.time()
+        if cli_args.integrated:
+            if len(cli_args.mrca_node or []) != 1:
+                raise InputError("--integrated requires exactly one --mrca_node SpeciesA,SpeciesB")
+            for key, value in (("dup_species_num", 1), ("deepvar", math.inf), ("split_groups", 5)):
+                if not getattr(cli_args, key + "_specified", False):
+                    setattr(cli_args, key, value)
+        elif cli_args.visualize or any(getattr(cli_args, key) is not None for key in
+                                     ("lineage_map", "gene_blocks", "threads", "seed", "n_boot")):
+            raise InputError("Integrated analysis options require --integrated")
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
         target_node_name = None
@@ -1083,8 +1109,15 @@ def handle_hybrid_tracer(cli_args):
         gene2new_named_gene_dic, _, voucher2taxa_dic, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         rename_sptree = rename_input_tre(sptree, taxa2voucher_dic)
 
-        sptree.write(outfile='numed_sptree.nwk', format=1)
+        if cli_args.integrated:
+            from phylotracer.hybrid_workflow import run_integrated
+            run_integrated(cli_args, sptree, rename_sptree, target_node_name, requested_outgroup_species,
+                           tre_dic, seq_path_dic, gene2new_named_gene_dic, taxa2voucher_dic)
+            sptree.write(outfile='numed_sptree.nwk', format=1)
+            report_execution_time(start_time)
+            return
 
+        sptree.write(outfile='numed_sptree.nwk', format=1)
         hyde_main(
             tre_dic,
             seq_path_dic,
@@ -1344,6 +1377,8 @@ def _normalize_input_paths(args):
         "input_imap",
         "input_gene_length",
         "input_synteny_blocks",
+        "lineage_map",
+        "gene_blocks",
         "input_taxa",
         "input_sps_tree",
         "gd_result",

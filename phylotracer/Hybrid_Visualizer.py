@@ -1037,3 +1037,89 @@ if __name__ == "__main__":
 
     sys.argv = [sys.argv[0], "Hybrid_Visualizer"] + sys.argv[1:]
     main()
+
+
+def plot_integrated(rows, tests, focal):
+    """Draw one vector heatmap and one group plot per sampled trio."""
+    from pathlib import Path
+    from matplotlib.patches import Rectangle
+    from phylotracer.hybrid_workflow import valid
+
+    by_trio = defaultdict(dict)
+    for row in rows:
+        trio = tuple(sorted((row["P1"], row["Hybrid"], row["P2"])))
+        by_trio[trio][row["Hybrid"]] = row
+    folder = Path("figures")
+    folder.mkdir(exist_ok=True)
+    ink, muted, accent = "#18354A", "#627886", "#AF4825"
+    with plt.rc_context({"svg.fonttype": "none", "pdf.fonttype": 42, "font.size": 9,
+                         "text.color": ink, "axes.edgecolor": muted, "axes.labelcolor": ink,
+                         "xtick.color": muted, "ytick.color": ink, "text.parse_math": False}):
+        for i, (trio, entries) in enumerate(sorted(by_trio.items()), 1):
+            suffix = f"_{i:04d}" if len(by_trio) > 1 else ""
+            tree = focal.copy("deepcopy")
+            tree.prune(trio)
+            order = tree.get_leaf_names()
+            width = max(8, 6 + .19 * max(map(len, trio)))
+            for kind in ("hybrid_gamma", "group_consistency"):
+                heat = kind == "hybrid_gamma"
+                k = entries[order[0]]["groups"]
+                fig, (labels, ax) = plt.subplots(1, 2, figsize=(width, 2.85),
+                    gridspec_kw={"width_ratios": [1.25, 1], "wspace": .05})
+                fig.subplots_adjust(top=.77, bottom=.26, left=.04, right=.95)
+                fig.text(.04, .91, "Grouped HyDe" if heat else "Variation across gene groups",
+                         size=13, weight="bold")
+                fig.text(.95, .91, "Outgroup   " + entries[order[0]]["outgroup"], ha="right", color=muted)
+                labels.set(xlim=(0, 1), ylim=(2.5, -.5))
+                labels.axis("off")
+                labels.text(.17, -.58, "Candidate H", color=muted)
+                labels.text(.51, -.58, "P1  ×  P2", color=muted)
+                xy = {}
+                for node in tree.traverse("postorder"):
+                    if node.is_leaf():
+                        xy[node] = (.14, order.index(node.name))
+                    else:
+                        children = [xy[c] for c in node.children]
+                        x = min(a for a, _ in children) - .055
+                        y = np.mean([b for _, b in children])
+                        xy[node] = x, y
+                        for a, b in children:
+                            labels.plot([a, x, x], [b, b, y], color=muted, lw=1)
+                ax.set(ylim=(2.5, -.5), xlim=(0, k+1 if heat else 1), yticks=[])
+                if heat:
+                    ax.axis("off")
+                    for j in range(k):
+                        if j % max(1, (k+9)//10) == 0:
+                            ax.text(j+.5, -.58, f"G{j+1}", ha="center", color=muted, size=8)
+                    ax.text(k+.5, -.58, "Med.", ha="center", weight="bold", size=8)
+                else:
+                    ax.spines[["top", "left", "right"]].set_visible(False)
+                    ax.set_xticks(np.linspace(0, 1, 5))
+                    ax.grid(axis="x", color="#E1E7EB", lw=.7)
+                for y, h in enumerate(order):
+                    row = entries[h]
+                    p, q = row["P1"], row["P2"]
+                    hit = row["p_adjusted"] is not None and row["p_adjusted"] <= .05
+                    labels.text(.17, y, h + (" *" if hit else ""), va="center", weight="bold",
+                                color=accent if hit else ink)
+                    labels.text(.51, y, p+" × "+q, va="center")
+                    values = [t["Gamma"] if valid(t) else None for t in tests[p, h, q]]
+                    for j, g in enumerate(values + [row["gamma_median"]]):
+                        if heat:
+                            color = "#E7EBED" if g is None else plt.get_cmap("viridis")(.1+.82*g)
+                            ax.add_patch(Rectangle((j+.02, y-.465), .96, .93, fc=color, lw=0))
+                            if k <= 8:
+                                ax.text(j+.5, y, "–" if g is None else f"{g:.2f}", ha="center",
+                                        va="center", color="white" if g is not None and g < .56 else ink,
+                                        size=8, weight="bold" if j == k else "normal")
+                        elif g is not None:
+                            offset = 0 if j == k else .5*((j+.5)/k-.5)
+                            ax.scatter(g, y+offset, s=36 if j == k else 21, marker="D" if j == k else "o",
+                                       color=accent if j == k else "#167D81", ec="white", lw=.6, zorder=3)
+                note = ("γ by group and median   ·   Grey = unavailable   ·   Dark to light = 0 to 1"
+                        if heat else "γ   ·   Circles = valid groups   ·   Diamonds = medians")
+                fig.text(.04, .06, note, color=muted, size=8)
+                fig.text(.95, .06, "* Holm P ≤ 0.05", ha="right", color=accent, size=8)
+                for ext in ("svg", "pdf"):
+                    fig.savefig(folder / f"{kind}{suffix}.{ext}", bbox_inches="tight", pad_inches=.12)
+                plt.close(fig)

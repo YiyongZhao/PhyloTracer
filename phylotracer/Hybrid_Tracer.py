@@ -1287,3 +1287,62 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
         ok and hyde_result_shape_ok(res)
         for ok, (_, _, res, _) in zip(rejected, hyde_tuple_lst)
     ]
+
+
+def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings):
+    """Yield complete quartets and audit records from GDs mapped exactly to target.
+
+    Keep a trio within a single recursively resolved daughter. In a nested
+    duplication the deepest usable GD owns each ingroup gene trio, even if a
+    more basal GD would choose a different copy of the outgroup.
+    """
+    renamed = rename_input_tre(tree, rename)
+    annotate_gene_tree(renamed, species_tree)
+    events = find_dup_node(renamed, species_tree, **settings)
+    original = {rename[g]: g for g in tree.get_leaf_names()}
+    seen = set()
+    for i, gd in enumerate(events, 1):
+        if gd.map != target:
+            continue
+        out = get_outgroup_gene(gd, vouchers[outgroup])
+        if out is None:
+            yield i, None, (), "missing_outgroup"
+            continue
+        matrix = process_one_gd(gd, out)
+        found = False
+        for trio in trios:
+            keys = [vouchers[t] for t in trio]
+            if not set(keys).issubset(matrix.index):
+                continue
+            for genes in matrix.loc[keys].T.itertuples(index=False, name=None):
+                if any(g not in original for g in genes):
+                    continue
+                found = True
+                names = tuple(original[g] for g in (*genes, out))
+                if genes in seen:
+                    yield i, trio, names, "nested_duplicate"
+                else:
+                    seen.add(genes)
+                    yield i, trio, names, "used"
+        if not found:
+            yield i, None, (), "incomplete_daughters"
+
+
+def test_focal_group(rows):
+    """Test all three directions with stable parent order and fixed alias IDs."""
+    import tempfile
+    if hd is None:
+        raise InputError("The integrated workflow requires phyde")
+    lengths = {len(s) for s in rows}
+    if len(rows) != 4 or len(lengths) != 1 or not rows[0]:
+        raise InputError("Expected four nonempty aligned DNA sequences")
+    with tempfile.TemporaryDirectory() as tmp:
+        phy = os.path.join(tmp, "group.phy")
+        imap = os.path.join(tmp, "group.imap")
+        with open(phy, "w") as seq, open(imap, "w") as labels:
+            print(4, len(rows[0]), file=seq)
+            for alias, bases in zip("ABCO", rows):
+                print(alias, bases, file=seq)
+                print(alias, alias, sep="\t", file=labels)
+        data = hd.HydeData(phy, imap, "O", 4, 4, len(rows[0]), quiet=True)
+        return [data.test_triple(*order) for order in ("BAC", "ABC", "ACB")]

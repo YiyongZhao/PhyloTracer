@@ -585,3 +585,19 @@ def _write(output_dir, res, status, fam_block, labelled, label_values, meta):
     logger.info("Hybrid_Event call: %s (support set, cumulative support >= %.2f: %s; %d families)", res["call"],
                 SUPPORT_LEVEL,
                 ", ".join(res["confidence_set"]), res["n_families"])
+
+
+def focal_origin(families, units, *, n_boot, seed, threads):
+    """Compare models within a single focal direction, never across different H.
+
+    All original families passing family_quintets enter this comparison, even
+    when no duplication or complete quartet was found. A support set fitted
+    from fewer than MIN_FAMILIES independent units is too unstable to call.
+    """
+    blocks = {f: units[f] for f in families}
+    count = len(set(blocks.values()))
+    if count < MIN_FAMILIES:
+        return dict(call="insufficient_data", n_families=len(families), n_units=count,
+                    support={}, confidence_set=[], cll={})
+    return analyse(families, blocks=blocks, n_boot=n_boot, seed=seed,
+                   threads=min(threads, len(hypothesis_list(False))))

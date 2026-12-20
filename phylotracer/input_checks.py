@@ -98,6 +98,8 @@ COMMANDS_TOLERATING_SPECIES_OUTSIDE_TREE = ("HaploFinder",)
 SINGLE_FILE_OPTIONS = (
     ("--input_GF_list", "input_GF_list"),
     ("--input_Seq_GF_list", "input_Seq_GF_list"),
+    ("--lineage_map", "lineage_map"),
+    ("--gene_blocks", "gene_blocks"),
     ("--input_imap", "input_imap"),
     ("--input_sps_tree", "input_sps_tree"),
     ("--input_gene_length", "input_gene_length"),
@@ -996,6 +998,12 @@ def preflight(args) -> PreflightReport:
     report = PreflightReport()
     command = getattr(args, "command", None)
 
+    if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
+        for item in ("hybrid_results.tsv", "hybrid_summary.txt", "figures", "hyde", "event", "details",
+                     "hyde_out.txt", "numed_sptree.nwk", "run_info.json"):
+            if os.path.exists(os.path.join(args.output_dir, item)):
+                raise InputError(f"Existing output {item} in {args.output_dir}. Use a new --output_dir.")
+
     # gene to species map
     imap_path = getattr(args, "input_imap", None)
     gene_to_species = read_gene_to_species(imap_path) if imap_path else None
@@ -1065,6 +1073,11 @@ def preflight(args) -> PreflightReport:
         # report with the name of the user's file
         entries = _read_tree_list(gf_list, gf_list_user)
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
+        if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
+            mismatch = {f for _, f, _ in entries} ^ {f for _, f, _ in seq_entries}
+            if mismatch:
+                raise InputError("Integrated analysis requires matching tree and alignment family IDs: "
+                                 + ", ".join(sorted(mismatch)[:5]))
         report.n_trees_listed = len(entries)
         skip_unmapped = bool(getattr(args, "skip_trees_with_unmapped_genes", False))
         rooted_metric = None
