@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from Bio import SeqIO
 
-from phylotracer import cross_run
+from phylotracer import cross_run, gd_diagnostics
 from phylotracer import Hybrid_Event as event
 from phylotracer import Hybrid_Tracer as tracer
 from phylotracer import read_phylo_tree
@@ -97,6 +97,7 @@ class Design:
     vouchers: dict
     gene2sp: dict
     settings: dict
+    labels: dict
 
 
 def extract_family(job, design):
@@ -106,21 +107,22 @@ def extract_family(job, design):
     genes = tree.get_leaf_names()
     seqs = read_alignment(aln, family, genes)
     if len(tree.children) != 2:
-        return genes, [], [], {}, counts, {}, "unrooted_gene_tree"
+        return genes, [], [], {}, counts, {}, [], "unrooted_gene_tree"
     if any(len(n.children) > 2 for n in tree.traverse()):
-        return genes, [], [], {}, counts, {}, "polytomy_in_gene_tree"
+        return genes, [], [], {}, counts, {}, [], "polytomy_in_gene_tree"
     if any(len(n.children) == 1 for n in tree.traverse()):
-        return genes, [], [], {}, counts, {}, "unary_node_in_gene_tree"
+        return genes, [], [], {}, counts, {}, [], "unary_node_in_gene_tree"
     # The copy-number selection must not see the GD calls or the HyDe tests.
     quintets = {}
     for trio in design.trios:
         for p1, h, p2 in directions(trio):
             quintets[p1, h, p2] = event.family_quintets(
                 tree, design.gene2sp, h, p1, p2, design.out, max_copies=4)
-    audit, fragments, identities = [], [], {}
+    audit, fragments, identities, splits = [], [], {}, []
     for i, trio, ids, reason in tracer.focal_quartets(
             tree, design.tree, design.target, design.trios, design.out,
-            design.rename, design.vouchers, design.settings, seqs, counts, family, identities):
+            design.rename, design.vouchers, design.settings, seqs, counts, family, identities,
+            splits, design.labels):
         length = 0
         if reason == "used":
             rows = complete_sites([seqs[g] for g in ids])
@@ -130,7 +132,7 @@ def extract_family(job, design):
             else:
                 reason = "no_complete_sites"
         audit.append((family, i, *list(ids or ("",)*4), length, reason))
-    return genes, fragments, audit, quintets, counts, identities, None
+    return genes, fragments, audit, quintets, counts, identities, splits, None
 
 
 def _init_worker(design):
@@ -293,6 +295,24 @@ def hyde_groups(trios, fragments, assignment, k, threads):
     return rows, tests
 
 
+def member_sensitivity(rows, labels):
+    """Recompute Holm for retained trios with the original family partition fixed."""
+    sizes = Counter(labels.values())
+    for omitted in sorted(s for s in labels if sizes[labels[s]] > 1):
+        retained = [r.copy() for r in rows if omitted not in (r["P1"], r["Hybrid"], r["P2"])]
+        holm(retained)
+        for label in sorted(sizes):
+            selected = [r for r in retained if labels[r["Hybrid"]] == label and r["p_adjusted"] is not None]
+            hits = [r for r in selected if r["p_adjusted"] <= .05]
+            yield (omitted, labels[omitted], label, sizes[label] - int(labels[omitted] == label),
+                   _names_of_hybrids(selected), _names_of_hybrids(hits), len(hits))
+
+
+def _names_of_hybrids(rows):
+    import json
+    return json.dumps(sorted({r["Hybrid"] for r in rows}), ensure_ascii=False, separators=(",", ":"))
+
+
 def interpret(row):
     p = row["p_adjusted"]
     allo = row["origin"] == "allopolyploid_P1xP2"
@@ -320,27 +340,32 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     settings = dict(gd_support=args.gd_support, clade_support=args.subclade_support,
                     dup_species_num=args.dup_species_num, dup_species_percent=args.dup_species_proportion,
                     max_topology_distance=args.deepvar)
-    design = Design(renamed_tree, target, trios, out, rename, vouchers, gene2sp, settings)
+    design = Design(renamed_tree, target, trios, out, rename, vouchers, gene2sp, settings, labels)
     blocks = event._read_blocks(args.gene_blocks) if args.gene_blocks else {}
     jobs = [(f, trees[f], alignments[f]) for f in sorted(trees)]
     genes, parts, audit, available = {}, {}, [], defaultdict(dict)
     status = []
     event_ids = {}
     counts = Counter()
-    for (f, path, _), result in zip(jobs, extract_all(jobs, design, threads)):
-        leaves, fragments, records, quintets, tally, identities, skipped = result
-        event_ids[f] = identities
-        counts.update(tally)
-        if skipped:
-            record_skipped_tree(f, path, "Hybrid_Tracer", skipped, category=skipped)
-            continue
-        genes[f] = leaves
-        parts[f] = fragments
-        audit.extend(records)
-        for direction, (q, reason) in quintets.items():
-            status.append((*direction, f, len(q), reason or "used"))
-            if q:
-                available[direction][f] = q
+    Path("details").mkdir(exist_ok=True)
+    with open("details/gd_diagnostics.tsv", "w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(gd_diagnostics.FIELDS.split())
+        for (f, path, _), result in zip(jobs, extract_all(jobs, design, threads)):
+            leaves, fragments, records, quintets, tally, identities, splits, skipped = result
+            event_ids[f] = identities
+            counts.update(tally)
+            if skipped:
+                record_skipped_tree(f, path, "Hybrid_Tracer", skipped, category=skipped)
+                continue
+            genes[f] = leaves
+            parts[f] = fragments
+            audit.extend(records)
+            writer.writerows(gd_diagnostics.diagnostic_rows(splits, records))
+            for direction, (q, reason) in quintets.items():
+                status.append((*direction, f, len(q), reason or "used"))
+                if q:
+                    available[direction][f] = q
     units = family_units(genes, blocks)
     tracer.write_filter_counts(counts, target)
     weights = {f: sum(len(r[0]) for _, r in fragments) for f, fragments in parts.items()}
@@ -354,6 +379,9 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     table("details/gd_assignments.tsv", "family gd gene1 gene2 gene3 outgroup_gene sites status", audit)
     table("event/family_support.tsv", "P1 Hybrid P2 family quintets status", status)
     rows, tests = hyde_groups(trios, parts, assignment, k, threads)
+    table("details/member_sensitivity.tsv",
+          "omitted omitted_lineage H_lineage remaining_members testable_members signal_members signal_trios",
+          member_sensitivity(rows, labels))
     models, diagnostics = [], []
     for row in rows:
         direction = row["P1"], row["Hybrid"], row["P2"]

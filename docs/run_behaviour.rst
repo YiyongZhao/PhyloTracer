@@ -163,3 +163,25 @@ splitting each node into multiple batches. For these runs,
 ``hyde_batches.tsv`` maps one-based test and filtered data rows to the
 node, batch and outgroup. The same family may occur in several batches.
 Integrated runs keep entire families or linkage units together.
+
+Integrated GD diagnostics
+-------------------------
+
+The integrated workflow writes two extra tables under ``details/``.
+In ``gd_diagnostics.tsv``, count each family and event_key once. The three
+rows describe alternative H lineages and repeat the event-wide counts.
+They include rejected splits and non-GD splits without a shared species.
+Blank depth indicates no overlap ancestor. The depth is the edge distance
+from the target to the common ancestor of the shared species. Support
+is on a percentage scale. Candidate coverage is H_shared divided by H_total,
+including species absent from the family in the denominator.
+
+The ordinary_failures field covers GD defaults only. It excludes subsequent
+node-wide filters. A blank count of used fragments means extraction was
+skipped. A zero indicates that no fragment survived. Each usable quartet
+must come from one resolved subtree with an external copy and complete sites.
+
+In ``member_sensitivity.tsv``, the family partition stays fixed. Each omission
+removes trios involving one species in any role. Holm correction is repeated on
+the remaining directions. This exploratory summary does not change the main
+test results or refit the origin models. Singletons are never omitted.

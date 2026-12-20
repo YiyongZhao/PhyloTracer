@@ -1051,7 +1051,20 @@ This five-family example illustrates the output. It has too few families to infe
 | `event/family_support.tsv`, `event/origin_models.tsv` | Family eligibility, quintet counts, model fits and resampling support |
 | `details/family_groups.tsv`, `details/gd_assignments.tsv` | Group assignments, quartet genes, complete sites and exclusions |
 | `details/lineage_coverage.tsv` | Sampled, testable and signal-bearing species per lineage |
+| `details/gd_diagnostics.tsv` | Every binary split mapped to the target, its overlap, filters and contribution to the alignment |
+| `details/member_sensitivity.tsv` | HyDe signals remaining after omitting each member of a multispecies lineage |
 | `figures/` | Optional group heatmaps and consistency plots |
+
+**Why did a duplication contribute no sites?**
+
+1. In `details/gd_diagnostics.tsv`, look up the family and `event_key`. Each split appears **three times**, once per possible H lineage. Count splits and sum fragments or sites only once per family and event key. An accepted split has a local `gd` for joining to `gd_assignments.tsv`.
+2. Compare `actual_failures` with `ordinary_failures`. The first lists all failed GD checks under the settings in `hybrid_summary.txt`. The second applies the ordinary GD defaults only, before the node count and asymmetry screen. A blank list means that these checks passed. Support values are percentages. A blank support is unknown. With no shared species the split is `not_gd`, its depth difference is undefined and it does not enter `gd_filters.json`.
+3. Check `shared_count` across all species and `H_shared_members` within the candidate lineage. Divide `H_shared` by `H_total` for coverage. The denominator includes every species assigned to that lineage, even if only `H_observed` appeared in this family. A single shared member cannot establish an event at the ancestor of the entire lineage.
+4. Read `complete_trio_possible` and `outgroup_gene` separately. The former requires a recursively resolved subtree with a species from each lineage. The latter records the available external copy even for excluded splits. Neither guarantees usable sites. In `extraction`, multiple outcomes can coexist. A blank fragment count means extraction was skipped. Zero means it produced no usable quartet. Site counts sum contributions across trios and can reuse positions.
+
+For example, in `((P1,H1),(H2,P2))`, H1 and H2 are copies from a single species H. If the shared species lies four levels below the mapped node, the ordinary defaults fail both `shared_species` and `deepvar`. The integrated defaults allow the duplication. With an outgroup present, it still yields `incomplete_daughters` because neither copy occurs with both relatives. Inspect the independent family eligibility check in `event/family_support.tsv`. Missing HyDe evidence leaves the question open.
+
+**Sensitivity to individual members.** For each species in a multispecies lineage, remove every trio containing that species in any role, then recompute Holm across the remaining directions. The trees, fragments, family partition and group P values stay fixed. The table lists testable and signal-bearing H species as JSON arrays. Compare them with the original results. A signal can appear when fewer directions are tested. This descriptive check does not refit origin models or provide additional confirmatory tests. With three singleton lineages the table has only a header.
 
 **Default HyDe screen**
 

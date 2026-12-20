@@ -2,6 +2,10 @@
 
 ## Unreleased · 1.2.0.dev1
 
+- Integrated Hybrid_Tracer now records all GD filter failures, lineage coverage
+  and quartet contributions for each target split. A second table shows HyDe
+  sensitivity to omitting one member. Existing thresholds and calls are unchanged.
+
 - Re-run ordinary Hybrid_Tracer analyses using multiple batches. Family and
   child order could change the sites in a batch and the significant results.
   Batches now follow family and daughter membership. A separate row index

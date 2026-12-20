@@ -1354,7 +1354,7 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
 
 
 def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers, settings, sequences=None, counts=None,
-                   family=None, identities=None):
+                   family=None, identities=None, diagnostics=None, labels=None):
     """Yield complete quartets and audit records from GDs mapped exactly to target.
 
     Keep a trio within a single recursively resolved daughter. In a nested
@@ -1366,13 +1366,25 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
     events = find_dup_node(renamed, species_tree, audit=counts, audit_target=target, **settings)
     original = {rename[g]: g for g in tree.get_leaf_names()}
     seqs = {g: sequences[name] for g, name in original.items()} if sequences else {}
+    outgroups = {}
+
+    def get_out(gd):
+        if gd not in outgroups:
+            outgroups[gd] = get_outgroup_gene(gd, vouchers[outgroup], seqs, original)
+        return outgroups[gd]
+
+    if diagnostics is not None:
+        from phylotracer.gd_diagnostics import inspect_splits
+
+        diagnostics.extend(inspect_splits(renamed, species_tree, target, events, family, original, vouchers,
+                                          labels, settings, outgroup, get_out))
     seen = set()
     for i, gd in enumerate(events, 1):
         if gd.map != target:
             continue
         if identities is not None:
             identities[i] = cross_run.event(family, gd, original)
-        out = get_outgroup_gene(gd, vouchers[outgroup], seqs, original)
+        out = get_out(gd)
         if out is None:
             yield i, None, (), "missing_outgroup"
             continue
