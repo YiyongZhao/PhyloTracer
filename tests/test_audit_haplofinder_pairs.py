@@ -1,4 +1,4 @@
-"""HaploFinder speciation (red) pairs (single-agent audit 2026-12-11, Q1).
+"""HaploFinder speciation (red) pairs (regression review 2026-12-11, Q1).
 
 Every supported speciation ortholog pair between species_a and species_b is
 written once. Before the fix pairs were de-duplicated by the species_b gene

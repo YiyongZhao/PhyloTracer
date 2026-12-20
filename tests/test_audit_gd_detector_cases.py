@@ -1,4 +1,4 @@
-"""GD_Detector: hand-derived cases (single-agent audit 2026-12-11, item P2).
+"""GD_Detector: hand-derived cases (regression review 2026-12-11, item P2).
 
 Convention (README, OUTCOME decisions; Tree2GD): A and B are the two child
 lineages of the mapped species-tree node, A = first-written child. Raw slots

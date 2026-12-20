@@ -1,4 +1,4 @@
-"""GD_Loss_Tracker on hand-built families (single-agent audit 2026-12-11, item P3).
+"""GD_Loss_Tracker on hand-built families (regression review 2026-12-11, item P3).
 
 Species tree ((((X,Y),V),(Z,W)),O); numbered S0 = (X,Y), S1 = ((X,Y),V),
 S2 = (Z,W), S3 = MRCA of V and Z, S4 = root (docs/gd_loss_tracker.rst).

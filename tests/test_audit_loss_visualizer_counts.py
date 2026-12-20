@@ -1,4 +1,4 @@
-"""GD_Loss_Visualizer counts against the tracker's tables (single-agent audit 2026-12-11).
+"""GD_Loss_Visualizer counts against the tracker's tables (regression review 2026-12-11).
 
 Uses the hand-built families of test_audit_gd_loss_cases. Expected parsimony node
 losses: S0 2_0 = 1 (F1), S0 2_1 = 1 (F2), Y 1_0 = 1 (F2, terminal branch).

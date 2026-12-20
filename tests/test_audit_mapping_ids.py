@@ -1,6 +1,6 @@
 """Identifiers in mapping files are text, never numbers.
 
-Audit 2026-12-11 (single-agent audit, item P1): ``read_and_return_dict`` read
+Regression review 2026-12-11 (item P1): ``read_and_return_dict`` read
 the two-column maps with pandas type inference. A column that held only
 numbers was turned into integers, so gene IDs such as ``001`` became ``1``,
 species named by NCBI taxon IDs (``3702``) became ``int`` and family IDs lost
