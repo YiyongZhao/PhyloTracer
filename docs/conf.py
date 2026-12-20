@@ -7,8 +7,8 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'PhyloTracer'
-copyright = '2026, Yiyong Zhao and Tao Li'
-author = 'Yiyong Zhao and Tao Li'
+copyright = '2026, Tao Li and Yiyong Zhao'
+author = 'Tao Li and Yiyong Zhao'
 release = '1.2.0.dev1'
 
 # -- General configuration ---------------------------------------------------

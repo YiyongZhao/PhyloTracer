@@ -10,8 +10,8 @@ readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.12,<3.13"
 authors = [
-    { name = "Yiyong Zhao", email = "yz3676@cornell.edu" },
     { name = "Tao Li", email = "l948777439@gmail.com" },
+    { name = "Yiyong Zhao", email = "yz3676@cornell.edu" },
 ]
 keywords = ["phylogenetics", "gene duplication", "ortholog", "hybridization", "tree visualization"]
 classifiers = [
