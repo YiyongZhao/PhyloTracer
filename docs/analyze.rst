@@ -122,8 +122,9 @@ overall but changed single cells by -0.23 to +0.36, so it is not the default.
      - Species tree (Newick, bifurcating).
    * - ``--outgroup FILE``
      - none
-     - Outgroup species, one per line. Families that contain any of them are rooted on these
-       species; a family with none of them uses its own outgroup layer
+     - Outgroup species, one per line. Families containing any listed species use
+       the supplied outgroup. Direct rooting requires a separating edge.
+       A family with none of them uses its own outgroup layer
        (``outgroup_source`` = ``manual_absent``). They should be one side of the species-tree
        root; other species give a warning.
 
@@ -142,7 +143,7 @@ Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
   branch, input root kept / midpoint-rooted,
   ``not_rooted`` = skipped), ``outgroup_type`` (``single_copy``, ``monophyletic_multi``,
   ``non_monophyletic``, ``absent``), ``outgroup_species`` (``;``-separated),
-``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` and ``ambiguous``.
+  ``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` and ``ambiguous``.
   The last field flags competing placements within the method's tie tolerance.
   Missing values are ``NA``.
 
