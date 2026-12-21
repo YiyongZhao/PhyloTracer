@@ -23,9 +23,9 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-**PhyloTracer v1.1.2** · [Release and downloads](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2) · [User manual (PDF)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual-r1.pdf) · [Offline manual (HTML)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual-r1.zip)
+Use Bash on Linux or macOS. Clone the **v1.1.2** tag to install PhyloTracer with its example data. Record the commit hash with your analysis.
 
-Clone the release tag to get the software and examples together. Record the commit with your analysis. If you downloaded the full source ZIP, extract it and run the commands from `conda create` onward in the directory containing `pyproject.toml`. Use Bash on Linux or macOS.
+If you already have the source ZIP, extract it and start at `conda create` in the directory containing `pyproject.toml`.
 
 ```bash
 git clone --branch v1.1.2 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
