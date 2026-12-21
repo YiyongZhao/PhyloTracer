@@ -23,7 +23,7 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-**PhyloTracer v1.1.2** · [Release and downloads](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2) · [User manual (PDF)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual.pdf)
+**PhyloTracer v1.1.2** · [Release and downloads](https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2) · [User manual (PDF)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual-r1.pdf) · [Offline manual (HTML)](https://github.com/YiyongZhao/PhyloTracer/releases/download/v1.1.2/PhyloTracer-1.1.2-manual-r1.zip)
 
 Clone the release tag to get the software and examples together. Record the commit with your analysis. If you downloaded the full source ZIP, extract it and run the commands from `conda create` onward in the directory containing `pyproject.toml`. Use Bash on Linux or macOS.
 
@@ -178,7 +178,9 @@ Use `PhyloTracer --help` to list commands and `PhyloTracer GD_Detector --help` t
 
 **01 · Which edge should be the root?**
 
-**1 · Identify the outgroup.** The smaller side of the species-tree root defines the default outgroup. A gene-tree edge separating exactly those outgroup genes fixes the root. A supplied outgroup takes precedence when present. `manual_absent` records a return to the reference rule.
+**1 · Identify the outgroup.** Starting at the species-tree root, descend until the family occurs on both sides of a split. Choose the side with fewer species in the reference tree, taking the first child on a tie. A supplied outgroup takes precedence if represented. Otherwise `manual_absent` records the return to this rule.
+
+For families with more than three genes, a separating edge fixes the root directly when the outgroup is manual or comes from the reference root. With a fitted model, a split found only at a deeper layer still goes through scoring.
 
 **2 · Learn from resolved families.** Empirical Bayes rooting (EBc) uses families of 4–300 genes with a clean reference root split. Map their nodes to species-tree ancestors and estimate branch-specific duplication, loss and fractionation rates. Five pooled pseudo-observations stabilize sparse estimates.
 
@@ -186,13 +188,13 @@ Use `PhyloTracer --help` to list commands and `PhyloTracer GD_Detector --help` t
 
 ![The clock term is minus n over two times the natural log of the minimum variance plus ten to the power minus twelve. The edge score sums the weighted reconciliation and clock terms.](docs/figures/method-root.svg)
 
-The highest score wins. The small constant keeps the logarithm finite at zero variance. A lower variance favours clock-like evolution, while a higher reconciliation score favours the learned duplication and loss history.
+Rank scores to nine decimal places, breaking ties by the sorted original gene names. The small constant keeps the logarithm finite at zero variance. A lower variance favours clock-like evolution, while a higher reconciliation score favours the learned duplication and loss history.
 
 To learn the two nonnegative weights, remove the smaller side of known root splits and predict its attachment edge. Two folds supply rates for each other. A conditional logistic model fits the weights. With fewer than ten usable attachment examples the reconciliation weight is 1 and the clock weight is 0.
 
-**4 · Check the fallback.** With fewer than 20 eligible training trees, use the deepest represented outgroup split that can be separated, then an outgroup placement rule, then minimize twice the duplication count plus the loss count. Single-species trees and trees with at most three genes lacking a usable outgroup split retain an existing root or receive a midpoint root.
+**4 · Check the fallback.** With fewer than 20 eligible families or a nonbinary reference root, try the separating edge for the selected outgroup, then the outgroup placement rule, then minimize twice the duplication count plus the loss count. A two- or three-gene tree uses its separating edge when available. A single-species tree or a small tree without such an edge keeps its root or receives a midpoint root.
 
-**Interpret the margin.** In the bundled example the first EBc decision has `score_gap = 0.002738` and `ambiguous = 0`. The two edges have distinct but very similar scores. Compare gaps within a fit. A gap has no universal probability interpretation. Missing branch lengths make the clock term depend on edge counts.
+**Interpret the margin.** In the bundled example the first EBc decision has `score_gap = 0.002738` and `ambiguous = 0`. The two edges have distinct but very similar scores. The output rounds the gap to six decimals. A second edge within 10<sup>−9</sup> of the winning score sets `ambiguous = 1`. Compare gaps within a fit. A gap has no universal probability interpretation. Missing branch lengths make the clock term depend on edge counts.
 
 **Run on your own trees**
 
@@ -228,7 +230,7 @@ Mode 1 compares pairs of gene trees. Mode 2 compares each gene tree with the ref
 
 ![Count clusters unique to either tree. Divide by the sum of the two cluster counts to normalize.](docs/figures/method-distance.svg)
 
-**Example.** Two trees with 8 and 10 clusters, including 7 in common, give *d* = 8 + 10 − 14 = 4 and a normalized distance of 4/18 ≈ 0.222. A zero denominator gives `NA`. Check taxon overlap before ranking comparisons.
+**Example.** Two trees with 8 and 10 clusters, including 7 in common, give *d* = 8 + 10 − 14 = 4 and a normalized distance of 4/18 ≈ 0.222. A zero denominator gives `NA` in the command-line output. Check taxon overlap before ranking comparisons.
 
 The gene tree `(C,((A_1,B_1),(A_2,B_2)));` and the reference `(C,(A,B));` each contain just one distinct cluster, {A, B}. Their species distance is zero despite the extra copies.
 
@@ -370,7 +372,7 @@ Let *d* be the focal root-to-tip distance, *m* the mean over all tips and *s*<su
 
 **Example.** With one tip at 0.30 and four at 0.05, *m* = 0.10. A sister at 0.05 gives RRBR = 2 and SRBR = 5. Only the sister rule passes because SRBR reaches 2.5 and RRBR reaches the 0.25 guard. The default `or` removes the tip, while `and` retains it in this round.
 
-Recompute the ratios after each pruning round. Inspect flagged sequences for alignment errors, root uncertainty and genuine rate variation.
+Skip a tip with no sister, zero distance or a zero tree mean. Recompute both ratios after each round. Stop before a round would leave fewer than two tips. Inspect flagged sequences for alignment errors, root uncertainty and genuine rate variation.
 
 ```bash
 ex=example_data/06_OrthoFilter_LB
@@ -429,10 +431,10 @@ The local cap is the larger of one tip and the integer part of `--max_remove_fra
 **Selection and stopping rules**
 
 1. Identify a dominant clade with at least two target tips and an initial purity of at least 0.90. The requested final purity is a separate threshold (0.95 by default).
-2. Rank candidates by decreasing score, using the smallest gene name to break ties. The first pass preserves at least one tip from every non-target lineage. If purity remains too low, a second pass may remove the last tip of such a lineage.
+2. Rank candidates by decreasing score, breaking ties by the lexicographically smallest internal tip label in each candidate (species code and within-species index). The first pass preserves at least one tip from every non-target lineage. If purity remains too low, a second pass may remove the last tip of such a lineage.
 3. In either pass, skip a group that would exceed the remaining allowance and consider smaller groups later in the ranking. Stop when the target purity is reached, the allowance is exhausted or no eligible candidates remain. A separate cap based on the original tree size limits removals across rounds.
 
-Use `removal_rank` to read candidate priority and `removed_flag` to see which candidates were actually removed.
+Purity logs list only removed tips (`removed_flag = 1`). The candidate rank (`removal_rank`) can repeat for tips in one group or skip groups that were retained.
 
 **Why the methods can disagree.** With 19 target genes and one foreign tip, purity is already 0.95. The default purity threshold therefore allows the tip to remain. The nested method can still flag it if both local neighbours support the same host lineage.
 
@@ -446,7 +448,7 @@ PhyloTracer OrthoFilter_Mono \
   --output_dir demo/07
 ```
 
-**Output.** Read `removed_flag` in each `delete_gene/` report. A reported cluster with flag 0 remains in `pruned_tree/`.
+**Output.** In nested mode the `delete_gene/` report includes retained clusters (`removed_flag = 0`). Inspect `pruned_tree/` for the filtered tree.
 
 **Check.** Use independent lineage definitions and rooted trees. Incomplete lineage sorting, gene loss and hidden paralogy can all create unexpected placements.
 
@@ -1067,7 +1069,7 @@ With no subgenome labels, all unordered H pairs are eligible. With labels, use p
 
 ![Weight each topology by its frequency within its family. Sum weighted log probabilities over families and topologies.](docs/figures/method-quintets.svg)
 
-In the example `F00008` contributes six quintets and `F00019` contributes one. Each quintet of the first family has weight 1/6. The single quintet of the second has weight 1. Each family contributes a total weight of one even when a large family produces many overlapping quintets.
+In the example `F00008` contributes six quintets and `F00019` contributes one. Each quintet of the first family has weight 1/6. The single quintet of the second has weight 1. Each family contributes total weight one. For numerical stability, the code floors topology probabilities at 10<sup>−300</sup> before taking logarithms.
 
 **3 · Fit competing histories.** The multispecies coalescent supplies rooted topology probabilities for each proposed history. The program fits positive branch lengths by maximizing the weighted composite log likelihood, using six starting points for the Nelder–Mead search. The 11 base hypotheses comprise one two-parent model, four unsampled-parent or stem alternatives, two focal-duplication models and four alternatives with shared older duplications. Subgenome labels distinguish orientations for the asymmetric hypotheses.
 
@@ -1078,7 +1080,7 @@ In the example `F00008` contributes six quintets and `F00019` contributes one. E
 - `autopolyploid` · The duplication occurs on the focal lineage after divergence.
 - `no_hybrid_specific_event` · A shared older duplication history explains the copies.
 
-**4 · Decide how specific a call the data support.** Resample families or supplied blocks with replacement. Keep the fitted parameters fixed and recompute the score from the resampled contributions. Each replicate contributes one vote, divided equally among tied best scores. Sort by support and then fitted score. Retain all tied hypotheses at the 95% cumulative support boundary. A single represented class determines the call. Multiple classes yield `undetermined`.
+**4 · Decide how specific a call the data support.** Resample families or supplied blocks with replacement. Keep the fitted parameters fixed and recompute the score from the resampled contributions. Each replicate contributes one vote, divided equally among tied best scores. Sort by support and then fitted score. At the 95% cumulative support boundary, retain additional hypotheses tied in both support and fitted score. A single represented class determines the call. Multiple classes yield `undetermined`.
 
 For example, supports 0.72 and 0.25 reach 0.97 together. If the first hypothesis is an allopolyploid model and the second is a shared older duplication, the call remains unresolved even though one model wins most replicates. These frequencies describe stability under resampling. They are not posterior probabilities.
 
@@ -1097,7 +1099,7 @@ PhyloTracer Hybrid_Event \
 
 **Output.** Read `hybrid_event_call.txt` first. Check `families_used` and `resampling_units`. The program warns that calls based on fewer than 20 resampling units are unreliable. Compare model fits in `hybrid_event_hypotheses.tsv` and check `hybrid_event_fits.tsv` for failed starts, iteration totals and the number of resamples with ties. Only converged finite fits compete. A model with no successful start stops the comparison. For each family, `hybrid_event_families.tsv` gives its status, quintet count and resampling unit.
 
-**Check.** The example uses 200 families, 200 resampling units and 500 resamples. The `allo` hypothesis wins 495 of 500 resamples (support 0.990). It alone reaches the 95% threshold, giving `allopolyploid_P1xP2`. E supplies the outgroup gene in the quintet. O orients the input trees. The analysis assumes that you supplied H and both proposed parents.
+**Check.** The example uses 200 families, 200 resampling units and 500 resamples. The `allo` hypothesis receives support 0.990, allowing for shared votes on ties. It alone reaches the 95% threshold, giving `allopolyploid_P1xP2`. E supplies the outgroup gene in the quintet. O orients the input trees. The analysis assumes that you supplied H and both proposed parents.
 
 **Required inputs**
 

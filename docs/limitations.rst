@@ -134,11 +134,11 @@ Topology summary (TreeTopology_Summarizer)
 Row order and node labels
 -------------------------
 
-- Output rows and running numbers follow the order of the gene-tree list; gene-tree node names
-  (N#), gene1/gene2 and the A/B copies of GD_Loss_Tracker follow the child order of the Newick
-  files; species-tree node names (S#) and AXBB/AABX follow the child order of the species tree.
-  The content is the same after sorting; compare runs by family ID and gene names (see
-  :doc:`run_behaviour`).
+- Gene-tree and species-tree node numbers refer to a particular traversal.
+  Rotating children can reverse the local copy labels or exchange AXBB and
+  AABX. For GD_Detector, GD_Loss_Tracker and Hybrid_Tracer, match family
+  and ``event_key`` across runs and use the descendant species sets to
+  check orientation. See :doc:`run_behaviour` for module-specific ordering.
 
 Hybridization (Hybrid_Tracer)
 -----------------------------
@@ -151,17 +151,18 @@ Hybridization (Hybrid_Tracer)
 - Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
-- At the default GD_Detector settings (``--dup_species_num 2``, ``--deepvar 1``) the duplication
-  created by an allopolyploidy is not detected when one species descends from the hybrid, nor when
-  the hybrid lineage lies more than one species-tree level below the last common ancestor of the
-  hybrid and its parents. Detecting it does not help: its two child clades each lack one parent, so
-  its matrix columns are removed and the HyDe tests come from other duplications. Relaxing the
-  settings (``--dup_species_num 1 --deepvar 100``) raised calls with an allopolyploid origin from
-  15/20 to 19/20 and without one from 17/50 to 20/50 in simulations, so the defaults stay.
+- In ordinary mode, an event with only one shared species fails the default
+  minimum of two. Shared species whose common ancestor lies more than one edge
+  below the mapped node fail the default depth test. Even after relaxing both
+  filters, a daughter missing one of the focal species cannot supply that
+  specific quartet. In the six-species simulations, ``--dup_species_num 1
+  --deepvar 100`` raised calls with an allopolyploid origin from 15/20 to
+  19/20 and without one from 17/50 to 20/50.
+
 - Counting which candidate parent is sister to each duplicated copy, as an un-anchored species-level
   count (not tied to a duplication node), was tested as a test of hybrid origin and is not
   provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
-  sorting and after introgression. Hybrid_Event models these cases.
+  sorting and after introgression. Hybrid_Event models incomplete lineage sorting but has no explicit introgression model.
 - The same count anchored on duplication nodes (sister of each copy at a duplication of the
   candidate lineage, binomial test of 'one copy beside X, the other beside Y' against 'X and Y on
   one side') is not provided either. Introgression into one copy of a retained duplicate gives

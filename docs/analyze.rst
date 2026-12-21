@@ -33,29 +33,24 @@ Rooting and tree comparison
 Phylo_Rooter
 ~~~~~~~~~~~~
 
-Roots every gene tree of a list on the outgroup that the species tree defines for that
-family. Trees whose outgroup genes do not form one clade are rooted by a rule; the root
-choice of each tree is recorded.
+**How the root is chosen**
 
-**How the root is chosen.**
-
-1. A tree with at most three genes is rooted on its outgroup genes when one branch separates them
-   (``outgroup``). A tree of one species, or with at most three genes and no such branch, is not scored:
-   a rooted input keeps its root (``kept_input_root``), an unrooted one is midpoint-rooted (``midpoint_skipped``).
-2. A tree with genes of the outgroup at the species-tree root split (the smaller side of the root
-   split, or the ``--outgroup`` species) is rooted on the branch that separates exactly these genes,
-   when there is one (``outgroup``).
-3. Every other tree is rooted on the branch with the highest EBc score (``ebc``): the log-probability
-   of the duplication-loss reconciliation rooted there, with per-branch duplication, loss and
-   fractionation rates learned from the trees of the run that have a clean root-level outgroup
-   branch, plus a molecular-clock term (smallest root-to-tip variance); the two weights are learned
-   from the same trees by removing their outgroup genes and asking which branch recovers them.
-4. A run with fewer than 20 such trees uses the outgroup rules instead (outgroup branch of the
-   deepest outgroup layer the tree spans, else the outgroup rule S_IO/S_AD of OrthoFinder, else the
-   fewest duplications × 2 + losses); a warning says so.
-
-Remaining ties go to the sorted input gene names; the written trees do not depend on the order of the
-gene-to-species map or on the child order of the input files.
+1. Descend from the reference root to the first split represented on both
+   sides in the family. Select the side with fewer reference species, taking
+   the first child on a tie. A manual outgroup present in the family takes
+   precedence. If none of its species occurs, ``manual_absent`` records the
+   return to the reference rule.
+2. A single-species tree keeps its root or receives a midpoint root. For two
+   or three genes spanning multiple species, use the separating outgroup edge
+   when available. Otherwise retain an existing root or use midpoint rooting.
+3. In larger families, a clean split for the manual or root-level outgroup
+   determines the root directly. With a fitted empirical Bayes model (EBc),
+   score every edge in the other families, even when a deeper reference
+   layer provides a clean split.
+4. With fewer than 20 eligible training families or a nonbinary reference
+   root, use a clean split for the selected outgroup if available. Otherwise
+   apply the OrthoFinder outgroup rule and, if needed, minimize twice the
+   duplication count plus the loss count.
 
 **Scoring a candidate edge.** For edge *e*, let *R* be its reconciliation
 log probability and *n* the tip count. Root-to-tip variance is quadratic in
@@ -68,15 +63,19 @@ finite at zero.
    :alt: The clock term is minus n over two times the natural log of the minimum variance plus ten to the power minus twelve. The edge score sums the weighted reconciliation and clock terms.
    :class: method-equation
 
-EBc chooses the highest score. The learning set contains 4–300 genes per
-family. Five pooled pseudo-observations stabilize branch-specific rate
+EBc ranks edges by decreasing score rounded to nine decimals. For a tie,
+compare the sorted original gene names on the side excluding the smallest
+gene name. Training requires 4–300 genes per family and a clean split
+at the species-tree root. Five pooled pseudo-observations stabilize branch-specific rate
 estimates. Two training folds supply rates for each other. A conditional
 logistic model fits nonnegative weights from the attachment edges of removed
 outgroups. Fewer than ten usable attachment examples give weights of 1 for
 reconciliation and 0 for the clock.
 
 **Interpreting a small margin.** The difference between the two highest
-scores is ``score_gap``. In the simulated EBc subset, 48% of roots with a
+scores is ``score_gap``, reported to six decimals. A competing edge within
+10\ :sup:`−9` of the selected score sets ``ambiguous`` to 1. A displayed
+zero gap alone does not establish a tie. In the simulated EBc subset, 48% of roots with a
 gap below 0.5 were correct. Accuracy reached 95–100% for gaps of at least 2
 in those runs. The fitted weights determine the scale. These values do not
 calibrate new data. A clean outgroup split can also be misleading after an
@@ -143,8 +142,10 @@ Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
   branch, input root kept / midpoint-rooted,
   ``not_rooted`` = skipped), ``outgroup_type`` (``single_copy``, ``monophyletic_multi``,
   ``non_monophyletic``, ``absent``), ``outgroup_species`` (``;``-separated),
-  ``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` (``ebc``: best minus second-best score,
-  in simulations EBc roots with a gap below 0.5 were correct in 0.48 of trees, with a gap of 2 or more in 0.95-1.00), ``ambiguous`` (1 = exact tie, broken by gene names; it does not say whether the root is right). Missing values are ``NA``.
+``outgroup_layer``, ``outgroup_conflict``, ``score_gap`` and ``ambiguous``.
+  The last field flags competing placements within the method's tie tolerance.
+  Missing values are ``NA``.
+
 - ``root_basis.tsv``: ``tree_id``, ``root_basis`` (``outgroup``, ``ebc``, ``outgroup_rule``,
   ``duplication_loss``, ``unscored``, ``skipped``), ``outgroup_layer`` (species-tree depth of the
   outgroup split, 1 = root split; ``manual`` with ``--outgroup``), ``outgroup_source``
@@ -557,7 +558,9 @@ of the parent. The algorithm leaves the polytomy unresolved.
 ``--srbr_cutoff``. Equality passes. The sister test also requires RRBR ≥ 0.25,
 so a short sister alone cannot flag a tip of average length. Use ``--lb_mode or``
 to accept either test or ``--lb_mode and`` to require both. Recompute both ratios
-after each round until the set of tips is stable.
+after each round. Skip tips with no sister or a zero root-to-tip distance,
+and skip the test if the tree mean is zero. Stop when no tip qualifies or
+when pruning the proposed set would leave fewer than two tips.
 
 With nonnegative lengths and positive mean distance, RRBR ≤ *n* − 1 for
 *n* tips. The default tree-wide cutoff of 5 is therefore unreachable for
@@ -628,7 +631,7 @@ Removes genes that sit inside another predefined lineage, for example a Brassica
 nested inside the Fabaceae genes of a family tree. Lineages are given per gene; choose
 lineages whose monophyly is well established.
 
-**Rule (default** ``--method nested`` **).** A gene X of lineage *b* is removed when the rest
+**Nested method.** With the default ``--method nested``, a gene X of lineage *b* is removed when the rest
 of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain
 only lineage *a* (*a* ≠ *b*), the parent split has support ≥ ``--support_cutoff`` (splits
 added to resolve polytomies count as unsupported; polytomies are resolved in a fixed order of the
@@ -653,7 +656,9 @@ relative to the dominant clade in the gene tree.
    :alt: Scale D and H separately by adding one to each difference from the minimum and dividing by the range plus one. Multiply the scaled terms by minus log base ten of k over N plus 0.0001.
    :class: method-equation
 
-Rank candidates by decreasing score, breaking ties by gene name. The local
+Rank candidates by decreasing score. Break ties by the lexicographically
+smallest internal tip label in each candidate. The label combines a species
+code with a within-species index assigned from the map. The local
 cap is the larger of one and the integer part of ``--max_remove_fraction``
 times *N*. Skip a group that exceeds the remaining allowance and consider
 the next candidate. The first pass protects the last representative of each
@@ -714,12 +719,17 @@ foreign lineage. A second pass can remove it if purity remains below
 Also accepts ``--threads``, ``--output_dir`` (default ``orthofilter_mono/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
 
-**Outputs.** ``pruned_tree/<family_ID>.nwk``; ``delete_gene/<family_ID>.delete_gene.tsv`` with
-one row per candidate: ``tre_ID``, ``host_clade`` (lineage the candidate sits in),
-``candidate_id`` (gene, or gene-tree node for a cluster), ``candidate_type`` (``tip`` or
-``cluster``), ``candidate_leaf_count``, ``candidate_clades`` (lineages of the candidate),
-``nesting_support``, ``round``, ``removed_flag`` (1 = removed), ``removed_tips_original``;
-``visual/<family_ID>.pdf`` with ``--visual``.
+**Outputs.** The filtered tree is ``pruned_tree/<family_ID>.nwk``.
+Use ``--visual`` for ``visual/<family_ID>.pdf``. In
+``delete_gene/<family_ID>.delete_gene.tsv``, interpret the rows by method.
+
+- **Nested** reports one row per candidate, with its host lineage, candidate
+  type and size, nesting support, round, removal flag and original removed tip IDs.
+  A cluster with ``removed_flag`` equal to 0 was retained.
+- **Purity** reports one row per removed tip. All rows have ``removed_flag``
+  equal to 1. The rank ``removal_rank`` belongs to a candidate group within
+  a dominant clade. It can repeat across tips or have gaps where groups
+  were skipped. The file cannot give the total number of candidates.
 
 **Tested limits.** In an injection test one gene moved into another lineage was removed in
 97-99 % of cases whatever the size of the host lineage (purity rule: 0-53 %, only when the host
@@ -820,7 +830,7 @@ compared family by family with OrthoSNAP (``-o 4``): gene-pair precision 0.977 v
 remove a single non-syntenic gene, and at the default 0.2 it barely changed precision (0.9585
 without, 0.9588 with the filter; 369 of 399 groups holding a planted non-syntenic gene passed).
 Every gene of the trees needs a length: a gene missing from ``--input_gene_length`` stops the
-run before any output (the genes are named; it used to count as length 0). An exact tie (same
+run before any output and identifies the affected genes. An exact tie (same
 species count, gene count and mean length) keeps the side with the alphabetically first input
 gene name, and with ``--add_outgroup`` a tie between sister clades of equal size goes to the
 clade with the alphabetically last gene name, so the result does not depend on how the tree is
@@ -1206,30 +1216,36 @@ Fewer than *r* valid results make a direction untestable. Holm correction
 covers all planned directions across trios. Shared family selection and
 systematic copy loss can bias the underlying tests.
 
-**Origin models.** The origin comparison uses
-all eligible original families, regardless of the GD and HyDe results. It requires at least
-20 resampling units and runs 500 resamples by default (``--n_boot``). Set ``--threads``
-and ``--seed`` to control computation. Both default to one.
+**Origin models.** For each direction, select families independently of
+the GD and HyDe results. Require two to four genes from H and one to four
+from each of P1, P2 and the outgroup. The four-copy limit applies to this
+comparison only. Integrated analysis returns ``insufficient_data`` below
+20 resampling units. Standalone Hybrid_Event warns below 20 and can still
+fit the models. The default is 500 resamples (``--n_boot``). Both
+``--threads`` and ``--seed`` default to one.
 
 Read ``hybrid_summary.txt`` and ``hybrid_results.tsv``. Use ``--visualize`` for group-level
 SVG and PDF figures. The default screen described below has a separate output format.
 
-**Rule.** Duplications are detected with the GD_Detector rule and its thresholds (same options
-and defaults as GD_Detector). With the defaults, the duplication created by an allopolyploidy is
-not detected when a single species descends from the hybrid (only it occurs in both child
-clades), nor when the last common ancestor of the hybrid lineage lies more than one species-tree
-level below the node to which the duplication maps (the last common ancestor of the hybrid and
-its parents). Detecting it (``--dup_species_num 1``, a larger ``--deepvar``) gives HyDe no data
-from it: each of its two child clades holds the hybrid and only one parent lineage, so its matrix
-columns lack the other parent and are removed by the column filter (a column must hold every
-species of the analysed clade and an outgroup gene). The HyDe tests come
-from single-copy subclades of other duplications that span the whole clade. Use Hybrid_Event to
-test the origin of a candidate polyploid. A
-species-tree node is analysed when at least 10 of its duplications are typed AABB, AXBB or AABX
-and at least 0.1 of these are AXBB or AABX (fixed thresholds). For each such node, one outgroup
-species is searched on the sister branch in topological-distance order; duplications are
-grouped by the first candidate species that has a usable outgroup gene, and each group is
-analysed separately.
+**Ordinary HyDe screen.** Apply the GD_Detector filters. At each mapped
+node, count the relaxed AABB, AXBB and AABX events. Require at least ten
+in total, with AXBB and AABX together representing at least 10%.
+Specifying a node does not bypass this screen.
+
+By default, search the sister lineage in order of topological distance.
+Within each batch, group events by the first usable outgroup species.
+Remove duplicate gene-ID columns from each matrix. For *k* reference
+species below the focal node and *r* actual matrix rows including the
+outgroup, require at least min(*r*, max(4, *k* + 1)) occupied rows per column.
+If the matrix contains only four of six expected rows, a column containing
+all four passes this step. HyDe still needs a usable species trio and outgroup.
+
+**Why a duplication may yield no evidence.** The ordinary defaults require
+two shared species and a depth difference of at most one edge. Relaxing these
+filters does not recover a missing quartet. For example, with two copies
+of H in ``((P1,H1),(H2,P2));``, neither daughter contains H, P1 and P2
+together. Hybrid_Event can evaluate eligible quintets from the original
+families independently of this screen.
 
 **Input.** Gene-tree list, a matching list of alignments (``family_ID<TAB>alignment_path``),
 gene-to-species map, species tree. Gene trees must be rooted (e.g. by Phylo_Rooter): a tree whose
@@ -1347,14 +1363,17 @@ second count by the first so each family has total weight one.
    :class: method-equation
 
 For each model *M*, the multispecies coalescent gives rooted topology
-probabilities at branch lengths θ in coalescent units. Maximize the
-composite log likelihood with six Nelder–Mead starts. Overlapping quintets
+probabilities at branch lengths θ in coalescent units. The optimizer
+clips log lengths to the interval [−7, 3] before exponentiation. Maximize the
+composite log likelihood with six Nelder–Mead starts. Before taking logarithms,
+floor topology probabilities at 10\ :sup:`−300`. Overlapping quintets
 within a family are dependent.
 
 **Support.** Resample families or ``--gene_blocks`` blocks 500 times by
 default. Keep the fitted lengths fixed. Each resample divides its vote
 equally among tied best scores. Relative and absolute tolerances are
-10\ :sup:`−12` and 10\ :sup:`−10`. Retain ties at the support boundary.
+10\ :sup:`−12` and 10\ :sup:`−10`. At the cumulative support boundary,
+retain ties in both resampling support and fitted score.
 
 Only finite, converged starts contribute. The comparison stops if any model
 has no successful start. See ``hybrid_event_fits.tsv`` for the successful and
