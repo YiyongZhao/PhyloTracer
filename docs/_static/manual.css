@@ -55,3 +55,42 @@
   .rst-content tr { break-inside: avoid; }
   .rst-content .highlight pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
+
+/* Use one type family for prose, examples, tables and mathematical indices.
+   Keep the navigation icon font on its pseudo-elements. */
+:root { --pt-face: Arial, 'Liberation Sans', 'Arial Unicode MS', sans-serif; }
+body, input, button, textarea, .wy-body-for-nav, .wy-menu-vertical,
+.wy-nav-content, .wy-side-nav-search, .rst-content,
+.rst-content :is(h1,h2,h3,h4,h5,h6,p,li,dt,dd,td,th,pre,code,kbd,samp,sup,sub),
+.rst-content .highlight pre, .rst-content code.literal, .rst-content .pre {
+  font-family: var(--pt-face);
+  font-variant-numeric: tabular-nums;
+}
+.rst-content .method-equation {
+  display: block;
+  margin: 1rem 0 1.4rem;
+  width: min(604px, 100%);
+  height: auto;
+  break-inside: avoid;
+}
+.rst-content :is(sup,sub) { font-size: .74em; line-height: 0; }
+.rst-content .highlight pre { tab-size: 4; font-size: .93rem; }
+.rst-content .highlight { background: #f4f8f9; }
+.rst-content .highlight pre span { color: var(--pt-ink); }
+.rst-content .highlight pre .c1 { color: #415f67; }
+.rst-content .section h3, .rst-content section h3 {
+  padding-top: .9rem;
+  border-top: 1px solid #bcd4d7;
+}
+.rst-content table.docutils td { font-size: .94rem; }
+.rst-content table.docutils td p { margin-bottom: 0; }
+@media print {
+  .rst-content table.docutils td { font-size: 9pt; }
+  .rst-content .method-equation { max-width: 94%; }
+}
+/* The theme assigns a separate face to highlighted commands and navigation. */
+.rst-content div[class*="highlight"] pre,
+.rst-content .highlight pre span,
+.rst-content .btn, .wy-menu-vertical a, .wy-side-nav-search input {
+  font-family: var(--pt-face) !important;
+}

@@ -1,18 +1,25 @@
 Design principles
 =================
 
-PhyloTracer keeps only what improves scientific validity, accuracy or efficiency. Options, outputs
-and steps that add none of these are not added, and the simplest design is preferred. Where a
-method was not better than a simple baseline in our tests, the documentation says so instead of
-offering an extra option; examples are the gene-count recommendation in GD_Loss_Tracker and the
-branch-length age correction of GD placement that was tested and not offered.
+Keep each inference tied to its unit of observation. A gene pair, a
+duplication, a family and a genomic block answer different questions.
 
-For contributors:
+**Trace one event.** Match the family and the two daughter gene sets
+using ``event_key`` in ``duplication_ids.jsonl``. Local node numbers depend
+on tree traversal. Use ``lineage_ids.json`` to compare the descendant
+species sets before comparing event orientations.
 
-- A new option or output needs a test with a known answer that shows it improves accuracy,
-  validity or speed over the current behaviour and over the simplest alternative.
-- Thresholds are chosen on development data and reported on data not used for tuning.
-- Every option, default and output column in the documentation is checked against the code and the
-  ``--help`` text; every command shown runs on the bundled example data.
-- Output files must not depend on ``--threads``.
-- Limits found in tests are stated with numbers in the module section and in :doc:`limitations`.
+**Define the denominator.** In GD_Detector, count all sampled reference
+species below the mapped node when calculating overlap. In GD_Loss_Tracker,
+separate a decrease on one ancestral branch from its occurrence along
+multiple descendant paths. Record the counting mode.
+
+**Choose the sampling unit.** Multiple quintets from one family share a
+history. Hybrid_Event gives each family total weight one. Resample linked
+families together when block assignments are available. The effective
+number of independent units can be much smaller than the number of tests.
+
+**Report uncertainty.** A missing quartet leaves a direction untested.
+A small score gap leaves competing roots plausible. Compare the predictions
+of duplication and loss with those of hybridization before interpreting a
+candidate history. See :doc:`limitations` for measured failure cases.

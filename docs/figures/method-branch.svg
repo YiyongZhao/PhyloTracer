@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 604 148" width="604" height="148" role="img" aria-labelledby="method-branch">
+  <title id="method-branch">Tree-wide and sister-relative branch ratios</title>
+  <rect width="604" height="148" fill="#f2f7f7"/>
+  <path d="M174 13V135" stroke="#aacaca"/>
+  <g font-family="Arial, Arial Unicode MS, Liberation Sans, sans-serif" font-size="20" fill="#132f40">
+    <text x="18" y="38" font-size="15" font-weight="bold" fill="#006860">Tree comparison</text>
+    <text x="194" y="39">RRBR = (<tspan font-style="italic">d</tspan> − <tspan font-style="italic">m</tspan>) / <tspan font-style="italic">m</tspan></text>
+    <text x="18" y="80" font-size="15" font-weight="bold" fill="#006860">Sister comparison</text>
+    <text x="194" y="81">SRBR = (<tspan font-style="italic">d</tspan> − <tspan font-style="italic">s</tspan>) / <tspan font-style="italic">s</tspan></text>
+    <text x="18" y="122" font-size="15" font-weight="bold" fill="#006860">Sister lower bound</text>
+    <text x="194" y="123"><tspan font-style="italic">s</tspan> = max(<tspan font-style="italic">s</tspan><tspan dy="5" font-size="14">raw</tspan><tspan dy="-5">&#8203;</tspan>, 0.1 <tspan font-style="italic">m</tspan>)</text>
+  </g>
+</svg>

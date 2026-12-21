@@ -94,14 +94,22 @@ Heat-map matrix (``Tree_Visualizer --heatmap_matrix``)
 ------------------------------------------------------
 
 A table with gene IDs as row names and one column per sample: tab-separated ``.txt`` or ``.tsv``,
-``.csv``, ``.xls`` or ``.xlsx``. Values are coloured in steps of 10 from 0 to 100 (values above 100
-get the top colour); empty cells are white. Example:
+``.csv``, ``.xls`` or ``.xlsx``. Values from 0 to 100 use bins of width ten. Negative values and values above 100
+share one overflow colour. Missing cells are white. See
 ``example_data/09_Tree_Visualizer/heatmap_matrix.txt``.
 
-.. code-block:: text
+.. list-table::
+   :header-rows: 1
+   :widths: 34 22 22 22
 
-   gene          sample_A   sample_B   sample_C
-   ACT_0000049   63.943     2.501      27.503
+   * - gene
+     - sample_A
+     - sample_B
+     - sample_C
+   * - ACT_0000049
+     - 63.943
+     - 2.501
+     - 27.503
 
 Synteny files
 -------------
@@ -152,10 +160,16 @@ HaploFinder gene positions and chromosome tables
 - The strand column must be ``+`` or ``-`` (the microsynteny plot colours genes by it; other values
   are drawn mid grey).
 
+One row in the gene table and its matching lens entry follow. Keep these
+records in separate tab-delimited files.
+
 .. code-block:: text
 
-   chr01   arharahy.Tifrunner.gnm1.Arahy.01g00001   20298   26071   +   1     (gene table)
-   chr01   3418                                                             (lens)
+   chr01   arharahy.Tifrunner.gnm1.Arahy.01g00001   20298   26071   +   1
+
+.. code-block:: text
+
+   chr01   3418
 
 Example: ``example_data/17_Haplofinder/arh.gff``, ``arh.lens``. Only chromosomes listed in the lens
 file are analysed and drawn: a chromosome missing from it gets projection ``.`` and is not scanned

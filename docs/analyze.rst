@@ -3,10 +3,8 @@
 Module reference
 ================
 
-One section per command: what it does, its inputs, a command that runs on the bundled
-example data, its options, its outputs, how to read them, and the limits found in tests.
-The numbers under "Tested limits" come from simulations with a known answer unless stated
-otherwise; :doc:`limitations` collects them in one place.
+Each command has a worked example, an option table and a guide to interpreting
+the output. For quantitative performance and failure cases see :doc:`limitations`.
 
 **Running the examples.** Every command below runs from the root of a clone of the
 repository (the bundled data are in ``example_data/``). Without a clone, download
@@ -25,12 +23,9 @@ Both ``PhyloTracer`` and ``python -m phylotracer.Phylo_Tracer`` require those fi
 
 Each section lists which of these the command accepts.
 
-**Workflow order.** Root first, then reformat or filter, then analyse:
-``Phylo_Rooter -> PhyloTree_CollapseExpand / PhyloSupport_Scaler / BranchLength_NumericConverter
--> OrthoFilter_LB / OrthoFilter_Mono -> GD_Detector, GD_Loss_Tracker, Ortho_Retriever, ...``.
-Commands that reconcile gene trees with the species tree need rooted gene trees and a fully
-bifurcating species tree.
-
+**Choose the input tree.** Check support and rooting before filtering. Keep
+the original multi-copy families for duplication and hybridization analyses.
+Removing all but one copy per species removes the overlap these analyses use.
 
 Rooting and tree comparison
 ---------------------------
@@ -57,38 +52,35 @@ choice of each tree is recorded.
    from the same trees by removing their outgroup genes and asking which branch recovers them.
 4. A run with fewer than 20 such trees uses the outgroup rules instead (outgroup branch of the
    deepest outgroup layer the tree spans, else the outgroup rule S_IO/S_AD of OrthoFinder, else the
-   fewest duplications x 2 + losses); a warning says so.
+   fewest duplications × 2 + losses); a warning says so.
 
 Remaining ties go to the sorted input gene names; the written trees do not depend on the order of the
 gene-to-species map or on the child order of the input files.
 
-**Accuracy.** In a pre-registered test on simulated gene families with whole-genome duplications
-(IQ-TREE trees, three simulators, 8,499 families) 0.894 of the families were rooted
-on the true root (outgroup rules alone: 0.803). The gain is in families without outgroup genes: with a
-visible WGD 0.769 vs 0.450 (one simulator) and 0.920 vs 0.363 (another); a WGD shared with the
-sister lineage that kept one copy 0.767 vs 0.094. Trees with a root-level outgroup branch keep their
-root (0.918 correct in both versions); no tested class of families was rooted worse. MinVar alone
-reached 0.667-0.917 on the WGD classes and 0.710 on SimPhy small-scale duplications. Tables below
-(Accuracy tables).
+**Scoring a candidate edge.** For edge *e*, let *R* be its reconciliation
+log probability and *n* the tip count. Root-to-tip variance is quadratic in
+the root position along an edge. The algorithm uses both endpoints and the
+midpoint to reconstruct the quadratic and checks any interior minimum.
+Write *V* for the minimum variance. The small constant keeps the logarithm
+finite at zero.
 
-**When the root is wrong.** 0.106 of the simulated families got a wrong root. For trees rooted by EBc,
-``score_gap`` says how reliable the root is: below 0.5 (11 % of them) 0.48 were correct, from 2
-on 0.95-1.00 (these thresholds hold only for typical learned weights; see below). Families whose true root is not at the outgroup split although they have a clean
-root-level outgroup branch (incomplete lineage sorting, or an old duplication followed by loss of an
-outgroup copy) keep the outgroup root and stay wrong (1.5-44 % of simulated trees, depending on the
-duplication-loss rate). The score is learned from the trees of the run: runs of about 200 families
-were tested; a run with fewer than 20 trees that span the species-tree root with a clean root
-branch uses the outgroup rules (a warning says so).
+.. image:: figures/method-root.svg
+   :alt: The clock term is minus n over two times the natural log of the minimum variance plus ten to the power minus twelve. The edge score sums the weighted reconciliation and clock terms.
+   :class: method-equation
 
-``score_gap`` of an EBc root is on the scale of the weights learned in the run: it is w_rec times the
-difference of the reconciliation log-probabilities plus w_clock times the difference of the clock
-terms of the best and second-best branch (both weights between 0 and 20, written to the log as
-"weight reconciliation ..., clock ..."). The reliability bins above come from simulated runs whose
-learned weights were 0-0.80 (reconciliation) and 0.10-0.90 (clock); on the plant data sets they were
-0.28/0.03 and 0.35/0.10. They do not hold for runs with other weights, in particular for runs with fewer
-than 10 training examples, which use w = (1, 0): the gap is then the plain difference of
-reconciliation log-probabilities, usually larger than with learned weights below 1. Compare
-``score_gap`` within a run, and between runs only when their weights are similar.
+EBc chooses the highest score. The learning set contains 4–300 genes per
+family. Five pooled pseudo-observations stabilize branch-specific rate
+estimates. Two training folds supply rates for each other. A conditional
+logistic model fits nonnegative weights from the attachment edges of removed
+outgroups. Fewer than ten usable attachment examples give weights of 1 for
+reconciliation and 0 for the clock.
+
+**Interpreting a small margin.** The difference between the two highest
+scores is ``score_gap``. In the simulated EBc subset, 48% of roots with a
+gap below 0.5 were correct. Accuracy reached 95–100% for gaps of at least 2
+in those runs. The fitted weights determine the scale. These values do not
+calibrate new data. A clean outgroup split can also be misleading after an
+ancient duplication followed by differential loss.
 
 Include at least one outgroup species with genes in most families: families with outgroup genes
 were rooted correctly more often (table 1 below).
@@ -160,7 +152,8 @@ Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
   second layer).
 - ``skipped_trees.tsv``, ``run_info.json`` (see :doc:`run_behaviour`).
 
-**Accuracy tables.** *1. This version (EBc) on simulated families with whole-genome duplications.*
+**1. Root recovery in simulations**
+
 Pre-registered confirmatory test with new seeds; IQ-TREE trees from simulated alignments; 8,499
 families in runs of about 200 families each, from a WGD simulator with fractionation (two species
 trees; WGD shared with the sister lineage or specific to one clade, 10-50 % of the copies retained;
@@ -173,7 +166,7 @@ duplications only. Fraction of families rooted on the true root:
 
    * - Families
      - n
-     - this version
+     - EBc
      - outgroup rules
      - MinVar (not used)
    * - all
@@ -211,11 +204,13 @@ The WGD was placed on the true species-tree node (GD detection on the rooted tre
 0.503 of the WGD-visible families without outgroup genes of the WGD simulator (sister kept one
 copy: 0.843 vs 0.088) and in 0.624 vs 0.210 for msprime. No pre-registered population was rooted
 worse than by the outgroup rules (smallest difference +0.000). Of the trees rooted by EBc, those with
-``score_gap`` < 0.5 (11 %) were correct in 0.48, 0.5-2 in 0.75, 2-5 in 0.95 and >= 5 in 1.00; in
+``score_gap`` < 0.5 (11 %) were correct in 0.48, 0.5-2 in 0.75, 2-5 in 0.95 and ≥ 5 in 1.00; in
 SimPhy trees with ``score_gap`` < 0.5 (n = 74) the outgroup rules were right more often (0.50 vs
 0.30). Wall time was 1.1-1.3 times that of the outgroup rules.
 
-*2. The outgroup rules (used in runs with fewer than 20 confident trees).* SimPhy 1.0.2 gene trees
+**2. Outgroup rules for fewer than 20 eligible families**
+
+SimPhy 1.0.2 gene trees
 with known roots (8 ingroup species and two outgroup lineages; low/high duplication-loss rate x
 low/high incomplete lineage sorting, 2 replicates, 1,600 families; true gene trees, unrooted, with
 branch lengths). Fraction rooted on the true root (95 % Wilson interval):
@@ -317,12 +312,15 @@ Also accepts ``--threads``, ``--output_dir`` (default ``tree_comparator/``),
   more than two children, as ASTRAL writes it) stops the run for these metrics; ``mulrf``
   without ``--rooted`` accepts it. Species of the map that are not in the species tree are
   named in a warning; their genes are left out of the comparison (``shared_species_count``).
-- ``species_rf``: every internal node except the root gives the set of species below it,
-  restricted to the species present in both trees; sets with more than one and fewer than all
-  shared species are the species clusters. The distance is the number of clusters found in
-  only one of the two trees. Copies are invisible: ``((A,B),(A,B))`` gives the cluster
-  ``{A,B}`` twice and agrees with a species tree that has ``{A,B}``. It is not the MulRF
-  distance.
+- ``species_rf`` compares two sets *G* and *S* of distinct rooted species
+  clusters after restriction to the shared species. Exclude singletons and
+  the full set. Two copies of the A–B subtree in ``(C,((A,B),(A,B)));``
+  contribute the cluster {A, B} once. A zero denominator yields ``NA``.
+
+  .. image:: figures/method-distance.svg
+     :alt: Count clusters unique to either tree. Divide by the sum of the two cluster counts to normalize.
+     :class: method-equation
+
 - ``mulrf``: every gene copy is a leaf. Both trees are restricted to the shared species; a
   species with one copy in one tree and *k* > 1 in the other is replaced by a star of *k*
   copies. For two single-copy trees this is the Robinson-Foulds distance; for a multi-copy
@@ -546,30 +544,26 @@ OrthoFilter_LB
 Removes tips with abnormally long branches from single-copy or multi-copy gene trees, by two
 fixed ratios. It catches gross contaminants only (see Tested limits).
 
-**Rule.** For each tip, with root-to-tip path lengths:
+For a tip at distance *d* from the root, let *m* be the mean over the tips
+and *s* the mean over sister tips after applying the lower bound below.
+At a polytomy the raw sister mean covers all tips below the other children
+of the parent. The algorithm leaves the polytomy unresolved.
 
-- RRBR = (tip root-to-tip distance - mean root-to-tip distance of the tree) / mean root-to-tip
-  distance;
-- SRBR = (tip root-to-tip distance - sister root-to-tip distance) / sister root-to-tip distance,
-  where the sister distance is that of the sister tip, or the mean over the tips of a sister
-  subtree. At a polytomy the sisters are all other children of the parent (mean over all their
-  tips); polytomies are not resolved and stay in the written tree. The sister distance is at least
-  0.1 x the mean root-to-tip distance of the tree (a sister at the root would otherwise make any
-  tip look long).
-- SRBR counts only for a tip whose RRBR is at least 0.25 (root-to-tip distance at least
-  1.25 x the tree mean). Without this, a sister close to the root made a tip of average or
-  below-average length reach the SRBR cutoff, and the tip was removed for its sister's shortness.
-  A tip above 1.25 x the mean can still be removed only because its sister is short.
+.. image:: figures/method-branch.svg
+   :alt: Subtract the tree or sister mean from the focal distance and divide by that mean. Bound the sister mean below by one tenth of the tree mean.
+   :class: method-equation
 
-With ``--lb_mode or`` a tip is removed when RRBR >= ``--rrbr_cutoff`` or SRBR >=
-``--srbr_cutoff`` (with RRBR >= 0.25); with ``--lb_mode and`` only when both are. RRBR <= n - 1
-for a tree with n leaves; with the default 5, trees with 6 or fewer leaves are filtered by SRBR only (with
-``--lb_mode and``, not at all). After the flagged tips are removed,
-both ratios are computed again on the pruned tree (new mean, new sisters) and the test is repeated
-until no tip is removed. Trees need branch lengths (a tree
-without them is skipped, category ``no_branch_lengths``) and a root: an unrooted tree (root with
-more than two children) is skipped (category ``unrooted_gene_tree``), because both ratios are
-measured from the root; root the trees first, e.g. with ``Phylo_Rooter``.
+**Pruning rule.** Compare RRBR with ``--rrbr_cutoff`` and SRBR with
+``--srbr_cutoff``. Equality passes. The sister test also requires RRBR ≥ 0.25,
+so a short sister alone cannot flag a tip of average length. Use ``--lb_mode or``
+to accept either test or ``--lb_mode and`` to require both. Recompute both ratios
+after each round until the set of tips is stable.
+
+With nonnegative lengths and positive mean distance, RRBR ≤ *n* − 1 for
+*n* tips. The default tree-wide cutoff of 5 is therefore unreachable for
+fewer than six tips. At six tips equality would require every other tip
+to have zero distance. Trees without branch lengths or a root are skipped
+as ``no_branch_lengths`` or ``unrooted_gene_tree``, respectively.
 
 .. code-block:: bash
 
@@ -596,7 +590,7 @@ measured from the root; root the trees first, e.g. with ``Phylo_Rooter``.
      - RRBR cutoff.
    * - ``--srbr_cutoff FLOAT``
      - 2.5
-     - SRBR cutoff (SRBR counts only for tips with RRBR >= 0.25).
+     - SRBR cutoff (SRBR counts only for tips with RRBR ≥ 0.25).
    * - ``--lb_mode {or,and}``
      - ``or``
      - Remove a tip when either ratio (``or``) or both ratios (``and``) reach their cutoff.
@@ -636,7 +630,7 @@ lineages whose monophyly is well established.
 
 **Rule (default** ``--method nested`` **).** A gene X of lineage *b* is removed when the rest
 of its parent clade (sister set) and the rest of its grandparent clade (aunt set) both contain
-only lineage *a* (*a* != *b*), the parent split has support >= ``--support_cutoff`` (splits
+only lineage *a* (*a* ≠ *b*), the parent split has support ≥ ``--support_cutoff`` (splits
 added to resolve polytomies count as unsupported; polytomies are resolved in a fixed order of the
 children, by their sorted gene names, so the result does not depend on the input order), and the species tree does not place lineage
 *b* inside lineage *a*. The test is repeated on the pruned tree until nothing changes. A clade
@@ -649,16 +643,22 @@ unrooted tree (root with more than two children) is skipped (category ``unrooted
 In trees without support values ``--support_cutoff`` cannot be applied and nestings are judged on
 the topology alone (one warning per run).
 
-``--method purity`` uses dominant-lineage purity with a removal cap.
-The result depends on host lineage size. Prefer the nested rule. In each target clade the
-purity of the dominant lineage is N_target / N_dominant_tips. Alien lineages inside it are
-removed in order of the score PhyloDist' x AlienDepth' x (-log10(AlienCov + 0.0001)), where
-PhyloDist = Depth(MRCA(target)) - Depth(MRCA(target and alien)) in the species tree, AlienDepth =
-Depth(alien) - Depth(MRCA(dominant lineage)), AlienCov = N_alien / N_dominant_tips, and ' means
-scaled to (0, 1] by (v - min + 1) / (max - min + 1); ties go to the smallest leaf name. Removal
-stops when the purity reaches ``--purity_cutoff`` or when the next candidate would exceed
-max(floor(``--max_remove_fraction`` x N_dominant_tips), 1) removed tips; the same fraction caps
-the removals of the whole tree over all rounds (N counted before pruning).
+**Purity method.** In a clade with *N* labelled tips and *T* tips from the
+dominant lineage, purity equals *T/N*. For a group of *k* foreign tips, *D*
+is the number of levels that adding those species moves the target MRCA
+towards the root of the species tree. *H* is the depth of the candidate
+relative to the dominant clade in the gene tree.
+
+.. image:: figures/method-purity.svg
+   :alt: Scale D and H separately by adding one to each difference from the minimum and dividing by the range plus one. Multiply the scaled terms by minus log base ten of k over N plus 0.0001.
+   :class: method-equation
+
+Rank candidates by decreasing score, breaking ties by gene name. The local
+cap is the larger of one and the integer part of ``--max_remove_fraction``
+times *N*. Skip a group that exceeds the remaining allowance and consider
+the next candidate. The first pass protects the last representative of each
+foreign lineage. A second pass can remove it if purity remains below
+``--purity_cutoff``. The original tree size sets a further cap across rounds.
 
 .. code-block:: bash
 
@@ -893,13 +893,23 @@ AXBB and AABX refer to the same single-copy lineage after swapping A and B.
 Finds gene duplications (GDs) in rooted gene trees, places each on the species tree, and
 classifies how the two copies were kept in the two child lineages of that species-tree node.
 
-**Rule.** A gene-tree node is a duplication when its two child clades share species
-(species-overlap rule) and it passes the filters: node support >= ``--gd_support``, both
-children >= ``--subclade_support``, at least ``--dup_species_num`` shared species and a shared
-fraction >= ``--dup_species_proportion`` of the species under the mapped node, and the last
-common ancestor (LCA) of the shared species at most ``--deepvar`` levels below the mapped
-node. Each duplication is placed by LCA mapping: on the species-tree node that is the LCA of
-all species below the gene-tree node. Duplications mapped to a single species are not reported.
+**Mapping and overlap.** Let *L* and *R* contain the species in the two
+daughter clades. Count a species once per daughter. Map their union to node
+*M* on the species tree. Its descendants include all sampled species
+below that node, even those absent from this family.
+
+.. image:: figures/method-gd.svg
+   :alt: Map the union of daughter species to its MRCA. Divide the intersection size by the size of that clade. Measure the depth from the mapped node to the MRCA of shared species.
+   :class: method-equation
+
+A split with no shared species has no defined depth difference. Exclude it
+and all splits mapping to a single species. Require the specified node and
+daughter supports, a shared count of at least ``--dup_species_num`` and
+an overlap fraction of at least ``--dup_species_proportion``. The depth
+difference counts species-tree edges and cannot exceed ``--deepvar``.
+
+**Example.** For ``((A,B),(C,D));``, daughters {A, B, C} and {A, B} map
+to the root. The overlap fraction is 2/4 and the depth difference is 1.
 
 **GD types.** For a GD mapped to a species-tree node, A and B are that node's two child
 lineages, A being the child written first in the species-tree Newick (Tree2GD convention).
@@ -1164,7 +1174,7 @@ admixture-compatible triplets. The output is descriptive: it is not evidence of 
 on its own (see Tested limits).
 
 Both modes write ``gd_filters.json`` with counts before and after GD screening
-and the first reason for each exclusion. Among outgroup copies within 1e-12
+and the first reason for each exclusion. Among outgroup copies within 10\ :sup:`−12`
 of the minimum distance, select the most callable bases (A, C, G, T), then
 the first original gene ID in lexical order. The run log reports ties.
 
@@ -1181,10 +1191,22 @@ resolved daughter plus the outgroup. Only complete A/C/G/T columns enter HyDe. E
 must belong to just one family. The tree and alignment lists must cover the same families.
 Five groups of whole families are balanced by total usable quartet sites. Use ``--gene_blocks``
 (gene ID and block ID, tab-separated) to keep linked units together. Set ``--split_groups 1``
-to concatenate once. For K groups let r be a strict majority. The replication test uses
-the r-th smallest P multiplied by K - r + 1, capped at one. Missing, invalid or nonpositive
-Z tests contribute P = 1. Fewer than r valid estimates make a direction untestable.
-Holm correction covers the planned roles across all trios. The origin comparison uses
+to concatenate once.
+
+**Replication test.** For each direction, order the one-sided HyDe P values
+of the *K* planned groups. The rank *r* is the smallest integer greater than half of *K*.
+
+.. image:: figures/method-groups.svg
+   :alt: A strict majority requires floor of K over two plus one groups. Multiply the r-th smallest P value by K minus r plus one and cap at one.
+   :class: method-equation
+
+For five groups, the required rank is three. Multiply the third-smallest P value by three and cap at one.
+Missing or invalid results and nonpositive Z scores contribute P = 1.
+Fewer than *r* valid results make a direction untestable. Holm correction
+covers all planned directions across trios. Shared family selection and
+systematic copy loss can bias the underlying tests.
+
+**Origin models.** The origin comparison uses
 all eligible original families, regardless of the GD and HyDe results. It requires at least
 20 resampling units and runs 500 resamples by default (``--n_boot``). Set ``--threads``
 and ``--seed`` to control computation. Both default to one.
@@ -1314,16 +1336,26 @@ unsampled lineage; p1stem/p2stem: the other copy from the stem of P1 or P2); ``a
 ``no_hybrid_specific_event`` (dip1/dip2: H sister to P1 or P2, copies from one duplication shared
 with both parents; dip1_2w/dip2_2w: two nested shared duplications).
 
-**Rule.** Families are chosen by copy number only: at least two H genes and at least one gene of
-P1, P2 and E (no duplication node is used to choose them). Every quintet of a family (two H genes,
-one gene each of P1, P2, E) is pruned from the rooted tree; a family weighs 1 (each of its quintets
-1/n). Under each hypothesis the probability of every rooted quintet topology is computed exactly
-under the multispecies coalescent; branch lengths (coalescent units) are fitted by maximum
-composite likelihood (Nelder-Mead, 6 starts). Support is the fraction of 500 bootstrap resamples
-of families (or of ``--gene_blocks`` blocks, for linkage) in which a hypothesis has the highest
-composite likelihood at its fitted lengths. A tied resample divides its vote
-equally. Scores are compared to the maximum with relative tolerance 1e-12
-and absolute tolerance 1e-10. Keep all ties at the support boundary.
+**Family-weighted inference.** A family needs two H genes and one each
+from P1, P2 and E. Eligibility does not require a detected duplication.
+Prune the rooted gene tree to each eligible quintet. Within family *f*,
+count all eligible quintets and those with topology *t*. Divide the
+second count by the first so each family has total weight one.
+
+.. image:: figures/method-quintets.svg
+   :alt: Weight each topology by its frequency within its family. Sum weighted log probabilities over families and topologies.
+   :class: method-equation
+
+For each model *M*, the multispecies coalescent gives rooted topology
+probabilities at branch lengths θ in coalescent units. Maximize the
+composite log likelihood with six Nelder–Mead starts. Overlapping quintets
+within a family are dependent.
+
+**Support.** Resample families or ``--gene_blocks`` blocks 500 times by
+default. Keep the fitted lengths fixed. Each resample divides its vote
+equally among tied best scores. Relative and absolute tolerances are
+10\ :sup:`−12` and 10\ :sup:`−10`. Retain ties at the support boundary.
+
 Only finite, converged starts contribute. The comparison stops if any model
 has no successful start. See ``hybrid_event_fits.tsv`` for the successful and
 failed starts, total iterations and tied resamples. The support set takes hypotheses in order of
@@ -1404,7 +1436,7 @@ in_support_set, composite_loglik, delta_loglik, fitted lengths, description; the
 not branch-length estimates, see :doc:`limitations`),
 ``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
 
-**Tested.** Pre-registered simulation test (15 histories x 20 replicates x 1,000 families; true and
+**Tested.** Pre-registered simulation test (15 histories × 20 replicates × 1,000 families; true and
 IQ-TREE trees; with and without subgenome labels; 1,200 analyses). Wrong calls were at most 1 of 20
 in 14 of the 15 histories in every mode. In one history (allopolyploid with heavy loss and biased
 fractionation, only 2-15 usable families per replicate) 2 of 20 calls were wrong in every mode; see
@@ -1429,9 +1461,9 @@ comes from a speciation node or from across a duplication, and draws them on a
 chromosome-level dotplot. Also lists candidate conversion-like zones and can draw a
 microsynteny plot of one region, and assigns the polyploid's genes to subgenomes (see below).
 
-**Pairs and colours.** Red pairs come from speciation nodes (support >= ``--pair_support``);
+**Pairs and colours.** Red pairs come from speciation nodes (support ≥ ``--pair_support``);
 blue pairs are genes of A and B in opposite child clades of a duplication node (node and both
-children with support >= ``--gd_support``; of nested duplication nodes the independent
+children with support ≥ ``--gd_support``; of nested duplication nodes the independent
 innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
 colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
 ``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
@@ -1718,7 +1750,7 @@ splits use synteny tools (for example WGDI) or published assignments.
 **Tested limits.**
 
 - Conversion-like zones, held-out simulation (four synthetic genome layouts not used for tuning;
-  colour level): 0.945 of zones overlapped a true tract; tracts of >= 10 genes were found in
+  colour level): 0.945 of zones overlapped a true tract; tracts of ≥ 10 genes were found in
   0.935 of cases, tracts of 10-19 genes in 0.81 and of 5-9 genes in only 0.39; genomes without any
   conversion had 0.82 false zones each (0.13-1.40 by layout, more when gene-tree colour errors are
   clustered); zone boundaries were off by a median of 3 genes, and a long tract can appear as
@@ -1726,7 +1758,7 @@ splits use synteny tools (for example WGDI) or published assignments.
   ("blue islands") are mostly invisible (1 of 33 found), because the gene tree places the
   converted copy with the other parent. The defaults were chosen on peanut data, where all 13
   reported zones overlapped a tract of genes with SNP-inferred subgenome origin differing from
-  their chromosome and 6 of 10 such tracts of >= 10 genes were found; that is not an independent
+  their chromosome and 6 of 10 such tracts of ≥ 10 genes were found; that is not an independent
   validation. No real data set with independently known conversions was tested.
 - Chromosome pairs without a confident projection (for example translocation partners) are not
   scanned; a species-B chromosome made of two species-A chromosomes in similar proportions
