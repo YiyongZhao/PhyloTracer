@@ -43,7 +43,9 @@ dependencies = [
 # only the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer,
 # Hybrid_Visualizer, OrthoFilter_* --visual) need PyQt5; the CLI says so when it is missing
 viz = [
-    "PyQt5>=5.15,<6",
+    # The macOS arm64 5.15.12 wheel looks outside Qt5/plugins for the offscreen backend.
+    "PyQt5>=5.15,!=5.15.12,<6; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "PyQt5>=5.15,<6; sys_platform != 'darwin' or platform_machine != 'arm64'",
 ]
 dev = [
     "pytest",
