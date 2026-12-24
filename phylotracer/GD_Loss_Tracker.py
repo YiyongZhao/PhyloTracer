@@ -22,6 +22,7 @@ from phylotracer.input_checks import InputError, extend_skipped_trees
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import cross_run
 from phylotracer import (
+    SpeciesTreeLookup,
     read_phylo_tree,
     rename_input_tre,
     get_species_set,
@@ -30,7 +31,6 @@ from phylotracer import (
     infer_support_scale,
     num_tre_node,
     annotate_gene_tree,
-    map_species_set_to_node,
     parse_loss_path,
     parse_node_number,
 )
@@ -426,16 +426,19 @@ def infer_parsimony_transition_keys(
 # ======================================================
 
 
-def get_maptree_internal_node_name_set(node, sptree):
+def get_maptree_internal_node_name_set(node, sptree, lookup=None):
     sps = get_species_set(node)
 
     node1 = node.up
-    map_nodename1 = get_maptree_name(sptree, get_species_set(node1))
-    map_node1 = sptree & map_nodename1
+    parent_species = get_species_set(node1)
+    mapped = lookup.mapped_node(parent_species) if lookup is not None else None
+    map_nodename1 = mapped.name if mapped is not None else get_maptree_name(sptree, parent_species)
+    find = sptree.__and__ if lookup is None else lookup.find
+    map_node1 = find(map_nodename1)
 
     names = []
     for i in sps:
-        clade = sptree & i
+        clade = find(i)
         path = get_two_nodes_path_str(clade, map_node1)
         names += path
 
@@ -444,11 +447,11 @@ def get_maptree_internal_node_name_set(node, sptree):
     return set(names)
 
 
-def get_two_subclade_maptree_node_name_lst(max_clade, sptree):
+def get_two_subclade_maptree_node_name_lst(max_clade, sptree, lookup=None):
     clade_up = max_clade.get_children()[0]
-    clade_up_set = get_maptree_internal_node_name_set(clade_up, sptree)
+    clade_up_set = get_maptree_internal_node_name_set(clade_up, sptree, lookup)
     clade_down = max_clade.get_children()[1]
-    clade_down_set = get_maptree_internal_node_name_set(clade_down, sptree)
+    clade_down_set = get_maptree_internal_node_name_set(clade_down, sptree, lookup)
     up_down_lst = list(clade_up_set) + list(clade_down_set)
     return up_down_lst
 
@@ -457,8 +460,9 @@ def get_maptree_internal_node_name_count_dic(
     max_clade,
     max_clade2sp,
     sptree,
+    lookup=None,
 ):
-    up_down_lst = get_two_subclade_maptree_node_name_lst(max_clade, sptree)
+    up_down_lst = get_two_subclade_maptree_node_name_lst(max_clade, sptree, lookup)
     dic = {i.name: 0 for i in max_clade2sp.traverse()}
     for i in up_down_lst:
         if i in dic:
@@ -530,6 +534,7 @@ def get_path_str_with_count_num_lst(
     dup_species_num: int = 2,
     deepvar: int = 1,
     ils_check: bool = False,
+    lookup=None,
 ):
     """
     Process duplication nodes and record gene pairs and loss paths.
@@ -561,6 +566,8 @@ def get_path_str_with_count_num_lst(
     _check_count_mode(node_count_mode)
     if len(genetree.children) != 2:
         raise InputError(f"GD_Loss_Tracker requires a rooted gene tree for family {tre_id}.")
+    if lookup is None:
+        lookup = SpeciesTreeLookup(renamed_sptree)
     records = []
     path_info_list = []
     dup_nodes = find_dup_node(
@@ -572,8 +579,9 @@ def get_path_str_with_count_num_lst(
         dup_species_proportion,
         deepvar,
         support_scale_mode="auto",
+        lookup=lookup,
     )
-    dup_nodes = drop_species_specific_duplications(dup_nodes, renamed_sptree)
+    dup_nodes = drop_species_specific_duplications(dup_nodes, renamed_sptree, lookup)
     support_scale = infer_support_scale(genetree)
 
     gd_id = gd_id_start
@@ -581,7 +589,7 @@ def get_path_str_with_count_num_lst(
     for dup_node in dup_nodes:
         sp = get_species_set(dup_node)
 
-        max_clade2sp = map_species_set_to_node(renamed_sptree,sp)
+        max_clade2sp = lookup.overlap_node(sp)
         
         gd_node_name = max_clade2sp.name
 
@@ -592,6 +600,7 @@ def get_path_str_with_count_num_lst(
                 dup_node,
                 max_clade2sp,
                 renamed_sptree,
+                lookup,
             )
             path_str_lst = get_tips_to_clade_path_lst(max_clade2sp, count_dic)
 
@@ -1002,11 +1011,12 @@ def loss_records_for_tree(tre_id, tre_path, context):
             f"{len(t.children)} children, expected two. Check the root or use Phylo_Rooter."
         )
     renamed_sptree = context["renamed_sptree"]
+    lookup = SpeciesTreeLookup(renamed_sptree)
     t1 = rename_input_tre(t, context["gene2new_named_gene_dic"])
     # Same postorder node names (N0, N1, ...) as GD_Detector, so that
     # Tree ID + GD node identifies one duplication in both outputs.
     num_tre_node(t1)
-    annotate_gene_tree(t1, renamed_sptree)
+    annotate_gene_tree(t1, renamed_sptree, lookup)
     records, path_info_list, next_gd_id = get_path_str_with_count_num_lst(
         tre_id,
         1,
@@ -1014,6 +1024,7 @@ def loss_records_for_tree(tre_id, tre_path, context):
         renamed_sptree,
         context["new_named_gene2gene_dic"],
         context["voucher2taxa_dic"],
+        lookup=lookup,
         **context["options"],
     )
     return records, path_info_list, next_gd_id - 1

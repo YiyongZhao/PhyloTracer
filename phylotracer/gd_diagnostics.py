@@ -41,11 +41,11 @@ def _names(values):
 
 
 def inspect_splits(tree, species_tree, target, events, family, original, vouchers, labels, settings,
-                   outgroup, get_out):
+                   outgroup, get_out, lookup=None):
     """Inspect the unfiltered postorder traversal, retaining accepted IDs from the full tree."""
     inverse = {v: s for s, v in vouchers.items()}
     scale = infer_support_scale(tree)
-    lookup = SpeciesTreeLookup(species_tree)
+    lookup = lookup or SpeciesTreeLookup(species_tree)
     total = len(lookup.species_below(target))
     sets = species_sets_by_node(tree)
     observed = {inverse[s] for s in sets[tree]}

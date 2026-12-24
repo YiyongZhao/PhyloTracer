@@ -39,6 +39,7 @@ from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from phylotracer import (
+    _NodeIndex,
     annotate_gene_tree,
     gene_id_transfer,
     get_species_set,
@@ -1288,6 +1289,22 @@ def _supported(node, cutoff, scale) -> bool:
     return cutoff <= 0 or support_passes(node, cutoff, scale)
 
 
+def _ancestor_finder(tree):
+    """``tree.get_common_ancestor`` of gene names for a tree that does not change (same node, same errors)."""
+    index = _NodeIndex(tree)
+
+
+    def common_ancestor(names):
+        names = list(names)
+        # ETE treats a single distinct target as a query with the root.
+        if any(type(n) is not str for n in names) or len(set(names)) < 2:
+            return tree.get_common_ancestor(names)
+        node = index.ancestor_of_names(names)
+        return node if node is not None else tree.get_common_ancestor(names)
+
+    return common_ancestor
+
+
 def collect_speciation_pairs(
     Phylo_t,
     sp1: str,
@@ -1316,16 +1333,17 @@ def collect_speciation_pairs(
     """
     scale = infer_support_scale(Phylo_t)
     events = Phylo_t.get_descendant_evol_events()
+    common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
         if event.etype != "S":
             continue
         event_nodes = set(event.in_seqs) | set(event.out_seqs)
-        spec_node = Phylo_t.get_common_ancestor(list(event_nodes))
+        spec_node = common_ancestor(event_nodes)
         sp_set = get_species_set(spec_node)
         if len(sp_set) != 2 or sp1 not in sp_set or sp2 not in sp_set:
             continue
         for gene1, gene2 in get_ortholog_pairs_by_species(spec_node, sp1, sp2):
-            pair_node = Phylo_t.get_common_ancestor([gene1, gene2])
+            pair_node = common_ancestor([gene1, gene2])
             if _supported(pair_node, pair_support, scale):
                 gene_a = new_named_gene2gene_dic[gene1]
                 gene_b = new_named_gene2gene_dic[gene2]
@@ -1363,11 +1381,12 @@ def collect_duplication_nodes_legacy(
     dup_node_list = []
     scale = infer_support_scale(Phylo_t)
     events = Phylo_t.get_descendant_evol_events()
+    common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
         if event.etype != "D":
             continue
         event_nodes = set(event.in_seqs) | set(event.out_seqs)
-        dup_node = Phylo_t.get_common_ancestor(list(event_nodes))
+        dup_node = common_ancestor(event_nodes)
         if not _supported(dup_node, support_value, scale):
             continue
         children = dup_node.get_children()

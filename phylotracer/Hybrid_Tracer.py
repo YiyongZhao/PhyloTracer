@@ -26,6 +26,7 @@ from Bio import SeqIO
 
 from phylotracer import cross_run
 from phylotracer import (
+    SpeciesTreeLookup,
     annotate_gene_tree,
     find_dup_node,
     get_species_list,
@@ -362,6 +363,7 @@ def get_gd_count_dic_and_gd_type_dic(
     gd_count_dic = {}
     gd_type_dic = {}
     untyped = []
+    species_lookup = SpeciesTreeLookup(rename_sptree)
     for tre_id, tre_path in tre_dic.items():
         t = read_phylo_tree(tre_path)
         # duplications, their child clades and the outgroup gene are read from the root:
@@ -369,7 +371,8 @@ def get_gd_count_dic_and_gd_type_dic(
         if skip_if_unrooted(t, tre_id, tre_path, "Hybrid_Tracer"):
             continue
         t1 = rename_input_tre(t, gene2new_named_gene_dic)
-        annotate_gene_tree(t1, rename_sptree)
+        lookup = species_lookup.for_family()
+        annotate_gene_tree(t1, rename_sptree, lookup)
         gds = find_dup_node(
             t1,
             rename_sptree,
@@ -377,7 +380,7 @@ def get_gd_count_dic_and_gd_type_dic(
             clade_support=subclade_support,
             dup_species_num=dup_species_num,
             dup_species_percent=dup_species_proportion,
-            max_topology_distance=deepvar, audit=audit, audit_target=audit_target,
+            max_topology_distance=deepvar, audit=audit, audit_target=audit_target, lookup=lookup,
         )
 
         for gd in gds:
@@ -1378,8 +1381,9 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
     more basal GD would choose a different copy of the outgroup.
     """
     renamed = rename_input_tre(tree, rename)
-    annotate_gene_tree(renamed, species_tree)
-    events = find_dup_node(renamed, species_tree, audit=counts, audit_target=target, **settings)
+    lookup = SpeciesTreeLookup(species_tree)
+    annotate_gene_tree(renamed, species_tree, lookup)
+    events = find_dup_node(renamed, species_tree, audit=counts, audit_target=target, lookup=lookup, **settings)
     original = {rename[g]: g for g in tree.get_leaf_names()}
     seqs = {g: sequences[name] for g, name in original.items()} if sequences else {}
     outgroups = {}
@@ -1393,7 +1397,7 @@ def focal_quartets(tree, species_tree, target, trios, outgroup, rename, vouchers
         from phylotracer.gd_diagnostics import inspect_splits
 
         diagnostics.extend(inspect_splits(renamed, species_tree, target, events, family, original, vouchers,
-                                          labels, settings, outgroup, get_out))
+                                          labels, settings, outgroup, get_out, lookup))
     seen = set()
     for i, gd in enumerate(events, 1):
         if gd.map != target:

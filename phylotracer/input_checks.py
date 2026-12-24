@@ -312,9 +312,17 @@ def read_two_columns(path: str, option: str, what: str, path_column: bool = Fals
     entries = []
     with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
         for line_no, raw in enumerate(handle, 1):
-            line = raw.rstrip("\r\n")
             if skip_first_line and line_no == 1:
                 continue
+            if option == "--input_imap" and raw.count("\t") == 1:
+                # the usual line (two filled columns): same result as the general code below
+                key, value = raw.split("\t")
+                key, value = key.strip(), value.strip()
+                if key and value:
+                    if not (skip_comments and key.startswith("#")):
+                        entries.append((line_no, key, value))
+                    continue
+            line = raw.rstrip("\r\n")
             if not line.strip() or (skip_comments and line.lstrip().startswith("#")):
                 continue
             fields = split_columns(line, path_column)
@@ -523,6 +531,11 @@ def read_gene_to_species(path: str, option: str = "--input_imap", warn_repeats: 
     stripping, and such a tree failed later with "Node not found".
     """
     entries = read_two_columns(path, option, "gene_id<TAB>species_name")
+    # For unique IDs, insertion order and values are exactly the input order.
+    # Re-scan duplicate rows to retain the original warnings and line numbers.
+    mapping = {gene: species for _, gene, species in entries}
+    if len(mapping) == len(entries):
+        return mapping
     mapping, first_line, repeated = {}, {}, 0
     for line_no, gene, species in entries:
         if gene in mapping:

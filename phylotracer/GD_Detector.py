@@ -20,6 +20,7 @@ from phylotracer.input_checks import describe_exception, record_skipped_tree
 from phylotracer.parallel import map_ordered
 from phylotracer import cross_run
 from phylotracer import (
+    SpeciesTreeLookup,
     read_phylo_tree,
     rename_input_tre,
     num_tre_node,
@@ -38,7 +39,7 @@ from phylotracer.gd_ils_check import classify_gd_ils_checked
 # ======================================================
 
 
-def drop_species_specific_duplications(dup_nodes, species_tree) -> list:
+def drop_species_specific_duplications(dup_nodes, species_tree, lookup=None) -> list:
     """Remove duplications that map to a species-tree leaf.
 
     A GD in PhyloTracer is a duplication mapped to an internal species-tree
@@ -49,7 +50,8 @@ def drop_species_specific_duplications(dup_nodes, species_tree) -> list:
     GD_Detector and GD_Loss_Tracker both apply this rule, so they report the
     same duplications for the same trees and thresholds.
     """
-    return [n for n in dup_nodes if not (species_tree & n.map).is_leaf()]
+    find = species_tree.__and__ if lookup is None else lookup.find
+    return [n for n in dup_nodes if not find(n.map).is_leaf()]
 
 
 def write_gene_duplication_results(
@@ -309,8 +311,9 @@ def analyse_gene_tree(
             "gd_events": [],
         }
 
+    lookup = SpeciesTreeLookup(species_tree)
     num_tre_node(gene_tree)
-    annotate_gene_tree(gene_tree, species_tree)
+    annotate_gene_tree(gene_tree, species_tree, lookup)
 
     dup_node_list = find_dup_node(
         gene_tree,
@@ -321,8 +324,9 @@ def analyse_gene_tree(
         duplicated_species_percentage_threshold,
         max_topology_distance,
         support_scale_mode="auto",
+        lookup=lookup,
     )
-    dup_node_list = drop_species_specific_duplications(dup_node_list, species_tree)
+    dup_node_list = drop_species_specific_duplications(dup_node_list, species_tree, lookup)
     support_scale = infer_support_scale(gene_tree)
 
     clade_levels = []
@@ -333,7 +337,7 @@ def analyse_gene_tree(
         if parent and hasattr(parent, "map") and parent.map == node.map:
             continue
         level = voucher_to_taxa.get(node.map, node.map)
-        if (species_tree & node.map).is_leaf():
+        if lookup.find(node.map).is_leaf():
             continue
         clade_levels.append(level)
 
@@ -348,7 +352,7 @@ def analyse_gene_tree(
     gd_events = []
     gd_clade_tops = {}
     for clade in dup_node_list:
-        species_set = get_species_set(species_tree & clade.map)
+        species_set = lookup.species_below(clade.map)
         child_a, child_b = clade.get_children()
         dup_species_count = len(get_species_set(child_a) & get_species_set(child_b))
         dup_ratio = dup_species_count / len(species_set) if species_set else 0

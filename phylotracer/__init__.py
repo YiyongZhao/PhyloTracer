@@ -851,6 +851,55 @@ def species_sets_by_node(tree) -> Dict[object, Set[str]]:
     return sets
 
 
+class _NodeIndex:
+    """Nodes of an unchanged tree by name, and common ancestors, without a tree search per call.
+
+    Use the first level-order match for single-name lookups. Multiple distinct
+    names require an unambiguous match for each. Return None on a missing
+    or ambiguous target. Rebuild after any topology or label change.
+    """
+
+    def __init__(self, tree):
+        self.tree = tree
+        self._first, self._repeated, self._depth = {}, set(), {}
+        for node in tree.traverse("levelorder"):
+            self._depth[node] = 0 if node is tree else self._depth[node.up] + 1
+            if node.name in self._first:
+                self._repeated.add(node.name)
+            else:
+                self._first[node.name] = node
+
+    def find(self, name):
+        """The node, or ``None`` when there is no such name."""
+        return self._first.get(str(name))
+
+    def ancestor(self, nodes):
+        nodes = list(nodes)
+        if not nodes:
+            return None
+        depth = self._depth
+        top = nodes[0]
+        below = {top}  # nodes known to lie at or below ``top``
+        for node in nodes[1:]:
+            path = []
+            while node not in below:
+                if depth[node] > depth[top]:
+                    path.append(node)
+                    node = node.up
+                else:           # not below ``top``: the common ancestor is higher
+                    top = top.up
+                    below.add(top)
+            below.update(path)
+        return top
+
+    def ancestor_of_names(self, names):
+        names = tuple(names)
+        nodes = [self._first.get(name) for name in names]
+        if None in nodes or (len(nodes) > 1 and not self._repeated.isdisjoint(names)):
+            return None
+        return self.ancestor(nodes)
+
+
 class SpeciesTreeLookup:
     """Memo of the species-tree lookups made by GD detection.
 
@@ -868,37 +917,51 @@ class SpeciesTreeLookup:
 
     def __init__(self, species_tree):
         self.tree = species_tree
+        self._index = None      # built on first use
         self._lca = {}
-        self._by_name = {}
         self._species_below = {}
         self._overlap_map = {}
         # free memo for other results that depend only on the species tree (key chosen by the caller)
         self.memo = {}
+
+    @property
+    def index(self):
+        """``_NodeIndex`` of the species tree."""
+        if self._index is None:
+            self._index = _NodeIndex(self.tree)
+        return self._index
+
+    def find(self, name):
+        """``species_tree & name`` (same node, same error)."""
+        hit = self.index.find(name)
+        return hit if hit is not None else self.tree & name
+
+    def for_family(self):
+        """Share only the fixed tree index. Each family owns its query results."""
+        lookup = SpeciesTreeLookup(self.tree)
+        lookup._index = self.index
+        return lookup
 
     def mapped_node(self, species):
         """Species-tree node of a species set as ``annotate_gene_tree`` maps it, or None if that raises."""
         key = frozenset(species)
         hit = self._lca.get(key, self._FAILED)
         if hit is self._FAILED:
-            try:
-                if len(key) == 1:
-                    hit = self.tree & next(iter(key))
-                else:
+            if len(key) == 1:
+                hit = self.index.find(next(iter(key)))
+            elif all(type(name) is str for name in key):
+                hit = self.index.ancestor_of_names(key)
+            else:
+                try:
                     hit = self.tree.get_common_ancestor(list(key))
-            except Exception:
-                hit = None
+                except Exception:
+                    hit = None
             self._lca[key] = hit
         return hit
 
     def node_by_name(self, name):
         """``species_tree & name``; raises as that does (TreeError) when there is no such node."""
-        hit = self._by_name.get(name, self._FAILED)
-        if hit is self._FAILED:
-            try:
-                hit = self.tree & name
-            except Exception:
-                hit = None
-            self._by_name[name] = hit
+        hit = self.index.find(name)
         if hit is None:
             raise TreeError(f"Node not found: {name!r}")
         return hit
@@ -916,7 +979,8 @@ class SpeciesTreeLookup:
         key = frozenset(species)
         hit = self._overlap_map.get(key, self._FAILED)
         if hit is self._FAILED:
-            hit = map_species_set_to_node(self.tree, key)
+            nodes = [node for node in map(self.index.find, key) if node is not None]
+            hit = self.index.ancestor(nodes)
             self._overlap_map[key] = hit
         return hit
 
