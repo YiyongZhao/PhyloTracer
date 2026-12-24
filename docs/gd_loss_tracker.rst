@@ -200,16 +200,14 @@ total equals the selected GD count only when every selected GD has a consistent
 state at the target node. The full gene-tree topology requires the original
 rooted Newick tree; it cannot be reconstructed from the loss table alone.
 
-Accuracy under incomplete lineage sorting
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Interpreting a flagged loss
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In simulated whole-genome duplications with incomplete lineage sorting, the
-per-species loss call (terminal ``2_1`` or ``2_0``) had precision 0.856 at recall 1.000; counting the genes of each species in the family gave
-precision 1.000 and recall 0.994. Which copy was lost (``Lost copy`` A or B) was
-right about half of the time. Without incomplete lineage sorting all calls were
-correct. To ask whether a species lost a copy, count its genes in the family; read
-``Lost copy``, ``Retained copy path`` and loss nodes as unreliable when incomplete
-lineage sorting is likely.
+Check the original gene tree and the coverage of the affected species.
+A total gene count can help identify extra copies, but it cannot label a
+lost daughter or locate the loss on the species tree. When both daughters
+are missing, inspect the path to distinguish a direct drop from two successive
+losses. A warning on either step warrants review of the whole path.
 
 Examples
 ~~~~~~~~
@@ -337,11 +335,9 @@ A 为输入有根树中 GD 节点的第一个子支；A/B 只在同一个 GD 内
 只有每个事件在该目标节点都有一致状态时，分类和才等于固定事件集大小。
 完整基因树拓扑仍需原始定根 Newick，不能仅靠 Tracker 表重建。
 
-不完全谱系分选下的准确度
-~~~~~~~~~~~~~~~~~~~~~~~~
+如何复核冲突
+~~~~~~~~~~~~
 
-在含不完全谱系分选的全基因组加倍模拟中，逐物种丢失判定（终端 ``2_1`` 或 ``2_0``）
-精确率 0.856，召回率 1.000；直接统计该物种在家族中的基因数，
-精确率 1.000、召回率 0.994。丢失的是哪个拷贝（``Lost copy`` 为 A 或 B）约一半正确。
-无不完全谱系分选时全部正确。判断某物种是否丢失拷贝请直接统计基因数；
-不完全谱系分选可能存在时，``Lost copy``、``Retained copy path`` 和丢失节点不可靠。
+请核对原始基因树和受影响物种的基因覆盖情况。基因总数可以提示额外拷贝，
+但单靠总数无法确定丢失的子支及其在物种树上的位置。两条子支均缺失时，
+应检查整条路径，区分直接丢失和连续两次丢失。任一步有冲突都需复核整条路径。

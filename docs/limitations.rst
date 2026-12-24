@@ -72,15 +72,16 @@ Gene duplications (GD_Detector)
 Loss of duplicated copies (GD_Loss_Tracker)
 -------------------------------------------
 
-- Per-species loss calls had precision 0.856 under incomplete lineage sorting (recall 1.000);
-  counting the genes of each species gave precision 1.000, recall 0.994. Use gene counts to decide
-  whether a species lost a copy.
-- Which copy was lost (A or B) was right about half of the time under incomplete lineage sorting.
-- Losses inferred after an allopolyploid duplication are false: such a duplication is placed at the
-  last common ancestor of the hybrid and its parents and read as a WGD there followed by loss on one
-  side (see GD_Detector above). Test the origin of a candidate polyploid with Hybrid_Event first.
-- By default species absent from the whole family are classified (``Species in family`` = ``no``);
-  with incomplete genomes or transcriptomes use ``--no-include_unobserved_species``.
+- In one whole-genome duplication simulation with incomplete lineage sorting,
+  unfiltered species-level calls had precision 0.856 and recall 1.000. Counting
+  genes per species gave precision 1.000 and recall 0.994. Copy identity was
+  correct in about half the cases. These figures apply only to that simulation
+  and do not measure the accuracy of the optional conflict flags.
+- Mapping an allopolyploid origin to a single ancestral node can imply spurious
+  losses on parental branches. Check the origin hypothesis before interpreting them.
+- An unobserved gene can mimic a loss even without an ILS warning.
+  ``--no-include_unobserved_species`` marks a missing species as ``NA`` in
+  the terminal classification. Numeric paths can still contribute to counts.
 
 Tree comparison (Tree_Comparator)
 ---------------------------------

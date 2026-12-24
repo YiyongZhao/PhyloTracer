@@ -23,12 +23,12 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-Use Bash on Linux or macOS. Clone the **v1.1.2** tag to install PhyloTracer with its example data. Record the commit hash with your analysis.
+Use Bash on Linux or macOS. The examples on this page use **main**, including the optional GD loss check and multi-reference HaploFinder. Record the commit hash with your analysis. For the published [v1.1.2 release](https://github.com/YiyongZhao/PhyloTracer/tree/v1.1.2), use `--branch v1.1.2` and its matching README.
 
 If you already have the source ZIP, extract it and start at `conda create` in the directory containing `pyproject.toml`.
 
 ```bash
-git clone --branch v1.1.2 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 git rev-parse HEAD
 conda create -n phylotracer python=3.12 -y
@@ -750,7 +750,7 @@ PhyloTracer GD_Visualizer \
 
 **Before running.** Supply rooted gene trees. If any root has fewer or more than two children, the whole run stops before analysis and identifies the family and file. Inspect the root or use `Phylo_Rooter`. Two children alone cannot establish that the root is biologically correct.
 
-**What the states count.** For each species below an accepted duplication, inspect the two gene-tree daughters. Three genes from daughter 1 and one from daughter 2 give state 2. Four genes from daughter 1 alone give state 1. Descendant presence of each daughter contributes at most one to an internal path state.
+**What the states count.** For each species below an accepted duplication, inspect the two gene-tree daughters. Three genes from daughter 1 and one from daughter 2 give state 2. Four genes from daughter 1 alone give state 1. At each internal node, count a daughter once if any descendant species retains it. Labels A and B identify the two daughters within a single duplication. Use gene IDs to compare events.
 
 | Path states | Recorded decreases | Terminal class |
 |---|---|---|
@@ -762,8 +762,6 @@ A direct `2_0` contributes one transition record. Its resolution does not establ
 
 **Where a loss is counted.** For each duplication, group species by the transition and the daughter lost. Parsimony assigns one loss to the largest clade in which every descendant shares that change. An internal clade below the support threshold is skipped without splitting it into terminal losses.
 
-For example, event 12 in family `OG0000629_253` has a `2_1` assignment at S10 affecting GLY and PHA. The report identifies lost daughter A and retained daughter B. Losing opposite daughters in those species would prevent this shared assignment.
-
 **Missing observations.** A species missing from the entire family can contribute a `2_0` by default. Check `Species in family`. Use `--no-include_unobserved_species` to mark these species `NA` in the species table. Their numeric paths can still contribute to loss counts. The `--target_species` filter restricts the export after inference.
 
 ```bash
@@ -773,25 +771,26 @@ PhyloTracer GD_Loss_Tracker \
   --input_sps_tree "$ex/sptree.nwk" \
   --input_imap "$ex/gene2sps.imap" \
   --subclade_support 50 \
+  --ils_check \
   --output_dir demo/12
 ```
 
 **Output.** `gd_loss.csv` records species states and paths. `gd_loss_events.tsv` locates inferred transitions. `gd_loss_node_summary.tsv` counts them by node. Keep all three files with `numed_sptree.nwk`.
 
-**Review a possible conflict.** Add `--ils_check` to the command above. If two distinct lineages from one species occur on the same side of a duplication, the other side may appear lost. The check counts a clade containing genes of only one species once. It also looks for genes outside the duplication but below the next accepted ancestral duplication, and for a nested duplication mapped to the same species node.
+**Read one shared loss.** In `gd_loss_events.tsv`, find family `OG0000629_253`, GD 12. At S10, GLY and PHA both lack daughter A and retain B. Parsimony assigns one `2_1` event to S10 with `N affected species` equal to 2. If the two species had lost opposite daughters, they would not share this assignment.
 
-| Loss check | Interpretation |
-|---|---|
-| `conflict` | All observed affected species show a conflict, or the duplication is nested at the same level. Inspect the gene tree. |
-| `mixed` | Only some observed affected species show a conflict. Review the individual species rows. |
-| `unobserved` | The family lacks observations for the affected species. Check sampling and annotation. |
-| `upstream_conflict` | The preceding `2_1` in a `2_1` then `1_0` history is disputed. Review both transitions together. |
-| `no_conflict` | No checked conflict was found. A missed gene can still mimic a loss. |
-| `not_applicable` | Both daughters are represented in this species. |
+**Why is it flagged?** The example enables the optional `--ils_check`. In `gd_loss.csv`, GLY and PHA each have four genes in B. Even after counting each maximal single-species subtree once, both species have multiple lineages in B (`multiple_effective_copies`). Each also has a gene outside this duplication in the local tree (`outside_gene`). The search stops before crossing the next accepted ancestral duplication, or at the root. Both species show a conflict, so the shared event is marked `conflict` and still counts once.
 
-Checks use the full set of affected species before `--target_species` restricts the export. A conflict can reflect incomplete lineage sorting, additional duplications or tree error. The flag alone cannot distinguish these causes. Keep the complete event list when reviewing double and sequential losses.
+| Loss check | Where it appears | Interpretation |
+|---|---|---|
+| `conflict` | Species and events | A species has conflicting evidence, or all observed affected species do for a shared event. Nesting within another accepted duplication mapped to the same species node also flags a loss. |
+| `mixed` | Events | Only some observed affected species show a conflict. Compare their species rows. |
+| `unobserved` | Species and events | The species, or every affected species for an event, is absent from the family. Check sampling and annotation. |
+| `upstream_conflict` | Events | A preceding `2_1` was flagged. Review it together with the subsequent `1_0`. |
+| `no_conflict` | Species and events | No checked conflict was found. A missed gene can still mimic a loss. |
+| `not_applicable` | Species | Both daughters are represented. |
 
-**Check.** A shared loss affecting two sister species gives one event with `N affected species` equal to 2. Additional genes within one daughter cannot restore the other. Gene-tree discordance can change which daughter appears to be missing.
+`Check note` lists the reasons for each flag. The check uses all affected species before `--target_species` restricts the export. Incomplete lineage sorting (ILS), additional duplications and tree error can produce similar patterns. Inspect the original tree before excluding an event, especially for direct or sequential losses of both copies.
 
 **Required inputs**
 
@@ -1242,7 +1241,7 @@ Choose either one reference (all three `--species_a` arguments) or a multi-refer
 
 **Multi-reference analysis · experimental**
 
-Use this mode to ask whether two corresponding positions in a polyploid show complementary changes in ancestry. Install from `main` by substituting `--branch main` in the installation command above. The published v1.1.2 tag contains the single-reference workflow only. Record the commit with `git rev-parse HEAD`.
+Use this mode to ask whether two corresponding positions in a polyploid show complementary changes in ancestry.
 
 For example, to compare cultivated peanut (`ARH`) with two wild relatives, prepare the following tab-separated `refs.tsv` without a header. Use your own rooted trees and matching position files. The bundled single-reference example contains only one reference. Paths in the panel are relative to the panel file.
 

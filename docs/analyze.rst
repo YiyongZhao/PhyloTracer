@@ -1164,14 +1164,11 @@ Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
 (loss transitions per species-tree node in ``P2_0/P2_1/P1_0``),
 ``numed_sptree.nwk``. Join with GD_Detector on ``Tree ID`` + ``GD node``, not on ``GD ID``.
 
-**Tested limits.** On simulated WGDs with incomplete lineage sorting, the per-species loss call
-(2_1 or 2_0) had precision 0.856 at recall 1.000, while simply counting
-the genes of each species in the family gave precision 1.000 and recall 0.994. Which copy (A or
-B) was lost had precision of about 0.5 under incomplete lineage sorting. In families without
-incomplete lineage sorting all calls were correct. **To ask whether a species lost a copy, count
-its genes in the family**; read ``Lost copy`` and the loss node as unreliable when incomplete
-lineage sorting is likely. A check that removes the over-calls was tested and not added, because
-it was no better than gene counts.
+**Interpreting conflicts.** Incomplete lineage sorting can place genes from
+both copies on the same side of a duplication. Additional duplications and
+tree errors can produce similar patterns. Use the optional annotations to
+review copy identity and placement in the original tree. See
+:doc:`gd_loss_tracker` for the transition rules and the meaning of each flag.
 
 
 Hybridization and subgenomes
