@@ -1142,6 +1142,10 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
      - Classify species absent from the whole family by GD-child presence (marked
        ``Species in family`` = ``no``). The ``--no-`` form marks these species ``NA``
        but their numeric paths can still contribute to loss counts.
+   * - ``--ils_check``
+     - off
+     - Add topology conflict notes to species and event rows. Keep all placements and counts.
+       The check cannot distinguish incomplete lineage sorting from gene-tree error or extra duplications.
    * - ``--parsimony_min_support_species INT``
      - 2
      - Minimum affected species at an internal node in parsimony mode; terminal assignments are

@@ -778,6 +778,19 @@ PhyloTracer GD_Loss_Tracker \
 
 **Output.** `gd_loss.csv` records species states and paths. `gd_loss_events.tsv` locates inferred transitions. `gd_loss_node_summary.tsv` counts them by node. Keep all three files with `numed_sptree.nwk`.
 
+**Review a possible conflict.** Add `--ils_check` to the command above. If two distinct lineages from one species occur on the same side of a duplication, the other side may appear lost. The check counts a clade containing genes of only one species once. It also looks for genes outside the duplication but below the next accepted ancestral duplication, and for a nested duplication mapped to the same species node.
+
+| Loss check | Interpretation |
+|---|---|
+| `conflict` | All observed affected species show a conflict, or the duplication is nested at the same level. Inspect the gene tree. |
+| `mixed` | Only some observed affected species show a conflict. Review the individual species rows. |
+| `unobserved` | The family lacks observations for the affected species. Check sampling and annotation. |
+| `upstream_conflict` | The preceding `2_1` in a `2_1` then `1_0` history is disputed. Review both transitions together. |
+| `no_conflict` | No checked conflict was found. A missed gene can still mimic a loss. |
+| `not_applicable` | Both daughters are represented in this species. |
+
+Checks use the full set of affected species before `--target_species` restricts the export. A conflict can reflect incomplete lineage sorting, additional duplications or tree error. The flag alone cannot distinguish these causes. Keep the complete event list when reviewing double and sequential losses.
+
 **Check.** A shared loss affecting two sister species gives one event with `N affected species` equal to 2. Additional genes within one daughter cannot restore the other. Gene-tree discordance can change which daughter appears to be missing.
 
 **Required inputs**
@@ -791,6 +804,7 @@ PhyloTracer GD_Loss_Tracker \
 - `--target_species` · Restrict reported paths to this species. Repeat for additional species.
 - `--gd_node` · Select duplications originating at the MRCA of two species, e.g. `A,B`. Repeat for additional origins.
 - `--include_unobserved_species` · Include species missing from the entire family by default. Use `--no-include_unobserved_species` to mark their terminal state as NA.
+- `--ils_check` · Add `Loss check` and `Check note` to the species and event tables. Off by default. All assignments, node counts and plots stay unchanged.
 - `--parsimony_min_support_species` · Minimum affected species for an internal parsimony assignment. Default 2. Terminal assignments are exempt.
 - `--gd_support` · Minimum support at the duplication node. Default 50%.
 - `--subclade_support` · Minimum support for each daughter. Default 0, which disables this check.

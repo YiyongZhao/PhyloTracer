@@ -97,6 +97,29 @@ one event with ``N affected species`` equal to 19. The event-level ``GD loss nod
 summarizes first raw decreases. It can differ from the clade assignments in
 ``GD loss pattern``.
 
+Reviewing topology conflicts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The optional ``--ils_check`` adds ``Loss check`` and ``Check note`` to the species and event tables.
+It leaves the assignments and figures unchanged. Treat the flags as prompts for inspection.
+
+* ``multiple_effective_copies`` indicates extra same-side lineages after counting each
+  maximal single-species subtree once. ``outside_gene`` identifies a same-species gene
+  outside this GD in the region reached before crossing the next accepted ancestral GD.
+* ``nested_same_level`` marks losses under an inner GD at the same species node as an accepted
+  ancestor. ``absent_from_family`` alone supplies no evidence of topology conflict.
+* An event is marked ``conflict`` for a nested GD or if all observed affected species
+  have conflicts. With conflicting and nonconflicting observations it is ``mixed``.
+  Without observations it is ``unobserved`` unless the GD is nested. Otherwise it is
+  ``no_conflict``. Species retaining both daughters have status ``not_applicable``.
+* For ``1_0``, a disputed preceding loss adds ``prior_2_1`` and the event is marked
+  ``upstream_conflict`` unless it already has a direct conflict. A missing preceding
+  assignment, for example after a support filter, adds ``prior_not_assigned``.
+  All flags are computed before endpoint selection.
+
+Incomplete lineage sorting, additional duplications and tree error can produce similar
+patterns. A single missing gene may still look exactly like a real loss.
+
 Parsimony support gates
 ~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -269,6 +292,15 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
 若一个 GD 的 19 个后代物种共享同一次符合条件的祖先丢失，该节点计 1 次，
 事件表的 ``N affected species`` 为 19。
 ``GD loss node`` 另由原始路径首次下降推得，不保证与简约 pattern 节点相同。
+
+拓扑冲突检查
+~~~~~~~~~~~~
+
+可选参数 ``--ils_check`` 在物种表和事件表增加 ``Loss check`` 与 ``Check note``。
+程序先检查同侧多个有效谱系、局部额外基因和映射到同一节点的嵌套复制，再筛选输出物种。
+只有部分可观察物种存在冲突时记为 ``mixed``。全家族未观察到该物种本身不构成拓扑冲突。
+连续丢失的后一步若受前一步冲突影响，需回看两步的原始证据。结果保留所有原始事件。
+额外复制和树误差也能产生类似信号，单凭标记不能确诊不完全谱系分选。
 
 支持参数、缺失值及输出
 ~~~~~~~~~~~~~~~~~~~~~~

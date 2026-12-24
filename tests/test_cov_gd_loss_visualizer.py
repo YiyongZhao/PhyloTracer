@@ -105,9 +105,10 @@ def test_csv_alone_gives_internal_losses_and_a_warning(tracker, tmp_path, monkey
 
 
 @needs_qt
-def test_example_tables_are_drawn(tmp_path, monkeypatch):
+def test_example_tables_are_drawn(tmp_path, monkeypatch, tracker):
     for mode in ("parsimony", "accumulate"):
-        folder = example("12_GD_Loss_Tracker", "gd_loss_tracker", mode)
+        folder = (example("12_GD_Loss_Tracker", "gd_loss_tracker", mode)
+                  if mode == "parsimony" else tracker / mode)
         out = tmp_path / f"{mode}.pdf"
         assert run(monkeypatch, tmp_path, "GD_Loss_Visualizer", "--gd_loss_result", f"{folder}/gd_loss.csv",
                    "--input_sps_tree", f"{folder}/numed_sptree.nwk", "--output", out) == 0
