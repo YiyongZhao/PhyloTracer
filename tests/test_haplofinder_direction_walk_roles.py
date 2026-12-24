@@ -86,6 +86,36 @@ def test_resolved_sister_is_still_assigned(tmp_path, nw, label):
     assert sub["ARH_1"] == label
 
 
+@pytest.mark.parametrize("parents", ["AB", "ABC", "ABCD"])
+def test_subgenome_log_counts_all_labels_and_conflicts(tmp_path, caplog, parents):
+    # H_x has conflicting sisters across trees. Each other H gene has one consistent parent.
+    (tmp_path / "imap").write_text("H_x\tH\nO_1\tO\n" + "".join(
+        f"{p}_1\t{p}\nH_{p}\tH\n" for p in parents
+    ))
+    species = "H"
+    for p in parents:
+        species = f"({species},{p})"
+    (tmp_path / "sp.nwk").write_text(f"({species},O);\n")
+    families = []
+    for sister in ("A", "B"):
+        tree = None
+        for p in parents:
+            hybrid = f"(H_{p},H_x)99" if p == sister else f"H_{p}"
+            pair = f"({p}_1,{hybrid})99"
+            tree = pair if tree is None else f"({tree},{pair})99"
+        path = tmp_path / f"{sister}.nwk"
+        path.write_text(f"({tree},O_1);\n")
+        families.append(f"{sister}\t{path}\n")
+    (tmp_path / "gf.txt").write_text("".join(families))
+
+    with caplog.at_level(logging.INFO, logger="phylotracer.HaploFinder"):
+        _, _, sub = process_gd_result(str(tmp_path / "gf.txt"), str(tmp_path / "imap"), str(tmp_path / "sp.nwk"),
+                                      "A", "H", 50, 50, parental_sps=list(parents), hyb_sps="H")
+    assert sub["H_x"] == "unknown"
+    assert {sub[f"H_{p}"] for p in parents} == set(parents)
+    assert f"Subgenome assigned to {len(parents)} H genes (1 unresolved)" in caplog.messages
+
+
 # ---------------------------------------------------------------- M13
 def _cli(d, out, species_a, species_b):
     cmd = [sys.executable, "-m", "phylotracer.Phylo_Tracer", "HaploFinder",

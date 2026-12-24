@@ -2159,7 +2159,8 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
             n_trees_without_parent, n_pairs_without_parent,
         )
     if do_subgenome:
-        n_assigned = sum(1 for v in arh_subgenome_dict.values() if v in ("A", "B"))
+        assigned_labels = set(subgenome_label.values())
+        n_assigned = sum(1 for v in arh_subgenome_dict.values() if v in assigned_labels)
         logger.info("Subgenome assigned to %d %s genes (%d unresolved)", n_assigned, sp2,
                     len(arh_subgenome_dict) - n_assigned)
 
