@@ -332,7 +332,7 @@ GD_Detector_parser.add_argument('--dup_species_num', metavar='INT', type=bounded
 GD_Detector_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 GD_Detector_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference (species-tree levels) between the node to which the GD clade maps\nand the LCA of the species found in both child clades, default = 1')
 GD_Detector_parser.add_argument('--gdtype_mode', choices=['relaxed', 'strict'], default='relaxed', help='GD type mode: relaxed (species overlap only) or strict (overlap + depth constraint), default = relaxed')
-GD_Detector_parser.add_argument('--ils_check', action='store_true', default=False, help='Add the columns gd_type_ils_checked and ils_check_note to gd_result_relaxed.txt (relaxed mode only; default: off).\nA lineage typed single-copy (AXBB/AABX) counts as carrying both copies when one of its species has two genes under the GD node;\nit is labelled uncertain when its species have genes just outside the GD node, and a GD nested in another GD of the same level is uncertain.\nTested on simulated WGDs with incomplete lineage sorting; lineage-specific small duplications are read as retained copies.\nThe default columns and gd_type_relaxed.tsv are unchanged.')
+GD_Detector_parser.add_argument('--ils_check', action='store_true', default=False, help='Add the columns gd_type_ils_checked and ils_check_note to gd_result_relaxed.txt (relaxed mode only; default: off).\nA lineage typed single-copy (AXBB/AABX) counts as carrying both copies when one of its species has two copies under the GD node (each single-species clade counts once);\nit is labelled uncertain when its species have genes just outside the GD node, and a GD nested in another GD of the same level is uncertain.\nA duplication shared across species can also produce an apparent second copy.\nAppend five checked event counts to gd_type_relaxed.tsv. All original columns retain their values.')
 GD_Detector_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 GD_Detector_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 # GD_Visualizer command
@@ -404,7 +404,7 @@ GD_Loss_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, 
 
 # Ortho_Retriever command
 Ortho_Retriever_parser = subparsers.add_parser('Ortho_Retriever', help='Retrieve ortholog sets from rooted gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Ortho_Retriever --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_gene_length gene2length.imap')
-Ortho_Retriever_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
+Ortho_Retriever_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='One rooted gene tree per line (GF_ID<TAB>gene_tree_path). Root unrooted trees with Phylo_Rooter first. A multifurcating root stops the run.')
 Ortho_Retriever_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Ortho_Retriever_parser.add_argument('--input_gene_length', metavar='GENE_LENGTH_LIST', required=True, help='Two-column mapping file (gene_id<TAB>gene_length)')
 Ortho_Retriever_parser.add_argument('--input_synteny_blocks', metavar='FILE_OR_DIR', default=None, help='Raw synteny file or directory of SpeciesA.SpeciesB.anchors files. An optional third anchors column is the raw pair score.')
@@ -632,6 +632,7 @@ def handle_phylo_rooter(cli_args):
                     "outgroup_conflict does not flag it). Give the species of one side of the species-tree root.",
                     cli_args.outgroup, ", ".join(sorted(names)[:10]),
                 )
+        ebc_info = {}
         root_main(
             tre_dic,
             gene2new_named_gene_dic,
@@ -640,8 +641,10 @@ def handle_phylo_rooter(cli_args):
             threads=cli_args.threads,
             manual_outgroup=manual_outgroup,
             species_names={v: k for k, v in taxa2voucher_dic.items()},
+            ebc_info=ebc_info,
         )
         report_execution_time(start_time)
+        return ebc_info
     else:
         raise InputError("Required arguments for Phylo_Rooter command are missing.")
 
@@ -1639,7 +1642,9 @@ def _execute_command(args, handler) -> int:
         elif args.command == "Hybrid_Tracer" and getattr(args, "integrated", False):
             _run_focal_transaction(args, handler)
         else:
-            handler(args)
+            metadata = handler(args)
+            if args.command == "Phylo_Rooter" and metadata:
+                run_info.data.update(metadata)
     except PhyloTracerError as exc:
         kind = "Input error" if isinstance(exc, InputError) else "Error"
         command_logger.error("%s: %s", kind, exc)

@@ -746,16 +746,63 @@ class TestFindTreDupPairsMatchesFindTreDup:
 
 
 @pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
+def test_unresolved_root_stops_the_entire_list_before_output(tmp_path):
+    from _release_helpers import cli, write_inputs
+
+    write_inputs(tmp_path, {"good": "((A_1,B_1),C_1);", "three": "(A_1,B_1,C_1);",
+                            "wrapped": "(((A_1,B_1,C_1,D_1)));"})
+    p = cli(tmp_path, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_gene_length", "len", "--output_dir", "out", "--skip_trees_with_unmapped_genes",
+            "--add_outgroup")
+    assert p.returncode == 2 and "Traceback" not in p.stderr
+    for text in ("requires rooted gene trees", "Phylo_Rooter", "line 2, family three", "three.nwk",
+                 "line 3, family wrapped", "wrapped.nwk", "root has 3 children", "root has 4 children"):
+        assert text in p.stderr
+    assert not list((tmp_path / "out").glob("*"))
+
+
+def test_unary_wrappers_and_single_gene_keep_their_handling(tmp_path):
+    from _release_helpers import cli, write_inputs
+
+    write_inputs(tmp_path, {"wrapped": "(((A_1,B_1)));", "single": "A_2;"})
+    p = cli(tmp_path, "Ortho_Retriever", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_gene_length", "len", "--output_dir", "out")
+    assert p.returncode == 0, p.stderr
+    assert "wrapped\tA_1,B_1" in (tmp_path / "out/ortholog_trees.tsv").read_text()
+    skips = (tmp_path / "out/skipped_trees.tsv").read_text()
+    assert "single\t" in skips and "single_species" in skips
+
+
+def test_library_rejects_unrooted_source_or_preread_tree(tmp_path, monkeypatch):
+    from ete3 import PhyloTree
+    from phylotracer.Ortho_Retriever import _read_rooted_tree, get_single_copy_trees
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "family.nwk"
+    path.write_text("(A_1,B_1,C_1);")
+    with pytest.raises(InputError, match="Phylo_Rooter"):
+        _read_rooted_tree(str(path))
+    with pytest.raises(InputError, match="Phylo_Rooter"):
+        split_main({"family": str(path)}, {}, {}, {})
+    assert not (tmp_path / "ortho_retriever_summary.txt").exists()
+    binary = PhyloTree("((A_1,B_1),C_1);")
+    unresolved = PhyloTree(path.read_text())
+    for tree, source in [(binary, unresolved), (unresolved, binary)]:
+        with pytest.raises(InputError, match="Phylo_Rooter"):
+            get_single_copy_trees(tree, {}, {}, {}, str(path), "family", rooted_tree=source)
+
+
+@pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
 def test_get_single_copy_trees_same_with_and_without_preread_tree(tmp_path):
     """Passing the rooted tree gives the trees the per-group file reads gave."""
     import random
 
-    from phylotracer import is_rooted, read_phylo_tree, rename_input_tre, root_tre_with_midpoint_outgroup
+    from phylotracer import read_phylo_tree, rename_input_tre
     from phylotracer.Ortho_Retriever import get_single_copy_trees
 
     rng = random.Random(3)
     for case in range(12):
-        tree = _random_gene_tree(rng, rng.randint(20, 120), rng.randint(3, 8), unrooted=case % 2 == 1)
+        tree = _random_gene_tree(rng, rng.randint(20, 120), rng.randint(3, 8))
         path = tmp_path / f"t{case}.nwk"
         path.write_text(tree.write(format=0, dist_formatter="%.17g") + "\n")
         genes = [leaf.name for leaf in tree]
@@ -767,8 +814,6 @@ def test_get_single_copy_trees_same_with_and_without_preread_tree(tmp_path):
         new2gene = {v: k for k, v in gene2new.items()}
         lengths = {gene2new[g]: float(rng.choice([500, 1000])) for g in genes}
         rooted = read_phylo_tree(str(path))
-        if not is_rooted(rooted):
-            rooted = root_tre_with_midpoint_outgroup(rooted)
         args = (lengths, gene2new, new2gene, str(path), f"T{case}")
         old = get_single_copy_trees(rename_input_tre(rooted, gene2new), *args)
         new = get_single_copy_trees(rename_input_tre(rooted, gene2new), *args, rooted_tree=rooted)

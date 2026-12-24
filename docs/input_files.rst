@@ -72,7 +72,7 @@ Trees
 
 - **Gene trees**: Newick, one per file, leaf names = gene IDs. Support values on internal nodes
   (0-1 or 0-100) are optional; branch lengths are needed by OrthoFilter_LB. Commands that
-  reconcile with the species tree, OrthoFilter_LB and OrthoFilter_Mono need rooted gene trees
+  reconcile with the species tree, OrthoFilter_LB, OrthoFilter_Mono and Ortho_Retriever need rooted gene trees
   (root with Phylo_Rooter first). Phylo_Rooter's EBc score reads a missing branch length as 1, so
   give all trees of a run with lengths or all without. A node with one child is removed when the
   tree is read (its branch length is added to the child's, and its support too if the child has

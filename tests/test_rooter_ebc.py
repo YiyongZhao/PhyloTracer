@@ -1,6 +1,7 @@
 """Learning and applying root-edge weights."""
 
 import csv
+import json
 import random
 
 import numpy as np
@@ -68,6 +69,10 @@ def _run(tmp_path, families, *extra, imap_order=None):
     out = tmp_path / "o"
     with open(out / "root_basis.tsv") as fh:
         basis = {r["tree_id"]: r["root_basis"] for r in csv.DictReader(fh, delimiter="\t")}
+    info = json.loads((out / "run_info.json").read_text())
+    assert info["ebc_rooted_trees"] == list(basis.values()).count("ebc")
+    assert info["ebc_used"] is ("ebc" in basis.values())
+    assert info["ebc_min_families"] == EB.MIN_CONFIDENT_TREES
     return out, basis, p
 
 
@@ -94,8 +99,37 @@ def test_sister_lost_case_below_the_minimum_uses_the_earlier_rules(tmp_path):
     out, basis, p = _run(tmp_path, fams)
     assert "ebc" not in basis.values()
     assert "EBc not used" in p.stderr
+    assert "same study in a single run" in p.stderr and "--threads" in p.stderr
+    info = json.loads((out / "run_info.json").read_text())
+    assert info["ebc_eligible_families"] == 19 and info["ebc_training_examples"] == 0
+    assert info["ebc_fitted"] is False and info["ebc_fallback_reason"] == "insufficient_eligible_families"
     n = 100
     assert frozenset({f"P1_{n}a", f"P2_{n}a"}) in _root_sides(out / "X00.nwk")
+
+
+def test_fitted_model_can_be_unused_or_applied(tmp_path):
+    for eligible, unresolved in [(20, 0), (21, 2)]:
+        case = tmp_path / str(eligible)
+        case.mkdir()
+        out, _, _ = _run(case, _families(SHARED_LOST, SHARED_LOST_NO_O, eligible, unresolved), "--threads", "2")
+        info = json.loads((out / "run_info.json").read_text())
+        assert info["ebc_fitted"] is True and info["ebc_fallback_reason"] is None
+        assert info["ebc_eligible_families"] == info["ebc_training_examples"] == eligible
+        assert info["ebc_rooted_trees"] == unresolved
+
+
+def test_nonbinary_reference_rejected_before_learning(tmp_path):
+    _write_run(tmp_path, _families(SSD, SSD_NO_O, 3, 1))
+    (tmp_path / "sp.nwk").write_text("(O1,O2,((P1,P2),(F1,F2)));")
+    p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
+            "--input_sps_tree", "sp.nwk", "--output_dir", "o")
+    assert p.returncode == 2 and "bifurcating species tree" in p.stderr
+    assert not (tmp_path / "o" / "run_info.json").exists()
+    # A direct library call bypasses CLI validation. No families were assessed.
+    info = {}
+    assert PR.learn_ebc_model({}, {}, Tree("(A,B,C);"), ebc_info=info) is None
+    assert info["ebc_eligible_families"] is None and info["ebc_training_examples"] == 0
+    assert info["ebc_fallback_reason"] == "nonbinary_species_tree_root"
 
 
 def test_clade_wgd_and_ssd_families_are_rooted_between_p_and_f(tmp_path):

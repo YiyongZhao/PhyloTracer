@@ -30,6 +30,10 @@ option, the file and the line:
 - a gene tree supplied to ``GD_Loss_Tracker`` has a root with other than two children.
   Check the family and file in the message and root the tree before rerunning.
   The skip options do not override this input requirement.
+- an ``Ortho_Retriever`` gene tree has more than two children at the root after removal
+  of single-child nodes. The message lists the affected families and files. Root the
+  trees before rerunning, for example with ``Phylo_Rooter``. Skip options do not
+  override this requirement.
 - the species tree cannot be read, names a species twice, or shares no species with the map;
 - the species tree is not strictly bifurcating and the command reconciles gene
   trees with it (``Phylo_Rooter``, ``OrthoFilter_Mono``, ``GD_Detector``,

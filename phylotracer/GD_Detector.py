@@ -32,7 +32,7 @@ from phylotracer import (
     map_species_set_to_node,
     get_gene_pairs,
 )
-from phylotracer.gd_ils_check import classify_gd_ils_checked
+from phylotracer.gd_ils_check import ILS_UNCERTAIN, classify_gd_ils_checked
 
 # ======================================================
 # Section 1: Duplication Detection and Reporting
@@ -103,7 +103,7 @@ def write_gene_duplication_results(
         collected in input order; the output does not depend on this value.
     ils_check : bool
         Append the columns ``gd_type_ils_checked`` and ``ils_check_note``
-        (``gd_ils_check``); all other output is unchanged.
+        (``gd_ils_check``) and summarize the checked types by node.
 
     Returns
     -------
@@ -123,6 +123,9 @@ def write_gene_duplication_results(
     logger.info("===============================================")
 
     gd_type_dict: dict[str, list[str]] = {}
+    checked_types = (("AABB", "AXBB", "AABX", "Complex", ILS_UNCERTAIN)
+                     if ils_check and gdtype_mode == "relaxed" else ())
+    checked_counts = Counter()
     gd_clade_count: dict[str, int] = {}
     gd_num_dict: dict[str, int] = {}
     gd_clades_with_gd: dict[str, int] = {}
@@ -181,8 +184,12 @@ def write_gene_duplication_results(
             for level in result["gd_clade_levels"]:
                 gd_clades_with_gd[level] = gd_clades_with_gd.get(level, 0) + 1
             for i, (level, gd_type_for_output, row_tails) in enumerate(result["gd_events"]):
-                if index_out is not None:
+                if index_out is not None or checked_types:
                     node, identity, checked = result["identities"][i]
+                if checked_types:
+                    # Count the local classification once per GD, before expanding its gene pairs.
+                    checked_counts[level, checked] += 1
+                if index_out is not None:
                     first = lineage_index[level]["lineage_1"]
                     cross_run.write_event(index_out, tree_id, gd_num, level, identity, gene_node=node,
                                           stable_type=cross_run.canonical_type(gd_type_for_output, first),
@@ -219,6 +226,7 @@ def write_gene_duplication_results(
                 "AXBB": type_counter.get("AXBB", 0),
                 "AABX": type_counter.get("AABX", 0),
                 "Complex": type_counter.get("Complex", 0),
+                **{f"{label}_ils_checked": checked_counts[node_name, label] for label in checked_types},
             }
         )
 
@@ -227,7 +235,7 @@ def write_gene_duplication_results(
     df = pd.DataFrame(
         rows,
         columns=["Newick_label", "GD", "NUM", "GD_ratio", "GD_clades", "GD_clade_ratio",
-                 "AABB", "AXBB", "AABX", "Complex"],
+                 "AABB", "AXBB", "AABX", "Complex", *[f"{label}_ils_checked" for label in checked_types]],
     )
     if df.empty:
         logger.warning(

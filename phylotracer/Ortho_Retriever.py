@@ -18,12 +18,10 @@ import types
 from collections import defaultdict, deque
 from pathlib import Path
 
-from phylotracer.input_checks import InputError, record_skipped_tree
+from phylotracer.input_checks import InputError, orthology_root_problem, record_skipped_tree
 from phylotracer import (
-    is_rooted,
     read_phylo_tree,
     rename_input_tre,
-    root_tre_with_midpoint_outgroup,
     serialize_tree_by_input_branch_length_style,
     suppress_unary_nodes,
 )
@@ -553,7 +551,7 @@ def iterator(
     renamed_tree_source : _PruneSource, optional
         The rooted, renamed gene tree of ``tre_path``. Each paralog set is cut
         from a pruned copy of it. If omitted, the tree is read from
-        ``tre_path``, rooted and renamed once.
+        ``tre_path`` and renamed once.
     renamed2gene : dict, optional
         Renamed identifier -> input gene name, for ties (see ``offcut_tre``).
 
@@ -595,12 +593,20 @@ def iterator(
 _suppress_unary_nodes = suppress_unary_nodes
 
 
+def _require_rooted_tree(tree, tre_path):
+    problem = orthology_root_problem(tree)
+    if problem:
+        raise InputError(
+            f"Ortho_Retriever requires rooted gene trees. {tre_path}: {problem.reason}. "
+            "Root the gene trees first, for example with Phylo_Rooter."
+        )
+
+
 def _read_rooted_tree(tre_path: str) -> object:
-    """Read a gene tree and midpoint-root it if its root is not binary."""
+    """Read the supplied tree without inferring a new root."""
     tree = _suppress_unary_nodes(read_phylo_tree(tre_path))
-    if is_rooted(tree):
-        return tree
-    return root_tre_with_midpoint_outgroup(tree)
+    _require_rooted_tree(tree, tre_path)
+    return tree
 
 
 # ======================================================
@@ -688,7 +694,7 @@ def get_single_copy_trees(
     rooted_tree : object, optional
         The gene tree of ``tre_path`` as read and rooted (original gene IDs).
         It is not changed; every subtree is a pruned copy of it. If omitted,
-        the tree is read from ``tre_path`` and rooted once.
+        the supplied rooted tree is read from ``tre_path``.
 
     Returns
     -------
@@ -699,6 +705,9 @@ def get_single_copy_trees(
     -----------
     Input tree identifiers are consistent across mapping dictionaries.
     """
+    _require_rooted_tree(Phylo_t1, tre_path)
+    if rooted_tree is not None:
+        _require_rooted_tree(rooted_tree, tre_path)
     trees = []
     principal_gene_S, filtered_offcut_ev_seqs_L0 = offcut_tre(Phylo_t1, renamed_len_dic, new_named_gene2gene_dic)
     rooted_source = _PruneSource(rooted_tree) if rooted_tree is not None else None
@@ -1288,7 +1297,7 @@ def split_main(
 
     Assumptions
     -----------
-    Input trees can be rooted and pruned without identifier conflicts.
+    Input trees are rooted and can be pruned without identifier conflicts.
     """
     import csv
     from phylotracer.Phylo_Rooter import _canonical_child_order
@@ -1304,26 +1313,20 @@ def split_main(
 
     outgroup_report_rows = []
 
-    with open("ortho_retriever_summary.txt", "w") as o:
-        o.write("tre_name" + "\t" + "single_copy_tree" + "\n")
-
+    try:
         processed_lines = []
         tsv_data = {}
         synteny_report_rows = []
 
         for tre_ID, tre_path in tre_dic.items():
-            Phylo_t0 = _suppress_unary_nodes(read_phylo_tree(tre_path))
-            if not Phylo_t0.children:
+            Phylo_t1 = _read_rooted_tree(tre_path)
+            if not Phylo_t1.children:
                 record_skipped_tree(
                     tre_ID, tre_path, "Ortho_Retriever",
                     "the tree has a single gene, so it has no ortholog group",
                     category="single_species",
                 )
                 continue
-            if is_rooted(Phylo_t0):
-                Phylo_t1 = Phylo_t0
-            else:
-                Phylo_t1 = root_tre_with_midpoint_outgroup(Phylo_t0)
 
             # Every later step works on pruned copies of Phylo_t1 (never changed).
             Phylo_t2 = rename_input_tre(Phylo_t1, gene2new_named_gene_dic)
@@ -1415,6 +1418,12 @@ def split_main(
             if tree_ortholog_trees:
                 tsv_data[tre_ID] = tree_ortholog_trees
 
+    finally:
+        if isinstance(gene_to_partners, SyntenySource):
+            gene_to_partners.close()
+
+    with open("ortho_retriever_summary.txt", "w") as o:
+        o.write("tre_name\tsingle_copy_tree\n")
         sorted_lines = sorted(processed_lines, key=lambda x: (-len(x.split("\t")[1]), x))
         for line in sorted_lines:
             o.write(line)
@@ -1450,9 +1459,6 @@ def split_main(
     elif synteny_blocks_path:
         with open("ortholog_trees.tsv", "w", newline="", encoding="utf-8") as tsvfile:
             csv.writer(tsvfile, delimiter='\t').writerow(["tre_ID"])
-
-    if isinstance(gene_to_partners, SyntenySource):
-        gene_to_partners.close()
 
 
 # ======================================================

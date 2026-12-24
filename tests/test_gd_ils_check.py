@@ -136,7 +136,25 @@ def test_gd_detector_columns_only_with_the_option(tmp_path):
     assert set(top["gd_type"]) == {"AABX"}
     assert set(top["gd_type_ils_checked"]) == {"AABB"}
     assert top["ils_check_note"].str.startswith("second_copy_in_gd_clade:").all()
-    assert (out / "gd_type_relaxed.tsv").read_text() == (out2 / "gd_type_relaxed.tsv").read_text()
+    raw = pd.read_csv(out / "gd_type_relaxed.tsv", sep="\t")
+    summary = pd.read_csv(out2 / "gd_type_relaxed.tsv", sep="\t")
+    assert summary.iloc[:, :len(raw.columns)].equals(raw)
+    labels = ["AABB", "AXBB", "AABX", "Complex", "uncertain"]
+    columns = [f"{label}_ils_checked" for label in labels]
+    assert list(summary.columns[len(raw.columns):]) == columns
+    assert summary[columns].sum(axis=1).equals(summary["GD"])
+    row = summary.set_index("Newick_label").loc[top.iloc[0]["level"]]
+    assert len(top) > 1 and row["AABX"] == row["AABB_ils_checked"] == 1
+    assert row["AABX_ils_checked"] == 0
+
+
+def test_uncertain_is_counted_as_one_event(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "GENE", "(((A1_1:1,B1_1:1)100:1,(A1_2:1,A2_1:1)100:1)100:1,B2_1:1);")
+    p, out = _run(tmp_path, "GD_Detector", "--ils_check")
+    assert p.returncode == 0, p.stderr[-2000:]
+    summary = pd.read_csv(out / "gd_type_relaxed.tsv", sep="\t")
+    assert summary["uncertain_ils_checked"].sum() == 1
+    assert (summary.loc[summary.GD == 0].filter(like="_ils_checked") == 0).all().all()
 
 
 def test_gd_detector_ils_check_needs_relaxed_mode(tmp_path):

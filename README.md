@@ -24,12 +24,12 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-Use Bash on Linux or macOS. The commands below install the **v1.1.2 release** with its example data. To install the current development build, replace `--branch v1.1.2` with `--branch main`. Both can report the same version number. Save the output of `git rev-parse HEAD` with your results to identify the exact source.
+Use Bash on Linux or macOS. This guide describes `main`. The commands below install that branch with its example data. For the frozen **v1.1.2 release**, replace `--branch main` with `--branch v1.1.2` and follow the README in that checkout. Both can report the same version number. Save the output of `git rev-parse HEAD` with your results to identify the exact source.
 
 If you have a source ZIP, extract it and start at `conda env create` in the directory containing `pyproject.toml`.
 
 ```bash
-git clone --branch v1.1.2 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 git rev-parse HEAD
 conda env create -f environment.yml
@@ -193,7 +193,12 @@ Rank scores to nine decimal places, breaking ties by the sorted original gene na
 
 To learn the two nonnegative weights, remove the smaller side of known root splits and predict its attachment edge. Two folds supply rates for each other. A conditional logistic model fits the weights. With fewer than ten usable attachment examples the reconciliation weight is 1 and the clock weight is 0.
 
-**4 · Check the fallback.** With fewer than 20 eligible families or a nonbinary reference root, try the separating edge for the selected outgroup, then the outgroup placement rule, then minimize twice the duplication count plus the loss count. A two- or three-gene tree uses its separating edge when available. A single-species tree or a small tree without such an edge keeps its root or receives a midpoint root.
+**4 · Check the fallback.** With fewer than 20 eligible families, try the separating edge for the selected outgroup, then the outgroup placement rule, then minimize twice the duplication count plus the loss count. A two- or three-gene tree uses its separating edge when available. A single-species tree or a small tree without such an edge keeps its root or receives a midpoint root.
+
+**Check whether EBc was used.** Root all comparable families from the same study in one run. Use `--threads` to parallelize without splitting the training set. In `run_info.json`, `ebc_eligible_families` counts families that meet the training criteria, while `ebc_training_examples` counts attachment examples passed to weight estimation. The command requires a rooted, strictly bifurcating species tree.
+
+- `ebc_fitted` records whether the run built a model. If it did not, `ebc_fallback_reason` gives the reason. The family threshold is `ebc_min_families`.
+- `ebc_used` is true only if at least one tree has `root_basis = ebc` in `root_basis.tsv`. The number of such trees is `ebc_rooted_trees`. A fitted model can go unused when all roots are resolved directly.
 
 **Interpret the margin.** In the bundled example the first EBc decision has `score_gap = 0.002738` and `ambiguous = 0`. The two edges have distinct but very similar scores. The output rounds the gap to six decimals. A second edge within 10<sup>−9</sup> of the winning score sets `ambiguous = 1`. Compare gaps within a fit. A gap has no universal probability interpretation. Missing branch lengths make the clock term depend on edge counts.
 
@@ -479,7 +484,11 @@ PhyloTracer OrthoFilter_Mono \
 
 When daughter clades share species, set aside the side with fewer species. For ties, keep the side with more genes, then the side with greater total gene length divided by its species count. If still tied, keep the side containing the lexicographically smallest original gene ID. Process the set-aside clades recursively. Each reported group contains at least two species.
 
-Unrooted trees are midpoint-rooted here. An internal polytomy causes a skip. When using anchors, a group of n genes has n(n − 1)/2 possible pairs. A missing species-pair file reduces the supported fraction.
+**Supply rooted gene trees.** The root determines which daughter clades are compared and can change group membership. If a tree is unrooted, run `Phylo_Rooter` first and pass the resulting tree paths in `--input_GF_list`. The worked workflow below shows how to build this list.
+
+After removing single-child nodes, a root with more than two children stops the entire run before analysis (exit code 2). The error lists the affected families and files. A binary root alone cannot establish that the root is biologically correct. A polytomy below the root skips only that family. `--add_outgroup` attaches genes after grouping and cannot root the input.
+
+When using anchors, a group of n genes has n(n − 1)/2 possible pairs. A missing species-pair file reduces the supported fraction.
 
 **Trace a split.** In `(((A_1,B_1),C_1),(A_2,B_2));` the left side has three species and the right has two. A and B occur on both sides. The three-species side stays in the current group. Reconsidering the two-species side yields a second group. If only a singleton remained, it would fail the minimum size rule.
 
@@ -500,7 +509,7 @@ PhyloTracer Ortho_Retriever \
 
 **Required inputs**
 
-- `--input_GF_list` · Family ID and path to one Newick tree per row.
+- `--input_GF_list` · Family ID and path to one rooted Newick tree per row.
 - `--input_imap` · Gene ID and species code for every tree tip.
 - `--input_gene_length` · Gene ID and length. Supply lengths for all genes in the same unit.
 
@@ -667,6 +676,8 @@ PhyloTracer GD_Detector \
 ```
 
 **Output.** `gd_result_relaxed.txt` lists gene pairs. Count distinct events using `tree_ID` and `gd_id` together. `gd_type_relaxed.tsv` summarizes events by reference node. `numed_sptree.nwk` supplies the matching node labels. Strict mode writes the corresponding `strict` tables.
+
+**Read the ILS check.** In relaxed mode, `--ils_check` adds `gd_type_ils_checked` and `ils_check_note` to the pair table. The node summary keeps the original counts and adds five columns ending in `_ils_checked` for `AABB`, `AXBB`, `AABX`, `Complex` and `uncertain`. These five counts sum to `GD` at each node. Each event counts once, even if it spans many gene pairs. Compare the two classifications of the same events without adding their totals.
 
 **Check.** With child support set to 50, the bundled run returns 234 candidate events. At S1, 36 events occur in 28 of 162 mapped clades. Use `GD_clades / NUM` for the fraction of clades with a duplication. This gives `GD_clade_ratio` = 28 / 162 ≈ 17.3 %. In contrast, `GD_ratio` counts events per mapped clade (36 / 162 ≈ 22.2 %). It can exceed 100 % when clades contain several events. Complementary loss can erase all overlap and leave a duplication undetected.
 
@@ -1033,6 +1044,8 @@ cat demo/15/hyde_batches.tsv
 - `--output_dir` · Default `hybrid_tracer/`. The example writes directly to `demo/15/`.
 
 **Follow the counts.** In `gd_filters.json`, `counts.accepted` counts GD events passing the initial filters. `events_after_initial_screen` partitions those events into excluded nonbranching nodes, typing failures, exclusions at the count and asymmetry screens, and retained events. The retained total precedes outgroup and alignment checks. `hyde_summary.txt` reports processed events, missing outgroups and tested triples separately.
+
+**Interpret an ordinary screen.** The `interpretation` row in `hyde_summary.txt` explains why a significant HyDe result alone cannot establish an allopolyploid origin. Evaluate the site patterns alongside gene-tree topology, duplication history and independent genomic evidence.
 
 **Trace an ordinary batch.** With `--split_groups` greater than 1, look up the one-based data row of `hyde_out.txt` in `hyde_batches.tsv`. A blank `filtered_row` means that the test did not pass the run-wide filter. Use `gd_node`, `batch` and `outgroup` to find the events in `hyde_event_assignments.tsv`. The assignments include events even when a batch yields no test. A `skipped_no_outgroup` row with an empty candidate list indicates that the node has no sister lineage.
 

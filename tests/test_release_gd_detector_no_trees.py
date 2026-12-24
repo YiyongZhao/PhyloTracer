@@ -36,6 +36,14 @@ def test_summary_function_with_an_empty_tree_list(tmp_path, monkeypatch):
     write_gene_duplication_results("gd_result_relaxed.txt", {}, 50, 0, 0, 2, renamed,
                                    gene2new, new2gene, voucher2taxa, 1)
     assert (tmp_path / "gd_type_relaxed.tsv").read_text().splitlines() == [HEADER]
+    write_gene_duplication_results("gd_result_relaxed.txt", {}, 50, 0, 0, 2, renamed,
+                                   gene2new, new2gene, voucher2taxa, 1, ils_check=True)
+    suffix = "".join(f"\t{k}_ils_checked" for k in ("AABB", "AXBB", "AABX", "Complex", "uncertain"))
+    assert (tmp_path / "gd_type_relaxed.tsv").read_text().splitlines() == [HEADER + suffix]
+    # The CLI rejects this combination. Direct library calls still keep the strict summary schema.
+    write_gene_duplication_results("gd_result_strict.txt", {}, 50, 0, 0, 2, renamed,
+                                   gene2new, new2gene, voucher2taxa, 1, gdtype_mode="strict", ils_check=True)
+    assert (tmp_path / "gd_type_strict.tsv").read_text().splitlines() == [HEADER]
 
 
 def test_rooted_tree_without_gd_still_lists_its_clades(tmp_path):

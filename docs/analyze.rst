@@ -47,10 +47,18 @@ Phylo_Rooter
    determines the root directly. With a fitted empirical Bayes model (EBc),
    score every edge in the other families, even when a deeper reference
    layer provides a clean split.
-4. With fewer than 20 eligible training families or a nonbinary reference
-   root, use a clean split for the selected outgroup if available. Otherwise
+4. With fewer than 20 eligible training families, use a clean split for the selected outgroup if available. Otherwise
    apply the OrthoFinder outgroup rule and, if needed, minimize twice the
    duplication count plus the loss count.
+
+Root comparable families from one study in a single run. Use ``--threads`` for parallelism.
+In ``run_info.json``, ``ebc_eligible_families`` is compared with ``ebc_min_families``.
+``ebc_training_examples``
+counts examples passed to weight estimation, zero when fitting is skipped.
+``ebc_fitted`` records whether a model was built. The run-level ``ebc_fallback_reason``
+is ``insufficient_eligible_families`` below the threshold and ``null`` otherwise.
+The command rejects nonbinary species trees before fitting. ``ebc_rooted_trees`` counts rows marked ``ebc``
+in ``root_basis.tsv``. Only a positive count sets ``ebc_used`` to true.
 
 **Scoring a candidate edge.** For edge *e*, let *R* be its reconciliation
 log probability and *n* the tip count. Root-to-tip variance is quadratic in
@@ -750,11 +758,13 @@ the side with fewer species is cut off as a paralog set; with equal species coun
 with fewer genes, and with equal gene counts the side with the smaller mean gene length per
 species (gene lengths from ``--input_gene_length``). The genes left form the first ortholog
 group (``T1``); each cut-off set with at least two species is split the same way, recursively.
-Groups with fewer than two species are not written. Unrooted trees are midpoint-rooted; a node
-with a single child is removed first (its branch length is added to the child). Trees with an internal
-polytomy are skipped (category ``polytomy_in_gene_tree``); resolve polytomies first.
+Groups with fewer than two species are not written. Root placement affects the daughter
+clades compared at each split. Supply rooted gene trees, for example from ``Phylo_Rooter``.
+After removing single-child nodes, a root with more than two children stops the entire
+run before analysis (exit code 2). A polytomy below the root skips that family only
+(``polytomy_in_gene_tree``). ``--add_outgroup`` acts on the output groups.
 
-**Input.** Gene-tree list, gene-to-species map, gene lengths (``gene_ID<TAB>length``); optional
+**Input.** Rooted gene-tree list, gene-to-species map, gene lengths (``gene_ID<TAB>length``); optional
 synteny anchors (see :doc:`input_files`).
 
 .. code-block:: bash
@@ -781,7 +791,7 @@ synteny anchors (see :doc:`input_files`).
      - Meaning
    * - ``--input_GF_list FILE``
      - required
-     - Gene-tree list.
+     - Rooted gene-tree list.
    * - ``--input_imap FILE``
      - required
      - Gene-to-species map.
@@ -1006,7 +1016,8 @@ branch lengths (used as given).
    * - ``--ils_check``
      - off
      - Relaxed mode only (refused with ``strict``). Adds ``gd_type_ils_checked`` and
-       ``ils_check_note`` to ``gd_result_relaxed.txt``; other outputs unchanged.
+       ``ils_check_note`` to ``gd_result_relaxed.txt`` and five event counts to
+       ``gd_type_relaxed.tsv``.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``gd_detector/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
@@ -1029,7 +1040,10 @@ Also accepts ``--threads``, ``--output_dir`` (default ``gd_detector/``),
   count once), ``GD_ratio`` (GD / NUM; can exceed 100 % when duplications are nested),
   ``GD_clades`` (mapped clades with at least one GD), ``GD_clade_ratio`` (GD_clades / NUM, at most
   100 %; the share used to locate WGDs, e.g. MAPS, Li et al. 2015) and the counts of ``AABB``,
-  ``AXBB``, ``AABX``, ``Complex``. It always counts the default types.
+  ``AXBB``, ``AABX``, ``Complex``. With ``--ils_check`` the same events are also counted
+  by checked type in ``AABB_ils_checked``, ``AXBB_ils_checked``, ``AABX_ils_checked``,
+  ``Complex_ils_checked`` and ``uncertain_ils_checked``. These five columns sum to ``GD``
+  at each node, regardless of the number of gene pairs per event.
 - ``numed_sptree.nwk``: the species tree with the node labels ``S0``, ``S1``, ... used above.
 
 **Interpretation.** Counts of GDs per species-tree node are lower bounds under the rule and
@@ -1297,6 +1311,9 @@ rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 o
 all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
 nodes, events, triples and the filter used; per node a ``note`` saying why it gave no HyDe test), ``hyde_event_assignments.tsv`` (which duplication
 went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
+The ordinary summary includes an ``interpretation`` row. Significant site patterns can
+occur without an allopolyploid origin. Check gene trees, duplications and independent
+genomic evidence when interpreting these signals.
 Events at the root have no sister lineage and count as ``skipped_no_outgroup``.
 For multiple batches, ``hyde_batches.tsv`` links each test to its batch and node.
 Of the two candidate parents, ``P1`` is the one whose species name sorts first, whatever the

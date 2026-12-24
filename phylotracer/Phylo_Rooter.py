@@ -800,7 +800,8 @@ def _learning_example_task(item):
     return rooter_ebc.example_features(example, _LEARNING_CONTEXT["index"], rates)
 
 
-def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tree: object, threads: int = 1):
+def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tree: object,
+                    threads: int = 1, *, ebc_info=None):
     """EBc model of one run, or ``None`` (then the fallback rooting rules are used).
 
     Trees are taken in sorted tree-ID order (the result does not depend on the input order or on
@@ -808,17 +809,26 @@ def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tre
     even / odd rank). Pass 2: features of the training examples of each half under the rates of the other
     half -> weights (``rooter_ebc.fit_weights``).
     """
+    if ebc_info is None:
+        ebc_info = {}
+    ebc_info.update(ebc_min_families=rooter_ebc.MIN_CONFIDENT_TREES, ebc_eligible_families=None,
+                    ebc_training_examples=0, ebc_fallback_reason=None)
     if len(renamed_species_tree.children) != 2:
+        ebc_info["ebc_fallback_reason"] = "nonbinary_species_tree_root"
         logger.info("EBc not used: the species tree root is not binary; trees are rooted by the outgroup rules.")
         return None
     items = sorted(tree_dict.items())
     init = dict(initializer=_init_learning_worker, initargs=(gene_to_new_name, renamed_species_tree))
     found = [(item, r) for item, r in zip(items, map_ordered(_learning_counts_task, items, threads=threads, **init))
              if r is not None]
+    ebc_info["ebc_eligible_families"] = len(found)
     if len(found) < rooter_ebc.MIN_CONFIDENT_TREES:
+        ebc_info["ebc_fallback_reason"] = "insufficient_eligible_families"
         logger.warning(
             "EBc not used: only %d gene tree(s) span the species-tree root with a clean root branch (fewer than %d); "
-            "trees are rooted by the outgroup rules and the fewest duplications x 2 + losses.",
+            "trees are rooted by the outgroup rules and the fewest duplications x 2 + losses. "
+            "For consistent EBc estimation, root all comparable gene families from the same study "
+            "in a single run. Use --threads for parallel processing.",
             len(found), rooter_ebc.MIN_CONFIDENT_TREES)
         return None
     index = rooter_ebc.SpeciesIndex(renamed_species_tree)
@@ -827,6 +837,7 @@ def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tre
     jobs = [(item[0], item[1], halves[1 - rank % 2]) for rank, (item, r) in enumerate(found) if r[1]]
     features = list(map_ordered(_learning_example_task, jobs, threads=threads, **init))
     weights = rooter_ebc.fit_weights(features)
+    ebc_info["ebc_training_examples"] = len(features)
     logger.info("EBc learned from %d gene trees (%d training examples): weight reconciliation %.4g, clock %.4g.",
                 len(found), len(features), weights[0], weights[1])
     no_lengths = [tree_id for tree_id, path in items if source_has_no_branch_lengths(path)]
@@ -919,6 +930,8 @@ def root_main(
     threads: int = 1,
     manual_outgroup=None,
     species_names=None,
+    *,
+    ebc_info=None,
 ) -> None:
     """Root gene trees (see the module docstring and ``root_one_tree``).
 
@@ -939,6 +952,7 @@ def root_main(
         species_names (dict, optional): renamed species ID -> species name,
             for the ``outgroup_species`` column of ``stat_matrix.csv``, which
             has exactly one row per input tree.
+        ebc_info (dict, optional): collect model eligibility and actual use for run_info.json.
 
     Writes the rooted trees, ``root_basis.tsv`` (one row per input tree) and
     ``stat_matrix.csv``.
@@ -963,7 +977,7 @@ def root_main(
     stat_matrix = []
 
     _warn_polytomies(tree_dict)
-    ebc_model = learn_ebc_model(tree_dict, gene_to_new_name, renamed_species_tree, threads)
+    ebc_model = learn_ebc_model(tree_dict, gene_to_new_name, renamed_species_tree, threads, ebc_info=ebc_info)
 
     try:
         results = map_ordered(
@@ -1001,6 +1015,9 @@ def root_main(
                 handle.write("\t".join(str(x) for x in row) + "\n")
         counts = {b: sum(1 for row in basis_rows if row[1] == b)
                   for b in ("outgroup", "ebc", "outgroup_rule", "duplication_loss", "unscored", "skipped")}
+        if ebc_info is not None:
+            ebc_info.update(ebc_fitted=ebc_model is not None, ebc_used=counts["ebc"] > 0,
+                            ebc_rooted_trees=counts["ebc"])
         logger.info(
             "Root basis: outgroup %d, ebc %d, outgroup_rule %d, duplication_loss %d, unscored %d, skipped %d "
             "(root_basis.tsv)",

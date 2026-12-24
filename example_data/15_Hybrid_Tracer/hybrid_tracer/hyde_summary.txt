@@ -6,6 +6,7 @@ gd_events_skipped_no_outgroup	84
 hyde_triples_tested	30
 hyde_triples_filtered	2
 hyde_filter	Benjamini-Hochberg FDR q=0.05 over all tests of the run
+interpretation	Significant HyDe results indicate site patterns compatible with admixture. Such signals may also occur without an allopolyploid origin. Interpret them alongside gene-tree topology, duplication history and independent genomic evidence.
 
 node	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples	note
 S28	17	17	0	0	no sister-branch outgroup species; HyDe not run

@@ -252,6 +252,14 @@ def test_summary_and_assignment_reports(tmp_path):
     assert lines[:7] == ["metric\tvalue", "gd_nodes_detected\t2", "gd_nodes_processed\t0",
                          "gd_events_total\t0", "gd_events_skipped_no_outgroup\t0",
                          "hyde_triples_tested\t7", "hyde_triples_filtered\t0"]
+    assert lines[7].startswith("hyde_filter\t")
+    assert lines[8].split("\t") == [
+        "interpretation",
+        "Significant HyDe results indicate site patterns compatible with admixture. "
+        "Such signals may also occur without an allopolyploid origin. Interpret them alongside "
+        "gene-tree topology, duplication history and independent genomic evidence.",
+    ]
+    assert lines[9] == "" and lines[10].startswith("node\t")
     assert lines[-1] == "S3\t12\t0\t7\t1\t-"   # note column: '-' = nothing to report
 
     assignments = tmp_path / "a.tsv"
@@ -343,8 +351,7 @@ def _summary(path):
     for line in open(path):
         parts = line.rstrip("\n").split("\t")
         if len(parts) == 2 and parts[0] != "metric":
-            # the hyde_filter row (added with the BH filter) names the rule; every other row is a count
-            metrics[parts[0]] = parts[1] if parts[0] == "hyde_filter" else int(parts[1])
+            metrics[parts[0]] = parts[1] if parts[0] in {"hyde_filter", "interpretation"} else int(parts[1])
     return metrics
 
 
@@ -439,5 +446,6 @@ def test_events_without_an_outgroup_gene_are_skipped_and_reported(tmp_path, monk
     summary = _summary(out / "hyde_summary.txt")
     assert summary["gd_nodes_detected"] == 1 and summary["gd_events_skipped_no_outgroup"] == 10
     assert summary["hyde_triples_tested"] == 0
+    assert "without an allopolyploid origin" in summary["interpretation"]
     assert (out / "hyde_out.txt").read_text().count("\n") == 1  # header only
     assert not os.path.exists(out / "hyde_gene_matrices_unified.csv")

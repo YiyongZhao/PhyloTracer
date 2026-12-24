@@ -559,6 +559,11 @@ def write_summary_report(summary_path, overall_stats, per_node_stats):
         ]:
             out.write(f"{key}\t{overall_stats.get(key, 0)}\n")
         out.write(f"hyde_filter\tBenjamini-Hochberg FDR q={HYDE_FDR_Q} over all tests of the run\n")
+        out.write(
+            "interpretation\tSignificant HyDe results indicate site patterns compatible with admixture. "
+            "Such signals may also occur without an allopolyploid origin. Interpret them alongside "
+            "gene-tree topology, duplication history and independent genomic evidence.\n"
+        )
         out.write("\nnode	gd_events	skipped_no_outgroup	hyde_triples	filtered_triples	note\n")
         for node_name, stats in per_node_stats.items():
             out.write(

@@ -783,10 +783,20 @@ TREE_VALUE_WARNINGS = (
 )
 
 
+def orthology_root_problem(tree):
+    """Check the effective root without mutating the tree during preflight."""
+    while len(tree.children) == 1:
+        tree = tree.children[0]
+    # A single gene is handled separately as a skipped family.
+    if len(tree.children) > 2:
+        return TreeProblem("unrooted_gene_tree", f"the root has {len(tree.children)} children")
+    return None
+
+
 def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                       species_tree_species=None, species_tree_path=None,
                       rooted_metric=None, gene_lengths=None, notes=None, count_polytomies=False,
-                      require_binary_root=False):
+                      require_binary_root=False, check_orthology_root=False):
     """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``.
 
     ``rooted_metric``: name of a Tree_Comparator metric that needs a rooted tree
@@ -808,6 +818,10 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
         return TreeProblem("not_newick", f"cannot be parsed as a Newick tree ({describe_exception(exc)})")
     if require_binary_root and len(tree.children) != 2:
         return TreeProblem("unrooted_gene_tree", f"the root has {len(tree.children)} children")
+    if check_orthology_root:
+        problem = orthology_root_problem(tree)
+        if problem:
+            return problem
     names = tree.get_leaf_names()
     if not names or any(not name for name in names):
         return TreeProblem("unnamed_leaf", "tree has leaves without a name")
@@ -1102,6 +1116,7 @@ def preflight(args) -> PreflightReport:
         length_path = getattr(args, "input_gene_length", None) if command == "Ortho_Retriever" else None
         gene_lengths = read_gene_lengths(length_path) if length_path else None
         kept, unmapped, without_length, rewritten = [], [], {}, []
+        unresolved_roots = []
         observed = {}
         for line_no, tree_id, tree_path in entries:
             notes = {}
@@ -1116,7 +1131,11 @@ def preflight(args) -> PreflightReport:
                 notes=notes,
                 count_polytomies=command in COMMANDS_CALLING_GDS,
                 require_binary_root=command == "GD_Loss_Tracker",
+                check_orthology_root=command == "Ortho_Retriever",
             )
+            if command == "Ortho_Retriever" and problem and problem.category == "unrooted_gene_tree":
+                unresolved_roots.append(f"line {line_no}, family {tree_id} ({tree_path}): {problem.reason}")
+                continue
             if command == "GD_Loss_Tracker" and problem and problem.category == "unrooted_gene_tree":
                 raise InputError(
                     f"GD_Loss_Tracker requires rooted gene trees with exactly two children at the root. "
@@ -1143,6 +1162,13 @@ def preflight(args) -> PreflightReport:
                 tree_id, tree_path, PREFLIGHT_STAGE,
                 f"{problem.reason} [{gf_list_user}, line {line_no}]",
                 category=problem.category,
+            )
+        if unresolved_roots:
+            raise InputError(
+                "Ortho_Retriever requires rooted gene trees with exactly two children at the root. "
+                f"Check {len(unresolved_roots)} tree(s) in --input_GF_list {gf_list_user}:\n"
+                + "\n".join(unresolved_roots)
+                + "\nRoot the gene trees first, for example with Phylo_Rooter, then supply the rooted files."
             )
         if rewritten:
             names = [name for _, tree_names in rewritten for name in tree_names]

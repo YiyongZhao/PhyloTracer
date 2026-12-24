@@ -41,7 +41,9 @@ def rotated_content(work):
     if (d / "gd_lineages.json").exists():
         def code(label, node):
             if sp[node]["lineage_1"] == "B":
-                return {"AABX": "AXBB", "AXBB": "AABX"}.get(label, label)
+                base = label.removesuffix("_ils_checked")
+                suffix = label[len(base):]
+                return {"AABX": "AXBB", "AXBB": "AABX"}.get(base, base) + suffix
             return label
 
         pairs = []
