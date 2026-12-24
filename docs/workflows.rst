@@ -158,9 +158,9 @@ Screen site patterns
      --output_dir study4/screen
    cat study4/screen/hyde_summary.txt
 
-**Check the denominator.** The example reports four candidate nodes. Only
-one has enough complete columns to run HyDe. A missing test is uninformative.
-Inspect ``hyde_event_assignments.tsv`` and ``hyde_out.txt`` before quoting
+**Check the denominator.** The example reports 24 candidate nodes.
+Three yield HyDe tests across the five event batches per node. A missing test is uninformative.
+Inspect ``hyde_batches.tsv``, ``hyde_event_assignments.tsv`` and ``hyde_out.txt`` before quoting
 a filtered result. Choices of outgroup, missing relatives, copy loss and
 ancestral duplications can affect the observed signal. The estimated mixing
 coefficient is conditional on a model and a selected alignment.

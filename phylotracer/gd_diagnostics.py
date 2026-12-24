@@ -13,8 +13,8 @@ FIELDS = ("family target event_key gd copy_1 species_A species_B shared_species 
           "depth_difference support support_A support_B actual_failures ordinary_failures "
           "outgroup outgroup_gene complete_trio_possible extraction used_fragments quartet_sites "
           "H_lineage H_shared_members H_shared H_observed H_total")
-DEFAULTS = dict(gd_support=50, clade_support=0, dup_species_num=2, dup_species_percent=0,
-                max_topology_distance=1)
+DEFAULTS = dict(gd_support=50, clade_support=0, dup_species_num=1, dup_species_percent=0,
+                max_topology_distance=math.inf)
 
 
 def failures(supports, shared, total, depth, settings):

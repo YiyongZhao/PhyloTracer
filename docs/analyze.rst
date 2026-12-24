@@ -1152,8 +1152,9 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
        exempt.
    * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
        ``--dup_species_num``, ``--deepvar``
-     - 50, 0, 0, 2, 1
-     - Duplication detection, as in GD_Detector. Use the same values as there.
+     - 50, 0, 0, 1, unlimited
+     - Shared by both Hybrid_Tracer modes. Use ``--dup_species_num 2 --deepvar 1``
+       to apply the GD_Detector thresholds. A depth limit of zero requires coincident nodes. Use the same values as there.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
@@ -1222,7 +1223,7 @@ The program reports all alternatives. Both ``--threads`` and ``--seed`` default 
 Read ``hybrid_summary.txt`` and ``hybrid_results.tsv``. Use ``--visualize`` for group-level
 SVG and PDF figures. The default screen described below has a separate output format.
 
-**Ordinary HyDe screen.** Apply the GD_Detector filters. At each mapped
+**Ordinary HyDe screen.** Use the same GD thresholds as in the integrated analysis. At each mapped
 node, count the relaxed AABB, AXBB and AABX events. Require at least ten
 in total, with AXBB and AABX together representing at least 10%.
 Specifying a node does not bypass this screen.
@@ -1235,9 +1236,8 @@ outgroup, require at least min(*r*, max(4, *k* + 1)) occupied rows per column.
 If the matrix contains only four of six expected rows, a column containing
 all four passes this step. HyDe still needs a usable species trio and outgroup.
 
-**Why a duplication may yield no evidence.** The ordinary defaults require
-two shared species and a depth difference of at most one edge. Relaxing these
-filters does not recover a missing quartet. For example, with two copies
+**Why a duplication may yield no evidence.** One shared species satisfies the default overlap requirement,
+and the depth difference is unrestricted. A duplication may still lack a usable quartet. For example, with two copies
 of H in ``((P1,H1),(H2,P2));``, neither daughter contains H, P1 and P2
 together. This duplication cannot supply a complete quartet for that trio.
 
@@ -1280,11 +1280,12 @@ root has more than two children is skipped (category ``unrooted_gene_tree``).
      - Outgroup species for the node chosen with ``--mrca_node``; requires it (exit 2 without).
    * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
        ``--dup_species_num``, ``--deepvar``
-     - 50, 0, 0, 2, 1
-     - Duplication detection, as in GD_Detector.
+     - 50, 0, 0, 1, unlimited
+     - Shared by both Hybrid_Tracer modes. Use ``--dup_species_num 2 --deepvar 1``
+       to apply the GD_Detector thresholds. A depth limit of zero requires coincident nodes.
    * - ``--split_groups INT``
-     - 1
-     - Number of batches for HyDe. Nested duplications at the same node share gene columns; the same genes can then enter several
+     - 5
+     - Number of event batches per node for ordinary HyDe, or family groups for integrated HyDe. Nested duplications at the same node share gene columns; the same genes can then enter several
        batches (and the test of each), so the batches are not independent samples of sites.
 
 Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
@@ -1296,12 +1297,15 @@ rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 o
 all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
 nodes, events, triples and the filter used; per node a ``note`` saying why it gave no HyDe test), ``hyde_event_assignments.tsv`` (which duplication
 went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
+Events at the root have no sister lineage and count as ``skipped_no_outgroup``.
+For multiple batches, ``hyde_batches.tsv`` links each test to its batch and node.
 Of the two candidate parents, ``P1`` is the one whose species name sorts first, whatever the
 order of the species tree in the Newick file. ``Gamma`` is HyDe's estimate of the fraction of the
 hybrid's genome from ``P1`` (the weight of the ((P1, Hybrid), P2) topology); the ``P2`` fraction
 is 1 - ``Gamma``.
 
-**Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
+**Tested limits.** These simulations do not estimate performance of the five-batch default.
+In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
 each, 1,000 families, base condition, phyde 1.0.2), Hybrid_Tracer
 made a call (a row of ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid
 of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates
@@ -1316,15 +1320,15 @@ raw P-value for another correction.
 The binomial intervals for these proportions use the Clopper–Pearson method.
 
 A second pre-registered test (2026-12-13; new simulations of the same 7 scenarios, 10 replicates
-each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with the defaults
-on the same gene trees: calls in 19/20 instead of 15/20 replicates with and 20/50 instead of
+each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with ``--dup_species_num 2 --deepvar 1``
+on the same gene trees. The respective counts were calls in 19/20 instead of 15/20 replicates with and 20/50 instead of
 17/50 without an allopolyploid origin (six-species clade with a two-species hybrid lineage), and
 19/20 and 21/50 instead of 19/20 and 19/50 for a three-species clade (one hybrid species). The
-relaxed settings trade specificity for sensitivity; the defaults are unchanged.
+more permissive settings increased calls in both categories for the six-species clade.
 
 A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
 allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
+20 replicates each) used ``--dup_species_num 2 --deepvar 1`` and gave calls in 68/120 (six-species clade) and 70/120
 (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in 35/60
 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two introgression
 scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.

@@ -1,17 +1,4 @@
-"""Minor review fix 3 (Hybrid_Tracer).
-
-* --mrca_node with one species twice (ete3 returns the root as its MRCA), an --outgroup_species that is not in the data and an
-  --outgroup_species inside the selected clade gave empty tables with exit code 0; they are input
-  errors now.
-* A GD node whose matrix keeps no column after the species-per-column filter produced nothing
-  silently; it is now logged and named in the ``note`` column of hyde_summary.txt (review M16).
-* The fallback of that filter (fewer rows than the required species) kept every column with one
-  species or more, i.e. the weakest filter exactly when the requirement was strictest; it now keeps
-  the columns with every species present, so requiring more species never keeps more columns.
-* PHYLIP names are cut to 10 characters, and the names written are species names (not 3-character
-  vouchers). HyDe (phyde) ignores the PHYLIP names and maps rows to the map file by line order, so
-  the cut is harmless: long names that share their first 10 characters give the same test.
-"""
+"""Validate focal inputs, report untestable batches and preserve species and copy identities."""
 
 import random
 
@@ -75,7 +62,8 @@ def test_nodes_without_matrix_columns_are_named_in_the_summary(inputs, tmp_path,
     assert note["S13"] == "-"
     for node in ("S14", "S15", "S25"):
         assert note[node].endswith("HyDe not run") and "no column of the" in note[node], note[node]
-    assert caplog.text.count("HyDe not run") == 3
+    # Each batch with no usable column is logged. Nodes with no sister have no batch.
+    assert caplog.text.count("HyDe not run") == sum(v.count("no column of the") for v in note.values())
 
 
 def test_requiring_more_species_never_keeps_more_columns():

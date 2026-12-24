@@ -1,12 +1,4 @@
-"""Hybrid_Tracer significance filter.
-
-Audit round 2 pinned and documented the old filter (Bonferroni over the triples
-of one HyDe run). Design choice 2026-12-12 (user decision "按推荐改第1-3项"):
-Benjamini-Hochberg at FDR 0.05 over all tests of one Hybrid_Tracer run, so the
-correction no longer depends on --split_groups. On the 70 archived replicates of
-the rev01 simulation test this gives false calls in 17/50 negatives (22/50 before)
-at unchanged power (17/20).
-"""
+"""One Benjamini-Hochberg correction across all ordinary Hybrid_Tracer tests."""
 
 import math
 import os

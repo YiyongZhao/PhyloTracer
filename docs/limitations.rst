@@ -148,15 +148,13 @@ Hybridization (Hybrid_Tracer)
   data, systematic losses and unmodelled linkage can produce repeated signals. Valid
   group P values are an assumption. A supported combination identifies sampled relatives
   only, and does not establish an ancestral hybrid or absolute ploidy. The following
-  default screen benchmarks do not measure integrated performance.
+  simulation results do not quantify performance of the default five groups in either mode.
 - Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
   (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
   on its own.
-- In ordinary mode, an event with only one shared species fails the default
-  minimum of two. Shared species whose common ancestor lies more than one edge
-  below the mapped node fail the default depth test. Even after relaxing both
-  filters, a daughter missing one of the focal species cannot supply that
-  specific quartet. In the six-species simulations, ``--dup_species_num 1
+- One shared species and unrestricted depth allow deeply nested overlaps in both modes.
+  A daughter missing one of the focal species cannot supply that specific quartet.
+  In the six-species simulations, relative to ``--dup_species_num 2 --deepvar 1``, ``--dup_species_num 1
   --deepvar 100`` raised calls with an allopolyploid origin from 15/20 to
   19/20 and without one from 17/50 to 20/50.
 
@@ -164,7 +162,7 @@ Hybridization (Hybrid_Tracer)
   through incomplete lineage sorting, introgression or differential loss.
 - A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
   allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-  20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
+  20 replicates each) used ``--dup_species_num 2 --deepvar 1`` and gave calls in 68/120 (six-species clade) and 70/120
   (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in
   35/60 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two
   introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.

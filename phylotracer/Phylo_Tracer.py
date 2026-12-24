@@ -85,7 +85,7 @@ from phylotracer.haplofinder_microsynteny import (
     precheck as microsynteny_precheck,
     species_in_imap,
 )
-from phylotracer.Hybrid_Tracer import hyde_main
+from phylotracer.Hybrid_Tracer import DEFAULT_GROUPS, GD_DEFAULTS as HYBRID_GD_DEFAULTS, hyde_main
 from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_node_main
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
 from phylotracer.OrthoFilter_LB import prune_main_LB
@@ -413,13 +413,6 @@ Ortho_Retriever_parser.add_argument('--add_outgroup', action='store_true', defau
 Ortho_Retriever_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Hybrid_Tracer
-class _HybridSetting(argparse.Action):
-    """Keep explicit GD cutoffs, including zero, independent of argument order."""
-    def __call__(self, parser, namespace, values, option_string=None):
-        setattr(namespace, self.dest, values)
-        setattr(namespace, self.dest + '_specified', True)
-
-
 Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Test GD-derived triplets with HyDe', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nThe output is a summary and visualisation of HyDe output, not evidence of hybrid origin on its own.\nFor its call rates in a pre-registered simulation test see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
 Hybrid_Tracer_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs')
@@ -430,13 +423,18 @@ Hybrid_Tracer_parser.add_argument('--outgroup_species', metavar='SPECIES', defau
 Hybrid_Tracer_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
 Hybrid_Tracer_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
 Hybrid_Tracer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
-Hybrid_Tracer_parser.add_argument('--dup_species_num', action=_HybridSetting, metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
-Hybrid_Tracer_parser.add_argument('--deepvar', action=_HybridSetting, metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1')
-Hybrid_Tracer_parser.add_argument('--split_groups', action=_HybridSetting, type=bounded_int(1), required=False, default=1, help='Number of partitions for HyDe batch processing, default = 1')
+Hybrid_Tracer_parser.add_argument(
+    '--dup_species_num', metavar='INT', type=bounded_int(1), default=HYBRID_GD_DEFAULTS['dup_species_num'],
+    help='Minimum shared species between the two GD daughters, default = %(default)s')
+Hybrid_Tracer_parser.add_argument(
+    '--deepvar', metavar='INT', type=bounded_int(0), default=HYBRID_GD_DEFAULTS['max_topology_distance'],
+    help='Maximum depth difference in species-tree edges, unlimited by default')
+Hybrid_Tracer_parser.add_argument(
+    '--split_groups', metavar='INT', type=bounded_int(1), default=DEFAULT_GROUPS,
+    help='Event batches per node or, with --integrated, family or block groups, default = %(default)s')
 integrated = Hybrid_Tracer_parser.add_argument_group('Integrated focal analysis (exploratory)')
 integrated.add_argument('--integrated', action='store_true',
-    help='Test all three roles at one --mrca_node using grouped HyDe. '
-         'Defaults in this mode: --dup_species_num 1, unlimited depth, --split_groups 5.')
+    help='Test all three roles at one --mrca_node using grouped HyDe.')
 integrated.add_argument('--lineage_map', metavar='FILE', help='species<TAB>lineage for three focal clades')
 integrated.add_argument('--gene_blocks', metavar='FILE', help='gene_id<TAB>block_id for linkage-aware grouping')
 integrated.add_argument('--threads', type=bounded_int(1), help='Worker processes (default 1)')
@@ -1042,9 +1040,6 @@ def handle_hybrid_tracer(cli_args):
         if cli_args.integrated:
             if len(cli_args.mrca_node or []) != 1:
                 raise InputError("--integrated requires exactly one --mrca_node SpeciesA,SpeciesB")
-            for key, value in (("dup_species_num", 1), ("deepvar", math.inf), ("split_groups", 5)):
-                if not getattr(cli_args, key + "_specified", False):
-                    setattr(cli_args, key, value)
         elif cli_args.visualize or any(getattr(cli_args, key) is not None for key in
                                      ("lineage_map", "gene_blocks", "threads", "seed")):
             raise InputError("Integrated analysis options require --integrated")

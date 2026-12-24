@@ -176,7 +176,8 @@ from the target to the common ancestor of the shared species. Support
 is on a percentage scale. Candidate coverage is H_shared divided by H_total,
 including species absent from the family in the denominator.
 
-The ordinary_failures field covers GD defaults only. It excludes subsequent
+The ordinary_failures field uses the shared Hybrid_Tracer GD defaults
+(one shared species and unlimited depth). It excludes subsequent
 node-wide filters. A blank count of used fragments means extraction was
 skipped. A zero indicates that no fragment survived. Each usable quartet
 must come from one resolved subtree with an external copy and complete sites.

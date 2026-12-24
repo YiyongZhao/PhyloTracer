@@ -11,6 +11,9 @@ simulate alignments or repeat tree inference.
 | D6 | 6 | 6 without and 3 with allopolyploid origin | 20 |
 | D3 | 3 | 6 without and 3 with allopolyploid origin | 20 |
 
+These counts describe the specified simulation designs and do not estimate
+performance of the default five event batches.
+
 The base panel uses the 1,000-family simulation and records both run-wide
 Benjamini–Hochberg and per-matrix Bonferroni decisions at 0.05. D6 and D3
 use the ordinary screen with two shared species and a depth difference of

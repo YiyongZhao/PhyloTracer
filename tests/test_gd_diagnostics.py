@@ -45,13 +45,17 @@ def test_deep_blindspots_and_fixed_denominators(tmp_path, case, n):
     def focal(**kw):
         return next(r for r in inspect(tmp_path, *case, labels, **kw) if r["H_lineage"] == "X" and r["shared_count"])
     default = focal()
-    assert default["ordinary_failures"] == default["actual_failures"] == expected
+    assert default["ordinary_failures"] == default["actual_failures"] == ""
+    assert default["gd"]
+    strict = focal(dup_species_num=2, max_topology_distance=1)
+    assert strict["actual_failures"] == expected and strict["ordinary_failures"] == ""
+    assert strict["gd"] is None
     assert default["depth_difference"] == 4 and default["shared_count"] == n
     assert default["H_total"] == n+3 and default["H_shared"] == n
     assert focal(dup_species_num=1, max_topology_distance=3)["actual_failures"] == "deepvar"
     relaxed = focal(dup_species_num=1, max_topology_distance=4)
     assert relaxed["gd"] and relaxed["event_key"] == default["event_key"]
-    assert relaxed["ordinary_failures"] == expected
+    assert relaxed["ordinary_failures"] == ""
 
 
 @pytest.mark.parametrize("tree,reason,possible,used", [
@@ -82,7 +86,8 @@ def test_nested_owner_and_family_missing_member(tmp_path):
 
 
 def test_all_support_reasons():
-    settings = dict(diag.DEFAULTS, clade_support=.7, dup_species_percent=.5)
+    settings = dict(diag.DEFAULTS, clade_support=.7, dup_species_percent=.5,
+                    dup_species_num=2, max_topology_distance=1)
     assert diag.failures([math.nan, 60, 80], 1, 4, 4, settings) == (
         "gd_support,clade_support,shared_species,overlap_fraction,deepvar")
     assert not diag.failures([50, 70, 70], 2, 4, 1, settings)
@@ -112,7 +117,7 @@ def test_cli_join_and_parallel(tmp_path):
     assert len(rows) == 9
     for r in rows:
         assert ids[r["family"],r["gd"]] == r["event_key"]
-        assert r["actual_failures"] == "" and r["ordinary_failures"] == "shared_species,deepvar"
+        assert r["actual_failures"] == "" and r["ordinary_failures"] == ""
         assert r["used_fragments"] == "0" and r["extraction"] == "incomplete_daughters"
 
 
@@ -122,7 +127,7 @@ def test_unknown_support_and_nested_incomplete(tmp_path):
                    "((((A_1,B_1)91,(B_2,C_1)91),O_1)91,R_1);", dict(A="A", B="B", C="C"), **args)
     rejected = next(r for r in rows if r["shared_count"])
     assert rejected["support"] is None and rejected["actual_failures"] == "gd_support"
-    assert rejected["ordinary_failures"] == "gd_support,shared_species,deepvar"
+    assert rejected["ordinary_failures"] == "gd_support"
     nested = inspect(tmp_path, "(((A,B),C),O);",
                      "((((A_1,B_1),(B_2,C_1)),B_3),O_1);", dict(A="A", B="B", C="C"), **args)
     # The outer daughter contains all species but it splits again.

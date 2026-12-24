@@ -284,6 +284,11 @@ def normalise_content(outputs):
             for i, c in enumerate(cells):
                 if i in drop:
                     continue
+                # Keep every padding cell in wide GD matrices. Empty fields
+                # cannot contain labels or IDs that need normalization.
+                if not c:
+                    norm.append(c)
+                    continue
                 if c.startswith("(") and c.endswith(";"):
                     try:
                         c = canonical(parse_newick(c)) + ";"

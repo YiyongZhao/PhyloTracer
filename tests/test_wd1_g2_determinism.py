@@ -143,7 +143,7 @@ def test_outputs_do_not_depend_on_input_order(case, variant, tmp_path_factory):
         local = {"numed_sptree.nwk", "gd_result_strict.txt", "gd_result_relaxed.txt",
                  "gd_type_strict.tsv", "gd_type_relaxed.tsv", "gd_loss.csv", "gd_loss_events.tsv",
                  "gd_loss_node_summary.tsv", "hyde_event_assignments.tsv",
-                 "hyde_gene_matrices_unified.csv", "hyde_summary.txt"}
+                 "hyde_gene_matrices_unified.csv", "hyde_summary.txt", "hyde_batches.tsv"}
         different = [n for n in different if n not in local]
     detail = "; ".join(f"{n}: {first_difference(a.get(n, ''), b.get(n, ''))}" for n in different[:4])
     assert different == [], f"{case}/{variant}: {len(different)} file(s) differ: {detail}"

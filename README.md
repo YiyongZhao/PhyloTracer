@@ -863,6 +863,15 @@ These analyses can reuse the same genes. Agreement between them does not imply s
 
 **15 · Which focal lineage shows a reproducible hybridization signal?**
 
+Both modes accept a duplication with **one shared species** and set **no upper limit on the depth difference**. The default is **five groups**. Choose the unit of analysis before inspecting the results.
+
+| Mode | Unit assigned to a group | How to read the result |
+|---|---|---|
+| Ordinary | GD event within a node | A screen of individual tests with run-wide Benjamini-Hochberg correction. Batches may share genes. |
+| `--integrated` | Gene family or linked block at one focal node | A test of support in a majority of groups, followed by Holm correction across directions. |
+
+To require two shared species and at most one edge of depth difference, set `--dup_species_num 2 --deepvar 1`. These are the GD_Detector defaults. Set `--split_groups 1` to pool each analysis without a group replication check.
+
 **Integrated focal analysis · exploratory**
 
 Choose one ancestor and supply rooted, bifurcating gene trees and aligned nucleotide FASTA files. Each of the three species takes a turn as the candidate hybrid (H). The other two are sampled relatives (P1 and P2). For three clades, the program repeats this test for every combination of one species per clade. You do not need to specify a hybrid or a parental pair.
@@ -886,7 +895,7 @@ cat demo/15-integrated/hybrid_summary.txt
 
 **Options and defaults**
 
-- `--integrated` · Enable the focal analysis. Supply exactly one `--mrca_node`. The default settings in this mode are one shared species, unrestricted depth and five family groups. Use `--split_groups 1` for one concatenation without a replication check.
+- `--integrated` · Enable the focal analysis. Supply exactly one `--mrca_node`. Families remain intact across groups.
 - `--lineage_map` · For larger clades, assign every focal species to one of three monophyletic groups, one `species<TAB>lineage` per line without a header. Each trio takes one species from each group.
 - `--gene_blocks` · Optional `gene_id<TAB>block_id` file. Families connected by any shared block stay in one group. Unlinked families remain separate.
 - `--threads` · Worker processes. Default 1.
@@ -905,7 +914,7 @@ With five groups the third-smallest probability determines the test. A third-sma
 
 Missing or invalid results and nonpositive Z scores contribute *P* = 1. Fewer than *r* valid estimates make the direction untestable. For valid positive Z scores with a rounded zero, `P_tail` recovers the normal tail. Median γ and its interquartile range summarize valid estimates in alphabetical parent order. Linkage, selection of duplications and systematic copy loss can affect the result.
 
-**Outgroup copies and filtering.** Among copies within 10<sup>−12</sup> of the shortest tree distance, prefer the most A, C, G and T bases in the alignment. Resolve any remaining tie by the original gene ID. This rule applies to both modes. Inspect the log for ties and `gd_filters.json` for candidate and accepted duplication counts plus the first reason for each exclusion. A single shared species or deeply nested overlap can fail the default screen. Zero eligible duplications leave the question unresolved.
+**Outgroup copies and filtering.** Among copies within 10<sup>−12</sup> of the shortest tree distance, prefer the most A, C, G and T bases in the alignment. Resolve any remaining tie by the original gene ID. This rule applies to both modes. Inspect the log for ties and `gd_filters.json` for candidate and accepted duplication counts plus the first reason for each exclusion. A candidate must still meet the support threshold and map to an eligible node. Zero eligible duplications leave the question unresolved.
 
 With *a*, *b* and *c* species per lineage, there are *abc* trios and up to 3 × *K* × *a* × *b* × *c* group tests. All trios share one family partition.
 
@@ -931,10 +940,10 @@ With *a*, *b* and *c* species per lineage, there are *abc* trios and up to 3 × 
 **Why did a duplication contribute no sites?**
 
 1. Find the family and `event_key` in `details/gd_diagnostics.tsv`. Each split has three rows, one per candidate hybrid. Count its fragments and sites only once.
-2. Compare `actual_failures` with `ordinary_failures` to separate the applied GD filters from the ordinary defaults. With no shared species the depth difference is undefined.
+2. Compare `actual_failures` with `ordinary_failures` to see whether user-specified filters changed eligibility relative to the shared Hybrid_Tracer defaults. Neither column includes node-wide screening. With no shared species the depth difference is undefined.
 3. Compare `H_shared` with `H_total` for lineage coverage. Check `complete_trio_possible`, `outgroup_gene` and `extraction` in turn. A blank fragment count means extraction was skipped. Zero means no usable quartet.
 
-For example, in `((P1,H1),(H2,P2))`, H1 and H2 are copies from a single species H. If the shared species lies four levels below the mapped node, the ordinary defaults fail both `shared_species` and `deepvar`. The integrated defaults allow the duplication. With an outgroup present, it still yields `incomplete_daughters` because neither copy occurs with both relatives. Inspect the independent family eligibility check in `event/family_support.tsv`. Missing HyDe evidence leaves the question open.
+For example, in `((P1,H1),(H2,P2))`, H1 and H2 are copies from a single species H. Even if H lies four edges below the mapped node, this split passes the default overlap and depth checks. With sufficient support and an available outgroup, it still yields `incomplete_daughters`. Neither daughter contains H, P1 and P2 together. This event supplies no complete quartet for that trio.
 
 **Sensitivity to individual members.** For each species in a multispecies lineage, remove every trio containing that species in any role, then recompute Holm across the remaining directions. The trees, fragments, family partition and group P values stay fixed. The table lists testable and signal-bearing H species as JSON arrays. Compare them with the original results. A signal can appear when fewer directions are tested. This descriptive check does not provide additional confirmatory tests. With three singleton lineages the table has only a header.
 
@@ -942,7 +951,7 @@ For example, in `((P1,H1),(H2,P2))`, H1 and H2 are copies from a single species 
 
 The following method and peanut example apply when `--integrated` is omitted.
 
-**1 · Select a reference node.** A candidate event must pass the duplication filters described under GD_Detector. The screen groups events by their mapped species-tree node. For each node, count relaxed copy patterns and calculate the fraction with asymmetric retention.
+**1 · Select a reference node.** Apply the Hybrid_Tracer duplication thresholds above. The screen groups events by their mapped species-tree node. For each node, count relaxed copy patterns and calculate the fraction with asymmetric retention.
 
 Let *N* count `AABB`, `AXBB` and `AABX` events together. The node qualifies when *N* ≥ 10 and the fraction *F* of `AXBB` and `AABX` events among these reaches 0.10.
 
@@ -992,17 +1001,17 @@ PhyloTracer Hybrid_Tracer \
   --outgroup_species MED \
   --output_dir demo/15
 cut -f1-7 demo/15/hyde_filtered_out.txt
+cat demo/15/hyde_batches.tsv
 ```
 
-**Output.** Only one of the three tests passes the filter. The table shows the first seven fields, rounded for display.
+**Read the results.** At node `S13`, 639 events from five families form five batches. Three hybrid roles per batch give 15 tests. Two pass the run-wide filter. Match the retained rows to `filtered_row` in `hyde_batches.tsv`. The table shows raw *P* values.
 
-| Outgroup | P1 | Hybrid | P2 | Z | *P* | γ |
-|---|---|---|---|---:|---:|---:|
-| MED | ard | **arh** | ari | 2.2211 | 0.01317 | 0.16505 |
+| Batch | Outgroup | P1 | Hybrid | P2 | Z | *P* | γ |
+|---:|---|---|---|---|---:|---:|---:|
+| 1 | MED | ard | **arh** | ari | 3.3273 | 0.000439 | 0.47170 |
+| 4 | MED | ard | **ari** | arh | 3.0970 | 0.000977 | 0.23313 |
 
-**Interpretation.** The retained row identifies cultivated peanut as the candidate hybrid, with *A. duranensis* and *A. ipaensis* as possible parental relatives. The estimate γ ≈ 0.165 applies to these five families and this parental order. It cannot establish exact historical parents or a genome-wide ancestry fraction.
-
-**Check.** In `demo/15/hyde_summary.txt`, the peanut node (`S13` in this tree) has 272 duplication events, three tests and one retained signal. Those events come from five families and can share sequences. Use `hyde_out.txt` to see all three tests.
+**Interpretation.** Batch 1 points to cultivated peanut and batch 4 to a wild relative. These directions conflict. The five families provide no unique hybrid assignment from this screen. Each γ belongs to its own batch and parental order. Check `hyde_out.txt` for all tests and use the family-grouped analysis above to assess replication.
 
 **Required inputs**
 
@@ -1018,22 +1027,22 @@ cut -f1-7 demo/15/hyde_filtered_out.txt
 - `--gd_support` · Minimum support at the duplication node. Default 50%.
 - `--subclade_support` · Minimum support for each daughter. Default 0, which disables this check.
 - `--dup_species_proportion` · Minimum shared species divided by all reference species below the mapped node. Default 0.
-- `--dup_species_num` · Minimum number of species present in both daughters. Default 2.
-- `--deepvar` · Maximum levels from the mapped node to the MRCA of shared species. Default 1.
-- `--split_groups` · Number of event batches. Default 1. For multiple batches, order events within each node by family ID and the two sorted sets of original daughter gene IDs, then split into batches differing by at most one event. Batches can share families and sequences. For replication across families or blocks, use `--integrated`.
+- `--dup_species_num` · Minimum number of species present in both daughters. Default 1.
+- `--deepvar` · Maximum number of edges from the mapped node to the MRCA of shared species. Omit for unlimited depth. A value of 0 requires the two nodes to coincide.
+- `--split_groups` · Number of event batches per node. Default 5. For multiple batches, order events within each node by family ID and the two sorted sets of original daughter gene IDs, then split into batches differing by at most one event. Batches can share families and sequences. For replication across families or blocks, use `--integrated`.
 - `--output_dir` · Default `hybrid_tracer/`. The example writes directly to `demo/15/`.
 
 **Follow the counts.** In `gd_filters.json`, `counts.accepted` counts GD events passing the initial filters. `events_after_initial_screen` partitions those events into excluded nonbranching nodes, typing failures, exclusions at the count and asymmetry screens, and retained events. The retained total precedes outgroup and alignment checks. `hyde_summary.txt` reports processed events, missing outgroups and tested triples separately.
 
-**Trace an ordinary batch.** With `--split_groups` greater than 1, look up the one-based data row of `hyde_out.txt` in `hyde_batches.tsv`. A blank `filtered_row` means that the test did not pass the run-wide filter. Use `gd_node`, `batch` and `outgroup` to find the events in `hyde_event_assignments.tsv`. The assignments include events even when a batch yields no test.
+**Trace an ordinary batch.** With `--split_groups` greater than 1, look up the one-based data row of `hyde_out.txt` in `hyde_batches.tsv`. A blank `filtered_row` means that the test did not pass the run-wide filter. Use `gd_node`, `batch` and `outgroup` to find the events in `hyde_event_assignments.tsv`. The assignments include events even when a batch yields no test. A `skipped_no_outgroup` row with an empty candidate list indicates that the node has no sister lineage.
 
 **If the log says “HyDe not run”** · Check the `note` field in `hyde_summary.txt`. For the peanut example, a complete column needs `ard`, `arh`, `ari` and `MED` together. An event marked `used` in `hyde_event_assignments.tsv` can still yield no eligible column. Match its `gd_event_id` to `hyde_gene_matrices_unified.csv` to see which species are missing.
 
-**Limits of the inference** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. If only the candidate hybrid occurs in both daughter clades, the default two-species overlap rule excludes the event. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
+**Limits of the inference** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. One shared species can also arise from a lineage-specific duplication. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
 
-**Ordinary screen in simulations** · In a pre-registered simulation (1,000 families, base condition), applying the run-wide Benjamini–Hochberg filter to the raw tests recovered a focal combination in 17/50 replicates without an allopolyploid origin and 17/20 with one. The pre-registered per-matrix Bonferroni analysis gave 22/50 = 0.44 (95 % interval 0.300-0.587) and 17/20 = 0.85 (0.621-0.968). Intervals use the exact Clopper–Pearson method.
+**Ordinary screen in simulations** · These study-specific estimates do not measure the default five-batch screen. In a pre-registered simulation (1,000 families, base condition), applying the run-wide Benjamini–Hochberg filter to the raw tests recovered a focal combination in 17/50 replicates without an allopolyploid origin and 17/20 with one. The pre-registered per-matrix Bonferroni analysis gave 22/50 = 0.44 (95 % interval 0.300-0.587) and 17/20 = 0.85 (0.621-0.968). Intervals use the exact Clopper–Pearson method.
 
-A separate simulation included introgression and retained duplications. Each count below is a number of simulation replicates. A replicate can support both the focal combination and another hybrid candidate.
+A separate simulation used `--dup_species_num 2 --deepvar 1` and included introgression and retained duplications. Each count below is a number of simulation replicates. A replicate can support both the focal combination and another hybrid candidate.
 
 | Focal clade | Any signal without allopolyploid origin | Focal combination with allopolyploid origin | Incorrect H detected with allopolyploid origin |
 |---|---:|---:|---:|

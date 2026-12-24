@@ -8,6 +8,7 @@ interpretation.
 
 from __future__ import annotations
 
+import csv
 import difflib
 import math
 import logging
@@ -34,6 +35,10 @@ from phylotracer import (
 )
 from phylotracer.GD_Detector import get_model as detector_get_model, normalize_model
 from phylotracer.input_checks import InputError, skip_if_unrooted
+from phylotracer.gd_diagnostics import DEFAULTS as GD_DEFAULTS
+
+DEFAULT_GROUPS = 5
+
 
 # ======================================================
 # Section 1: Species Tree and Sequence Utilities
@@ -321,9 +326,9 @@ def get_gd_count_dic_and_gd_type_dic(
     rename_sptree,
     gd_support=50,
     subclade_support=0,
-    dup_species_num=2,
+    dup_species_num=GD_DEFAULTS["dup_species_num"],
     dup_species_proportion=0,
-    deepvar=1,
+    deepvar=GD_DEFAULTS["max_topology_distance"],
     audit=None,
     audit_target=None,
     stages=None,
@@ -340,7 +345,7 @@ def get_gd_count_dic_and_gd_type_dic(
     rename_sptree : object
         Renamed species tree used for mapping.
     gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
-        GD detection thresholds, same meaning and defaults as GD_Detector.
+        Require one shared species and impose no depth limit by default.
     Returns
     -------
     tuple
@@ -475,43 +480,26 @@ def write_unified_gene_matrix_csv(gene_matrices_data, voucher2taxa_dic, new_name
         logger.warning("No gene matrix data to write.")
         return
 
-    all_rows = []
-
-    for data in gene_matrices_data:
-        matrix = data['matrix']
-        gd_node = data['gd_node']
-        gd_event_id = data['gd_event_id']
-        tree_id = data['tree_id']
-        outgroup_species = data['outgroup_species']
-
-        # Create a row for each species
-        for species in matrix.index:
-            row = {
-                'gd_node': gd_node,
-                'gd_event_id': gd_event_id,
-                'tree_id': tree_id,
-                'outgroup': voucher2taxa_dic.get(outgroup_species, outgroup_species),
-                'species': voucher2taxa_dic.get(species, species),
-            }
-
-            # Add gene IDs for each ortholog group (convert to original IDs)
-            for col_idx, col in enumerate(matrix.columns):
-                renamed_gene_id = matrix.loc[species, col]
-
-                # Convert to original gene ID
-                if renamed_gene_id == "-":
-                    original_gene_id = "-"
-                else:
-                    original_gene_id = new_named_gene2gene_dic.get(renamed_gene_id, renamed_gene_id)
-
-                row[f"ortholog_group_{col_idx+1}"] = original_gene_id
-
-            all_rows.append(row)
-
-    # Convert to DataFrame and write CSV
-    df = pd.DataFrame(all_rows)
-    df.to_csv(output_file, index=False)
-    logger.info(f"[Hybrid_Tracer] Unified gene matrix saved: {output_file} ({len(all_rows)} rows, {len(gene_matrices_data)} GD events)")
+    # Nested duplications can give a few very wide rows. Pad on disk so we
+    # never materialize a dense table of every species times the widest GD.
+    width = max(item["matrix"].shape[1] for item in gene_matrices_data)
+    count = 0
+    with open(output_file, "w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["gd_node", "gd_event_id", "tree_id", "outgroup", "species"] +
+                        [f"ortholog_group_{i+1}" for i in range(width)])
+        for data in gene_matrices_data:
+            matrix = data["matrix"]
+            out = data["outgroup_species"]
+            prefix = [data["gd_node"], data["gd_event_id"], data["tree_id"],
+                      voucher2taxa_dic.get(out, out)]
+            padding = [""] * (width - matrix.shape[1])
+            for species, values in zip(matrix.index, matrix.to_numpy(copy=False)):
+                genes = ["-" if g == "-" else new_named_gene2gene_dic.get(g, g) for g in values]
+                writer.writerow(prefix + [voucher2taxa_dic.get(species, species)] + genes + padding)
+                count += 1
+    logger.info("Unified gene matrix saved: %s (%d rows, %d GD events)",
+                output_file, count, len(gene_matrices_data))
 
 
 def write_out(out, triple, outfile, outgroup_species=None):
@@ -639,13 +627,13 @@ def hyde_main(
     gene2new_named_gene_dic,
     voucher2taxa_dic,
     target_node=None,
-    gd_group: int = 1,
+    gd_group: int = DEFAULT_GROUPS,
     requested_outgroup_species: str | None = None,
     gd_support: float = 50,
     subclade_support: float = 0,
-    dup_species_num: int = 2,
+    dup_species_num: int = GD_DEFAULTS["dup_species_num"],
     dup_species_proportion: float = 0,
-    deepvar: int = 1,
+    deepvar: float = GD_DEFAULTS["max_topology_distance"],
 ):
     """
     Run HyDe analyses on filtered duplication clades.
@@ -665,12 +653,11 @@ def hyde_main(
     target_node : object, optional
         Specific species-tree node to focus on.
     gd_group : int, optional
-        Number of ordinary event batches per node.
+        Number of ordinary event batches per node (default five).
     requested_outgroup_species : str, optional
         Explicit outgroup species requested by the user.
     gd_support, subclade_support, dup_species_num, dup_species_proportion, deepvar
-        GD detection thresholds (``--gd_support`` etc.), same meaning and
-        defaults as GD_Detector.
+        Require one shared species and impose no depth limit by default.
     Returns
     -------
     None
@@ -765,6 +752,13 @@ def hyde_main(
                 "outgroup candidates. All events are skipped.", gd_name
             )
             per_node_stats[gd_name]["notes"].append("no sister-branch outgroup species; HyDe not run")
+            per_node_stats[gd_name]["skipped_no_outgroup"] = len(gds)
+            overall_stats["gd_events_skipped_no_outgroup"] += len(gds)
+            for batch, group in enumerate(split_gds, 1):
+                for event_id, _ in group:
+                    family = event_id.rsplit("-", 1)[0]
+                    row = (gd_name, event_id, family, "skipped_no_outgroup", "", "")
+                    event_assignments.append((*row, str(batch)) if gd_group > 1 else row)
             continue
         logger.info(
             "[Hybrid_Tracer] GD node %s outgroup candidates (nearest first): %s",
@@ -786,6 +780,7 @@ def hyde_main(
                 target_node,
                 outgroup_species_candidates,
                 min_species_per_column=min_spp_col,
+                original_ids=original,
             )
             hyde_tuple_lst.extend(hyde_result_lst)
             hyde_node_lst.extend([gd_name] * len(hyde_result_lst))
@@ -854,6 +849,7 @@ def process_gd_group(
     target_node,
     outgroup_species_candidates=None,
     min_species_per_column=4,
+    original_ids=None,
 ):
     """
     Process a subset of GD events for HyDe analysis.
@@ -876,6 +872,8 @@ def process_gd_group(
         Target species-tree node used for filtering.
     outgroup_species_candidates : list, optional
         Ordered outgroup species candidates from the sister branch.
+    original_ids : dict, optional
+        Reverse ID mapping shared by all batches in a run.
     Returns
     -------
     list
@@ -891,7 +889,10 @@ def process_gd_group(
     target_node_name = target_node if target_node else gd_name
     target_clade = rename_sptree & target_node_name
     bucket_matrices = defaultdict(list)
-    original_ids = {v: k for k, v in gene2new_named_gene_dic.items()}
+    if original_ids is None:
+        original_ids = {v: k for k, v in gene2new_named_gene_dic.items()}
+    # Events in a batch are typically consecutive by family. Keep only the last alignment.
+    cached_family = None
     bucket_seq_dic = defaultdict(dict)
     bucket_col_counter = defaultdict(lambda: 1)
     skipped_no_outgroup = 0
@@ -904,7 +905,9 @@ def process_gd_group(
         tre_id1 = outfile.rsplit("-", 1)[0]  # tree IDs may themselves contain '-' 
 
         try:
-            seq_dic = create_fasta_dict(seq_path_dic[tre_id1], gene2new_named_gene_dic)
+            if tre_id1 != cached_family:
+                seq_dic = create_fasta_dict(seq_path_dic[tre_id1], gene2new_named_gene_dic)
+                cached_family = tre_id1
         except KeyError as e:
             logger.warning("KeyError encountered for GD %s: %s. Skipping this GD.", gdid, e)
             continue

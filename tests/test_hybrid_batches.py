@@ -33,7 +33,8 @@ def test_grouped_results_are_invariant(tmp_path):
     for variant in ("base", "gf_order", "child_order", "sptree_child_order"):
         work = tmp_path / variant
         args = build_case(str(work), CASES["Hybrid_Tracer"], variant)
-        proc = run_cli(work, [*args, "--split_groups", "5", "--mrca_node", "ard,ari",
+        options = [] if variant == "base" else ["--split_groups", "5"]
+        proc = run_cli(work, [*args, *options, "--mrca_node", "ard,ari",
                               "--outgroup_species", "MED", "--output_dir", "out"])
         assert proc.returncode == 0, proc.stderr[-1000:]
         out = work / "out"
@@ -41,7 +42,7 @@ def test_grouped_results_are_invariant(tmp_path):
         passed = _rows(out / "hyde_filtered_out.txt")
         links = _rows(out / "hyde_batches.tsv")
         events = _rows(out / "hyde_event_assignments.tsv")
-        assert [Counter(e["batch"] for e in events)[str(i)] for i in range(1, 6)] == [55, 55, 54, 54, 54]
+        assert [Counter(e["batch"] for e in events)[str(i)] for i in range(1, 6)] == [128, 128, 128, 128, 127]
         assert len(links) == len(rows) == 15
         assert [int(x["batch"]) for x in links] == [i for i in range(1, 6) for _ in range(3)]
         assert [int(x["result_row"]) for x in links] == list(range(1, 16))

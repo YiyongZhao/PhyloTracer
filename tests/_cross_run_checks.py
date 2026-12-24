@@ -10,7 +10,7 @@ from _wd1_helpers import canonical_newick_text
 
 def rows(file):
     with file.open() as stream:
-        return list(csv.DictReader(stream, delimiter="," if file.suffix == ".csv" else "\t"))
+        yield from csv.DictReader(stream, delimiter="," if file.suffix == ".csv" else "\t")
 
 
 def read_ids(folder):
@@ -87,10 +87,17 @@ def rotated_content(work):
                 records.append(tuple(sorted((resolve(k), resolve(v)) for k, v in r.items())))
             data[name] = Counter(records)
     else:
+        # Species-tree rotation changes S numbers. Compare the same clade in
+        # each result row, preserving order, batch, filtered row and outgroup.
+        if (d / "hyde_batches.tsv").exists():
+            data["batches"] = [
+                dict(r, gd_node=sp[r["gd_node"]]["clade_key"]) for r in rows(d / "hyde_batches.tsv")
+            ]
         assignments = {}
         for r in rows(d / "hyde_event_assignments.tsv"):
             e = ids[r.pop("gd_event_id")]
             assert (r["tree_id"], r["gd_node"]) == (e["family"], e["species_node"])
+            assert int(r.get("batch", 1)) == e["batch"]
             assignments[key(e)] = tuple((k, resolve(v)) for k, v in r.items())
         matrices = defaultdict(dict)
         for r in rows(d / "hyde_gene_matrices_unified.csv"):
