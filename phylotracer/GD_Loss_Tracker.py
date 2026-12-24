@@ -529,6 +529,7 @@ def get_path_str_with_count_num_lst(
     dup_species_proportion: float = 0,
     dup_species_num: int = 2,
     deepvar: int = 1,
+    ils_check: bool = False,
 ):
     """
     Process duplication nodes and record gene pairs and loss paths.
@@ -732,6 +733,11 @@ def get_path_str_with_count_num_lst(
             min_support_species=parsimony_min_support_species,
         )
 
+        if ils_check:
+            from phylotracer.gd_loss_flags import annotate_loss_flags
+
+            annotate_loss_flags(pending_rows, dup_node, dup_nodes)
+
         for row in pending_rows:
             effective_keys = row.get("effective_transition_keys", [])
             row["effective_transition_keys_for_export"] = effective_keys
@@ -824,6 +830,7 @@ def get_path_str_num_dic(
     dup_species_num: int = 2,
     deepvar: int = 1,
     threads: int = 1,
+    ils_check: bool = False,
 ):
     """
     Aggregate loss-path statistics with optional filtering constraints.
@@ -901,6 +908,7 @@ def get_path_str_num_dic(
         "options": dict(
             include_unobserved_species=include_unobserved_species,
             node_count_mode=node_count_mode,
+            ils_check=ils_check,
             parsimony_min_support_species=parsimony_min_support_species,
             gd_support=gd_support,
             subclade_support=subclade_support,
@@ -1175,6 +1183,8 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
             # "no": the species has no gene anywhere in this family, so its loss is inferred from absence
             "Species in family": "no" if str(rec.get("loss_confidence", "")).startswith("unobserved_in_family") else "yes",
         }
+        if "loss_check" in rec:
+            output_row.update({"Loss check": rec["loss_check"], "Check note": rec["loss_note"]})
         for col in all_path_columns:
             output_row[col] = step_map.get(col, LOSS_TYPE_NA)
         output_row["GD loss path"] = loss_path
@@ -1196,7 +1206,8 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
     logger.info("CSV report successfully generated: %s", output_file)
 
 
-def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_count_mode="parsimony"):
+def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_count_mode="parsimony",
+                             ils_check=False):
     """Write one row per copy-resolved loss event.
 
     An event is ``Tree ID + GD ID + Loss node + Loss type + Lost copy`` taken
@@ -1212,6 +1223,9 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         "Lost copy", "Retained copy", "N affected species", "Affected species",
         "Affected species absent from family", "Retained copy genes",
     ]
+    checked = ils_check or any("event_checks" in rec for rec in records)
+    if checked:
+        columns.extend(["Loss check", "Check note"])
     events = {}
     for rec in records:
         tre_id = str(rec.get("tre_id", LOSS_TYPE_NA))
@@ -1223,6 +1237,8 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
             key = (tre_id, gd_id, gd_node, burst, str(node_name), str(loss_type), str(lost_copy))
             ev = events.setdefault(key, {"species": [], "absent": [], "genes": []})
+            if checked:
+                ev["check"] = rec["event_checks"][node_name, loss_type, lost_copy]
             if species not in ev["species"]:
                 ev["species"].append(species)
                 if unobserved:
@@ -1257,6 +1273,9 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
             "Affected species absent from family": ",".join(sorted(ev["absent"])) or LOSS_TYPE_NA,
             "Retained copy genes": ",".join(sorted(set(ev["genes"]))) or LOSS_TYPE_NA,
         })
+
+        if checked:
+            rows[-1]["Loss check"], rows[-1]["Check note"] = ev["check"]
 
     df = pd.DataFrame(rows, columns=columns)
     if not df.empty:

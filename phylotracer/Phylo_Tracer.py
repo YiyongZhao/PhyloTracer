@@ -384,6 +384,11 @@ GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', 
 GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA (internal reason: missing_data), the behaviour before 1.1.0; use it when genomes or transcriptomes are incomplete.\nTheir numeric paths can still contribute to loss counts.')
 # Accept the former explicit default in existing pipelines.
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony'], default='parsimony', help=argparse.SUPPRESS)
+GD_Loss_Tracker_parser.add_argument(
+    '--ils_check', action='store_true',
+    help='Append topology conflict flags to species and event tables without changing loss calls or counts. '
+         'These flags cannot diagnose incomplete lineage sorting or missed annotations.',
+)
 GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_species', metavar='INT', type=bounded_int(1), default=2, help='Minimum affected descendant-species count for an internal parsimony node (default: 2).\nA rejected clade is skipped, not re-expanded into terminal assignments.\nTerminal assignments are exempt.')
 GD_Loss_Tracker_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
 GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
@@ -993,6 +998,7 @@ def handle_gd_loss_tracker(cli_args):
             allowed_gd_species_sets=allowed_gd_species_sets,
             include_unobserved_species=cli_args.include_unobserved_species,
             node_count_mode=cli_args.node_count_mode,
+            ils_check=cli_args.ils_check,
             parsimony_min_support_species=cli_args.parsimony_min_support_species,
             gd_support=cli_args.gd_support,
             subclade_support=cli_args.subclade_support,
@@ -1020,6 +1026,7 @@ def handle_gd_loss_tracker(cli_args):
             filtered_records,
             'gd_loss_events.tsv',
             node_count_mode=cli_args.node_count_mode,
+            ils_check=cli_args.ils_check,
         )
         if os.path.exists('gd_loss.xlsx'):
             os.remove('gd_loss.xlsx')
