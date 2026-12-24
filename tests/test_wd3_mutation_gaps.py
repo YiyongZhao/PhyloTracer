@@ -1,8 +1,4 @@
-"""Tests for surviving mutants of watchdog round 3 (5_revision/63_watchdog_r3, mutation/).
-
-WD3-M1 (M018): GD_Loss_Visualizer.warn_species_not_in_tree guards ``species_i < len(cols)``; a row
-that ends just before the Species column must not stop the run with a traceback.
-"""
+"""Mutation tests for analytical edge cases."""
 
 import os
 import shutil

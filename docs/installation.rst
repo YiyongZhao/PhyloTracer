@@ -80,11 +80,9 @@ Create a Python 3.12 environment before installing PhyloTracer.
 
 **Missing tree drawing components.** If ete3 cannot import ``NodeStyle`` or
 ``TreeStyle``, check that PyQt5 is installed in the active environment.
-On a Linux server without a display, set the offscreen platform before plotting.
-
-.. code-block:: bash
-
-   export QT_QPA_PLATFORM=offscreen
+On headless Linux the CLI selects the offscreen Qt backend if no platform
+is set. Use a clean environment with a single Qt installation. Mixing system,
+Conda and pip font libraries can prevent plugin loading.
 
 **An example reports missing trees.** Paths inside a tree list start at the
 location of that list. Download the complete example directory before running

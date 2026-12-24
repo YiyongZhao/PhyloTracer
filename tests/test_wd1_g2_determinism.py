@@ -1,18 +1,4 @@
-"""G2 determinism harness (watchdog round 1, 5_revision/57_watchdog_r1).
-
-Every command that reads gene trees is run on a small subset of its example
-(<= 40 families) and again with one input perturbed:
-
-* ``gf_order``           family list in reverse order
-* ``imap_order``         lines of the gene-to-species map (and other two-column maps) shuffled
-* ``child_order``        children of every gene-tree node written in reverse order
-* ``sptree_child_order`` children of every species-tree node written in reverse order
-* ``threads``            ``--threads 3`` instead of the default 1
-
-Check exact output except for local labels tied to a drawing. For rotations
-compare those tables by stable event and species membership, retaining every
-copy, loss path and gene column. Also check the original content comparison.
-"""
+"""Reproducibility across equivalent input orders."""
 
 import functools
 

@@ -135,7 +135,7 @@ def test_every_example_step_with_text_outputs_has_a_reference_entry():
     module = _compare_module()
     with open(os.path.join(REPO, "example_data", "run_all_examples.sh"), encoding="utf-8") as handle:
         steps = re.findall(r"^run_cmd (\S+) ", handle.read(), re.M)
-    assert len(steps) == 22 and "m15_integrated" in steps
+    assert len(steps) == 21 and "m15_integrated" in steps
     figures_only = {"m09", "m11", "m13", "m16"} | {s for s in steps if s.startswith(("m09", "m11", "m13", "m16"))}
     assert set(module.REFERENCE_MAP) | figures_only >= set(steps)
     for target in module.REFERENCE_MAP.values():

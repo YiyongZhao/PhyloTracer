@@ -67,15 +67,12 @@ command cannot use it (for example an unrooted tree in ``GD_Detector``,
 ``Phylo_Rooter``), when an
 error occurs while it is processed, and, only with
 ``--skip_trees_with_unmapped_genes``, when a gene is not in the gene-to-species
-map. ``HaploFinder`` keeps its earlier behaviour for species that are not in the
-species tree (warning; trees are kept). Lines starting with ``#`` in the gene-tree list are ignored.
+map. ``HaploFinder`` warns about species outside the species tree and retains their trees. Lines starting with ``#`` in the gene-tree list are ignored.
 
 The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
 ``species_not_in_species_tree``, ``unrooted_gene_tree``,
-``polytomy_in_gene_tree``, ``no_root_species_gene`` and
-``root_species_not_monophyletic`` (Hybrid_Event with ``--root_species``),
-``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
+``polytomy_in_gene_tree``, ``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
 nodes with a single child are removed when a tree is read, so it does not
 occur), ``no_branch_lengths`` (OrthoFilter_LB, a tree
 without branch lengths), ``not_single_copy`` (TreeTopology_Summarizer, more than
@@ -124,13 +121,13 @@ Several processes
 
 ``Phylo_Rooter``, ``Tree_Comparator``, ``PhyloTree_CollapseExpand``,
 ``PhyloSupport_Scaler``, ``BranchLength_NumericConverter``, ``OrthoFilter_LB``,
-``OrthoFilter_Mono``, ``GD_Detector``, ``GD_Loss_Tracker`` and ``Hybrid_Event`` accept
-``--threads N`` (default 1). Each gene tree (Hybrid_Event: each model fit) is processed
+``OrthoFilter_Mono``, ``GD_Detector``, and ``GD_Loss_Tracker`` accept
+``--threads N`` (default 1). Each gene tree is processed
 independently and results are collected in a fixed order, so all output files are
 byte-identical for any ``N``.
 ``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The
 integrated Hybrid_Tracer workflow also accepts ``--threads N`` for family
-extraction, grouped tests and model fits. All batches use the same family
+extraction and grouped tests. All batches use the same family
 assignment and a single correction over planned directions. The other commands
 run in one process.
 
@@ -187,4 +184,4 @@ must come from one resolved subtree with an external copy and complete sites.
 In ``member_sensitivity.tsv``, the family partition stays fixed. Each omission
 removes trios involving one species in any role. Holm correction is repeated on
 the remaining directions. This exploratory summary does not change the main
-test results or refit the origin models. Singletons are never omitted.
+test results. Singletons are never omitted.

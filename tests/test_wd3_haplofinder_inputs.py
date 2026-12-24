@@ -1,10 +1,4 @@
-"""G3 for HaploFinder's genome inputs (watchdog round 3, 5_revision/63_watchdog_r3).
-
-Base: the first 40 families of example_data/17_Haplofinder (ard = species A, arh = species B).
-Each malformed GFF / lens / option input must give an error (exit != 0, no traceback), a
-warning, or the same text outputs and figures (pixels, see test_wd2_figures_and_more_inputs)
-as the clean run. A failing combination is xfail(strict=True, reason="WD3-<id>").
-"""
+"""HaploFinder gene coordinates and reference files."""
 
 import os
 import shutil
@@ -90,7 +84,7 @@ CASES = {
 SAME_EXPECTED = {"gff_crlf", "gff_bom", "gff_trailing_ws", "lens_crlf", "lens_bom"}
 # docs/input_files.rst: "Only chromosomes listed in the lens file are drawn" (a lens may leave out scaffolds)
 DOCUMENTED = {"gff_chr_not_in_lens", "lens_chr_missing"}
-# FINDINGS.md of 5_revision/63_watchdog_r3 (WD3-01..03 fixed in 5_revision/65_watchdog_r3_fixes)
+
 KNOWN = {}
 
 

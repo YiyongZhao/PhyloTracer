@@ -1,16 +1,4 @@
-"""G2 / G3 for the commands round 1 left open (watchdog round 2, 5_revision/60_watchdog_r2).
-
-* G2 for the four visualizers: the figures of a run with reordered inputs (family list,
-  maps, table rows) or ``--threads 3`` must look the same as those of the base run.
-* G3 for PhyloSupport_Scaler, BranchLength_NumericConverter, Hybrid_Tracer and Tree_Visualizer:
-  the malformed inputs of ``test_wd1_g3_malformed_inputs`` (error / warning / same result).
-* G3 for the table inputs of GD_Visualizer, GD_Loss_Visualizer and Hybrid_Visualizer.
-* A rooted gene tree whose root children were collapsed by PhyloTree_CollapseExpand (WD2-01).
-
-Figures are compared as pixels: every PDF page is rendered with ``pdftoppm -r 30 -gray`` and
-PNGs are decoded, so creation dates and PDF object order do not count. A failing combination
-is marked ``xfail(strict=True, reason="WD2-<id>")`` (FINDINGS.md of 60_watchdog_r2).
-"""
+"""Plot reproducibility and annotation input validation."""
 
 import hashlib
 import os

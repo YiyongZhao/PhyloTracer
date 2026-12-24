@@ -140,11 +140,11 @@ example, count identical observed topologies in ``absolute_topology.txt``.
 Incomplete trees can fit several relative groups. The greedy grouping in
 ``relative_topology.txt`` reports one assignment among those possibilities.
 
-4. Screening, model comparison and chromosome plots
----------------------------------------------------
+4. Screening, grouped tests and chromosome plots
+------------------------------------------------
 
-These are **three separate examples**. They use different input families
-and species labels. Each addresses a different question.
+The first two examples use the same five families. The chromosome example
+uses a separate set of gene trees and genomic coordinates.
 
 Screen site patterns
 ~~~~~~~~~~~~~~~~~~~~
@@ -165,25 +165,22 @@ a filtered result. Choices of outgroup, missing relatives, copy loss and
 ancestral duplications can affect the observed signal. The estimated mixing
 coefficient is conditional on a model and a selected alignment.
 
-Compare hypotheses for a specified lineage
+Test a focal lineage across family groups
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 
-   ex=example_data/18_Hybrid_Event
-   PhyloTracer Hybrid_Event \
-     --input_GF_list "$ex/gf.txt" --input_imap "$ex/gene2sps.imap" \
-     --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O \
-     --threads 4 --output_dir study4/models
-   cat study4/models/hybrid_event_call.txt
+   ex=example_data/15_Hybrid_Tracer
+   PhyloTracer Hybrid_Tracer --integrated \
+     --input_GF_list "$ex/gf.txt" --input_Seq_GF_list "$ex/gf_aln.txt" \
+     --input_sps_tree "$ex/sptree.nwk" --input_imap "$ex/gene2sps.imap" \
+     --mrca_node ard,ari --outgroup_species MED --split_groups 5 \
+     --threads 4 --output_dir study4/focal
+   cat study4/focal/hybrid_summary.txt
 
-**Read the support set.** This example supplies the focal species and both
-candidate parents. The outgroup E is part of the five-gene comparison.
-O orients the tree. The bundled case uses 200 gene families. Compare
-``families_used`` with ``resampling_units`` when using gene blocks.
-High support can still accompany a wrong model, especially with few
-eligible families or unsampled parents. Preserve uncertainty if competing
-histories remain compatible.
+For cultivated peanut, four groups give valid estimates. The median gamma
+is 0.367 and the adjusted P value is 1. Inspect the group estimates before
+interpreting the median. The small example gives no repeated signal.
 
 Project gene relationships onto chromosomes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -1,12 +1,4 @@
-"""HaploFinder external-review items M11-M13 (5_revision/53_ilscheck_haplofinder_fixes).
-
-- M11: Homeologous_exchange_direction was written for single gene pairs and, without a projection,
-  from chromosome numbers; now only signal pairs inside a candidate exchange zone of a projected
-  chromosome pair get a direction (segment-level evidence).
-- M12: the subgenome walk used nodes inserted by polytomy resolution, so the answer for a polytomy
-  holding the hybrid and both parents depended on the input order; correct is unassigned.
-- M13: warning (not error) when the polyploid is given as --species_a.
-"""
+"""Direction inference from chromosome roles and tree paths."""
 
 import itertools
 import logging
@@ -52,7 +44,7 @@ def test_single_pair_against_the_background_gives_no_direction(tmp_path):
 
 def test_direction_only_inside_a_zone(tmp_path):
     zone = [("a1", "b1")]
-    # subgenomes named by their parents (Duet R3-11): species_a SA, the other one "other" (not named here)
+
     assert _direction(tmp_path, {("chr01", "chr11"): "primary"}, zone, "blue") == {"a1": "other_to_SA", "a2": "."}
     assert _direction(tmp_path, {("chr01", "chr11"): "homeologous"}, zone, "red") == {"a1": "SA_to_other", "a2": "."}
     # background-colour flank pair of a zone: no direction

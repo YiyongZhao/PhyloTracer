@@ -168,12 +168,9 @@ def serialize_tree_by_input_branch_length_style(
 
     Each branch length is written with 15 significant digits (``%.15g``), which
     keeps every digit an inference program reports while hiding floating-point
-    noise from processing (0.43043299999999995 -> 0.430433). Earlier versions
-    copied the notation of the input file; a single scientific token such as
-    ``1e-06`` then switched the whole tree to ``%.0e`` (0.345678 -> 3e-01), and
-    lengths computed during processing (halved root edges, merged paths) were
-    cut to the input's number of decimals. ``source_tree_path`` and
-    ``precision`` is kept for call compatibility and no longer changes values.
+    noise from processing (0.43043299999999995 -> 0.430433). The precision
+    parameter does not override this numeric format. Source metadata determines
+    whether branch lengths and supports are available.
 
     If ``source_tree_path`` names a Newick file without any branch length, the
     output has none either: ete3 gives such branches its default length 1.0,
@@ -182,11 +179,7 @@ def serialize_tree_by_input_branch_length_style(
     With ``omit_supports_if_source_has_none`` (the default), a source file
     without any numeric internal label is written without support values (see
     ``newick_format_for_source``); ete3 would otherwise write its default
-    support 1.0 on every internal node. Before Duet R3-20 only the format tools
-    asked for this; Phylo_Rooter, OrthoFilter_LB, OrthoFilter_Mono and
-    Ortho_Retriever wrote ``1`` on every internal node of such a tree, and a
-    downstream OrthoFilter_Mono then no longer warned that the tree had no
-    supports.
+    support 1.0 on every internal node.
 
     A support that is unknown (NaN, see ``mark_missing_supports``) is written as
     no label, as in the input.
@@ -304,7 +297,7 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
         # became NaN, so leaves no longer matched the map (audit 2026-12-11).
         # QUOTE_NONE: a double quote is part of the text, as in the input checks
         # (input_checks.read_two_columns); pandas stripped "OG4" to OG4 and failed
-        # on an unbalanced quote (Duet R3-05).
+        # on an unbalanced quote.
         df = pd.read_csv(filename, sep=separator, header=None, dtype=str, keep_default_na=False,
                          quoting=csv.QUOTE_NONE)
         if df.empty:
@@ -447,7 +440,7 @@ def _apply_internal_label_supports(tree, tree_path) -> None:
     node has no support value: its support is unknown (NaN, as for an unlabelled
     node, see ``mark_missing_supports``) and never passes a cutoff. ete3's default
     1.0 read as 1 % on a 0-100 scale, so such a node failed every cutoff while the
-    warning said it counted as fully supported (Duet R3-06). A tree without any
+    warning said it counted as fully supported. A tree without any
     numeric support keeps ete3's default 1.0 on every node, like every tree
     without support values. The root label is not used.
     """
@@ -575,18 +568,11 @@ def suppress_unary_nodes(tree):
     but without moving the child to the end); the child keeps its own name.
     The node and its child define the same bipartition, so the child keeps its
     own support, and only if that is unknown (NaN, no label) does it take the
-    removed node's support: in ``((a,b))90`` the clade (a,b) gets 90 (Duet R4-01;
-    before, the 90 was lost and the GD above failed every positive support
-    cutoff). When both carry a value the child's own label is kept: it is the
-    one written on the clade.
+    removed node's support. For example, ``((a,b))90`` gives the clade (a,b) support 90.
     A root with a single child is replaced by that child (the root
     support is never used). A tree without such nodes is returned unchanged.
 
-    The shared readers (``read_tree``, ``read_phylo_tree``) call it: a node with
-    one child does not define a bipartition of its own, but read as an internal
-    node it had an unknown support (no label) and blocked the duplication above
-    it (Duet R3-18: ``((((a1,b1)90):0.2,(a2,b2)90)90,o1)`` gave 0 GDs), and
-    HaploFinder failed with an IndexError (R3-25).
+    Shared readers suppress unary nodes because they add no bipartition.
     """
     for node in list(tree.traverse("postorder")):
         if len(node.children) != 1 or node.up is None:
@@ -1163,10 +1149,7 @@ def support_passes(node, cutoff: float, scale: float) -> bool:
     1 is read as a fraction); ``scale`` comes from ``infer_support_scale`` of
     the tree that contains ``node``.
 
-    A cutoff of 0 (or below) means "no support filter" and accepts every node, also one whose
-    support is unknown (NaN >= 0 is false, so the default ``--subclade_support 0`` dropped a GD
-    whose child clade had no label or a name; watchdog 81, M1). A positive cutoff never accepts
-    an unknown support.
+    A nonpositive cutoff disables the support filter. A positive cutoff rejects unknown support.
     """
     threshold = normalize_support_threshold(cutoff)
     return threshold <= 0 or get_node_support_percent(node, scale) >= threshold

@@ -263,17 +263,11 @@ def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
 #: distance. A sister at (almost) the root, e.g. a sequence identical to the
 #: ancestor, made SRBR of an ordinary tip arbitrarily large (25,000 in a toy);
 #: a sister at exactly zero skipped the tip altogether. 0.1 changed none of 57
-#: removals in 303 real trees (folder 77); the mean itself as the floor would
-#: switch SRBR off for every sister shallower than average (10 of 57). (Duet R3-02)
+#: removals in 303 real trees; the mean itself as the floor would
+#: switch SRBR off for every sister shallower than average (10 of 57).
 SRBR_SISTER_FLOOR = 0.1
 
-#: SRBR counts only for a tip whose RRBR is at least this value (root-to-tip
-#: distance >= 1.25 x the tree mean). A sister close to the root made SRBR of a
-#: tip of average or below-average length >= 2.5, so the tip was removed for its
-#: sister's shortness (Duet R4-03). Pre-registered choice among 0 / 0.25 / 0.5 / 1
-#: (folder 85): 0 still removed an average tip (RRBR 0.12); 0.25 changed nothing
-#: on the folder-33 held-out sets (recall and clean removals identical) and none of
-#: 57 removals in 303 real trees; 1 lost most 2x grafts (clock recall 0.20 -> 0.002).
+#: Only tips at least 1.25 times the mean distance qualify for the sister rule.
 SRBR_MIN_RRBR = 0.25
 
 
@@ -281,7 +275,7 @@ def _sister_root_to_tip(tree: object, sisters: list) -> float:
     """Mean root-to-tip distance of the leaves of all sisters of a leaf.
 
     The sisters are all other children of the leaf's parent: at a polytomy every
-    other child, not one picked by an arbitrary resolution (Duet R3-04).
+    other child, not one picked by an arbitrary resolution.
     """
     if len(sisters) == 1:
         sister = sisters[0]
@@ -494,7 +488,7 @@ def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
     tree = read_tree(tree_path)
     if skip_if_unrooted(tree, tree_id, tree_path, "OrthoFilter_LB"):
         return
-    # Polytomies are kept: SRBR compares a leaf with all its sisters (Duet R3-04).
+    # Polytomies are kept: SRBR compares a leaf with all its sisters.
     tree.ladderize()
     tree.sort_descendants("support")
 

@@ -384,7 +384,7 @@ Shared species but no common cluster or split: ``distance`` = ``maximum_distance
 any cluster or split, for example one shared species, or fewer than four shared leaves for
 unrooted splits): ``normalized_distance`` is ``NA``, not 0. A tree that fails with an
 unexpected error gives ``NA`` rows and is listed in ``skipped_trees.tsv``. Mode 2 rows are
-sorted by distance (``NA`` last); mode 1 rows follow the gene-tree list.
+sorted by distance (``NA`` last); mode 1 enumerates pairs in sorted family ID order.
 
 **Interpretation.** ``species_rf`` asks whether the species groupings of a gene tree conflict
 with the species tree, whatever the duplications. ``mulrf`` also counts duplications: a gene
@@ -1214,13 +1214,10 @@ Fewer than *r* valid results make a direction untestable. Holm correction
 covers all planned directions across trios. Shared family selection and
 systematic copy loss can bias the underlying tests.
 
-**Origin models.** For each direction, select families independently of
-the GD and HyDe results. Require two to four genes from H and one to four
-from each of P1, P2 and the outgroup. The four-copy limit applies to this
-comparison only. Integrated analysis returns ``insufficient_data`` below
-20 resampling units. Standalone Hybrid_Event warns below 20 and can still
-fit the models. The default is 500 resamples (``--n_boot``). Both
-``--threads`` and ``--seed`` default to one.
+**Results.** All three directions are tested for each sampled trio. A direction with
+too few valid groups is ``hyde_untestable``. Otherwise a Holm-adjusted P value at
+most 0.05 gives ``repeated_signal`` and larger values give ``no_repeated_signal``.
+The program reports all alternatives. Both ``--threads`` and ``--seed`` default to one.
 
 Read ``hybrid_summary.txt`` and ``hybrid_results.tsv``. Use ``--visualize`` for group-level
 SVG and PDF figures. The default screen described below has a separate output format.
@@ -1242,8 +1239,7 @@ all four passes this step. HyDe still needs a usable species trio and outgroup.
 two shared species and a depth difference of at most one edge. Relaxing these
 filters does not recover a missing quartet. For example, with two copies
 of H in ``((P1,H1),(H2,P2));``, neither daughter contains H, P1 and P2
-together. Hybrid_Event can evaluate eligible quintets from the original
-families independently of this screen.
+together. This duplication cannot supply a complete quartet for that trio.
 
 **Input.** Gene-tree list, a matching list of alignments (``family_ID<TAB>alignment_path``),
 gene-to-species map, species tree. Gene trees must be rooted (e.g. by Phylo_Rooter): a tree whose
@@ -1306,16 +1302,18 @@ hybrid's genome from ``P1`` (the weight of the ((P1, Hybrid), P2) topology); the
 is 1 - ``Gamma``.
 
 **Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
-each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer
+each, 1,000 families, base condition, phyde 1.0.2), Hybrid_Tracer
 made a call (a row of ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid
 of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates
 without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs,
 introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true
 allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived
-gene sets, not evidence of hybrid origin on its own. That test used a per-run Bonferroni filter;
-re-filtering its raw output with the Benjamini-Hochberg filter of this version gave calls in
+gene sets, not evidence of hybrid origin on its own. That test used a per-matrix Bonferroni filter.
+Applying the run-wide Benjamini-Hochberg filter to the same raw tests gave calls in
 17/50 replicates without and 17/20 with an allopolyploid origin. ``hyde_out.txt`` keeps every
 raw P-value for another correction.
+
+The binomial intervals for these proportions use the Clopper–Pearson method.
 
 A second pre-registered test (2026-12-13; new simulations of the same 7 scenarios, 10 replicates
 each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with the defaults
@@ -1334,140 +1332,7 @@ scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
 
 In integrated runs, ``P_tail`` retains a valid HyDe P value or recomputes a
 rounded zero from a positive Z with the one-sided normal tail. The original
-``Pvalue`` is preserved. Check ``event/fit_diagnostics.tsv`` for model convergence.
-
-Hybrid_Event
-~~~~~~~~~~~~
-
-Asks where the duplicated genes of a candidate polyploid H come from, given two candidate parents
-P1, P2 and an outgroup species E, and calls a class of origin only when the data separate it from
-the other classes.
-
-**Hypotheses.** Eleven, in four classes: ``allopolyploid_P1xP2`` (allo: one copy from each parent
-lineage); ``one_parent_unsampled`` (ghost1/ghost2: one copy from P1 or P2, the other from an
-unsampled lineage; p1stem/p2stem: the other copy from the stem of P1 or P2); ``autopolyploid``
-(auto1/auto2: duplication on the H lineage after its split from P1 or P2);
-``no_hybrid_specific_event`` (dip1/dip2: H sister to P1 or P2, copies from one duplication shared
-with both parents; dip1_2w/dip2_2w: two nested shared duplications).
-
-**Family-weighted inference.** A family needs two H genes and one each
-from P1, P2 and E. Eligibility does not require a detected duplication.
-Prune the rooted gene tree to each eligible quintet. Within family *f*,
-count all eligible quintets and those with topology *t*. Divide the
-second count by the first so each family has total weight one.
-
-.. image:: figures/method-quintets.svg
-   :alt: Weight each topology by its frequency within its family. Sum weighted log probabilities over families and topologies.
-   :class: method-equation
-
-For each model *M*, the multispecies coalescent gives rooted topology
-probabilities at branch lengths θ in coalescent units. The optimizer
-clips log lengths to the interval [−7, 3] before exponentiation. Maximize the
-composite log likelihood with six Nelder–Mead starts. Before taking logarithms,
-floor topology probabilities at 10\ :sup:`−300`. Overlapping quintets
-within a family are dependent.
-
-**Support.** Resample families or ``--gene_blocks`` blocks 500 times by
-default. Keep the fitted lengths fixed. Each resample divides its vote
-equally among tied best scores. Relative and absolute tolerances are
-10\ :sup:`−12` and 10\ :sup:`−10`. At the cumulative support boundary,
-retain ties in both resampling support and fitted score.
-
-Only finite, converged starts contribute. The comparison stops if any model
-has no successful start. See ``hybrid_event_fits.tsv`` for the successful and
-failed starts, total iterations and tied resamples. The support set takes hypotheses in order of
-support (ties by composite likelihood) until their supports add up to at least 0.95; the call is its
-class if all members share one class, else ``undetermined``.
-
-**Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
-in P1 and P2 gives the same model as an unsampled parent attached at that point, so the classes
-``no_hybrid_specific_event`` and ``one_parent_unsampled`` cannot be separated in that case. Without
-subgenome labels, which H copy came from which parent is not identifiable; with
-``--subgenome_labels`` (e.g. from synteny) the oriented hypotheses ``[A=X]`` / ``[B=X]`` are fitted.
-X and Y are the two H copies of a hypothesis, as named in the ``description`` column: X is the copy
-sister to P1 in allo, ghost1 and p1stem and the copy sister to P2 in ghost2 and p2stem, so
-``ghost2[A=X]`` means that the copy labelled A came from P2.
-
-.. code-block:: bash
-
-   PhyloTracer Hybrid_Event \
-     --input_GF_list example_data/18_Hybrid_Event/gf.txt \
-     --input_imap example_data/18_Hybrid_Event/gene2sps.imap \
-     --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 12 58
-
-   * - Option
-     - Default
-     - Meaning
-   * - ``--input_GF_list FILE``
-     - required
-     - Gene-tree list.
-   * - ``--input_imap FILE``
-     - required
-     - Gene-to-species map.
-   * - ``--hybrid SP``
-     - required
-     - Candidate polyploid.
-   * - ``--parents SP1 SP2``
-     - required
-     - The two candidate parents.
-   * - ``--outgroup_species SP``
-     - required
-     - Outgroup species outside (H, P1, P2).
-   * - ``--root_species SP``
-     - none
-     - Root every tree on this species (genes must be monophyletic; may be the outgroup species).
-       Without it, trees must be rooted; unrooted trees are skipped.
-   * - ``--subgenome_labels FILE``
-     - none
-     - ``gene_id<TAB>label`` for H genes, exactly two label values; only pairs with different
-       labels are used. Only genes of ``--hybrid`` are used; other lines give a warning.
-   * - ``--gene_blocks FILE``
-     - none
-     - ``gene_id<TAB>block_id``; blocks are resampled instead of families. A family goes to the
-       block of its first H gene ID in sorted order (with ``--subgenome_labels``: the first labelled
-       H gene); a used family whose first H gene has no block is its own unit (one WARNING with the count; an error if this holds for
-       every used family).
-   * - ``--max_copies INT``
-     - 4
-     - Skip a family with more genes than this of H, either parent or the outgroup (quintets grow
-       as the product of copy numbers).
-   * - ``--n_boot INT``
-     - 500
-     - Bootstrap resamples (minimum 100).
-   * - ``--seed INT``
-     - 1
-     - Random seed.
-   * - ``--threads INT``
-     - 1
-     - Processes for the fits; results do not depend on it.
-
-Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_with_unmapped_genes``.
-
-**Outputs.** ``hybrid_event_call.txt`` (call, support set, best hypothesis, families used and
-skipped, bootstrap; a ``warning`` line below 20 resampling units, i.e. used families or ``--gene_blocks`` blocks, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
-in_support_set, composite_loglik, delta_loglik, fitted lengths, description; the fitted lengths are
-not branch-length estimates, see :doc:`limitations`),
-``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
-
-**Tested.** Pre-registered simulation test (15 histories × 20 replicates × 1,000 families; true and
-IQ-TREE trees; with and without subgenome labels; 1,200 analyses). Wrong calls were at most 1 of 20
-in 14 of the 15 histories in every mode. In one history (allopolyploid with heavy loss and biased
-fractionation, only 2-15 usable families per replicate) 2 of 20 calls were wrong in every mode; see
-:doc:`limitations`. Correct allopolyploid calls with IQ-TREE trees (unlabelled / labelled): 18-20 / 20
-of 20 at default ILS, 3 / 19 of 20 with all branches halved. Without labels the call is often
-``undetermined`` where the labelled run is right (two shared WGDs: 2 vs 20 of 20). Introgression from
-P2 into H (30 %, not modelled): 1 of 20 wrong without labels, 0 with labels. Peanut (*A. hypogaea*,
-parents *A. duranensis* and *A. ipaensis*, outgroup *Medicago* or *Glycine*): ``allopolyploid_P1xP2``,
-support 1.000; labelled ``[A=X]`` (A subgenome from *A. duranensis*). An independent implementation
-of the likelihood gave the same call in 587 of 600 analyses (0.978; the pre-registered bar was 0.98,
-not met); the differences are replicates with support near 0.95 and 19 of 6,600 fits (0.3 %) in which
-one of the two optimizers stopped in a worse local optimum (up to 8 log-likelihood units, in both
-directions). Runtime: 200 families, 987 s on 1 thread, 330 s on 8 threads, 0.3 GB.
-
+``Pvalue`` is preserved.
 
 HaploFinder
 ~~~~~~~~~~~
@@ -1489,7 +1354,7 @@ same-suffix chromosome for at least 60 % of donor chromosomes, and no other suff
 1.15 times the same-suffix anchor density, the margin a density-based mapping needs over its
 runner-up; otherwise every pair is ``ambiguous`` and a warning is logged; disjoint suffixes such as
 1S vs 1A/1B are treated like names without suffixes),
-numeric ``N -> kN`` chromosome numbering (whole-genome offsets, used when the speciation anchors
+numeric ``N_B = N_A + k * n_A`` chromosome numbering (whole-genome offsets, used when the speciation anchors
 support one offset by the same 1.15 margin and 60 % donor coverage; numeric names whose subgenomes
 are not ``N -> N + k*n``, e.g. interleaved, go to the matching below), and otherwise normalized anchor
 coverage with a one-to-one matching: matched pairs are ``primary``; a species-B chromosome left
@@ -1765,9 +1630,11 @@ divergence / incomplete-lineage-sorting levels, IQ-TREE trees) HaploFinder plus 
 was 1.2-3.1 points less accurate than position when chromosome labels are correct; it was more
 accurate only when homoeologous exchanges moved more than about 2-5 % of genes between subgenomes.
 Without chromosome labels it was not more accurate than taking the progenitor with the higher
-sequence identity (3-5 points lower over all genes, mainly because it calls fewer genes). 44 % of
-peanut genes got no call (22 % in no gene tree, 14 % without a speciation node with a single parent
-in the sister clade, 5 % in trees lacking a parent); genes in exchanged regions were called less
+sequence identity (3-5 points lower over all genes, mainly because it calls fewer genes).
+Of 74,294 peanut genes, 32,511 (43.76 %) were unassigned. These genes were absent from the trees
+(16,505), reached the root without assignment (10,452), lacked a reference in the family (3,911),
+belonged to skipped trees (987) or had both references in the sister clade (656).
+Genes in exchanged regions were called less
 often (31 % vs 62 %). Pooling the labels over synteny blocks raised agreement with chromosome labels
 (0.907 to 0.979) but overwrote homoeologous exchanges, so it is not offered. Use HaploFinder labels to
 flag candidate exchanged genes for checking with SNP or read evidence, not to overwrite chromosome
@@ -1800,7 +1667,7 @@ splits use synteny tools (for example WGDI) or published assignments.
   validation. No real data set with independently known conversions was tested.
 - Chromosome pairs without a confident projection (for example translocation partners) are not
   scanned; a species-B chromosome made of two species-A chromosomes in similar proportions
-  (fusion) is not scanned against either when names have no ``N -> kN`` or suffix structure; a
+  (fusion) is not scanned against either when names have no ``N_B = N_A + k * n_A`` or suffix structure; a
   second species-A-like chromosome (fission) is labelled homeologous to its donor.
 - Microsynteny: links come only from gene trees with a qualifying GD node, so regions whose genes
   are in few gene trees have few links; above about 200 genes on a track, gene boxes merge and

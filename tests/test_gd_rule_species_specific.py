@@ -1,11 +1,4 @@
-"""GD_Detector and GD_Loss_Tracker report the same duplications (5_revision/56).
-
-A duplication mapped to a species-tree leaf is a species-specific duplication, not a GD:
-GD types and loss paths are defined on the descendant lineages of an internal species-tree
-node. With --dup_species_num 1 find_dup_node returns such nodes; GD_Detector skipped them
-but GD_Loss_Tracker reported them, so the two modules gave different GD sets from the same
-inputs and thresholds. Both now use drop_species_specific_duplications.
-"""
+"""Identifying duplications confined to one species."""
 import os
 import subprocess
 import sys

@@ -1,6 +1,4 @@
-"""Duet round 3, R3-14: Hybrid_Tracer skips unrooted gene trees (root with more than two children)
-and records them as ``unrooted_gene_tree``, like OrthoFilter_LB / OrthoFilter_Mono / GD_Detector.
-Before, an unrooted tree was read with its root wherever the file put it."""
+"""Exclusion of unrooted families from HyDe inputs."""
 
 import csv
 import os

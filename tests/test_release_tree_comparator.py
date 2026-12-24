@@ -1,7 +1,4 @@
 """Tree_Comparator command line: name, output files, columns, NA rule, threads.
-
-The command was called ``SpeciesCluster_Distance`` (and ``MulRF_Distance`` before that); both old
-names are removed. ``--metric species_rf`` (default) gives the numbers of SpeciesCluster_Distance.
 """
 
 import os
@@ -50,13 +47,12 @@ def test_output_file_and_columns(tmp_path, mode):
     assert rows and all(r["metric"] == "species_rf" and r["rooted"] == "true" for r in rows)
 
 
-@pytest.mark.parametrize("old_name", ["MulRF_Distance", "SpeciesCluster_Distance"])
-def test_removed_command_names_are_rejected(tmp_path, old_name):
+@pytest.mark.parametrize("unknown_name", ["Tree_Compare", "UnknownDistance"])
+def test_unknown_command_names_are_rejected(tmp_path, unknown_name):
     _inputs(tmp_path)
-    p = cli(tmp_path, old_name, "--mode", "1", "--input_GF_list", "gf.txt", "--input_imap", "imap")
+    p = cli(tmp_path, unknown_name, "--mode", "1", "--input_GF_list", "gf.txt", "--input_imap", "imap")
     assert p.returncode == 2 and "invalid choice" in p.stderr
-    # (an editable install of an older checkout may still provide the module, so check the files)
-    assert not os.path.exists(os.path.join(REPO, "phylotracer", f"{old_name}.py"))
+    assert not os.path.exists(os.path.join(REPO, "phylotracer", f"{unknown_name}.py"))
 
 
 def test_output_option_is_gone(tmp_path):
@@ -86,11 +82,11 @@ def test_default_output_directory(tmp_path):
     assert (tmp_path / "tree_comparator" / "tree_comparator_mode1.tsv").exists()
 
 
-def test_help_lists_the_command_and_not_the_old_names(tmp_path):
+def test_help_lists_the_command_and_not_the_unknown_names(tmp_path):
     p = cli(tmp_path, "Tree_Comparator", "--help")
     assert p.returncode == 0 and "not the MulRF" in p.stdout and "--metric" in p.stdout
     usage = cli(tmp_path).stdout.split("Usage:")[1]
-    assert "Tree_Comparator" in usage and "MulRF_Distance" not in usage and "SpeciesCluster_Distance" not in usage
+    assert "Tree_Comparator" in usage and "UnknownDistance" not in usage
 
 
 # ----------------------------------------------------------------- NA rule (user decision 2026-12-12)

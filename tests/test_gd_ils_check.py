@@ -1,8 +1,4 @@
-"""--ils_check of GD_Detector (gd_ils_check; 5_revision/39_gd_type_and_loss_ils).
-
-Expected labels are derived by hand from the rule in the module docstring, not from the code.
-Species tree ((A1,A2),(B1,B2)): lineage A = (A1,A2), lineage B = (B1,B2).
-"""
+"""Topological conflicts at gene duplication nodes."""
 
 import os
 import subprocess

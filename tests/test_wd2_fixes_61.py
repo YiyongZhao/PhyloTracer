@@ -1,15 +1,4 @@
-"""Fixes of watchdog round 2 (5_revision/61_watchdog_r2_fixes) and tests for its surviving mutants.
-
-* WD2-01: PhyloTree_CollapseExpand keeps the two children of a bifurcating root, so a rooted tree
-  stays rooted and OrthoFilter_LB does not skip it; a multifurcating root is collapsed as before.
-* WD2-03: GD_Visualizer reads a table saved with a UTF-8 byte-order mark.
-* WD2-04 / WD2-05: Hybrid_Visualizer and GD_Loss_Visualizer warn about rows they cannot draw;
-  a HyDe table without a single numeric Gamma / Pvalue is an input error.
-  (The figure-level cases are in test_wd2_figures_and_more_inputs.py.)
-* G4 (60_watchdog_r2/mutation): M1 GD_Loss_Visualizer fallback paths, M2 Tree_Visualizer midpoint
-  rooting of an unrooted gene tree, M3 Hybrid_Visualizer tables without the Outgroup column,
-  M4 BranchLength_NumericConverter negative decimal places.
-"""
+"""Input consistency and event counting."""
 
 import logging
 import os

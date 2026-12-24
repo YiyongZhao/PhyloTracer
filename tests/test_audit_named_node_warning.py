@@ -1,11 +1,4 @@
-"""Warning for internal nodes with non-numeric names (audit round 2; revised for Duet R3-06).
-
-Such nodes used to keep ete3's default support 1.0 and the warning said they
-counted as fully supported, but on a 0-100 scale 1.0 is 1 %, so they failed
-every cutoff. In a tree that has support values their support is now unknown
-(NaN, never passes a cutoff), like an internal node without a label, and the
-warning says so. See also tests/test_duet_r3_fixes.py.
-"""
+"""Warnings for named internal nodes."""
 
 import logging
 import math

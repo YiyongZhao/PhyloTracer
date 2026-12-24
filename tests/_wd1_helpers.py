@@ -1,4 +1,4 @@
-"""Helpers of the watchdog round-1 checks (5_revision/57_watchdog_r1).
+"""Shared helpers for command-line checks.
 
 G2 (determinism): build a small work directory from an example (first N families),
 optionally perturbed (family-list order, imap line order, Newick child order of the

@@ -1,5 +1,4 @@
-"""Phylo_Rooter speed-up (2026-12-12, 5_revision/30): the light tree copy equals ete3's copy.
-"""
+"""Agreement of optimized and reference root calculations."""
 
 import random
 

@@ -440,7 +440,7 @@ class TestSequenceSplitting:
     (("--hyb_sps", "PY", "--parental_sps", "PA PB"), "--hyb_sps PY"),
 ])
 def test_unknown_parental_or_hybrid_species_is_input_error(tmp_path, extra, named):
-    """Before: KeyError (exit 1, traceback). From 5_revision/40, test_unknown_parental_species_is_input_error."""
+    """Unknown parental or hybrid species is input error."""
     from _release_helpers import cli, no_traceback
 
     (tmp_path / "t.nwk").write_text("(((POL_g1,PA_g1),(POL_g2,PB_g1)),OUT_g1);\n")

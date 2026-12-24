@@ -37,7 +37,7 @@ def test_docs_requirements_are_the_declared_dependencies():
     declared = set(re.findall(r'"([^"]+)"', declared))
     listed = {line.strip() for line in _text("docs", "requirements.txt").splitlines()
               if line.strip() and not line.startswith("#")}
-    assert listed == declared | {"sphinx", "sphinx_rtd_theme", "pyqt5"}
+    assert listed == declared | {"sphinx", "sphinx_rtd_theme", "pyqt5>=5.15,!=5.15.12,<6"}
     for stale in ("time", "pypdf4", "HyDe"):
         assert stale not in listed
 
@@ -136,8 +136,7 @@ def test_axbb_and_aabx_swap_with_the_species_tree_order_but_the_single_copy_line
 
 
 def test_hybrid_tracer_documents_the_simulation_result(tmp_path):
-    """README and docs state the pre-registered simulation result (5_revision/01_hyde_module_sim_test);
-    --help states the caveat and points to the README (no numbers that can go stale)."""
+    """Hybrid tracer documents the simulation result."""
     help_text = " ".join(cli(tmp_path, "Hybrid_Tracer", "--help").stdout.split())
     readme = " ".join(open(os.path.join(REPO, "README.md")).read().split())
     analyze = " ".join(open(os.path.join(REPO, "docs", "analyze.rst")).read().split())

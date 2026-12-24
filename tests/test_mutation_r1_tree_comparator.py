@@ -1,7 +1,4 @@
-"""Mutation round 1 (5_revision/59_mutation_tests): hand cases for surviving mutants of watchdog round 1 in
-Tree_Comparator (WD1-M7: species_level_rf shared-species mask, compute_species_cluster_distance with two
-shared species). Inputs are binary rooted trees. Expected values are derived by hand (comments).
-"""
+"""Distance normalization and shared taxa."""
 
 import pytest
 from ete3 import Tree

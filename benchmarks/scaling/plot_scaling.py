@@ -4,7 +4,7 @@
 Usage: python benchmarks/scaling/plot_scaling.py results.tsv OUT_PREFIX
 writes OUT_PREFIX_time.png and OUT_PREFIX_memory.png: one panel per command, x = tips per
 tree, one line per number of trees (solid: 1 thread, dashed: 8 threads). Runs that failed
-or hit the time limit are drawn as open circles at their limit and listed in the README.
+or hit the time limit are drawn as open circles at their limit and listed in results.tsv.
 """
 
 import csv

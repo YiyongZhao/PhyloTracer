@@ -16,8 +16,7 @@ tree but not in the other (the size of the symmetric difference of the two
 cluster sets); the maximum is the number of clusters in both trees.
 
 This is a rooted, cluster-based Robinson-Foulds type distance on species sets.
-It is not the MulRF distance. The command was called ``SpeciesCluster_Distance``
-(and before that ``MulRF_Distance``); the numbers are the same.
+MulRF metrics instead compare leaf copies or their induced splits.
 
 mulrf
 -----
@@ -357,7 +356,7 @@ def compute_species_cluster_distance_between_gene_trees(
 # This is RF for two single-copy trees, MulRF (Chaudhary et al. 2013) for a
 # multi-copy tree against a single-copy tree, and the edge-side multiset
 # distance d_side, a lower bound of the (NP-hard) MUL-tree RF, for two
-# multi-copy trees. Design and checks: 5_revision/19_mulrf_design/DESIGN.md.
+# multi-copy trees.
 
 PAIR_SINGLE = "single/single"
 DEFINITIONS = {  # (pair type, rooted) -> distance_definition

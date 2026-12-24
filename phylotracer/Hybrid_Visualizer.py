@@ -129,7 +129,7 @@ def warn_rows_not_in_tree(rows, sptree, filename):
 
 
 def check_rows_to_draw(rows, sptree, filename, mode):
-    """Duet R3-27: say when nothing can be drawn; refuse hybrids that are not in the species tree.
+    """say when nothing can be drawn; refuse hybrids that are not in the species tree.
 
     A table without a usable data row (header only, or no row with 0 < Gamma < 1 and a P value)
     ended with exit 0 and no message. In leaf mode a hybrid that is not a leaf of the species tree
@@ -480,9 +480,7 @@ def pool_node_records(summary_dic, hyb_dic, node_species, leafs):
 
     Raw HyDe records of every hybrid in ``node_species`` are pooled per parent
     pair: the count is the number of records and gamma their mean. Cells with
-    no record stay NaN (earlier versions averaged per-hybrid tables and filled
-    untested cells with 0, so a tested hybrid's gamma was diluted by untested
-    ones and empty cells were drawn as 0).
+    no record stay NaN. Untested cells do not contribute to the mean.
     """
     order = {leaf: i for i, leaf in enumerate(leafs)}
     cells = defaultdict(list)

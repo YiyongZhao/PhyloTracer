@@ -1,11 +1,10 @@
-"""Integrated workflow contracts. Fixtures exercise wiring, not origin accuracy."""
+"""Grouped HyDe, input validation and reproducible lineage diagnostics."""
 import csv
 import math
 
 import pytest
 from ete3 import PhyloTree
 
-from phylotracer import Hybrid_Event as event
 from phylotracer import Hybrid_Tracer as tracer
 from phylotracer import Phylo_Tracer as cli
 from phylotracer import hybrid_workflow as wf
@@ -123,7 +122,7 @@ def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
     assert not (tmp_path/"two"/"figures").exists()
     assert run(tmp_path, "one") == 2
     summary = read(path/"hybrid_results.tsv")
-    assert [r["Hybrid"] for r in summary if r["interpretation"] == "signal_only"] == ["B"]
+    assert [r["Hybrid"] for r in summary if r["interpretation"] == "repeated_signal"] == ["B"]
     raw = read(path/"hyde/hyde_group_results.tsv")
     assert len(raw) == 15
     phy, imap = tmp_path/"direct.phy", tmp_path/"direct.imap"
@@ -135,15 +134,16 @@ def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
         for field in ("Gamma", "Pvalue", "Zscore"):
             assert float(r[field]) == pytest.approx(direct[field], nan_ok=True)
     assert run(tmp_path, "single", "--split_groups", "1", "--deepvar", "0") == 0
+    assert "One group only" in (tmp_path/"single/hybrid_summary.txt").read_text()
     assert all(r["status"] == "no_sites" for r in read(tmp_path/"single/hyde/hyde_group_results.tsv"))
 
 
-def test_no_borrowing_and_event_denominator(tmp_path):
+def test_incomplete_daughters_cannot_borrow_genes(tmp_path):
     fixture_files(tmp_path, 5, complementary=True)
     assert run(tmp_path, "out", "--visualize") == 0
     rows = read(tmp_path/"out/hybrid_results.tsv")
     assert all(r["interpretation"] == "hyde_untestable" for r in rows)
-    assert [r["event_families"] for r in rows] == ["0", "5", "0"]
+    assert "No testable directions" in (tmp_path/"out/hybrid_summary.txt").read_text()
     assert not (tmp_path/"out/figures").exists()
     assert set(r["status"] for r in read(tmp_path/"out/details/gd_assignments.tsv")) == {"incomplete_daughters"}
 
@@ -154,16 +154,9 @@ def test_missing_family_rejected(tmp_path):
     assert run(tmp_path, "out") == 2
 
 
-def test_event_minimum_and_adapter(monkeypatch):
-    def analyse(families, **kw):
-        return dict(blocks=kw["blocks"], n=len(families))
-    monkeypatch.setattr(event, "analyse", analyse)
-    fams = {str(i): ["test"] for i in range(20)}
-    units = {f:f for f in fams}
-    opts = dict(n_boot=500, seed=1, threads=1)
-    assert event.focal_origin(fams, units, **opts)["n"] == 20
-    units["1"] = "0"
-    assert event.focal_origin(fams, units, **opts)["call"] == "insufficient_data"
+def test_signal_status_and_boundary():
+    assert [wf.interpret({"p_adjusted": p}) for p in (None, .05, .05001)] == [
+        "hyde_untestable", "repeated_signal", "no_repeated_signal"]
 
 
 def test_linked_cli_and_lineage_metadata(tmp_path, monkeypatch):
@@ -175,7 +168,8 @@ def test_linked_cli_and_lineage_metadata(tmp_path, monkeypatch):
     groups = read(tmp_path/"linked/details/family_groups.tsv")
     assert groups[0]["group"] == groups[1]["group"]
     assert "--lineage_map" in (tmp_path/"linked/run_info.json").read_text()
-    assert read(tmp_path/"linked/hybrid_results.tsv")[1]["event_units"] == "4"
+    assert len({g["unit"] for g in groups}) == 4
+    assert "--gene_blocks" in (tmp_path/"linked/run_info.json").read_text()
 
 
 def test_outgroup_ties_preserve_callable_copy(tmp_path):
@@ -206,3 +200,72 @@ def test_tail_and_target_audit(tmp_path):
     counts = json.loads((tmp_path/"few/gd_filters.json").read_text())["counts"]
     assert counts["candidates"] == counts["shared_species"] == 5
     assert counts["accepted"] == 0
+
+
+@pytest.mark.parametrize("failure,index,threads", [
+    ("missing", 0, 1), ("missing", 2, 2), ("missing", 4, 1), ("duplicate", 4, 2),
+])
+def test_failed_focal_run_leaves_no_analysis_and_can_retry(tmp_path, failure, index, threads):
+    fixture_files(tmp_path, 5)
+    out = tmp_path/"out"
+    if threads == 2:
+        out.mkdir()
+    if failure == "duplicate":
+        for name in ("trees", "seqs"):
+            path = tmp_path/name
+            path.write_text(path.read_text().replace(f"f{index}.", "f0."))
+    else:
+        path = tmp_path/f"f{index}.fa"
+        path.write_text("\n".join(path.read_text().splitlines()[2:])+"\n")
+    assert run(tmp_path, "out", "--threads", str(threads)) == 2
+    assert not out.exists() or not list(out.iterdir())
+    fixture_files(tmp_path, 5)
+    assert run(tmp_path, "out") == 0
+    assert (out/"hybrid_results.tsv").is_file()
+
+
+def test_focal_directory_preserves_existing_files(tmp_path):
+    fixture_files(tmp_path, 2)
+    (tmp_path/"out").mkdir()
+    keep = tmp_path/"out"/"existing.tsv"
+    keep.write_text("private\n")
+    assert run(tmp_path, "out") == 2
+    assert list(keep.parent.iterdir()) == [keep]
+    assert keep.read_text() == "private\n"
+
+
+def test_all_supported_roles_are_retained(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = [dict(P1=p, Hybrid=h, P2=q, H_lineage=h, gamma_median=.4, p_adjusted=.02,
+                 interpretation="repeated_signal") for p, h, q in wf.directions(("A", "B", "C"))]
+    wf.report(rows, "S1", "O", 1, 5, {})
+    summary = (tmp_path/"hybrid_summary.txt").read_text()
+    assert "Ambiguous signals across focal lineages A, B, C" in summary
+    assert "Supported directions 3 of 3" in summary
+
+
+def test_node_screen_partitions_event_counts_by_target():
+    from collections import Counter
+
+    types = {"X": {"AABB": 10}, "Y": {"AXBB": 9}, "Z": {"AABB": 9, "AXBB": 1}}
+    events = {k: list(range(sum(v.values()))) for k, v in types.items()}
+    counts = Counter()
+    assert tracer.get_process_gd_clade(types, events, counts) == [("Z", events["Z"])]
+    assert counts == {"excluded_node_asymmetry": 10, "excluded_node_count": 9, "retained": 10}
+    assert sum(counts.values()) == sum(map(len, events.values()))
+    counts.clear()
+    tracer.get_process_gd_clade(types, events, counts, "Z")
+    assert counts == {"retained": 10}
+
+
+def test_runtime_error_keeps_record_only(tmp_path, monkeypatch):
+    import json
+    from phylotracer.input_checks import PhyloTracerError
+
+    def fail(*args, **kwargs):
+        raise PhyloTracerError("test failure")
+    fixture_files(tmp_path, 2)
+    monkeypatch.setattr(wf, "hyde_groups", fail)
+    assert run(tmp_path, "out") == 1
+    assert json.loads((tmp_path/"out/run_info.json").read_text())["status"] == "failed"
+    assert {p.name for p in (tmp_path/"out").iterdir()} <= {"run_info.json", "skipped_trees.tsv"}

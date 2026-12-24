@@ -15,4 +15,4 @@ pillow
 phyde>=1.0.2
 scipy
 six
-pyqt5
+pyqt5>=5.15,!=5.15.12,<6

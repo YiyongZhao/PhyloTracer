@@ -7,7 +7,7 @@ stated otherwise; details are in the module sections of :doc:`analyze`.
 Rooting (Phylo_Rooter)
 ----------------------
 
-- Simulated families with whole-genome duplications (three simulators, IQ-TREE trees): 0.894
+- Simulated families with and without whole-genome duplications (IQ-TREE trees): 0.894
   correctly rooted (outgroup rules alone: 0.803). Families without outgroup genes and with a visible
   WGD: 0.769-0.920 (outgroup rules: 0.363-0.450).
 - A clean branch to the outgroup at the species-tree root is always used. Where the true root is
@@ -58,7 +58,7 @@ Gene duplications (GD_Detector)
   is placed at the last common ancestor of the hybrid and its parents and typed like a WGD in that
   ancestor followed by loss on one side (for example AABX); GD_Loss_Tracker then infers losses that
   never happened. A duplication there in a clade with a candidate polyploid is not evidence of a WGD
-  in the parents' ancestor; test the origin with Hybrid_Event.
+  in the parents' ancestor. Evaluate alternative histories with independent evidence.
 - Not detectable: duplications followed by complementary loss (no species keeps both copies), and
   duplications shared by fewer than ``--dup_species_num`` species.
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
@@ -99,9 +99,9 @@ Filters
 - OrthoFilter_LB removes gross contaminants only (about 4x the mean root-to-tip distance: 87-100 %
   found); contaminants at 2x (12-26 %) and 10-fold stretched terminal branches (11-45 %) are mostly
   kept. It can remove true long branches of a lone fast-evolving lineage.
-- RRBR <= n - 1 for a tree with n leaves; with the default ``--rrbr_cutoff`` 5, trees with 6 or
-  fewer leaves are filtered by SRBR only (with ``--lb_mode and``, not at all). Other cutoffs were
-  not validated.
+- For nonnegative distances and a positive mean, RRBR is at most n minus one.
+  Fewer than six leaves cannot reach the default cutoff of 5. Six leaves reach
+  equality only if all other root-to-tip distances are zero.
 - SRBR counts only for tips at least 1.25 x the tree's mean root-to-tip distance (RRBR >= 0.25):
   a tip below that is never removed by SRBR. A tip above it can still be removed only because its
   sister is short (for example a sister close to the root), even when other tips of the same tree
@@ -160,20 +160,8 @@ Hybridization (Hybrid_Tracer)
   --deepvar 100`` raised calls with an allopolyploid origin from 15/20 to
   19/20 and without one from 17/50 to 20/50.
 
-- Counting which candidate parent is sister to each duplicated copy, as an un-anchored species-level
-  count (not tied to a duplication node), was tested as a test of hybrid origin and is not
-  provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
-  sorting and after introgression. Hybrid_Event models incomplete lineage sorting but has no explicit introgression model.
-- The same count anchored on duplication nodes (sister of each copy at a duplication of the
-  candidate lineage, binomial test of 'one copy beside X, the other beside Y' against 'X and Y on
-  one side') is not provided either. Introgression into one copy of a retained duplicate gives
-  exactly the topology of an allopolyploid origin: after an autopolyploidy of the target lineage,
-  30 % introgression from C replaced one paralog by a C copy, so one copy sat beside A and the other
-  beside C, and the test called A x C in 13-17 of 20 simulated replicates (two independent
-  simulators; also on the true gene trees). No topology-only method based on gene trees separates
-  these histories; read any allopolyploid signal from gene-tree topologies, including Hybrid_Tracer
-  calls, with introgression as the alternative. Hybrid_Event returned ``undetermined`` in these
-  cases (one replicate per case, descriptive).
+- Sister relationships between duplicated copies and sampled relatives can also arise
+  through incomplete lineage sorting, introgression or differential loss.
 - A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
   allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
   20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
@@ -182,43 +170,6 @@ Hybridization (Hybrid_Tracer)
   introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
 - With ``--split_groups`` > 1: nested duplications at the same node share gene columns; the same genes can then enter several
   batches (and the test of each), so the batches are not independent samples of sites.
-
-Origin of a candidate polyploid (Hybrid_Event)
-----------------------------------------------
-
-Hybrid_Event calls the class of origin of a candidate polyploid from the rooted quintets of the gene
-families that pass the copy-number rule. Known limits:
-
-- **Few usable families.** Support is a bootstrap over families (or blocks). With few families the
-  bootstrap is overconfident: in the pre-registered test, an allopolyploid with heavy gene loss and
-  biased fractionation left 2-15 usable families per replicate (of 1,000), and 2 of 20 calls were
-  wrong (``no_hybrid_specific_event`` or ``one_parent_unsampled``) in every mode, above the
-  pre-registered limit of 1 of 20. The package does not refuse to call with few families; below 20
-  resampling units (used families, or blocks with ``--gene_blocks``) it writes a WARNING and a
-  ``warning`` line in ``hybrid_event_call.txt``. Treat a call from fewer than about 20 resampling
-  units (``resampling_units`` in ``hybrid_event_call.txt``) as unreliable: with 1-2 blocks the
-  support is near 1 whatever the number of families.
-- **Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
-  in P1 and P2 equals an unsampled parent attached at that point; without subgenome labels, which H
-  copy came from which parent cannot be told. Unlabelled runs are therefore often ``undetermined``
-  where labelled runs are right.
-- **High ILS.** With all branches halved, correct unlabelled allopolyploid calls fell to 2-3 of 20
-  (labelled 19-20 of 20); the call becomes ``undetermined``, not wrong.
-- **Not modelled.** Introgression, gene conversion and homoeologous exchange are not in the model
-  (30 % introgression P2 -> H: 1 of 20 wrong without labels). Rate variation and gene-tree error
-  (IQ-TREE trees) did not raise the error rate in the test.
-- **Local optima.** In 0.3 % of fits the optimizer (Nelder-Mead, 6 starts) stopped in a worse optimum
-  (up to 8 log-likelihood units); calls with support near 0.95 can change between runs of different
-  implementations. An independent implementation of the likelihood gave the same call in 587 of 600
-  analyses (0.978; the pre-registered bar of 0.98 was not met).
-- **Fitted values are not branch-length estimates.** The fitted parameter values in
-  ``hybrid_event_hypotheses.tsv`` are not branch-length estimates: every hypothesis contains one
-  duplication shared by the two copies, some histories (for example an allopolyploid without an older
-  shared duplication) lie outside every hypothesis's parameter family, and fitted lengths can sit at
-  their bounds. Read the ranking and the call, not the lengths.
-- **Copy number.** Families with more than ``--max_copies`` (default 4) genes of H, a parent or the
-  outgroup are skipped, because the number of quintets is the product of the copy numbers. In peanut
-  3,232 of the 7,440 families with at least one quintet (43 %) were skipped.
 
 HaploFinder
 -----------

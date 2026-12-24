@@ -16,7 +16,6 @@ import numpy as np
 from Bio import SeqIO
 
 from phylotracer import cross_run, gd_diagnostics
-from phylotracer import Hybrid_Event as event
 from phylotracer import Hybrid_Tracer as tracer
 from phylotracer import read_phylo_tree
 from phylotracer.input_checks import InputError, read_two_column_map, record_skipped_tree
@@ -95,7 +94,6 @@ class Design:
     out: str
     rename: dict
     vouchers: dict
-    gene2sp: dict
     settings: dict
     labels: dict
 
@@ -107,17 +105,11 @@ def extract_family(job, design):
     genes = tree.get_leaf_names()
     seqs = read_alignment(aln, family, genes)
     if len(tree.children) != 2:
-        return genes, [], [], {}, counts, {}, [], "unrooted_gene_tree"
+        return genes, [], [], counts, {}, [], "unrooted_gene_tree"
     if any(len(n.children) > 2 for n in tree.traverse()):
-        return genes, [], [], {}, counts, {}, [], "polytomy_in_gene_tree"
+        return genes, [], [], counts, {}, [], "polytomy_in_gene_tree"
     if any(len(n.children) == 1 for n in tree.traverse()):
-        return genes, [], [], {}, counts, {}, [], "unary_node_in_gene_tree"
-    # The copy-number selection must not see the GD calls or the HyDe tests.
-    quintets = {}
-    for trio in design.trios:
-        for p1, h, p2 in directions(trio):
-            quintets[p1, h, p2] = event.family_quintets(
-                tree, design.gene2sp, h, p1, p2, design.out, max_copies=4)
+        return genes, [], [], counts, {}, [], "unary_node_in_gene_tree"
     audit, fragments, identities, splits = [], [], {}, []
     for i, trio, ids, reason in tracer.focal_quartets(
             tree, design.tree, design.target, design.trios, design.out,
@@ -132,7 +124,7 @@ def extract_family(job, design):
             else:
                 reason = "no_complete_sites"
         audit.append((family, i, *list(ids or ("",)*4), length, reason))
-    return genes, fragments, audit, quintets, counts, identities, splits, None
+    return genes, fragments, audit, counts, identities, splits, None
 
 
 def _init_worker(design):
@@ -315,36 +307,28 @@ def _names_of_hybrids(rows):
 
 def interpret(row):
     p = row["p_adjusted"]
-    allo = row["origin"] == "allopolyploid_P1xP2"
     if p is None:
-        return "origin_only_hyde_untestable" if allo else "hyde_untestable"
-    if p > .05:
-        return "origin_only" if allo else "no_repeated_signal"
-    return {"allopolyploid_P1xP2": "concordant_candidate",
-            "one_parent_unsampled": "signal_unresolved_parent",
-            "no_hybrid_specific_event": "signal_shared_duplication_model",
-            "autopolyploid": "signal_origin_conflict"}.get(row["origin"], "signal_only")
+        return "hyde_untestable"
+    return "repeated_signal" if p <= .05 else "no_repeated_signal"
 
 
 def run_integrated(args, tree, renamed_tree, target, requested, trees, alignments, rename, vouchers):
     trios, labels, out = focal_design(tree, target, requested, args.lineage_map, vouchers)
     threads = args.threads or 1
     seed = args.seed if args.seed is not None else 1
-    n_boot = args.n_boot or 500
     k = args.split_groups
     log.info("Integrated analysis of %s with %d trios, outgroup %s and %d groups. "
-             "Up to %d group tests and %d model fits across %d families.",
-             target, len(trios), out, k, 3*k*len(trios), 3*len(event.hypothesis_list(False))*len(trios), len(trees))
-    inverse = {v: s for s, v in vouchers.items()}
-    gene2sp = {g: inverse[v.split("_")[0]] for g, v in rename.items()}
+             "Up to %d group tests across %d families.",
+             target, len(trios), out, k, 3*k*len(trios), len(trees))
     settings = dict(gd_support=args.gd_support, clade_support=args.subclade_support,
                     dup_species_num=args.dup_species_num, dup_species_percent=args.dup_species_proportion,
                     max_topology_distance=args.deepvar)
-    design = Design(renamed_tree, target, trios, out, rename, vouchers, gene2sp, settings, labels)
-    blocks = event._read_blocks(args.gene_blocks) if args.gene_blocks else {}
+    design = Design(renamed_tree, target, trios, out, rename, vouchers, settings, labels)
+    blocks = read_two_column_map(
+        args.gene_blocks, "--gene_blocks", "gene_id<TAB>block_id", "gene", "block"
+    ) if args.gene_blocks else {}
     jobs = [(f, trees[f], alignments[f]) for f in sorted(trees)]
-    genes, parts, audit, available = {}, {}, [], defaultdict(dict)
-    status = []
+    genes, parts, audit = {}, {}, []
     event_ids = {}
     counts = Counter()
     Path("details").mkdir(exist_ok=True)
@@ -352,7 +336,7 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(gd_diagnostics.FIELDS.split())
         for (f, path, _), result in zip(jobs, extract_all(jobs, design, threads)):
-            leaves, fragments, records, quintets, tally, identities, splits, skipped = result
+            leaves, fragments, records, tally, identities, splits, skipped = result
             event_ids[f] = identities
             counts.update(tally)
             if skipped:
@@ -362,10 +346,6 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
             parts[f] = fragments
             audit.extend(records)
             writer.writerows(gd_diagnostics.diagnostic_rows(splits, records))
-            for direction, (q, reason) in quintets.items():
-                status.append((*direction, f, len(q), reason or "used"))
-                if q:
-                    available[direction][f] = q
     units = family_units(genes, blocks)
     tracer.write_filter_counts(counts, target)
     weights = {f: sum(len(r[0]) for _, r in fragments) for f, fragments in parts.items()}
@@ -377,27 +357,16 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
     table("details/family_groups.tsv", "family unit group quartet_sites",
           ((f, units[f], assignment[f], weights[f]) for f in genes))
     table("details/gd_assignments.tsv", "family gd gene1 gene2 gene3 outgroup_gene sites status", audit)
-    table("event/family_support.tsv", "P1 Hybrid P2 family quintets status", status)
     rows, tests = hyde_groups(trios, parts, assignment, k, threads)
     table("details/member_sensitivity.tsv",
           "omitted omitted_lineage H_lineage remaining_members testable_members signal_members signal_trios",
           member_sensitivity(rows, labels))
-    models, diagnostics = [], []
     for row in rows:
-        direction = row["P1"], row["Hybrid"], row["P2"]
-        result = event.focal_origin(available[direction], units, n_boot=n_boot, seed=seed, threads=threads)
-        for name, support in result["support"].items():
-            diagnostics.append((*direction, name, *result["diagnostics"][name], result["tied_resamples"]))
-            models.append((*direction, name, event.CLASSES[event.base_of(name)], support,
-                           name in result["confidence_set"], result["cll"][name]))
-        row.update(outgroup=out, H_lineage=labels[direction[1]], P1_lineage=labels[direction[0]],
-                   P2_lineage=labels[direction[2]], origin=result["call"],
-                   event_families=result["n_families"], event_units=result["n_units"])
+        row.update(outgroup=out, H_lineage=labels[row["Hybrid"]], P1_lineage=labels[row["P1"]],
+                   P2_lineage=labels[row["P2"]])
         row["interpretation"] = interpret(row)
-    table("event/fit_diagnostics.tsv", "P1 Hybrid P2 model converged failed total_iterations tied_resamples", diagnostics)
-    table("event/origin_models.tsv", "P1 Hybrid P2 model class support in_support_set composite_log_likelihood", models)
     table("hybrid_results.tsv", rows[0].keys(), (row.values() for row in rows))
-    report(rows, target, out, seed, k, n_boot, settings)
+    report(rows, target, out, seed, k, settings)
     if args.visualize and any(valid(t) for series in tests.values() for t in series):
         from phylotracer.Hybrid_Visualizer import plot_integrated
         plot_integrated(rows, tests, tree & target)
@@ -405,7 +374,7 @@ def run_integrated(args, tree, renamed_tree, target, requested, trees, alignment
         log.warning("No valid HyDe tests. Skipping visualization.")
 
 
-def report(rows, target, out, seed, k, n_boot, settings):
+def report(rows, target, out, seed, k, settings):
     summary = []
     for label in sorted({r["H_lineage"] for r in rows}):
         subset = [r for r in rows if r["H_lineage"] == label]
@@ -413,25 +382,33 @@ def report(rows, target, out, seed, k, n_boot, settings):
         seen = {r["Hybrid"] for r in subset if r["p_adjusted"] is not None}
         hits = [r for r in subset if r["p_adjusted"] is not None and r["p_adjusted"] <= .05]
         summary.append((label, len(sampled), len(seen), len({r["Hybrid"] for r in hits}), len(subset),
-                        len(hits), sum(r["interpretation"] == "concordant_candidate" for r in subset)))
+                        len(hits)))
     table("details/lineage_coverage.tsv",
-          "lineage species testable_species signal_species trios signal_trios concordant_trios", summary)
+          "lineage species testable_species signal_species trios signal_trios", summary)
     signals = [r for r in rows if r["p_adjusted"] is not None and r["p_adjusted"] <= .05]
     candidates = sorted({r["H_lineage"] for r in signals})
     with open("hybrid_summary.txt", "w", encoding="utf-8") as fh:
         print("Hybrid_Tracer | exploratory focal analysis", file=fh)
-        print(f"Node {target} | fixed outgroup {out} | groups {k} | seed {seed} | bootstrap {n_boot}", file=fh)
+        print(f"Node {target} | fixed outgroup {out} | groups {k} | seed {seed}", file=fh)
+        if k == 1:
+            print("One group only. A significant direction has no independent group replication.", file=fh)
         print("GD settings", settings, file=fh)
         print("Testable directions", sum(r["p_adjusted"] is not None for r in rows), "of", len(rows), file=fh)
+        print("Supported directions", len(signals), "of", len(rows), file=fh)
+        if any(r["p_adjusted"] is None for r in rows):
+            print(f"Untestable directions have fewer than {k//2 + 1} valid groups. "
+                  "Inspect hyde/hyde_group_results.tsv for missing sites and invalid estimates.", file=fh)
         if len(candidates) > 1:
             print("Ambiguous signals across focal lineages", ", ".join(candidates), file=fh)
         elif candidates:
             print("Signal within sampled lineage", candidates[0], file=fh)
+        elif any(r["p_adjusted"] is not None for r in rows):
+            print("No repeated signal among testable directions.", file=fh)
         else:
-            print("No supported HyDe direction. Check testability and origin-only results.", file=fh)
-        print("H | candidate relatives | median gamma | Holm P | origin model | interpretation", file=fh)
+            print("No testable directions.", file=fh)
+        print("H | candidate relatives | median gamma | Holm P | interpretation", file=fh)
         for row in rows:
-            print("{Hybrid} | {P1} x {P2} | {gamma_median} | {p_adjusted} | {origin} | {interpretation}"
+            print("{Hybrid} | {P1} x {P2} | {gamma_median} | {p_adjusted} | {interpretation}"
                   .format(**row), file=fh)
         print("Missing estimates mean insufficient data. Species combinations share families.", file=fh)
         print("Signals do not establish historical parents, ancestral events or ploidy. "

@@ -1,15 +1,4 @@
-"""Phylo_Rooter EBc (5_revision/45): empirical-Bayes reconciliation + clock score learned from the run.
-
-Known-answer runs on a Fabales-like species tree ((O1,O2),((P1,P2),(F1,F2))) (O outgroup, P "Polygalaceae",
-F "Fabaceae"); every training family has outgroup genes, every test family has none:
-  * WGD on the Fabales stem, P kept one copy ("sister lost"): EBc roots between the two WGD copies; the
-    earlier rules (used below MIN_CONFIDENT_TREES) root P | F and report a young F duplication.
-  * WGD on the Fabaceae stem only: root P | F.
-  * single-copy (SSD) families: root P | F.
-Plus: exact equality of the linear-time branch counts with the direct reconciliation, 2D+L consistency, the
-clock term against a brute-force MinVar, determinism (threads, imap line order, Newick child order), and
-trees whose root has one child.
-"""
+"""Learning and applying root-edge weights."""
 
 import csv
 import random

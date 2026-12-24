@@ -1,16 +1,4 @@
-"""G3 no silent error (watchdog round 1, 5_revision/57_watchdog_r1).
-
-Each malformed input is given to several commands. Accepted outcomes:
-
-* ``error``   exit code != 0 with a message and no Python traceback;
-* ``warned``  exit code 0 and a WARNING on stderr or a row in skipped_trees.tsv;
-* ``same``    exit code 0 and text outputs identical to those of the clean input (a harmless
-              variation such as CRLF, a byte-order mark or trailing blanks was read correctly).
-
-Anything else (exit 0, no warning, output different from the clean run) is a silent change
-of the result, and a traceback is an uncontrolled crash. Combinations that fail today are
-marked ``xfail(strict=True, reason="WD1-<id>")`` (FINDINGS.md).
-"""
+"""Errors and diagnostics for malformed inputs."""
 
 import os
 import re
@@ -164,8 +152,6 @@ def expectation(command, case):
     return "strict"
 
 
-# Combinations that fail today (FINDINGS.md of 5_revision/57_watchdog_r1). WD1-06 to WD1-11 were
-# fixed in 5_revision/58_watchdog_r1_fixes (preflight warnings / skips / errors).
 KNOWN = {}
 
 

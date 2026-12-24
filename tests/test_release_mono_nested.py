@@ -1,10 +1,4 @@
-"""OrthoFilter_Mono default rule (--method nested), 2026-12-11.
-
-Background: the legacy purity rule examines a lineage only at purity >= 0.9 and stops at --purity_cutoff 0.95,
-so one misplaced gene was removed only when its host lineage had 9-18 genes (injection test,
-5_revision/07_filter_injection_test). The nested rule decides per gene: a gene whose sister subtree and aunt
-subtree both belong to one other lineage sits inside it and is removed if the nesting split is supported.
-"""
+"""Nested-gene filtering and optional lineage purity."""
 import csv
 import glob
 import os
@@ -166,7 +160,7 @@ def test_unlisted_genes_stay_unlabeled(tmp_path):
     assert read_gene_to_lineage(str(f)) == {"a": "X", "b": "Y"}
 
 
-def test_purity_method_warns_that_it_is_the_earlier_rule(tmp_path):
+def test_purity_method_warns_about_clade_size(tmp_path):
     from phylotracer import Phylo_Tracer as cli_module
     from types import SimpleNamespace
     from unittest import mock
@@ -179,7 +173,7 @@ def test_purity_method_warns_that_it_is_the_earlier_rule(tmp_path):
                              report_execution_time=mock.Mock()):
         with mock.patch.object(cli_module.logger, "warning") as warn:
             cli_module.handle_ortho_filter_mono(args)
-            assert any("--method purity is the earlier rule" in str(c.args[0]) for c in warn.call_args_list)
+            assert any("--method purity is sensitive to clade size" in str(c.args[0]) for c in warn.call_args_list)
             warn.reset_mock()
             args.method = "nested"
             cli_module.handle_ortho_filter_mono(args)

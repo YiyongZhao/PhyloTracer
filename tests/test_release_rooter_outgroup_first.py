@@ -1,6 +1,4 @@
-"""Phylo_Rooter: root on the outgroup branch when one exists; otherwise use the OrthoFinder outgroup
-rule (rooter steps 2 and 4, 2026-12-12). --root_mode composite / score and --weights are unsupported
-(5_revision/41: the composite score was less accurate than outgroup rooting)."""
+"""Outgroup selection and root assignment."""
 
 import csv
 

@@ -23,9 +23,8 @@ def inspect(tmp_path, reference, topology, labels, masked=False, **settings):
     groups = [[s for s in labels if labels[s] == k] for k in sorted(set(labels.values()))]
     trios = sorted(tuple(sorted(x)) for x in product(*groups))
     design = wf.Design(sp, target, trios, "O", {g:g for g in names}, {s:s for s in sp.get_leaf_names()},
-                       {g:g.split("_")[0] for g in names},
                        dict(diag.DEFAULTS, **settings), labels)
-    _, _, audit, _, tally, ids, splits, skipped = wf.extract_family(("fam", str(tmp_path/"tree"), str(tmp_path/"fa")), design)
+    _, _, audit, tally, ids, splits, skipped = wf.extract_family(("fam", str(tmp_path/"tree"), str(tmp_path/"fa")), design)
     assert not skipped
     rows = [dict(zip(diag.FIELDS.split(), r, strict=True)) for r in diag.diagnostic_rows(splits, audit)]
     for row in rows:

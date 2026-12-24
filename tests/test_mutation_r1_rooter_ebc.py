@@ -1,9 +1,4 @@
-"""Mutation round 1 (5_revision/59_mutation_tests): direct unit tests of the EBc scores of
-phylotracer/rooter_ebc.py (watchdog round 1, WD1-M4: log_probabilities, estimate_rates and best_branch
-mutants survived because the rooting studies do not run in pytest).
-
-Expected values are computed by hand from the formulas in the docstrings (shown in the comments).
-"""
+"""Root selection with reconciliation and clock scores."""
 
 import math
 

@@ -11,6 +11,7 @@ import math
 import logging
 import os
 import sys
+import subprocess
 import tempfile
 import textwrap
 import time
@@ -84,7 +85,6 @@ from phylotracer.haplofinder_microsynteny import (
     precheck as microsynteny_precheck,
     species_in_imap,
 )
-from phylotracer.Hybrid_Event import hybrid_event_main
 from phylotracer.Hybrid_Tracer import hyde_main
 from phylotracer.Hybrid_Visualizer import hyde_visual_leaf_main, hyde_visual_node_main
 from phylotracer.Ortho_Retriever import rename_len_dic, split_main
@@ -111,13 +111,10 @@ BANNER = textwrap.dedent("""
 # ██║     ██║  ██║   ██║   ███████╗╚██████╔╝   ██║   ██║  ██║██║  ██║╚██████╗███████╗██║  ██║ #
 # ╚═╝     ╚═╝  ╚═╝   ╚═╝   ╚══════╝ ╚═════╝    ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚══════╝╚═╝  ╚═╝ #
 #                                                                                             #
-#    PhyloTracer: A User-Friendly Toolkit for Gene Tree Rooting, Gene Duplication             #
-#    Identification, Ortholog Retrieval, Phylogenetic Noise Elimination, Species              #
-#    Hybridization Detection,and Visualization.                                               #
+#    PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics         #
 #                                                                                             #
-#    Pypi: https://pypi.org/project/PhyloTracer                                               #
-#    Github: https://github.com/YiyongZhao/PhyloTracer                                        #
-#    Licence: MIT license                                                                     #
+#    GitHub: https://github.com/YiyongZhao/PhyloTracer                                        #
+#    License: MIT license                                                                     #
 #    {version_line}#
 #    Citation: see CITATION.cff in the repository                                             #
 #    Contacts: Tao Li (l948777439@gmail.com); Yiyong Zhao (yz3676@cornell.edu)                #
@@ -170,7 +167,7 @@ def bounded_float(min_value: float = None, max_value: float = None):
     """Create an argparse float type with inclusive bounds; nan and inf are refused.
 
     ``float("nan")`` passed both bound checks (every comparison with nan is false), so
-    ``--gd_support nan`` ran and returned an empty result with exit 0 (Duet R3-34).
+    ``--gd_support nan`` ran and returned an empty result with exit 0.
     """
     def _validator(value: str) -> float:
         parsed = float(value)
@@ -199,7 +196,7 @@ subparsers = parser.add_subparsers(dest='command', help='Available subcommands')
 
 
 # PhyloTree_CollapseExpand command
-PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpand', help='Collapse low-support branches or restore resolved binary trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap')
+PhyloTree_CollapseExpand_parser = subparsers.add_parser('PhyloTree_CollapseExpand', help='Collapse low-support branches and optionally resolve polytomies arbitrarily', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer PhyloTree_CollapseExpand --input_GF_list GF_ID2path.imap')
 PhyloTree_CollapseExpand_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 PhyloTree_CollapseExpand_parser.add_argument('--support_value', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='Node support cutoff in percent used for collapsing internal branches (default=50).\nSupports are read on each tree\'s own scale (0-1 or 0-100); a value strictly between 0 and 1 is read as a fraction (0.5 = 50).\n0 collapses nothing; with a positive cutoff a node without a support label in a tree that has supports (unknown support) is collapsed.')
 PhyloTree_CollapseExpand_parser.add_argument('--revert', action='store_true', help='If set, after collapsing, resolve every polytomy into an arbitrary binary order (inserted branches: length 0, support 0). This does not restore the original topology or supports, default = False')
@@ -274,11 +271,11 @@ OrthoFilter_LB_parser.add_argument('--threads', metavar='INT', type=bounded_int(
 OrthoFilter_LB_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # OrthoFilter_Mono command
-OrthoFilter_Mono_parser = subparsers.add_parser('OrthoFilter_Mono', help='Prune alien lineages inside dominant clades', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_Mono --input_GF_list GF_ID2path.imap --input_taxa Clade.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk')
+OrthoFilter_Mono_parser = subparsers.add_parser('OrthoFilter_Mono', help='Remove nested genes or use the optional purity filter', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer OrthoFilter_Mono --input_GF_list GF_ID2path.imap --input_taxa Clade.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk')
 OrthoFilter_Mono_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 OrthoFilter_Mono_parser.add_argument('--input_taxa', metavar='TAXA_LIST', required=True, help='Two-column mapping file (gene_id<TAB>clade_or_lineage_label)')
 OrthoFilter_Mono_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-OrthoFilter_Mono_parser.add_argument('--method', choices=['nested', 'purity'], default='nested', help='nested: remove a gene whose sister and aunt subtrees both belong to one other lineage (per gene, independent of lineage size); purity: legacy dominant-lineage purity rule, default = nested')
+OrthoFilter_Mono_parser.add_argument('--method', choices=['nested', 'purity'], default='nested', help='nested: remove a gene whose sister and aunt subtrees both belong to one other lineage (per gene, independent of lineage size); purity: dominant-lineage purity rule, default = nested')
 OrthoFilter_Mono_parser.add_argument('--support_cutoff', metavar='FLOAT', type=bounded_float(0.0, 100.0), default=70.0, help='nested only: minimum support (0-100) of the split that nests a gene, default = 70')
 OrthoFilter_Mono_parser.add_argument('--remove_clusters', action='store_true', help='nested only: also remove nested clades of two or more genes (smaller than the host lineage and displaced from their own lineage, or smaller than the host genes beside them); they are always reported; default = False')
 OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.95, help='purity only: target purity for dominant lineage, default = 0.95')
@@ -380,7 +377,7 @@ GD_Loss_Tracker_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST',
 GD_Loss_Tracker_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 GD_Loss_Tracker_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Loss_Tracker_parser.add_argument('--target_species', metavar='SP', action='append', default=None, help='Keep output rows/paths ending in SP; repeat to select several species.\nUse exact input species names. Filtering is applied after per-GD transition inference.')
-GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is a legacy alias.')
+GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is an alias.')
 GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA. Use this option for incomplete genomes or transcriptomes.\nTheir numeric paths can still contribute to loss counts.')
 # Accept the former explicit default in existing pipelines.
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony'], default='parsimony', help=argparse.SUPPRESS)
@@ -423,7 +420,7 @@ class _HybridSetting(argparse.Action):
         setattr(namespace, self.dest + '_specified', True)
 
 
-Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Prepare HYDE input from GD-supported candidate triplets', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nThe output is a summary and visualisation of HyDe output, not evidence of hybrid origin on its own.\nFor its call rates in a pre-registered simulation test see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
+Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Test GD-derived triplets with HyDe', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nThe output is a summary and visualisation of HyDe output, not evidence of hybrid origin on its own.\nFor its call rates in a pre-registered simulation test see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
 Hybrid_Tracer_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs')
 Hybrid_Tracer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
@@ -435,48 +432,21 @@ Hybrid_Tracer_parser.add_argument('--subclade_support', metavar='NUM', type=boun
 Hybrid_Tracer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')
 Hybrid_Tracer_parser.add_argument('--dup_species_num', action=_HybridSetting, metavar='INT', type=bounded_int(1), default=2, help='GD detection: minimum number of shared species (same meaning as GD_Detector), default = 2')
 Hybrid_Tracer_parser.add_argument('--deepvar', action=_HybridSetting, metavar='INT', type=bounded_int(0), default=1, help='GD detection: maximum depth difference (same meaning as GD_Detector), default = 1')
-Hybrid_Tracer_parser.add_argument('--split_groups', action=_HybridSetting, type=bounded_int(1), required=False, default=1, help='Number of partitions for HYDE batch processing, default = 1')
+Hybrid_Tracer_parser.add_argument('--split_groups', action=_HybridSetting, type=bounded_int(1), required=False, default=1, help='Number of partitions for HyDe batch processing, default = 1')
 integrated = Hybrid_Tracer_parser.add_argument_group('Integrated focal analysis (exploratory)')
 integrated.add_argument('--integrated', action='store_true',
-    help='Test all three roles at one --mrca_node using grouped HyDe and Hybrid_Event. '
+    help='Test all three roles at one --mrca_node using grouped HyDe. '
          'Defaults in this mode: --dup_species_num 1, unlimited depth, --split_groups 5.')
 integrated.add_argument('--lineage_map', metavar='FILE', help='species<TAB>lineage for three focal clades')
 integrated.add_argument('--gene_blocks', metavar='FILE', help='gene_id<TAB>block_id for linkage-aware grouping')
 integrated.add_argument('--threads', type=bounded_int(1), help='Worker processes (default 1)')
-integrated.add_argument('--seed', type=bounded_int(0), help='Grouping and resampling seed (default 1)')
-integrated.add_argument('--n_boot', type=bounded_int(100), help='Event bootstrap replicates (default 500)')
+integrated.add_argument('--seed', type=bounded_int(0), help='Grouping seed (default 1)')
 integrated.add_argument('--visualize', action='store_true', help='Draw grouped HyDe results in SVG and PDF')
 Hybrid_Tracer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
-# Hybrid_Event
-Hybrid_Event_parser = subparsers.add_parser(
-    'Hybrid_Event',
-    help='Origin of the copies of a candidate polyploid: allopolyploid P1 x P2, unsampled parent, autopolyploid or no event',
-    description='Compare event histories of one candidate hybrid species with two candidate parent species by a composite\n'
-                'likelihood of rooted quintet topologies (two hybrid genes, one gene of each parent, one outgroup gene)\n'
-                'under the multispecies coalescent. Families are selected by copy number, not by duplication nodes.\n'
-                'Output: hypotheses ranked by resampling support, the support set (cumulative support >= 0.95)\n'
-                'and a call, which is "undetermined" unless the support set lies in one class. Gene trees must be rooted, or give --root_species.',
-    formatter_class=CustomHelpFormatter,
-    epilog='Example:\n  PhyloTracer Hybrid_Event --input_GF_list gf.txt --input_imap gene2sps.imap --hybrid Ha '
-           '--parents P1a P2a --outgroup_species E --root_species O')
-Hybrid_Event_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
-Hybrid_Event_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
-Hybrid_Event_parser.add_argument('--hybrid', metavar='SPECIES', required=True, help='Candidate hybrid (polyploid) species')
-Hybrid_Event_parser.add_argument('--parents', metavar='SPECIES', nargs=2, required=True, help='Two candidate parent species, P1 and P2')
-Hybrid_Event_parser.add_argument('--outgroup_species', metavar='SPECIES', required=True, help='Outgroup species E of the quintets (outside the hybrid and both parents, and outside the shared duplication)')
-Hybrid_Event_parser.add_argument('--root_species', metavar='SPECIES', default=None, help='Root every gene tree on the genes of this species (they must form one clade; otherwise the family is skipped). Default: the trees are used as rooted')
-Hybrid_Event_parser.add_argument('--subgenome_labels', metavar='FILE', default=None, help='gene_id<TAB>label for genes of --hybrid, exactly two label values (e.g. subgenomes from synteny). Only pairs of hybrid genes with different labels are used and the labels are kept in the topology')
-Hybrid_Event_parser.add_argument('--gene_blocks', metavar='FILE', default=None, help='gene_id<TAB>block_id (e.g. synteny blocks). A family is put in the block of its first hybrid gene and blocks are resampled as units, so that linked families do not count as independent. Default: families are resampled')
-Hybrid_Event_parser.add_argument('--max_copies', metavar='INT', type=bounded_int(2), default=4, help='Skip families with more than INT genes of the hybrid, of either parent or of the outgroup (large families hold older duplications the hypotheses do not model, and their quintets grow as the product of the copy numbers), default = 4')
-Hybrid_Event_parser.add_argument('--n_boot', metavar='INT', type=bounded_int(100), default=500, help='Number of resamples for the support values, default = 500')
-Hybrid_Event_parser.add_argument('--seed', metavar='INT', type=bounded_int(0), default=1, help='Random seed (optimiser starts and resampling), default = 1')
-Hybrid_Event_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes (one hypothesis each), default = 1. The output files are byte-identical for any value')
-Hybrid_Event_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
-
 # Hybrid_Visualizer
 Hybrid_Visualizer_parser = subparsers.add_parser('Hybrid_Visualizer', help='Visualize HyDe admixture summaries on the species tree', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.txt --input_sps_tree sptree.nwk')
-Hybrid_Visualizer_parser.add_argument('--hyde_out', metavar='HYDE_OUT', required=True, help='HYDE output table file')
+Hybrid_Visualizer_parser.add_argument('--hyde_out', metavar='HYDE_OUT', required=True, help='HyDe output table file')
 Hybrid_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 Hybrid_Visualizer_parser.add_argument('--node', action="store_true", default=False, help="Use node-mode heatmaps (monophyletic clade stacking) instead of leaf-mode output")
 Hybrid_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
@@ -524,7 +494,7 @@ haplofinder_parser.add_argument('--micro_parent2_region', metavar='CHR:START-END
 COMMANDS_WITH_TREE_LIST_AND_MAP = (
     'Phylo_Rooter', 'Tree_Comparator', 'OrthoFilter_LB', 'OrthoFilter_Mono',
     'TreeTopology_Summarizer', 'Tree_Visualizer', 'GD_Detector', 'GD_Loss_Tracker', 'Ortho_Retriever',
-    'Hybrid_Tracer', 'HaploFinder', 'Hybrid_Event',
+    'Hybrid_Tracer', 'HaploFinder',
 )
 for _command_name in COMMANDS_WITH_TREE_LIST_AND_MAP:
     subparsers.choices[_command_name].add_argument(
@@ -649,7 +619,7 @@ def handle_phylo_rooter(cli_args):
             if missing:
                 raise InputError("--outgroup: species not in the species tree: " + ", ".join(missing[:10]))
             manual_outgroup = set(ids.values())
-            # watchdog 81, m2: an outgroup that is not whole clades at the species-tree root (e.g. an ingroup
+            # an outgroup that is not whole clades at the species-tree root (e.g. an ingroup
             # species) roots the trees against the species tree without any message
             leaves = set(renamed_sptree.get_leaf_names())
             at_root = set()
@@ -742,10 +712,10 @@ def handle_ortho_filter_mono(cli_args):
             raise InputError("--remove_clusters applies only to --method nested.")
         if cli_args.method == "purity":
             logger.warning(
-                "--method purity is the earlier rule, kept to reproduce old results. Whether it removes a "
-                "misplaced gene depends on clade size: in simulation it removed a single misplaced gene only "
+                "--method purity is sensitive to clade size. Removal of a "
+                "misplaced gene in simulations occurred only "
                 "when the clade held about 9-18 genes (purity_cutoff 0.95). Use the default --method nested "
-                "for new analyses."
+                "to assess nesting."
             )
         start_time = time.time()
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
@@ -1076,7 +1046,7 @@ def handle_hybrid_tracer(cli_args):
                 if not getattr(cli_args, key + "_specified", False):
                     setattr(cli_args, key, value)
         elif cli_args.visualize or any(getattr(cli_args, key) is not None for key in
-                                     ("lineage_map", "gene_blocks", "threads", "seed", "n_boot")):
+                                     ("lineage_map", "gene_blocks", "threads", "seed")):
             raise InputError("Integrated analysis options require --integrated")
         sptree = read_phylo_tree(cli_args.input_sps_tree)
         num_sptree(sptree)
@@ -1162,27 +1132,6 @@ def handle_hybrid_tracer(cli_args):
         report_execution_time(start_time)
     else:
         raise InputError("Required arguments for Hybrid_Tracer command are missing.")
-
-
-def handle_hybrid_event(cli_args):
-    start_time = time.time()
-    hybrid_event_main(
-        gf_list=cli_args.input_GF_list,
-        imap=cli_args.input_imap,
-        hybrid=cli_args.hybrid,
-        parent1=cli_args.parents[0],
-        parent2=cli_args.parents[1],
-        outgroup=cli_args.outgroup_species,
-        output_dir=cli_args.output_dir,
-        root_species=cli_args.root_species,
-        subgenome_labels=cli_args.subgenome_labels,
-        gene_blocks=cli_args.gene_blocks,
-        max_copies=cli_args.max_copies,
-        n_boot=cli_args.n_boot,
-        seed=cli_args.seed,
-        threads=cli_args.threads,
-    )
-    report_execution_time(start_time)
 
 
 def handle_hybrid_visualizer(cli_args):
@@ -1299,14 +1248,14 @@ def handle_haplofinder(cli_args):
 
 
 def print_cli_usage():
-    print("Usage: PhyloTracer [-h] [--version] {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Event, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}")
+    print("Usage: PhyloTracer [-h] [--version] {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}")
     print()
     print("Optional arguments:")
     print('  -h, --help            show this help message and exit')
     print('  --version             show the PhyloTracer version and exit')
     print()
     print('Available programs:')
-    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Event, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}')
+    print('  {BranchLength_NumericConverter, GD_Detector, GD_Loss_Tracker, GD_Loss_Visualizer, GD_Visualizer, HaploFinder, Hybrid_Tracer, Hybrid_Visualizer, OrthoFilter_LB, OrthoFilter_Mono, Ortho_Retriever, PhyloSupport_Scaler, PhyloTree_CollapseExpand, Phylo_Rooter, TreeTopology_Summarizer, Tree_Comparator, Tree_Visualizer}')
 
 
 COMMAND_HANDLERS = {
@@ -1324,7 +1273,6 @@ COMMAND_HANDLERS = {
     'GD_Loss_Tracker': handle_gd_loss_tracker,
     'GD_Loss_Visualizer': handle_gd_loss_visualizer,
     'Ortho_Retriever': handle_ortho_retriever,
-    'Hybrid_Event': handle_hybrid_event,
     'Hybrid_Tracer': handle_hybrid_tracer,
     'Hybrid_Visualizer': handle_hybrid_visualizer,
     'HaploFinder': handle_haplofinder,
@@ -1345,7 +1293,6 @@ DEFAULT_OUTPUT_DIRS = {
     "GD_Loss_Tracker": "gd_loss_tracker",
     "GD_Loss_Visualizer": "gd_loss_visualizer",
     "Ortho_Retriever": "ortho_retriever",
-    "Hybrid_Event": "hybrid_event",
     "Hybrid_Tracer": "hybrid_tracer",
     "Hybrid_Visualizer": "hybrid_visualizer",
     "HaploFinder": "haplofinder",
@@ -1468,7 +1415,7 @@ def _normalize_input_paths(args):
 # Commands that draw trees with ete3's TreeStyle; ete3 needs PyQt5 for that.
 TREE_RENDERING_COMMANDS = ("Tree_Visualizer", "GD_Visualizer", "GD_Loss_Visualizer", "Hybrid_Visualizer")
 TREE_RENDERING_ADVICE = (
-    'it draws trees with ete3, which needs PyQt5. Install it with  pip install "PhyloTracer[viz]"  '
+    'tree rendering requires PyQt5. From the source directory run  pip install ".[viz]"  '
     "or  conda install -c conda-forge pyqt=5  (on a server without a display also set QT_QPA_PLATFORM=offscreen)"
 )
 
@@ -1485,6 +1432,23 @@ def _tree_rendering_available() -> bool:
     except ImportError:
         return False
     return True
+
+
+def _check_qt_runtime():
+    """Probe in a child so a native Qt abort cannot leave a running analysis."""
+    if sys.platform.startswith("linux") and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    try:
+        probe = subprocess.run(
+            [sys.executable, "-c", "from PyQt5.QtWidgets import QApplication; app = QApplication([])"],
+            capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _parser.error(f"Could not check the Qt drawing backend: {exc}")
+    if probe.returncode:
+        detail = probe.stderr.decode(errors="replace").strip()[-500:]
+        _parser.error(f"Qt could not start (exit {probe.returncode}). Check the platform plugin "
+                      f"and try PyQt5==5.15.11. {detail}")
 
 
 def main():
@@ -1517,6 +1481,8 @@ def main():
     if _needs_tree_rendering(args) and not _tree_rendering_available():
         what = f"{args.command} --visual" if args.command.startswith("OrthoFilter_") else args.command
         _parser.error(f"{what}: {TREE_RENDERING_ADVICE}")
+    if _needs_tree_rendering(args) or (args.command == "TreeTopology_Summarizer" and _tree_rendering_available()):
+        _check_qt_runtime()
     if args.command == "HaploFinder":
         a_inputs = (args.species_a, args.species_a_gff, args.species_a_lens)
         if args.reference_panel:
@@ -1578,6 +1544,32 @@ def _side_file_path(args, name: str) -> str:
     if not getattr(args, "output_dir", None) and output_file:
         return f"{output_file}.{name}"
     return os.path.join(os.getcwd(), name)
+
+
+def _run_focal_transaction(args, handler):
+    """Stage all focal outputs in the reserved directory, including the lineage index.
+
+    The caller owns the exclusive run record and finalises it after publication.
+    Only the temporary directory belongs to this invocation on input failure.
+    """
+    output = os.getcwd()
+    with tempfile.TemporaryDirectory(prefix=".focal-", dir=output) as stage:
+        try:
+            os.chdir(stage)
+            handler(args)
+        finally:
+            os.chdir(output)
+        moved = []
+        try:
+            for name in sorted(os.listdir(stage)):
+                if os.path.lexists(name):
+                    raise InputError(f"Output appeared during analysis: {name}")
+                os.rename(os.path.join(stage, name), name)
+                moved.append(name)
+        except BaseException:
+            for name in reversed(moved):
+                os.rename(name, os.path.join(stage, name))
+            raise
 
 
 def run_command(args, handler) -> int:
@@ -1649,6 +1641,8 @@ def _execute_command(args, handler) -> int:
         if report.n_trees_listed and report.n_trees_skipped >= report.n_trees_listed:
             # nothing left to analyse: do not start the command on an empty list
             exit_code = EXIT_RUN_ERROR
+        elif args.command == "Hybrid_Tracer" and getattr(args, "integrated", False):
+            _run_focal_transaction(args, handler)
         else:
             handler(args)
     except PhyloTracerError as exc:

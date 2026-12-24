@@ -23,7 +23,8 @@ def stamp(root):
 class BuildPy(build_py):
     def run(self):
         super().run()
-        stamp(self.build_lib)
+        if not self.editable_mode:
+            stamp(self.build_lib)
 
 
 class Sdist(sdist):

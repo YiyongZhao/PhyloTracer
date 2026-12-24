@@ -1,14 +1,4 @@
-"""One-to-one chromosome projection (names without an N -> kN numeric or suffix structure).
-
-Bug (5_revision/34_haplofinder_conversion_heldout, held-out family H3): the one-to-one path labelled every
-supported chromosome pair not chosen by the matching "homeologous", including the partner of a non-homeologous
-translocation. Those pairs were scanned, and colour errors inside the translocated segment were reported as
-conversion zones. The numeric-offset path labels the same pair "ambiguous" (one donor per target chromosome).
-
-Rule now: matched pairs are primary; a target chromosome not used by the matching is homeologous to the donor with
-the highest all-anchor coverage score if that score is >= 1.15 x the runner-up donor's; every other supported pair
-is ambiguous (kept in raw colour, not scanned).
-"""
+"""One-to-one reference projections and competing chromosome matches."""
 from phylotracer import HaploFinder as HF
 from phylotracer.HaploFinder import confident_projection_pairs, infer_projection_color_map
 
@@ -170,7 +160,7 @@ def test_unconfident_matching_still_labels_everything_ambiguous():
 
 
 # ---------------------------------------------------------------------------
-# Disjoint chromosome suffixes (5_revision/56): 1S/2S vs 1A/1B/2A/2B
+
 # ---------------------------------------------------------------------------
 
 def test_disjoint_suffixes_fall_back_to_density_matching():

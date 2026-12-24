@@ -1,5 +1,4 @@
-"""Unit tests for the WD3-01..03 fixes (5_revision/65_watchdog_r3_fixes); the CLI cases are in
-test_wd3_haplofinder_inputs.py."""
+"""Command validation and output contracts."""
 
 import logging
 

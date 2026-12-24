@@ -25,7 +25,6 @@ gene trees of the same run, in one pass before the trees are rooted:
   confident trees (two halves by sorted tree ID), so an example never sets its
   own rates.
 
-Prototype and evaluation: 5_revision/45_rooting_with_wgd (lab45.py, arm EBc).
 """
 
 import math

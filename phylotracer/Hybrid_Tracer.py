@@ -303,13 +303,16 @@ def count_elements_in_lists(data):
     return {key: Counter(value) for key, value in data.items()}
 
 
-def write_filter_counts(counts, target):
+def write_filter_counts(counts, target, stages=None):
     """First failing criterion per mapped duplication, before quartet selection."""
     import json
     counts.setdefault("candidates", 0)
     counts.setdefault("accepted", 0)
     with open("gd_filters.json", "w", encoding="utf-8") as stream:
-        json.dump({"target": target or "all", "counts": counts}, stream, sort_keys=True, indent=2)
+        result = {"target": target or "all", "counts": counts}
+        if stages is not None:
+            result["events_after_initial_screen"] = stages
+        json.dump(result, stream, sort_keys=True, indent=2)
 
 
 def get_gd_count_dic_and_gd_type_dic(
@@ -323,6 +326,7 @@ def get_gd_count_dic_and_gd_type_dic(
     deepvar=1,
     audit=None,
     audit_target=None,
+    stages=None,
 ):
     """
     Collect duplication counts and model types across gene trees.
@@ -373,13 +377,16 @@ def get_gd_count_dic_and_gd_type_dic(
 
         for gd in gds:
             mapped_node = rename_sptree & gd.map
-            if len(get_species_set(mapped_node)) < 2:
-                continue
-            if len(mapped_node.get_children()) < 2:
+            track = stages is not None and (audit_target is None or audit_target == gd.map)
+            if len(get_species_set(mapped_node)) < 2 or len(mapped_node.get_children()) < 2:
+                if track:
+                    stages["excluded_nonbranching"] += 1
                 continue
             try:
                 type_str = get_model(gd, rename_sptree)
             except Exception as exc:
+                if track:
+                    stages["excluded_untyped"] += 1
                 untyped.append((tre_id, gd.map, f"{type(exc).__name__}: {exc}"))
                 continue
             if gd.map in gd_count_dic:
@@ -399,7 +406,7 @@ def get_gd_count_dic_and_gd_type_dic(
     return gd_count_dic, gd_type_dic
 
 
-def get_process_gd_clade(gd_type_dic, gd_count_dic):
+def get_process_gd_clade(gd_type_dic, gd_count_dic, stages=None, target=None):
     """
     Filter GD clades based on model composition thresholds.
 
@@ -423,10 +430,15 @@ def get_process_gd_clade(gd_type_dic, gd_count_dic):
     for k, v in gd_type_dic.items():
         asymmetric_num = v.get("AXBB", 0) + v.get("AABX", 0)
         total_num = asymmetric_num + v.get("AABB", 0)
-        if total_num != 0:
-            type_ratio = asymmetric_num / total_num
-            if total_num >= 10 and type_ratio >= 0.1:
-                gd_clade.append((k, gd_count_dic[k]))
+        if total_num < 10:
+            reason = "excluded_node_count"
+        elif asymmetric_num / total_num < 0.1:
+            reason = "excluded_node_asymmetry"
+        else:
+            reason = "retained"
+            gd_clade.append((k, gd_count_dic[k]))
+        if stages is not None and (target is None or k == target):
+            stages[reason] += len(gd_count_dic[k])
     return gd_clade
 
 
@@ -688,6 +700,8 @@ def hyde_main(
     check_node_options(rename_sptree, voucher2taxa_dic, target_node, requested_outgroup_voucher,
                        requested_outgroup_species)
     counts = Counter()
+    stages = dict.fromkeys(("excluded_nonbranching", "excluded_untyped", "excluded_node_count",
+                            "excluded_node_asymmetry", "retained"), 0)
     gd_count_dic, gd_type_dic = get_gd_count_dic_and_gd_type_dic(
         tre_dic,
         gene2new_named_gene_dic,
@@ -696,16 +710,16 @@ def hyde_main(
         subclade_support=subclade_support,
         dup_species_num=dup_species_num,
         dup_species_proportion=dup_species_proportion,
-        deepvar=deepvar, audit=counts, audit_target=target_node,
+        deepvar=deepvar, audit=counts, audit_target=target_node, stages=stages,
     )
-    write_filter_counts(counts, target_node)
     if requested_outgroup_voucher:
         logger.info(
             "[Hybrid_Tracer] Requested outgroup species resolved to %s",
             voucher2taxa_dic.get(requested_outgroup_voucher, requested_outgroup_voucher),
         )
     data = count_elements_in_lists(gd_type_dic)
-    gd_clades = get_process_gd_clade(data, gd_count_dic)
+    gd_clades = get_process_gd_clade(data, gd_count_dic, stages, target_node)
+    write_filter_counts(counts, target_node, stages)
     original = {v: k for k, v in gene2new_named_gene_dic.items()}
     test_batches = []
     if gd_group > 1:
@@ -1343,8 +1357,7 @@ def filter_hyde_results(hyde_tuple_lst, q=HYDE_FDR_Q):
     ``(outgroup, triple, result, n_triples_in_its_HyDe_run)``. A test is kept when
     the Benjamini-Hochberg procedure over all tests of the run rejects it at FDR
     ``q`` and its result is valid (``hyde_result_shape_ok``). The scope does not
-    depend on ``--split_groups`` (design choice 2026-12-12; the earlier filter was
-    P < 0.05 / triples of the same HyDe run).
+    depend on ``--split_groups``.
     """
     rejected = benjamini_hochberg([res["Pvalue"] for _, _, res, _ in hyde_tuple_lst], q)
     return [

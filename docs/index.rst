@@ -2,7 +2,7 @@ PhyloTracer user manual
 =======================
 
 **PhyloTracer** maps the evolutionary history of gene families from trees,
-sequence alignments and genome annotations. The 18 commands can run independently.
+sequence alignments and genome annotations. The 17 commands can run independently.
 Use the same gene and family identifiers throughout a study to trace results
 back to their inputs.
 
@@ -41,8 +41,8 @@ Choose a command
      - TreeTopology_Summarizer, Tree_Visualizer
    * - Locate duplications and trace copy states
      - GD_Detector, GD_Visualizer, GD_Loss_Tracker, GD_Loss_Visualizer
-   * - Evaluate candidate polyploid histories
-     - Hybrid_Tracer, Hybrid_Visualizer, Hybrid_Event, HaploFinder
+   * - Screen admixture signals and inspect chromosomal ancestry
+     - Hybrid_Tracer, Hybrid_Visualizer, HaploFinder
 
 Read :doc:`analyze` for the inputs, options and outputs of each command.
 Consult :doc:`limitations` before interpreting a root, a duplication, a

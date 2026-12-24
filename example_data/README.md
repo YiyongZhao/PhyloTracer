@@ -1,6 +1,6 @@
 # Example Data
 
-This directory contains runnable inputs and expected results for the 18 commands. The full suite runs 22 steps, including the five-family integrated example. Its tiny sample illustrates untestable directions and insufficient origin evidence.
+This directory contains inputs and reference results for 17 commands. The complete suite runs 21 steps, including a five-family example of grouped HyDe tests.
 Keep the whole example directory together. Several numbered examples share inputs.
 For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
@@ -18,7 +18,7 @@ runtime outputs are local artifacts and are excluded from version control. Each 
 **Download only the integrated example**
 
 ```bash
-git clone --filter=blob:none --sparse --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch v1.1.2 --filter=blob:none --sparse --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 git sparse-checkout set phylotracer example_data/15_Hybrid_Tracer
 python -m pip install ".[viz]"
@@ -63,12 +63,9 @@ The gene trees are the rooted trees of example 01 (`01_Phylo_Rooter/rooted_trees
 compares rooted clusters and skips unrooted trees. The reference outputs are `tree_comparator_mode1.tsv`
 and `tree_comparator_mode2.tsv` (default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
-### 03-18. Remaining Modules
+### 03–17. Remaining modules
 
-Examples 03-14 read the gene trees in `30sp_100_strict/rooted_trees`. These are fixed inputs rooted by an
-earlier PhyloTracer version, not the reference output of example 01: the root split differs in 9 of the 100
-trees (labels and number formats differ in all files). The examples check each command on fixed input; they do
-not depend on the current rooting.
+The downstream examples use fixed trees in `30sp_100_strict/rooted_trees`. Use the supplied files for a reproducible check of each command.
 
 For the remaining examples, use `example_data/run_all_examples.sh` as the
 canonical reference. It provides portable commands for:
@@ -89,10 +86,6 @@ canonical reference. It provides portable commands for:
 - `Hybrid_Tracer`
 - `Hybrid_Visualizer`
 - `HaploFinder`
-- `Hybrid_Event`
-  200 gene families (IQ-TREE trees, rooted on species O by the command) of one simulated replicate of an
-  allopolyploid `Ha` (parents `P1a` x `P2a`, outgroup `E`); reference outputs in `18_Hybrid_Event/hybrid_event`.
-
 ## Notes
 
 - Some example directories include generated outputs for demonstration.

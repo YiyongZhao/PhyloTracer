@@ -1,13 +1,4 @@
-"""Format tools must not invent support values (smoke test 2026-12-12, 5_revision/24_untested_modules_smoke).
-
-ete3 gives every internal node of a tree without supports the default support
-1.0. Before the fix PhyloSupport_Scaler wrote it as 100, and
-BranchLength_NumericConverter and PhyloTree_CollapseExpand wrote it as 1. The
-absence of supports is now decided from the input Newick text (no numeric
-internal label), and such trees are written without supports. Trees with
-supports are written exactly as before (expected strings below are the
-outputs of release 13b78bf0).
-"""
+"""Preservation of missing supports in tree format conversions."""
 
 import re
 

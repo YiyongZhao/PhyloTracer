@@ -1,15 +1,4 @@
-"""G5 docs = code (watchdog round 1, 5_revision/57_watchdog_r1).
-
-tests/test_release_docs_options_and_viz.py already checks that every option named in the
-documents exists. This file adds the other direction and the values:
-
-* every visible option of every subcommand is listed in that command's README block
-  (the two global skip options are checked once, in the README section that names the
-  commands which accept them);
-* a default stated in README, in docs/*.rst (``--opt`` ... ``(default X)``) or in the
-  argparse help text equals the argparse default;
-* every choice of an option with choices is named in the README block.
-"""
+"""Agreement between README examples and parser options."""
 
 import argparse
 import glob

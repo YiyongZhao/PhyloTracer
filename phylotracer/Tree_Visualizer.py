@@ -685,9 +685,7 @@ def tips_mark(
         Assumptions
         -----------
         Rows are matched to genes by exact ID. A gene that is not a row of the
-        matrix is drawn with empty (#F5F5F5) cells; earlier versions searched
-        the row IDs as regular expressions in the gene name, so gene Aa_10
-        received the values of row Aa_1.
+        matrix is drawn with empty (#F5F5F5) cells.
         """
         columns = df.columns.tolist()
         df_index_set = set(df.index)
@@ -859,9 +857,7 @@ def get_matched_value(gene: str, gene2fam: dict, match_cache: dict = None) -> tu
 
     Assumptions
     -----------
-    Only exact IDs match. Earlier versions fell back to searching every key
-    as a regular expression in the gene name, so gene Aa_10 (absent from the
-    map) received the family of Aa_1.
+    Match exact IDs. Aa_1 and Aa_10 are distinct genes.
     """
     if match_cache is not None and gene in match_cache:
         return match_cache[gene]

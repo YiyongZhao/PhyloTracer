@@ -58,7 +58,7 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     # Supports are compared on the tree's own scale (0-1 or 0-100, decided once
     # per tree); a cutoff strictly between 0 and 1 is read as a fraction. The shared
     # rule (``support_passes``): a cutoff <= 0 checks nothing, so no node is collapsed,
-    # also none with an unknown support (Duet R4-02, as watchdog 81 M1); a positive
+    # also none with an unknown support; a positive
     # cutoff never accepts an unknown (NaN) support, so such a node is collapsed.
     scale = infer_support_scale(phylo_tree_copy)
     # The two children of a bifurcating root carry one split (its support is written on

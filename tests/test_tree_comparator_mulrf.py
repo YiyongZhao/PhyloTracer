@@ -1,15 +1,4 @@
-"""Tree_Comparator --metric mulrf: RF / MulRF / edge-side multiset distance.
-
-Design and hand cases: 5_revision/19_mulrf_design/DESIGN.md (sections 2, 6, 7). The fast implementation
-(hashed species-count vectors on leaf intervals) is checked against
-- the hand-computed toys 1, 2, 2b, 2c, 3, 4 and the two-species edge cases,
-- ete3's Robinson-Foulds distance (single-copy pairs),
-- an explicit MulRF (gene tree differentiated, species tree extended by stars, RF of labelled trees),
-- an exact side-multiset implementation with frozenset count vectors (all pair types, P1 + P2),
-- brute-force MUL-tree RF (minimum over consistent relabellings) as an upper bound,
-- MulRFScorer reference values (tests/data/mulrf_scorer_cases.tsv, 153 cases),
-- FastMulRFS Lemma 13: MulRF - RF(S|X, G^X) does not depend on the species tree.
-"""
+"""Multi-labelled tree distances."""
 
 import itertools
 import os

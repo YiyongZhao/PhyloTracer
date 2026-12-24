@@ -591,7 +591,7 @@ def iterator(
 
 
 # kept under its old name: Phylo_Rooter and tests import it from here; the shared
-# readers now remove unary nodes themselves (Duet R3-18), so the calls below are no-ops
+# readers now remove unary nodes themselves, so the calls below are no-ops
 _suppress_unary_nodes = suppress_unary_nodes
 
 
@@ -1144,9 +1144,7 @@ def choose_strict_single_copy_outgroup_genes(
 def _largest_clade(nodes):
     """The node with the most leaves; a tie goes to the node holding the alphabetically last gene name.
 
-    For two single genes this is the rule of earlier releases (the larger name); for clades the
-    tie used to go to the first-written child (internal nodes have no name), so the result
-    depended on the Newick child order (52_external_review_fixes).
+    The ordering depends on original tip names, including when a child is a clade.
     """
     return max(nodes, key=lambda node: (len(node.get_leaf_names()), max(node.get_leaf_names())))
 

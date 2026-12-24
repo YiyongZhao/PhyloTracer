@@ -823,7 +823,7 @@ def _outputs(folder):
 
 @pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
 def test_unary_nodes_are_suppressed_as_by_phylo_rooter(tmp_path):
-    """Before: a unary node stopped the whole run with IndexError (5_revision/31, edge/unary.nwk)."""
+    """Unary nodes are suppressed as by phylo rooter."""
     from _release_helpers import TREE_GD
 
     # an internal unary node above (A_1,B_1) and a unary root, both with branch length 0

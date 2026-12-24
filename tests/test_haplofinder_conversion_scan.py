@@ -1,13 +1,4 @@
-"""Conversion-zone scanner fixes (5_revision/21_haplofinder_conversion_fix).
-
-Peanut re-test against SNP truth (5_revision/20 and 22) showed that the scan
-(1) followed species_a order only, so one "zone" could join species_b genes
-81 Mb apart, (2) counted pairs instead of genes, so one gene with three
-partners made a run of three, (3) had a hard-coded minimum of 3, which sat
-inside the gene-tree colour noise, (4) could not report a run at a chromosome
-end, and (5) logged zone ids one higher than the output table and a doubled
-total pair count. Each test below builds a small pair table by hand.
-"""
+"""Continuous ancestry signals along ordered chromosome pairs."""
 
 import logging
 import os

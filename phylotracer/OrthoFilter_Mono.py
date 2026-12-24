@@ -9,9 +9,8 @@ lineage. Nested clades of two or more genes are reported, and removed only with 
 only when they are smaller than the host lineage), because a nested clade cannot be told apart from genuine
 gene-tree discordance by topology alone.
 
-Legacy rule (``--method purity``): dominant lineages (purity >= 0.9) are purified to ``--purity_cutoff`` by
-removing ranked alien tips (species-tree distance, coverage, insertion depth); kept for reproducing earlier
-results.
+Optional rule (``--method purity``): dominant lineages (purity >= 0.9) are purified to ``--purity_cutoff`` by
+removing ranked alien tips (species-tree distance, coverage, insertion depth).
 
 Long-branch filtering is intentionally excluded and handled in a separate module.
 """
@@ -73,7 +72,7 @@ def rename_output_tre(
 # Lineage labels are looked up in a dict keyed by leaf and never written into leaf
 # names: a label that contains "_" (e.g. "Clade_X") used to be cut at the first "_"
 # when it was read back from the name, and a gene without a label was read as the
-# lineage "<voucher>" (5_revision/52_external_review_fixes).
+# lineage "<voucher>".
 UNLABELED = ""
 
 
@@ -957,7 +956,7 @@ def prune_main_Mono(
     remove_clusters: bool = False,
     threads: int = 1,
 ) -> None:
-    """Run the monophyly filter (``method`` "nested", the default, or the legacy "purity").
+    """Run the monophyly filter (``method`` "nested", the default, or the optional "purity").
 
     Args:
         tre_dic (dict): Mapping from tree IDs to file paths.
@@ -968,7 +967,7 @@ def prune_main_Mono(
         new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
         gene2new_named_gene_dic (dict): Mapping from original gene names to renamed identifiers.
         visual (bool, optional): Whether to generate before/after PDF visualizations.
-        method (str): "nested" (per-gene nesting rule) or "purity" (legacy dominant-lineage purity).
+        method (str): "nested" (per-gene nesting rule) or "purity" (dominant-lineage purity).
         support_cutoff (float): nested rule only; minimum support (0-100) of the split that nests a gene.
         remove_clusters (bool): nested rule only; also remove nested clades of two or more genes.
         threads (int): Number of worker processes; the output files are
@@ -1063,7 +1062,7 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
         return False
     t0.ladderize()
     # Polytomies are resolved in a canonical child order (by sorted leaf names), so the
-    # result does not depend on the order of the children in the input file (Duet R3-04).
+    # result does not depend on the order of the children in the input file.
     for node in t0.traverse():
         if len(node.children) > 2:
             node.children.sort(key=lambda child: sorted(child.get_leaf_names()))

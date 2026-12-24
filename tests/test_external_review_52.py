@@ -1,15 +1,4 @@
-"""Confirmed items of the external review (5_revision/51_external_review_check),
-fixed in 5_revision/52_external_review_fixes. Each test failed on b2485e6e.
-
-S1/S2  OrthoFilter_Mono: lineage labels were written into leaf names and read back up to the first "_";
-       a label with "_" was truncated and a gene without a label became the lineage "<voucher>".
-M3     A missing support on a 0-1 scale tree was ete3's default 1.0 (= 100 %).
-M8     Ortho_Retriever: a tie between the two sides of a duplication was decided by Newick child order.
-M9     Ortho_Retriever: a gene without a length counted as length 0, silently.
-M14    Tree_Comparator species_rf read an unrooted gene tree (root with > 2 children) as rooted.
-M15    The gene-to-species map was parsed twice (stripped in the checks, not stripped in the commands).
-M6     Species of the species tree that are not in --input_imap were accepted without a message.
-"""
+"""Input validation and numerical edge cases across commands."""
 import csv
 import glob
 import math
@@ -138,7 +127,7 @@ def test_missing_inner_support_passes_no_positive_cutoff(caplog):
     ab = t.get_common_ancestor("A", "B")
     assert math.isnan(get_node_support(ab, 1.0))
     assert not support_passes(ab, 0.01, 1.0) and not support_passes(ab, 50, 1.0)
-    assert support_passes(ab, 0, 1.0)              # cutoff 0 = no filter (watchdog 81 M1)
+    assert support_passes(ab, 0, 1.0)
     assert "1 internal node(s) have no support value" in caplog.text
 
 
@@ -205,7 +194,7 @@ def test_ortho_retriever_tie_does_not_depend_on_child_order(tmp_path):
         outs.append(open(d / "out" / "ortho_retriever_summary.txt").read())
     # b2485e6e: the first-written copy (A_1,B_1 in a, A_2,B_2 in b) went with C_1
     assert outs[0] == outs[1]
-    # the input has no supports, so none is written (Duet R3-20; was "(A_1:1,B_1:1)1:2")
+
     assert outs[0].splitlines()[1:] == ["f1_T1_3\t((A_1:1,B_1:1):2,C_1:1);", "f1_T2_2\t(A_2:1,B_2:1);"]
 
 

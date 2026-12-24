@@ -79,6 +79,7 @@ class Family:
     support: dict
     raw: dict
     tips: dict
+    label_counts: tuple = ()
 
     def induced(self, names):
         """Internal clades defined by selected leaves. Ignore unary paths in the induced tree."""
@@ -158,7 +159,12 @@ def extract(tree, species, target, refs, pair_cut=50, gd_cut=50, kind="unknown")
         for child in children:
             del groups[child]
         groups[node], used[node] = group, covered
-    return Family(paths, {internal[n]: v for n, v in scores.items()}, raw, dict(tips))
+    missing = sum(not n.name for n in labels)
+    compound = sum("/" in (n.name or "") for n in labels)
+    numeric = sum(v is not None for v in labels.values())
+    valid = sum(v is not None for v in scores.values())
+    quality = (valid, numeric-valid, missing, compound, len(labels)-missing-compound-numeric)
+    return Family(paths, {internal[n]: v for n, v in scores.items()}, raw, dict(tips), quality)
 
 
 def load_families(entries, species, target, refs, **settings):
@@ -180,6 +186,15 @@ def load_families(entries, species, target, refs, **settings):
         seen.update(f.paths)
         if target in f.tips:
             families[fid] = f
+    if families:
+        counts = [f.label_counts for f in families.values()]
+        valid, ambiguous, missing, compound, invalid = map(sum, zip(*counts))
+        LOG.info("Panel support: %d/%d target families have usable internal labels. "
+                 "Non-root branches: usable=%d, ambiguous 0/1=%d, missing=%d, compound=%d, invalid=%d.",
+                 sum(row[0] > 0 for row in counts), len(counts), valid, ambiguous, missing, compound, invalid)
+        if not valid and (settings.get("gd_cut", 50) > 0 or settings.get("pair_cut", 50) > 0):
+            LOG.warning("No usable non-root branch support for the panel. Check labels and --evidence_support. "
+                        "An unresolved result cannot exclude exchange.")
     return families
 
 

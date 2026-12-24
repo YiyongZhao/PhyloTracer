@@ -200,8 +200,11 @@ def _plot_chromosome_axis(lens, gl, gl2, mark, name, is_vertical=False):
         return 0
     step = gl / float(total_lens)
 
+    from matplotlib import font_manager
+    fonts = {face.name for face in font_manager.fontManager.ttflist}
+    family = next((name for name in ("Arial", "Liberation Sans") if name in fonts), "DejaVu Sans")
     align = dict(
-        family="Times New Roman", style="normal",
+        family=family, style="normal",
         horizontalalignment="center", verticalalignment="center",
     )
 
@@ -311,7 +314,7 @@ def infer_projection_color_map(
     inflate support. Explicit genome suffixes are interpreted first when the
     two genomes share a suffix letter (disjoint suffixes such as 1S vs 1A/1B
     are treated like names without suffixes), numeric
-    ``N -> kN`` systems are interpreted by whole-genome offset groups (when
+    ``N_B = N_A + k * n_A`` systems are interpreted by whole-genome offset groups (when
     the anchors do not support one offset, density matching decides), and
     remaining labels use a global one-to-one matching (matched pairs are
     primary; a target chromosome left unmatched is homeologous only to its
@@ -438,7 +441,7 @@ def infer_projection_color_map(
                     scores[group] += data["score"]
                     # a donor counts as matched only with speciation (red) anchors on
                     # its same-suffix target (score > 0); blue anchors link it to
-                    # both subgenomes alike (Duet R3-13)
+                    # both subgenomes alike
                     if suffix_a == suffix_b and data["score"] > 0:
                         matched_donors.add(chr_a)
             used_method = "suffix"
@@ -450,7 +453,7 @@ def infer_projection_color_map(
             # Suffixes decide only when the anchor density does not clearly say
             # otherwise: another suffix group with at least min_score_ratio (1.15,
             # the margin a density-based mapping needs) times the same-suffix score
-            # makes the projection ambiguous (Duet R3-13).
+            # makes the projection ambiguous.
             contrary = sorted(
                 group for group, score in scores.items()
                 if group != "same_suffix" and score > 0 and score >= min_score_ratio * same_score
@@ -485,7 +488,7 @@ def infer_projection_color_map(
             else:
                 projection_map.update({chr_pair: "ambiguous" for chr_pair in candidates})
 
-        # Level 2: numeric N -> kN systems, e.g. Brassica Chr1-9 -> Chr1-18.
+        # Level 2: numeric N_B = N_A + k * n_A systems, e.g. Brassica Chr1-9 -> Chr1-18.
         numeric_a = {_normalize_chr_num(c) for c in chr_order_a}
         numeric_b = {_normalize_chr_num(c) for c in chr_order_b}
         numeric_a.discard(None)
@@ -524,7 +527,7 @@ def infer_projection_color_map(
             else:
                 # Numeric names whose subgenomes are not N -> N + k*n (e.g. interleaved
                 # chr1/chr2 for donor chr1) say nothing about correspondence: anchor
-                # density decides, as for names without numbers (Duet R3-24).
+                # density decides, as for names without numbers.
                 logger.info(
                     "Numeric chromosome offsets are not supported by the anchors; "
                     "projection uses anchor density instead"
@@ -792,7 +795,7 @@ def write_unified_output(
     ``Homeologous_exchange_direction`` names the subgenomes by their parents:
     ``<other>_to_<spe1>`` on a primary projection (a copy from the other
     subgenome in the spe1-derived one), ``<spe1>_to_<other>`` on a homeologous
-    one; ``<other>`` is ``other_parent`` or, if not known, ``other`` (Duet R3-11).
+    one; ``<other>`` is ``other_parent`` or, if not known, ``other``.
     """
     other = other_parent or "other"
     # --- pair_source display mapping ---
@@ -1278,8 +1281,7 @@ def resolve_polytomy_marking_new_nodes(tree) -> None:
 def _supported(node, cutoff, scale) -> bool:
     """Tree-level support check that rejects nodes inserted by polytomy resolution.
 
-    A cutoff of 0 or below checks nothing: an unknown support (NaN) passes it too
-    (watchdog folder 81 M1); a positive cutoff rejects an unknown support.
+    A positive cutoff rejects unknown support. A nonpositive cutoff disables this check.
     """
     if getattr(node, "pt_inserted", False):
         return False
@@ -1949,7 +1951,7 @@ def eligible_haplo_tree(tree, tree_id, tree_path):
         return False
     unary = next((n for n in tree.traverse() if len(n.children) == 1), None)
     if unary is not None:
-        # ete3's event detection needs two children at every internal node (Duet R3-25)
+        # ete3's event detection needs two children at every internal node
         record_skipped_tree(
             tree_id, tree_path, "HaploFinder",
             f"a node above [{', '.join(unary.get_leaf_names()[:3])}] has a single child; "
@@ -1975,7 +1977,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     With ``parental_sps``, the pairs of a gene tree that lacks any parental
     species are added to the set ``unscanned_pairs`` (if given) as
     ``(species_a gene, species_b gene)``; ``generate_dotplot`` writes and draws
-    them but leaves them out of the exchange-zone scan (Duet R3-09). Without the
+    them but leaves them out of the exchange-zone scan. Without the
     other parent, the loss of a species_a-derived copy and an exchange in either
     direction all give speciation pairs on the homeologous projection, i.e. the
     signal of a species_a -> other exchange.
@@ -2125,7 +2127,6 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 # input tree too: the species of ``child`` and of the other leaves of
                 # ``node`` are disjoint. On a binary node this is the species-overlap S/D
                 # label; at an input polytomy it does not depend on how ete3 resolved it
-                # (Duet R3-12).
                 child = leaf
                 node = leaf.up
                 best_parent = None
@@ -2408,7 +2409,7 @@ def split_sequences(
         out.write(f"assigned_total={assigned_total}\n")
         out.write(f"skipped_unassigned={skipped_unassigned}\n")
         for lbl, seqs in split_buckets.items():
-            if lbl != "unknown":  # genes without a call are counted in skipped_unassigned (Duet R3-28)
+            if lbl != "unknown":  # genes without a call are counted in skipped_unassigned
                 out.write(f"subgenome_{lbl}={len(seqs)}\n")
 
     logger.info("split outputs written to %s", os.path.abspath(output_dir))

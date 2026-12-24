@@ -70,7 +70,7 @@ def test_missing_pyqt5_stops_tree_drawing_commands_with_advice(args, tmp_path):
         assert p.returncode == 0  # help still works
         return
     assert p.returncode == 2, p.stderr[-400:]
-    assert 'pip install "PhyloTracer[viz]"' in p.stderr and "Traceback" not in p.stderr
+    assert 'pip install ".[viz]"' in p.stderr and "Traceback" not in p.stderr
     assert not any(tmp_path.iterdir()), "nothing may be written before the error"
 
 

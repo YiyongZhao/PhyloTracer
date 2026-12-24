@@ -27,8 +27,8 @@ the directory of the list file. Family IDs must be unique. Example:
 
 .. code-block:: text
 
-   OG0000622   OG0000622_254.nwk
-   OG0000629   OG0000629_253.nwk
+   OG0000622_254   ../30sp_100_strict/trees_raw/OG0000622_254.treefile
+   OG0000629_253   ../30sp_100_strict/trees_raw/OG0000629_253.treefile
 
 Hybrid_Tracer also takes an alignment list (``--input_Seq_GF_list``) of the same form,
 ``family_ID<TAB>alignment_path``, with the same family IDs.

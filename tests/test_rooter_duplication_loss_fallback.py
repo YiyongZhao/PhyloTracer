@@ -1,8 +1,4 @@
-"""Phylo_Rooter fallback (5_revision/41): a tree for which neither a clean outgroup branch nor the
-outgroup rule gives a root is rooted on the branch with the fewest duplications x 2 + losses.
-
-Held-out simulations (5_revision/41, every tree forced through the fallback): this rule recovered the true root
-in 0.75 of trees against 0.38 for the six-criterion score it replaces (0.42 with re-fitted weights)."""
+"""Duplication and loss costs when no outgroup resolves the root."""
 
 import csv
 import random

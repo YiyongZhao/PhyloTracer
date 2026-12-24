@@ -1,9 +1,4 @@
-"""Mutation round 1 (5_revision/59_mutation_tests): hand cases for surviving mutants of watchdog round 1 in
-Ortho_Retriever (WD1-M5: offcut_tre, iterator) and OrthoFilter_Mono (WD1-M6: find_nested_candidates).
-
-Ortho_Retriever reads the species from the first three characters of a gene name (``count_sps_num`` and
-ete3 PhyloTree), so genes are named AAA1, BBB2, ... Expected values are derived by hand (comments).
-"""
+"""Ortholog assignment across duplication and speciation nodes."""
 
 from ete3 import PhyloTree, Tree
 

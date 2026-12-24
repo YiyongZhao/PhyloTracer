@@ -29,8 +29,7 @@ one species are a species-specific (terminal) duplication; under DLCoal
 (Rasmussen & Kellis 2012) ILS between the two WGD copies cannot make them
 sisters, so they are not read as the second copy.
 
-Tested against simulations with known retention (5_revision/39_gd_type_and_loss_ils;
-masking re-evaluated in 53_ilscheck_haplofinder_fixes): a small-scale duplication
+A small-scale duplication
 shared by several species of one lineage is still read as a retained copy. GD_Loss_Tracker reuses the
 local context and masking helpers for annotations only (see gd_loss_flags).
 """

@@ -84,5 +84,5 @@ def test_workflow_examples_parse_and_resolve_paths():
                 if value.startswith("example_data/"):
                     assert (ROOT / value).is_file(), value
     assert used >= {"Phylo_Rooter", "Ortho_Retriever", "Tree_Comparator", "TreeTopology_Summarizer",
-                    "GD_Detector", "GD_Visualizer", "GD_Loss_Tracker", "Hybrid_Tracer", "Hybrid_Event",
+                    "GD_Detector", "GD_Visualizer", "GD_Loss_Tracker", "Hybrid_Tracer",
                     "HaploFinder"}

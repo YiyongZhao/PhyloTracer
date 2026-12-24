@@ -57,8 +57,6 @@ EXPECTED_SKIP_CATEGORIES = (
     "species_not_in_species_tree",  # reconciling commands
     "unrooted_gene_tree",           # root with more than two children where a rooted tree is needed
     "polytomy_in_gene_tree",        # Ortho_Retriever needs bifurcating internal nodes
-    "no_root_species_gene",         # Hybrid_Event --root_species: the tree has no gene of it
-    "root_species_not_monophyletic",  # Hybrid_Event --root_species: its genes are not one clade
     "no_branch_lengths",            # OrthoFilter_LB needs branch lengths
     "not_single_copy",              # TreeTopology_Summarizer needs one gene per species
     "single_species",               # one species: no topology (TreeTopology_Summarizer), one gene: no orthologs (Ortho_Retriever)
@@ -443,7 +441,7 @@ def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, s
 
     Every listed gene needs a non-empty label. An empty label used to be read as a
     missing value and turned into one pseudo-lineage ("nan") shared by all such genes,
-    which Mono then treated as a real lineage (5_revision/13_mono_manuscript_recompute).
+    which Mono then treated as a real lineage.
     Genes that are not listed at all stay unlabeled.
     """
     check_readable_file(path, option)
@@ -652,7 +650,7 @@ def check_species_tree(tree, path: str, command: str, require_bifurcating: bool 
 # Characters that ete3 replaces by "_" when it writes a leaf name (ete3.parser.newick
 # _ILEGAL_NEWICK_CHARS). Of these only "=" (and "[", "]" outside a comment) survive reading;
 # "A=1" was written as "A_1", so a tree holding A=1 and A_1 got two leaves A_1 in the output
-# trees of OrthoFilter_LB / Ortho_Retriever (Duet R3-16).
+# trees of OrthoFilter_LB / Ortho_Retriever.
 NEWICK_REWRITTEN_CHARS = ":;(),[]=\t\n\r"
 
 
@@ -686,14 +684,13 @@ UNROOTED_FOR_ROOTED_COMPARISON = (
 # put it: the 100 example families written unrooted from another position changed the
 # LB removals in 31/100 families and the Mono removals in 5/100; midpoint rooting instead
 # of the Phylo_Rooter root changed LB in 26/100 (36 -> 16 genes removed) and Mono in 2/100
-# (58_watchdog_r1_fixes, WD1-07). Such trees are skipped like in GD_Detector. Hybrid_Tracer
+# Such trees are skipped like in GD_Detector. Hybrid_Tracer
 # reads duplications, their child clades and the outgroup gene from the rooted tree as well
-# (Duet round 3, R3-14).
 COMMANDS_NEEDING_ROOTED_GENE_TREES = {
     "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
     "OrthoFilter_Mono": "sister and aunt subtrees",
     "Hybrid_Tracer": "duplication nodes, their child clades and the nearest outgroup gene",
-    # an unrooted tree had its root polytomy resolved arbitrarily (Duet R3-10)
+    # an unrooted tree had its root polytomy resolved arbitrarily
     "HaploFinder": "duplication and speciation nodes",
 }
 
@@ -721,8 +718,7 @@ def note_tree_values(tree, gene_to_species=None) -> dict:
     * ``negative_branch_length``: branches shorter than 0 (used as given by every command
       that reads branch lengths).
     * ``support_above_100``: internal nodes with a support above 100.
-    * ``support_negative``: internal nodes with a support below 0 (Duet R3-23: no warning before;
-      PhyloSupport_Scaler --scale_to 1 wrote -5 as -0.05).
+    * ``support_negative``: internal nodes with a support below zero.
     * ``support_mixed_scale``: in a tree on the 0-100 scale (a support above 1), internal
       nodes with a support strictly between 0 and 1. The scale is decided once per tree
       (``phylotracer.infer_support_scale``), so 0.9 is read as 0.9 %, not 90 %.
@@ -1006,7 +1002,7 @@ def preflight(args) -> PreflightReport:
     command = getattr(args, "command", None)
 
     if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
-        for item in ("hybrid_results.tsv", "hybrid_summary.txt", "figures", "hyde", "event", "details",
+        for item in ("hybrid_results.tsv", "hybrid_summary.txt", "figures", "hyde", "details",
                      "hyde_out.txt", "numed_sptree.nwk", "run_info.json"):
             if os.path.exists(os.path.join(args.output_dir, item)):
                 raise InputError(f"Existing output {item} in {args.output_dir}. Use a new --output_dir.")

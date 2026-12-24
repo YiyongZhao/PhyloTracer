@@ -1,13 +1,4 @@
-"""Known limit (folder 73): Hybrid_Tracer detects duplications with the GD_Detector rule at the
-GD_Detector defaults (gd_support 50, dup_species_num 2, deepvar 1), so the duplication created by an
-allopolyploidy is missed when one species descends from the hybrid or when the hybrid lineage lies
-more than one species-tree level below the node the duplication maps to. The five detection values
-are options (--gd_support, --subclade_support, --dup_species_proportion, --dup_species_num,
---deepvar); the defaults stay because relaxing them raised false calls together with detections in
-the pre-registered test of folder 73 (5_revision/73_hybrid_tracer_gd_blindspot_docs/OUTCOME.md).
-Even when detected, that duplication gives HyDe no column with both parents (last test).
-The xfail tests turn green only if the defaults change.
-"""
+"""Limits of the ordinary duplication screen for shallow and nested hybrid lineages."""
 
 import pytest
 from ete3 import PhyloTree
@@ -132,15 +123,15 @@ def test_hyde_main_passes_detection_options(monkeypatch):
     with pytest.raises(Stop) as stop:
         ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {}, gd_support=70, subclade_support=20,
                      dup_species_num=1, dup_species_proportion=0.25, deepvar=3)
+    stages = stop.value.args[0].pop("stages")
+    assert stages == dict.fromkeys(("excluded_nonbranching", "excluded_untyped", "excluded_node_count",
+                                   "excluded_node_asymmetry", "retained"), 0)
     assert stop.value.args[0] == dict(gd_support=70, subclade_support=20, dup_species_num=1,
                                       dup_species_proportion=0.25, deepvar=3, audit={}, audit_target=None)
 
 
 def test_allopolyploid_gd_gives_no_matrix_column_with_both_parents():
-    """Even when the allopolyploid duplication is detected, process_one_gd makes one column per
-    single-copy child clade, so P1 and P2 never share a column; such columns lack a species of the
-    analysed clade and clean_matrix_by_dash_count removes them. The duplication itself gives HyDe
-    no site for the (P1, H, P2) triple (folder 73 self-review)."""
+    """Allopolyploid gd gives no matrix column with both parents."""
     from phylotracer.Hybrid_Tracer import clean_matrix_by_dash_count, get_outgroup_gene, process_one_gd
 
     species_tree = PhyloTree("((((P1,H),P2),E),O);")

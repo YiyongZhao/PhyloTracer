@@ -9,7 +9,7 @@ score (``rooter_ebc``): the log-probability of its duplication/loss
 reconciliation under per-branch rates learned from the run's own trees, plus a
 molecular-clock term, weighted as learned from the same trees. A run with
 fewer than 20 trees to learn from (``rooter_ebc.MIN_CONFIDENT_TREES``) uses the
-earlier rules instead: the outgroup branch of the outgroup at the deepest
+fallback rules: the outgroup branch of the outgroup at the deepest
 species-tree split the tree spans, else the outgroup rule of OrthoFinder
 (S_IO/S_AD), else the branch with the fewest duplications x 2 + losses.
 Remaining ties between candidate roots are broken by the input gene names.
@@ -238,7 +238,7 @@ def _unroot_keep_lengths(tree: object) -> object:
     inner, other = (a, b) if not a.is_leaf() else (b, a)
     other.dist += inner.dist
     # the merged edge keeps a support label that sat on either root child; an
-    # unknown (NaN) side is ignored, whichever child comes first (Duet R3-01)
+    # unknown (NaN) side is ignored, whichever child comes first
     if not other.is_leaf():
         other.support = _root_edge_support((other, inner))
     inner.delete(preserve_branch_length=False)
@@ -804,7 +804,7 @@ def _learning_example_task(item):
 
 
 def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tree: object, threads: int = 1):
-    """EBc model of one run, or ``None`` (then the earlier rooting rules are used).
+    """EBc model of one run, or ``None`` (then the fallback rooting rules are used).
 
     Trees are taken in sorted tree-ID order (the result does not depend on the input order or on
     ``threads``). Pass 1: reconciliation counts of the confident trees -> rates (all trees, and each half:
@@ -834,7 +834,7 @@ def learn_ebc_model(tree_dict: dict, gene_to_new_name: dict, renamed_species_tre
                 len(found), len(features), weights[0], weights[1])
     no_lengths = [tree_id for tree_id, path in items if source_has_no_branch_lengths(path)]
     if 0 < len(no_lengths) < len(items):
-        # ete3 reads a missing length as 1.0: the clock term of these trees measures node depth (Duet R3-08)
+        # ete3 reads a missing length as 1.0: the clock term of these trees measures node depth
         logger.warning(
             "EBc: %d of %d gene trees are without branch lengths (first: %s); in them every branch counts as "
             "length 1, so the clock term measures node depth, and the weights are learned from both kinds of "

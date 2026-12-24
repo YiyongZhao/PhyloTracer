@@ -1,15 +1,4 @@
-"""Conversion-zone scanner on hand-built colour sequences (audit round 2).
-
-HaploFinder reports a zone when a run of signal pairs of at least
-``min_run`` genes is flanked by background pairs on both sides (intra mode,
-same subgenome: background red, signal blue); the zone lists the run plus one
-flanking pair on each side. No statistical test is involved. These patterns
-test the two-sided flank rule with ``min_run=3`` and ``terminal_zones=False``
-(since 5_revision/21 the default minimum is 5 genes, and a run at a
-chromosome end may have background on one side only; every pair here has
-distinct, collinear genes, so 3 pairs are 3 genes). Expected zones were
-derived by hand.
-"""
+"""Hand-calculated chromosome intervals and gene-pair counts."""
 
 import pytest
 

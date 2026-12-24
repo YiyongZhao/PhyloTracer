@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "PhyloTracer"
 dynamic = ["version"]  # single source: phylotracer/_version.py
-description = "A toolkit for gene tree analysis, ortholog retrieval, duplication and loss inference, and the study of polyploid evolution."
+description = "PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.12,<3.13"
@@ -43,9 +43,8 @@ dependencies = [
 # only the commands that draw trees (Tree_Visualizer, GD_Visualizer, GD_Loss_Visualizer,
 # Hybrid_Visualizer, OrthoFilter_* --visual) need PyQt5; the CLI says so when it is missing
 viz = [
-    # The macOS arm64 5.15.12 wheel looks outside Qt5/plugins for the offscreen backend.
-    "PyQt5>=5.15,!=5.15.12,<6; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "PyQt5>=5.15,<6; sys_platform != 'darwin' or platform_machine != 'arm64'",
+    # 5.15.12 fails to initialise QApplication on headless Linux and macOS arm64.
+    "PyQt5>=5.15,!=5.15.12,<6",
 ]
 dev = [
     "pytest",

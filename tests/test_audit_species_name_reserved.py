@@ -46,8 +46,7 @@ def test_other_names_find_both_gd_events(tmp_path):
 
 
 def test_phylo_rooter_roots_a_species_named_s12(tmp_path):
-    """Phylo_Rooter does not number the species tree (folder 70, item 5): a species named S12 is
-    accepted and its gene tree is rooted on it, exactly as with another name."""
+    """Phylo rooter roots a species named s12."""
     from ete3 import Tree
     from _release_helpers import cli, write_inputs
     tree = ("((E_1:1.04,D_1:0.46):0.26,((C_1:0.09,(B_1:0.36,A_1:1.42):0.08):1.23,"

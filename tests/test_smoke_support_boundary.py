@@ -1,13 +1,4 @@
-"""Support equal to a cutoff must pass it (smoke test 2026-12-12, 5_revision/24_untested_modules_smoke).
-
-A 0-1 support is converted to percent by a binary floating-point
-multiplication: 0.29 * 100 = 28.999999999999996. Before the fix a node with
-support 0.29 was read as below the cutoff 29, so ``PhyloTree_CollapseExpand
---support_value 29`` collapsed it (5/200 random trees at 29, 6/200 at 57) and a
-GD node with support 0.29 failed ``--gd_support 29``. Percent values and
-cutoffs are now rounded to 9 decimals in ``get_node_support_percent`` and
-``normalize_support_threshold``.
-"""
+"""Support scaling at numerical boundaries."""
 
 import pytest
 from ete3 import PhyloTree, Tree

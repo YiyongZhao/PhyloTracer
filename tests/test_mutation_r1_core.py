@@ -1,9 +1,4 @@
-"""Mutation round 1 (5_revision/59_mutation_tests): hand cases for surviving mutants of watchdog round 1
-(57_watchdog_r1, WD1-M1 .. WD1-M3) in phylotracer/__init__.py, gd_ils_check.py and GD_Loss_Tracker.py.
-
-Every expected value is derived by hand from the rule stated in the docstring of the function under test
-(derivation in the comment of each test), not copied from the code's output.
-"""
+"""Boundary cases for gene tree processing."""
 
 import pytest
 from ete3 import PhyloTree, Tree

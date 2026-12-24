@@ -1,8 +1,4 @@
-"""Fixes of watchdog round 1 (5_revision/58_watchdog_r1_fixes): WD1-06 to WD1-12.
-
-The G2/G3 harness (test_wd1_g2_determinism.py, test_wd1_g3_malformed_inputs.py) checks that a
-run is no longer silent; these tests pin what the run now does.
-"""
+"""Polytomies and species overlap in tree processing."""
 
 import os
 

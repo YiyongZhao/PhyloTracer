@@ -153,6 +153,23 @@ jobs:
           python "$GITHUB_WORKSPACE/.github/smoke_install.py" "$RUNNER_TEMP/clean/bin/PhyloTracer"
           "$RUNNER_TEMP/clean/bin/python" -c 'from phylotracer.run_info import git_commit; import os; assert git_commit()[0] == os.environ["GITHUB_SHA"]'
 
+      - name: Verify the documented pip install, offscreen rendering and development install
+        run: |
+          python -m venv "$RUNNER_TEMP/viz"
+          v="$RUNNER_TEMP/viz/bin"
+          "$v/python" -m pip install ".[viz]"
+          ex="$PWD/example_data/09_Tree_Visualizer"
+          cd "$RUNNER_TEMP"
+          env -u QT_QPA_PLATFORM -u DISPLAY -u WAYLAND_DISPLAY "$v/PhyloTracer" Tree_Visualizer \
+            --input_GF_list "$ex/GF_ID2path.visual20.imap" --input_imap "$ex/gene2sps.imap" \
+            --input_sps_tree "$ex/sptree.nwk" --output_dir render
+          find render -name "*.pdf" -size +500c | grep -q .
+          cd "$GITHUB_WORKSPACE"
+          "$v/python" -m pip install -e ".[dev]"
+          "$v/PhyloTracer" --version
+          tar -tzf dist/*.tar.gz | grep -E '/CITATION.cff$'
+          tar -tzf dist/*.tar.gz | grep -E '/CHANGELOG.md$'
+
   docker:
     name: Docker image builds and runs
     runs-on: ubuntu-latest

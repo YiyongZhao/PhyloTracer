@@ -9,7 +9,7 @@
 FROM continuumio/miniconda3:26.7.1-1
 
 LABEL maintainer="Yiyong Zhao <yz3676@cornell.edu>"
-LABEL description="PhyloTracer: a toolkit for gene tree rooting, gene duplication identification, ortholog retrieval, phylogenetic noise elimination, species hybridization detection, and visualization."
+LABEL description="PhyloTracer: an integrative framework for gene tree-guided evolutionary genomics"
 LABEL version="1.1.2"
 LABEL license="MIT"
 LABEL url="https://github.com/YiyongZhao/PhyloTracer"
