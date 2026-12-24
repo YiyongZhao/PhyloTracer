@@ -58,7 +58,7 @@ Gene duplications (GD_Detector)
   is placed at the last common ancestor of the hybrid and its parents and typed like a WGD in that
   ancestor followed by loss on one side (for example AABX); GD_Loss_Tracker then infers losses that
   never happened. A duplication there in a clade with a candidate polyploid is not evidence of a WGD
-  in the parents' ancestor; test the origin with Hybrid_Event.
+  in the parents' ancestor; inspect target sisters with Hybrid_Tracer.
 - Not detectable: duplications followed by complementary loss (no species keeps both copies), and
   duplications shared by fewer than ``--dup_species_num`` species.
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
@@ -78,7 +78,7 @@ Loss of duplicated copies (GD_Loss_Tracker)
 - Which copy was lost (A or B) was right about half of the time under incomplete lineage sorting.
 - Losses inferred after an allopolyploid duplication are false: such a duplication is placed at the
   last common ancestor of the hybrid and its parents and read as a WGD there followed by loss on one
-  side (see GD_Detector above). Test the origin of a candidate polyploid with Hybrid_Event first.
+  side (see GD_Detector above). Check target copies with Hybrid_Tracer.
 - By default species absent from the whole family are classified (``Species in family`` = ``no``);
   with incomplete genomes or transcriptomes use ``--no-include_unobserved_species``.
 
@@ -136,88 +136,29 @@ Row order and node labels
 
 - Gene-tree and species-tree node numbers refer to a particular traversal.
   Rotating children can reverse the local copy labels or exchange AXBB and
-  AABX. For GD_Detector, GD_Loss_Tracker and Hybrid_Tracer, match family
+  AABX. For GD_Detector and GD_Loss_Tracker, match family
   and ``event_key`` across runs and use the descendant species sets to
   check orientation. See :doc:`run_behaviour` for module-specific ordering.
 
 Hybridization (Hybrid_Tracer)
 -----------------------------
 
-- The exploratory ``--integrated`` workflow tests a fixed set of three lineages. Shared
-  data, systematic losses and unmodelled linkage can produce repeated signals. Valid
-  group P values are an assumption. A supported combination identifies sampled relatives
-  only, and does not establish an ancestral hybrid or absolute ploidy. The following
-  default screen benchmarks do not measure integrated performance.
-- Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
-  (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
-  on its own.
-- In ordinary mode, an event with only one shared species fails the default
-  minimum of two. Shared species whose common ancestor lies more than one edge
-  below the mapped node fail the default depth test. Even after relaxing both
-  filters, a daughter missing one of the focal species cannot supply that
-  specific quartet. In the six-species simulations, ``--dup_species_num 1
-  --deepvar 100`` raised calls with an allopolyploid origin from 15/20 to
-  19/20 and without one from 17/50 to 20/50.
+A sister clade identifies sampled relatives. Extinction, incomplete sampling,
+incomplete lineage sorting, introgression, shared ancient genome duplication
+with differential loss, tandem duplication and gene-tree error can produce
+similar observations. A zero call does not rule out ancestral hybridization.
+Monophyletic multi-species targets require both copies in every target species
+within a voting unit. This can exclude families with differential loss.
 
-- Counting which candidate parent is sister to each duplicated copy, as an un-anchored species-level
-  count (not tied to a duplication node), was tested as a test of hybrid origin and is not
-  provided: it called allopolyploidy falsely after a rapid autopolyploidy with incomplete lineage
-  sorting and after introgression. Hybrid_Event models incomplete lineage sorting but has no explicit introgression model.
-- The same count anchored on duplication nodes (sister of each copy at a duplication of the
-  candidate lineage, binomial test of 'one copy beside X, the other beside Y' against 'X and Y on
-  one side') is not provided either. Introgression into one copy of a retained duplicate gives
-  exactly the topology of an allopolyploid origin: after an autopolyploidy of the target lineage,
-  30 % introgression from C replaced one paralog by a C copy, so one copy sat beside A and the other
-  beside C, and the test called A x C in 13-17 of 20 simulated replicates (two independent
-  simulators; also on the true gene trees). No topology-only method based on gene trees separates
-  these histories; read any allopolyploid signal from gene-tree topologies, including Hybrid_Tracer
-  calls, with introgression as the alternative. Hybrid_Event returned ``undetermined`` in these
-  cases (one replicate per case, descriptive).
-- A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
-  allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-  20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
-  (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in
-  35/60 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two
-  introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
-- With ``--split_groups`` > 1: nested duplications at the same node share gene columns; the same genes can then enter several
-  batches (and the test of each), so the batches are not independent samples of sites.
-
-Origin of a candidate polyploid (Hybrid_Event)
-----------------------------------------------
-
-Hybrid_Event calls the class of origin of a candidate polyploid from the rooted quintets of the gene
-families that pass the copy-number rule. Known limits:
-
-- **Few usable families.** Support is a bootstrap over families (or blocks). With few families the
-  bootstrap is overconfident: in the pre-registered test, an allopolyploid with heavy gene loss and
-  biased fractionation left 2-15 usable families per replicate (of 1,000), and 2 of 20 calls were
-  wrong (``no_hybrid_specific_event`` or ``one_parent_unsampled``) in every mode, above the
-  pre-registered limit of 1 of 20. The package does not refuse to call with few families; below 20
-  resampling units (used families, or blocks with ``--gene_blocks``) it writes a WARNING and a
-  ``warning`` line in ``hybrid_event_call.txt``. Treat a call from fewer than about 20 resampling
-  units (``resampling_units`` in ``hybrid_event_call.txt``) as unreliable: with 1-2 blocks the
-  support is near 1 whatever the number of families.
-- **Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
-  in P1 and P2 equals an unsampled parent attached at that point; without subgenome labels, which H
-  copy came from which parent cannot be told. Unlabelled runs are therefore often ``undetermined``
-  where labelled runs are right.
-- **High ILS.** With all branches halved, correct unlabelled allopolyploid calls fell to 2-3 of 20
-  (labelled 19-20 of 20); the call becomes ``undetermined``, not wrong.
-- **Not modelled.** Introgression, gene conversion and homoeologous exchange are not in the model
-  (30 % introgression P2 -> H: 1 of 20 wrong without labels). Rate variation and gene-tree error
-  (IQ-TREE trees) did not raise the error rate in the test.
-- **Local optima.** In 0.3 % of fits the optimizer (Nelder-Mead, 6 starts) stopped in a worse optimum
-  (up to 8 log-likelihood units); calls with support near 0.95 can change between runs of different
-  implementations. An independent implementation of the likelihood gave the same call in 587 of 600
-  analyses (0.978; the pre-registered bar of 0.98 was not met).
-- **Fitted values are not branch-length estimates.** The fitted parameter values in
-  ``hybrid_event_hypotheses.tsv`` are not branch-length estimates: every hypothesis contains one
-  duplication shared by the two copies, some histories (for example an allopolyploid without an older
-  shared duplication) lie outside every hypothesis's parameter family, and fitted lengths can sit at
-  their bounds. Read the ranking and the call, not the lengths.
-- **Copy number.** Families with more than ``--max_copies`` (default 4) genes of H, a parent or the
-  outgroup are skipped, because the number of quintets is the product of the copy numbers. In peanut
-  3,232 of the 7,440 families with at least one quintet (43 %) were skipped.
+Counts and fractions are exploratory thresholds. Family votes can be linked.
+HyDe reuses outgroup and parental bases across the two copies. Even the
+primary set depends on the sampled candidates and alignment quality. Do not
+interpret a small nominal P value as an independently validated origin.
+Inspect alternative outgroups, linkage blocks and genomic context.
+``THRESHOLD_SENSITIVE`` flags changes within the reported parameter grid.
+A larger number of families can satisfy a count threshold even when a
+non-hybrid process repeatedly generates the same sister relationship. A dominant
+O+H split raises an ordering warning, without testing saturation or its cause.
 
 HaploFinder
 -----------

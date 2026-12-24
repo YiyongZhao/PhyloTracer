@@ -1,6 +1,6 @@
 # Example Data
 
-This directory contains runnable inputs and expected results for the 18 commands. The full suite runs 24 steps, including the five-family integrated example. Its tiny sample illustrates untestable directions and insufficient origin evidence.
+This directory contains runnable inputs and expected results for the 17 commands. The full suite runs 23 steps. The five original families demonstrate insufficient evidence. A separate synthetic fixture exercises opt-in HyDe using reduced count thresholds.
 Keep the whole example directory together. Several numbered examples share inputs.
 For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
@@ -13,18 +13,9 @@ bash example_data/run_all_examples.sh
 ```
 
 The script writes timestamped outputs under `example_data/_example_runs/`. Those
-runtime outputs are local artifacts and are excluded from version control. Each step uses a fresh folder and writes its logs under `logs/<step>/`. Use `python example_data/compare_example_outputs.py RUN_DIR` to compare your run with the supplied reference tables. The unified HyDe matrix is stored as compressed CSV and checked after decompression.
+runtime outputs are local artifacts and are excluded from version control. Each step uses a fresh folder and writes its logs under `logs/<step>/`. Use `python example_data/compare_example_outputs.py RUN_DIR` to compare your run with the supplied reference tables.
 
-**Download only the integrated example**
-
-```bash
-git clone --filter=blob:none --sparse --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
-cd PhyloTracer
-git sparse-checkout set phylotracer example_data/15_Hybrid_Tracer
-python -m pip install ".[viz]"
-```
-
-Run the integrated example in the main README. Use `git sparse-checkout disable` before running the full suite. To rerun an individual command, choose a fresh output folder with `--output_dir`.
+Run these examples from this development checkout to keep commands and data in sync.
 
 ## Running Individual Examples
 
@@ -65,7 +56,7 @@ The gene trees are the rooted trees of example 01 (`01_Phylo_Rooter/rooted_trees
 compares rooted clusters and skips unrooted trees. The reference outputs are `tree_comparator_mode1.tsv`
 and `tree_comparator_mode2.tsv` (default `--metric species_rf`). Add `--metric mulrf` for RF / MulRF on gene copies (see the README section `Tree_Comparator`).
 
-### 03-18. Remaining Modules
+### 03-17. Remaining Modules
 
 Examples 03-14 read the gene trees in `30sp_100_strict/rooted_trees`. These are fixed inputs rooted by an
 earlier PhyloTracer version, not the reference output of example 01: the root split differs in 9 of the 100
@@ -91,9 +82,6 @@ canonical reference. It provides portable commands for:
 - `Hybrid_Tracer`
 - `Hybrid_Visualizer`
 - `HaploFinder`
-- `Hybrid_Event`
-  200 gene families (IQ-TREE trees, rooted on species O by the command) of one simulated replicate of an
-  allopolyploid `Ha` (parents `P1a` x `P2a`, outgroup `E`); reference outputs in `18_Hybrid_Event/hybrid_event`.
 
 ## Notes
 

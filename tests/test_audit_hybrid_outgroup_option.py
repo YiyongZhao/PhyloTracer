@@ -24,7 +24,7 @@ def _inputs(d):
 def _run(d, *extra):
     env = dict(os.environ, PYTHONPATH=REPO_ROOT)
     return subprocess.run(
-        [sys.executable, "-m", "phylotracer.Phylo_Tracer", "Hybrid_Tracer", "--input_GF_list", "gf.tsv",
+        [sys.executable, "-m", "phylotracer.Phylo_Tracer", "Hybrid_Tracer", "--target_species", "A", "--input_GF_list", "gf.tsv",
          "--input_Seq_GF_list", "seq.tsv", "--input_imap", "imap.tsv", "--input_sps_tree", "sp.nwk",
          *extra, "--output_dir", "o"],
         cwd=d, env=env, capture_output=True, text=True)
@@ -34,11 +34,11 @@ def test_outgroup_species_without_mrca_node_is_refused(tmp_path):
     _inputs(tmp_path)
     p = _run(tmp_path, "--outgroup_species", "C")
     assert p.returncode == 2, (p.returncode, p.stderr[-1500:])
-    assert "--outgroup_species needs --mrca_node" in p.stderr
+    assert "required: --mrca_node" in p.stderr
 
 
 def test_outgroup_species_with_mrca_node_is_accepted(tmp_path):
     _inputs(tmp_path)
     p = _run(tmp_path, "--outgroup_species", "C", "--mrca_node", "A,B")
-    assert "--outgroup_species needs --mrca_node" not in p.stderr
+    assert "required: --mrca_node" not in p.stderr
     assert p.returncode == 0, p.stderr[-1500:]

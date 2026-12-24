@@ -46,17 +46,16 @@ def inputs(tmp_path_factory):
 
 
 def _hybrid(monkeypatch, inputs, out, *extra):
-    return run(monkeypatch, inputs, "Hybrid_Tracer", "--input_GF_list", inputs / "gf.txt",
+    return run(monkeypatch, inputs, "Hybrid_Tracer", "--target_species", "arh", "--input_GF_list", inputs / "gf.txt",
                "--input_Seq_GF_list", inputs / "aln.txt", "--input_sps_tree", example(EX, "sptree.nwk"),
                "--input_imap", inputs / "imap", "--output_dir", out, *extra)
 
 
 @pytest.mark.parametrize("extra, message", [
-    (["--mrca_node", "arh,arh"], "--mrca_node: no usable SpeciesA,SpeciesB pair"),
+    (["--mrca_node", "arh,arh"], "--mrca_node requires distinct nonempty species names"),
     (["--mrca_node", "arh,ard", "--outgroup_species", "MEDX"],
-     "--outgroup_species 'MEDX' is not a species of --input_imap and the species tree (closest: MED"),
-    (["--mrca_node", "arh,ard", "--outgroup_species", "ari"],
-     "--outgroup_species 'ari' lies inside the --mrca_node clade S13 (ard, arh, ari)"),
+     "--outgroup_species must be outside"),
+    (["--mrca_node", "arh,ard", "--outgroup_species", "ari"], "--outgroup_species must be outside"),
 ])
 def test_node_options_that_select_nothing_are_input_errors(inputs, tmp_path, monkeypatch, caplog, extra, message):
     out = tmp_path / "out"
@@ -67,15 +66,9 @@ def test_node_options_that_select_nothing_are_input_errors(inputs, tmp_path, mon
 
 def test_nodes_without_matrix_columns_are_named_in_the_summary(inputs, tmp_path, monkeypatch, caplog):
     out = tmp_path / "out"
-    assert _hybrid(monkeypatch, inputs, out) == 0
-    lines = (out / "hyde_summary.txt").read_text().split("\n\n")[1].splitlines()
-    assert lines[0].split("\t") == ["node", "gd_events", "skipped_no_outgroup", "hyde_triples",
-                                    "filtered_triples", "note"]
-    note = {row.split("\t")[0]: row.split("\t")[5] for row in lines[1:]}
-    assert note["S13"] == "-"
-    for node in ("S14", "S15", "S25"):
-        assert note[node].endswith("HyDe not run") and "no column of the" in note[node], note[node]
-    assert caplog.text.count("HyDe not run") == 3
+    assert _hybrid(monkeypatch, inputs, out,"--mrca_node","arh,ard") == 0
+    assert '证据不足' in (out/'hybrid_summary.txt').read_text()
+    assert not (out/'hyde').exists()
 
 
 def test_requiring_more_species_never_keeps_more_columns():

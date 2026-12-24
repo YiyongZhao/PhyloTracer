@@ -14,8 +14,8 @@ species below the mapped node when calculating overlap. In GD_Loss_Tracker,
 separate a decrease on one ancestral branch from its occurrence along
 multiple descendant paths. Record the counting mode.
 
-**Choose the sampling unit.** Multiple quintets from one family share a
-history. Hybrid_Event gives each family total weight one. Resample linked
+**Choose the sampling unit.** Hybrid_Tracer counts at most one vote per
+family. Two copies can share ancestral sites and parental sequences. Resample linked
 families together when block assignments are available. The effective
 number of independent units can be much smaller than the number of tests.
 

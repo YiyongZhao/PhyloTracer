@@ -166,7 +166,7 @@ MORE_COMMANDS = {
     "PhyloSupport_Scaler": ["PhyloSupport_Scaler", "--input_GF_list", "gf.txt", "--scale_to", "100"],
     "BranchLength_NumericConverter": ["BranchLength_NumericConverter", "--input_GF_list", "gf.txt",
                                       "--decimal_place", "3"],
-    "Hybrid_Tracer": ["Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "seq.txt",
+    "Hybrid_Tracer": ["Hybrid_Tracer", "--target_species", "A", "--mrca_node", "A,D", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "seq.txt",
                       "--input_sps_tree", "sp.nwk", "--input_imap", "imap"],
     "Tree_Visualizer": ["Tree_Visualizer", "--input_GF_list", "gf.txt", "--input_imap", "imap"],
     "TreeTopology_Summarizer": ["TreeTopology_Summarizer", "--input_GF_list", "gf.txt", "--input_imap", "imap"],
@@ -237,6 +237,16 @@ def test_more_commands_are_not_silent_on_malformed_input(command, case, tmp_path
     MALFORMED[case](work)
     proc = run_cli(work, [*MORE_COMMANDS[command], "--output_dir", "out"], timeout=600)
     outcome = _classify(clean, work, proc)
+    if command == 'Hybrid_Tracer' and case == 'support_0_1':
+        # Converting 90 to 0.9 must change the scale provenance and nothing else.
+        assert proc.returncode == 0
+        ref = _all_outputs(os.path.join(clean, 'out'))
+        actual = _all_outputs(os.path.join(work, 'out'))
+        key = 'per_unit_topologies.tsv'
+        assert '\tlabeled_percent\t' in ref[key] and '\tlabeled_fraction\t' in actual[key]
+        actual[key] = actual[key].replace('\tlabeled_fraction\t', '\tlabeled_percent\t')
+        assert actual == ref
+        return
     allowed = {"strict": ("error", "warned", "same"),
                "equivalent": ("error", "warned", "same", "same_without_supports"),
                "any": ("error", "warned", "same", "same_without_supports", "silent_change")

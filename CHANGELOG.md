@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hybrid_Tracer now searches for parent candidates from two target copies without a prior GD call. Specify one MRCA and one target. Add `--hyde` with an outgroup and an alignment list to test a two-parent candidate. The previous ordinary and integrated commands require migration. Use `hybrid_summary.txt` and `hybrid_results.tsv` for the initial screen.
+- Retired the standalone Hybrid_Event command. The CLI now has 17 commands. Hybrid_Visualizer accepts the primary pooled rows of the new Stage-2 table.
+
 - HaploFinder can compare multiple references with `--reference_panel`. The experimental
   scan reports target genes, collinear chains, paired ancestry patterns and directional
   evidence. The single-reference command retains its existing outputs.

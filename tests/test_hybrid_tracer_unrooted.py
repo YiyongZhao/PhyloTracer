@@ -46,10 +46,10 @@ def test_cli_lists_the_unrooted_tree_in_skipped_trees_tsv(tmp_path):
     (tmp_path / "gf.txt").write_text("famR\trooted.nwk\nfamU\tunrooted.nwk\n")
     (tmp_path / "aln.txt").write_text("famR\taln.fa\nfamU\taln.fa\n")
     (tmp_path / "g.imap").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in genes))
-    proc = run_cli(tmp_path, ["Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "aln.txt",
+    proc = run_cli(tmp_path, ["Hybrid_Tracer", "--target_species", "H", "--mrca_node", "H,P2", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "aln.txt",
                               "--input_sps_tree", "sp.nwk", "--input_imap", "g.imap", "--output_dir", "out"])
     assert proc.returncode == 0, proc.stderr[-800:]
     with open(os.path.join(tmp_path, "out", "skipped_trees.tsv")) as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
     assert [(r["tree_id"], r["category"]) for r in rows] == [("famU", "unrooted_gene_tree")]
-    assert os.path.exists(os.path.join(tmp_path, "out", "hyde_summary.txt"))
+    assert os.path.exists(os.path.join(tmp_path, "out", "hybrid_summary.txt"))

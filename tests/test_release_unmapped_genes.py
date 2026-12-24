@@ -39,13 +39,13 @@ COMMANDS = {
     "Tree_Comparator_mode2": ("--mode", "2", "--input_imap", "imap", "--input_sps_tree", "sp.nwk",
                               "--output_dir", "out"),
     "Ortho_Retriever": ("--input_imap", "imap", "--input_gene_length", "len", "--output_dir", "out"),
-    "Hybrid_Tracer": ("--input_Seq_GF_list", "aln.txt", "--input_sps_tree", "sp.nwk", "--input_imap", "imap",
+    "Hybrid_Tracer": ("--mrca_node", "A,D", "--target_species", "A", "--input_sps_tree", "sp.nwk", "--input_imap", "imap",
                       "--output_dir", "out"),
     "HaploFinder": ("--input_imap", "imap", "--input_sps_tree", "sp.nwk", "--species_a", "A", "--species_b", "B",
                     "--species_a_gff", "a.gff", "--species_b_gff", "b.gff", "--species_a_lens", "a.lens",
                     "--species_b_lens", "b.lens", "--output_dir", "out"),
 }
-RUN_ON_COMMAND_LINE = sorted(set(COMMANDS) - {"Hybrid_Tracer", "HaploFinder"})
+RUN_ON_COMMAND_LINE = sorted(set(COMMANDS) - {"HaploFinder"})
 
 
 def _command(name):

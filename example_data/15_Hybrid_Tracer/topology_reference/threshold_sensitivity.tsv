@@ -1,0 +1,10 @@
+min_n	min_pair	min_single	cutoff	call	parents	reason
+10	10	50	0.05	insufficient		too_few_families_or_no_non_target_observed
+10	10	50	0.1	insufficient		too_few_families_or_no_non_target_observed
+10	10	50	0.2	insufficient		too_few_families_or_no_non_target_observed
+10	20	50	0.05	insufficient		too_few_families_or_no_non_target_observed
+10	20	50	0.1	insufficient		too_few_families_or_no_non_target_observed
+10	20	50	0.2	insufficient		too_few_families_or_no_non_target_observed
+10	40	50	0.05	insufficient		too_few_families_or_no_non_target_observed
+10	40	50	0.1	insufficient		too_few_families_or_no_non_target_observed
+10	40	50	0.2	insufficient		too_few_families_or_no_non_target_observed

@@ -62,7 +62,7 @@ FILE_OPTIONS = (
     ("input_synteny_blocks", "--input_synteny_blocks"),
     # added after Duet R3-35 (run_info.json lacked them although the docs say "every input file")
     ("outgroup", "--outgroup"),                    # Phylo_Rooter species list
-    ("subgenome_labels", "--subgenome_labels"),    # Hybrid_Event
+    ("subgenome_labels", "--subgenome_labels"),    # Hybrid_Tracer
     ("gene_blocks", "--gene_blocks"),
     ("lineage_map", "--lineage_map"),
 )

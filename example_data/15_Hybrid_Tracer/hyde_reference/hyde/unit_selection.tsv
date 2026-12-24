@@ -1,0 +1,6 @@
+og_id	unit_id	unit_idx	topo_class	n_unit_species	n_unit_leaves	rank_within_og	selected_for_stage2	selection_rule	exclusion_reason
+F0	u_cff8172d3bdf	1	T1	3	4	1	True	max_species_then_max_leaves_then_unit_id	
+F1	u_69bb549039a6	1	T1	3	4	1	True	max_species_then_max_leaves_then_unit_id	
+F2	u_bb1d2f2b34c1	1	T1	3	4	1	True	max_species_then_max_leaves_then_unit_id	
+F3	u_437fa0529036	1	T1	3	4	1	True	max_species_then_max_leaves_then_unit_id	
+F4	u_fa8477a4ecdb	1	T1	3	4	1	True	max_species_then_max_leaves_then_unit_id	

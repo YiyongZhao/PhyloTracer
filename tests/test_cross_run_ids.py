@@ -35,22 +35,25 @@ def test_matched_gd_keys_and_sides(tmp_path, monkeypatch):
         (tmp_path / name).write_text("".join(rows))
 
     common = ["--input_GF_list", "gf", "--input_imap", "imap", "--input_sps_tree", "sp"]
-    hybrid = ["--input_Seq_GF_list", "seq", "--mrca_node", "A,C", "--outgroup_species", "O"]
+    hybrid = ["--target_species", "A", "--mrca_node", "A,C", "--outgroup_species", "O"]
     expected = None
     for i, (cmd, args) in enumerate([("GD_Detector", []), ("GD_Loss_Tracker", []),
-                                     ("Hybrid_Tracer", hybrid), ("Hybrid_Tracer", [*hybrid, "--integrated"])]):
+                                     ("Hybrid_Tracer", hybrid), ("Hybrid_Tracer", [*hybrid, "--hyde", "--input_Seq_GF_list", "seq"])]):
         assert run_main(monkeypatch, tmp_path, cmd, *common, *args, "--output_dir", str(i)) == 0
         d = tmp_path / str(i)
-        ids = [json.loads(x) for x in (d/"duplication_ids.jsonl").read_text().splitlines()]
         species = json.loads((d/"lineage_ids.json").read_text())
         numbered = Tree(str(d/"numed_sptree.nwk"), format=1)
         assert {n.name for n in numbered.traverse() if not n.is_leaf()} == species.keys()
+        if cmd == 'Hybrid_Tracer':
+            assert not (d/'duplication_ids.jsonl').exists()
+            with (d/'per_unit_topologies.tsv').open() as stream:
+                keys={(r['og_id'],r['unit_id']) for r in csv.DictReader(stream,delimiter='\t')}
+            assert len(keys)==10
+            if i==2: target_keys=keys
+            else: assert keys==target_keys
+            continue
+        ids = [json.loads(x) for x in (d/"duplication_ids.jsonl").read_text().splitlines()]
         assert len(ids) == 10
-        if "--integrated" in args:
-            with (d/"details/gd_assignments.tsv").open() as stream:
-                assignments = list(csv.DictReader(stream, delimiter="\t"))
-            assert {(r["family"], str(r["local_id"])) for r in ids} == {
-                (r["family"], r["gd"]) for r in assignments}
         observed = {(r["family"], r["event_key"], r["copy_1"], species[r["species_node"]]["clade_key"])
                     for r in ids}
         if expected is None:

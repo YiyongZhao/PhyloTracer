@@ -1,15 +1,11 @@
-"""Integrated workflow contracts. Fixtures exercise wiring, not origin accuracy."""
+"""Target-first workflow contracts. Fixtures exercise wiring, not origin accuracy."""
 import csv
 import math
 
 import pytest
-from ete3 import PhyloTree
 
-from phylotracer import Hybrid_Event as event
-from phylotracer import Hybrid_Tracer as tracer
 from phylotracer import Phylo_Tracer as cli
 from phylotracer import hybrid_workflow as wf
-from phylotracer import num_sptree
 from phylotracer.input_checks import InputError
 
 
@@ -50,31 +46,7 @@ def test_linked_units():
         wf.family_units(genes, {"missing":"Z"})
 
 
-def test_multispecies(tmp_path):
-    tree = num_sptree(PhyloTree("((((A,B),(C,D)),(E,F)),O);"))
-    names = set(tree.get_leaf_names())
-    target = tree.get_common_ancestor("A", "F").name
-    mapping = tmp_path / "labels"
-    mapping.write_text("A\tX\nB\tX\nC\tY\nD\tY\nE\tZ\nF\tZ\n")
-    trios, _, out = wf.focal_design(tree, target, None, mapping, dict.fromkeys(names))
-    assert len(trios) == 8 and out == "O"
-    with pytest.raises(InputError, match="outside"):
-        wf.focal_design(tree, target, "C", mapping, dict.fromkeys(names))
-    mapping.write_text("A\tX\nB\tY\nC\tX\nD\tY\nE\tZ\nF\tZ\n")
-    with pytest.raises(InputError, match="monophyletic"):
-        wf.focal_design(tree, target, None, mapping, dict.fromkeys(names))
-
-
-def test_dna_validation(tmp_path):
-    fa = tmp_path / "seq.fa"
-    for data in (">a\nA\n>b\nCT\n", ">a\nAC\n>a\nGT\n", ">a\nPEPTIDE\n", ">b\nAGT\n"):
-        fa.write_text(data)
-        with pytest.raises(InputError):
-            wf.read_alignment(fa, "f", ["a"])
-    assert wf.complete_sites(("ACTN","ATTT","G-CC","AAAC")) == ("AT","AT","GC","AA")
-
-
-def fixture_files(directory, n, complementary=False):
+def fixture_files(directory, n, complementary=True):
     (directory / "sp").write_text("(((A,B),C),O);\n")
     imap, trees, alignments = [], [], []
     # Patterns in O,A,B,C order. Give both AB and BC more support than AC.
@@ -98,84 +70,68 @@ def fixture_files(directory, n, complementary=False):
 
 
 def run(path, out, *extra):
-    args = cli._parser.parse_args(["Hybrid_Tracer", "--integrated", "--mrca_node", "A,C",
-                                   "--input_GF_list", str(path/"trees"), "--input_Seq_GF_list", str(path/"seqs"),
-                                   "--input_sps_tree", str(path/"sp"), "--input_imap", str(path/"imap"),
-                                   "--output_dir", str(path/out), *extra])
+    args = cli._parser.parse_args(["Hybrid_Tracer", "--hyde", "--mrca_node", "A,C", "--target_species", "B",
+        "--input_GF_list", str(path/"trees"), "--input_Seq_GF_list", str(path/"seqs"), "--outgroup_species", "O",
+        "--input_sps_tree", str(path/"sp"), "--input_imap", str(path/"imap"), "--min_classified", "1", "--min_pair", "1",
+        "--output_dir", str(path/out), *extra])
     return cli.run_command(args, cli.handle_hybrid_tracer)
 
 
 def read(path):
-    with path.open() as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+    with path.open() as stream:
+        return list(csv.DictReader(stream, delimiter="\t"))
 
 
 def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
+    import phyde
     seqs = fixture_files(tmp_path, 5)
-    assert run(tmp_path, "one", "--visualize") == 0
-    assert run(tmp_path, "two", "--threads", "2") == 0
+    assert run(tmp_path, "one", "--visualize", "--split_groups", "5") == 0
+    assert run(tmp_path, "two", "--threads", "2", "--split_groups", "5") == 0
     path = tmp_path/"one"
-    for f in ("hybrid_results.tsv", "details/family_groups.tsv", "hyde/hyde_group_results.tsv"):
+    for f in ("hybrid_results.tsv", "hyde/stage2_family_assignments.tsv", "hyde/hyde_stage2_results.tsv"):
         assert (path/f).read_bytes() == (tmp_path/"two"/f).read_bytes()
     for ext in ("pdf", "svg"):
-        for kind in ("hybrid_gamma", "group_consistency"):
+        for kind in ("prescreen_topologies", "stage2_site_patterns", "sister_pair_counts"):
             assert (path/"figures"/f"{kind}.{ext}").stat().st_size > 500
     assert not (tmp_path/"two"/"figures").exists()
-    assert run(tmp_path, "one") == 2
-    summary = read(path/"hybrid_results.tsv")
-    assert [r["Hybrid"] for r in summary if r["interpretation"] == "signal_only"] == ["B"]
-    raw = read(path/"hyde/hyde_group_results.tsv")
-    assert len(raw) == 15
+    assert run(tmp_path,"one") == 2
+    rows = read(path/"hyde/hyde_stage2_results.tsv")
+    raw = [r for r in rows if r["arm"]=="eligible_2copy" and r["scope"]!="pooled"]
+    assert len(raw)==15
     phy, imap = tmp_path/"direct.phy", tmp_path/"direct.imap"
-    phy.write_text(f"4 {len(seqs[0])}\n"+"".join(f"{s} {seq}\n" for s, seq in zip("ABCO", seqs)))
+    phy.write_text(f"4 {2*len(seqs[0])}\n"+"".join(f"{s} {seq*2}\n" for s, seq in zip("ABCO", seqs)))
     imap.write_text("A\tA\nB\tB\nC\tC\nO\tO\n")
-    hd = tracer.hd.HydeData(str(phy), str(imap), "O", 4, 4, len(seqs[0]), quiet=True)
+    hd=phyde.HydeData(str(phy),str(imap),"O",4,4,2*len(seqs[0]),quiet=True)
     for r in raw:
-        direct = hd.test_triple(r["P1"], r["Hybrid"], r["P2"])
-        for field in ("Gamma", "Pvalue", "Zscore"):
-            assert float(r[field]) == pytest.approx(direct[field], nan_ok=True)
-    assert run(tmp_path, "single", "--split_groups", "1", "--deepvar", "0") == 0
-    assert all(r["status"] == "no_sites" for r in read(tmp_path/"single/hyde/hyde_group_results.tsv"))
+        direct=hd.test_triple(r["P1"],r["Hybrid"],r["P2"])
+        for field in ("Gamma","Pvalue","Zscore"):
+            if math.isfinite(direct[field]):
+                assert float(r[field]) == pytest.approx(direct[field])
+            else:
+                assert r[field] == "NA"
+    from phylotracer.Hybrid_Visualizer import parse_hyde_out
+    assert len(parse_hyde_out(path/"hyde/hyde_stage2_results.tsv")) == sum(
+        r['valid']=='True' and r['scope']=='pooled' and r['arm']=='eligible_2copy' for r in rows)
 
 
-def test_no_borrowing_and_event_denominator(tmp_path):
-    fixture_files(tmp_path, 5, complementary=True)
-    assert run(tmp_path, "out", "--visualize") == 0
-    rows = read(tmp_path/"out/hybrid_results.tsv")
-    assert all(r["interpretation"] == "hyde_untestable" for r in rows)
-    assert [r["event_families"] for r in rows] == ["0", "5", "0"]
-    assert not (tmp_path/"out/figures").exists()
-    assert set(r["status"] for r in read(tmp_path/"out/details/gd_assignments.tsv")) == {"incomplete_daughters"}
-
-
-def test_missing_family_rejected(tmp_path):
+def test_missing_family_audited(tmp_path):
     fixture_files(tmp_path, 2)
     (tmp_path/"seqs").write_text("f0\tf0.fa\n")
-    assert run(tmp_path, "out") == 2
+    assert run(tmp_path, "out") == 0
+    qc=read(tmp_path/"out/hyde/alignment_qc.tsv")
+    assert len(qc)==2 and qc[1]['reason']=='og_not_in_seq_list'
 
 
-def test_event_minimum_and_adapter(monkeypatch):
-    def analyse(families, **kw):
-        return dict(blocks=kw["blocks"], n=len(families))
-    monkeypatch.setattr(event, "analyse", analyse)
-    fams = {str(i): ["test"] for i in range(20)}
-    units = {f:f for f in fams}
-    opts = dict(n_boot=500, seed=1, threads=1)
-    assert event.focal_origin(fams, units, **opts)["n"] == 20
-    units["1"] = "0"
-    assert event.focal_origin(fams, units, **opts)["call"] == "insufficient_data"
-
-
-def test_linked_cli_and_lineage_metadata(tmp_path, monkeypatch):
-    fixture_files(tmp_path, 5)
+def test_linked_cli_and_lineage_metadata(tmp_path,monkeypatch):
+    fixture_files(tmp_path,5)
     monkeypatch.chdir(tmp_path)
     (tmp_path/"map").write_text("A\tX\nB\tY\nC\tZ\n")
     (tmp_path/"blocks").write_text("a0\tblk\na1\tblk\n")
-    assert run(tmp_path, "linked", "--lineage_map", "map", "--gene_blocks", "blocks") == 0
-    groups = read(tmp_path/"linked/details/family_groups.tsv")
-    assert groups[0]["group"] == groups[1]["group"]
+    assert run(tmp_path,"linked","--lineage_map","map","--gene_blocks","blocks","--split_groups","3")==0
+    groups=read(tmp_path/"linked/hyde/stage2_family_assignments.tsv")[:5]
+    assert len({r['resample_unit'] for r in groups})==4 and groups[0]['batch']==groups[1]['batch']
     assert "--lineage_map" in (tmp_path/"linked/run_info.json").read_text()
-    assert read(tmp_path/"linked/hybrid_results.tsv")[1]["event_units"] == "4"
+    assert read(tmp_path/"linked/hybrid_results.tsv")[0]['parents']=='X,Z'
 
 
 def test_outgroup_ties_preserve_callable_copy(tmp_path):
@@ -192,17 +148,55 @@ def test_outgroup_ties_preserve_callable_copy(tmp_path):
         p = tmp_path/f"f{i}.nwk"
         p.write_text(p.read_text().replace(f"(x{i},o{i})", f"(o{i},x{i})"))
     assert run(tmp_path, "two", "--threads", "2") == 0
-    for name in ("hybrid_results.tsv", "details/gd_assignments.tsv"):
+    for name in ("hybrid_results.tsv", "hyde/stage2_family_assignments.tsv"):
         assert (tmp_path/"one"/name).read_bytes() == (tmp_path/"two"/name).read_bytes()
-    assert read(tmp_path/"one/hybrid_results.tsv")[1]["valid_groups"] == "5"
+    assert {r["O_gene"] for r in read(tmp_path/"one/hyde/stage2_family_assignments.tsv")} == {f"o{i}" for i in range(5)}
 
 
 def test_tail_and_target_audit(tmp_path):
-    import json
     assert wf.tail_probability(result(0., z=14)) == pytest.approx(7.7935368191928e-45, abs=1e-55)
     assert wf.tail_probability(result(0., z=-99999.9)) is None
-    fixture_files(tmp_path, 5)
-    assert run(tmp_path, "few", "--dup_species_num", "2") == 0
-    counts = json.loads((tmp_path/"few/gd_filters.json").read_text())["counts"]
-    assert counts["candidates"] == counts["shared_species"] == 5
-    assert counts["accepted"] == 0
+
+
+
+def test_primary_keeps_mixed_sisters_and_unresolved_nested_nodes(tmp_path):
+    import json
+    fixture_files(tmp_path,5)
+    for i,subtree in [(3,'(((a3,x3),b3),(c3,d3))'),(4,'(((a4,b4)99,c4)10,d4)95')]:
+        (tmp_path/f'f{i}.nwk').write_text(f'({subtree},o{i});')
+    (tmp_path/'sp').write_text('((((A,X),B),C),O);')
+    with (tmp_path/'imap').open('a') as stream:
+        stream.write('x3\tX\n')
+    assert run(tmp_path,'out')==0
+    d=json.loads((tmp_path/'out/hybrid_decision.json').read_text())
+    assert d['parents']==['A','C']
+    assert d['stage2_hyde']['eligible_2copy']['n_families']==5
+    assert d['stage2_hyde']['T1_only_diagnostic']['n_families']==3
+    assert d['stage2_hyde']['external_sisters']['n_families']==3
+
+
+def test_one_linkage_unit_limits_inference(tmp_path):
+    import json
+    fixture_files(tmp_path,25)
+    blocks=tmp_path/'linkage'
+    blocks.write_text(''.join(f'b{i}\tlinked\n' for i in range(25)))
+    assert run(tmp_path,'out','--gene_blocks',str(blocks))==0
+    d=json.loads((tmp_path/'out/hybrid_decision.json').read_text())
+    assert d['hyde_status']=='INSUFFICIENT_INDEPENDENT_UNITS'
+    assert d['stage2_hyde']['eligible_2copy']['bootstrap_delta']['delta_ci_low'] is None
+
+
+def test_target_role_cannot_be_rescued_by_swaps():
+    from phylotracer.hybrid_parents import interpret
+    row=dict(Zscore=10.,Gamma=.5,valid=True,P_tail=1e-25,direction_role='swap_P1_as_H')
+    arm=dict(n_families=12,n_resample_units=12,pooled=[row,dict(row,direction_role='target_H',valid=False)])
+    assert interpret(dict(n_valid_tests=1,arms=dict(eligible_2copy=arm)),1)=='TARGET_H_UNTESTABLE'
+
+
+@pytest.mark.parametrize('option', ['gene_blocks','subgenome_labels'])
+def test_conflicting_side_tables_are_refused(tmp_path,option):
+    fixture_files(tmp_path,3)
+    side=tmp_path/'side'
+    side.write_text('b0\tgroup1\nb0\tgroup2\n')
+    assert run(tmp_path,'out','--'+option,str(side))==2
+    assert not (tmp_path/'out').exists()

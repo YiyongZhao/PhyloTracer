@@ -1,4 +1,0 @@
-P1	Hybrid	P2	groups	valid_groups	nominal_groups	gamma_median	gamma_iqr	p_rep	p_adjusted	outgroup	H_lineage	P1_lineage	P2_lineage	origin	event_families	event_units	interpretation
-arh	ard	ari	5	4	0	0.40804597701149425	0.19098310693138276	1.0	1.0	MED	ard	arh	ari	insufficient_data	0	0	no_repeated_signal
-ard	arh	ari	5	4	2	0.3666666666666667	0.21470286885245904	0.38109732135305974	1.0	MED	arh	ard	ari	insufficient_data	0	0	no_repeated_signal
-ard	ari	arh	5	2	1	0.4040620534803021	0.21565625637885277			MED	ari	ard	arh	insufficient_data	0	0	hyde_untestable

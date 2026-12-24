@@ -71,7 +71,7 @@ The categories ``tree_file_missing``, ``tree_file_empty``, ``not_newick``,
 ``unnamed_leaf``, ``duplicate_gene``, ``unmapped_gene``,
 ``species_not_in_species_tree``, ``unrooted_gene_tree``,
 ``polytomy_in_gene_tree``, ``no_root_species_gene`` and
-``root_species_not_monophyletic`` (Hybrid_Event with ``--root_species``),
+``root_species_not_monophyletic``,
 ``unary_node_in_gene_tree`` (HaploFinder, kept as a guard:
 nodes with a single child are removed when a tree is read, so it does not
 occur), ``no_branch_lengths`` (OrthoFilter_LB, a tree
@@ -121,15 +121,11 @@ Several processes
 
 ``Phylo_Rooter``, ``Tree_Comparator``, ``PhyloTree_CollapseExpand``,
 ``PhyloSupport_Scaler``, ``BranchLength_NumericConverter``, ``OrthoFilter_LB``,
-``OrthoFilter_Mono``, ``GD_Detector``, ``GD_Loss_Tracker`` and ``Hybrid_Event`` accept
-``--threads N`` (default 1). Each gene tree (Hybrid_Event: each model fit) is processed
+``OrthoFilter_Mono``, ``GD_Detector``, ``GD_Loss_Tracker`` and ``Hybrid_Tracer`` accept
+``--threads N`` (default 1). Each gene tree is processed
 independently and results are collected in a fixed order, so all output files are
 byte-identical for any ``N``.
-``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. The
-integrated Hybrid_Tracer workflow also accepts ``--threads N`` for family
-extraction, grouped tests and model fits. All batches use the same family
-assignment and a single correction over planned directions. The other commands
-run in one process.
+``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. Hybrid_Tracer uses concurrent readers for gene trees.
 
 Output directory
 ----------------
@@ -148,7 +144,7 @@ ordered by their original genes. Filtered groups can leave gaps between
 OG columns. Removed genes in OrthoFilter_LB are sorted within each pass.
 
 The numbered tree remains the reference for local S and N labels. To
-compare GD_Detector, GD_Loss_Tracker or Hybrid_Tracer runs, read
+compare GD_Detector or GD_Loss_Tracker runs, read
 ``duplication_ids.jsonl`` one line at a time. Use family and local_id
 to identify the original row. The event_key hashes the family and the two
 sorted daughter gene sets, ordered lexicographically, using SHA-256 on compact
@@ -158,30 +154,7 @@ list. Check sides before comparing splits. The lineage_1 field orders
 species lineages independently of gene copies. Stable GD types use this
 species orientation. Changed membership can change the key.
 
-Ordinary Hybrid_Tracer orders events by family and paired gene sets before
-splitting each node into multiple batches. For these runs,
-``hyde_batches.tsv`` maps one-based test and filtered data rows to the
-node, batch and outgroup. The same family may occur in several batches.
-Integrated runs keep entire families or linkage units together.
-
-Integrated GD diagnostics
--------------------------
-
-The integrated workflow writes two extra tables under ``details/``.
-In ``gd_diagnostics.tsv``, count each family and event_key once. The three
-rows describe alternative H lineages and repeat the event-wide counts.
-They include rejected splits and non-GD splits without a shared species.
-Blank depth indicates no overlap ancestor. The depth is the edge distance
-from the target to the common ancestor of the shared species. Support
-is on a percentage scale. Candidate coverage is H_shared divided by H_total,
-including species absent from the family in the denominator.
-
-The ordinary_failures field covers GD defaults only. It excludes subsequent
-node-wide filters. A blank count of used fragments means extraction was
-skipped. A zero indicates that no fragment survived. Each usable quartet
-must come from one resolved subtree with an external copy and complete sites.
-
-In ``member_sensitivity.tsv``, the family partition stays fixed. Each omission
-removes trios involving one species in any role. Holm correction is repeated on
-the remaining directions. This exploratory summary does not change the main
-test results or refit the origin models. Singletons are never omitted.
+Hybrid_Tracer records one representative vote per observable family.
+Match ``og_id`` and ``unit_id`` in ``per_unit_topologies.tsv``. Each HyDe arm
+keeps linked families together. The partition is specific to each arm.
+Check ``hyde/stage2_family_assignments.tsv`` to reproduce the grouping.

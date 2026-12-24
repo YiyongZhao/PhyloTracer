@@ -1,0 +1,23 @@
+B | 有两个现存杂交亲本为A和C的异源多倍化事件（拓扑候选）
+Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.
+Parent counts apply only to sampled relatives. Ploidy and historical origin require independent evidence.
+THRESHOLD_SENSITIVE | Candidate count or identity changes in threshold_sensitivity.tsv.
+HyDe reuses parental and outgroup sites. Swapped directions test other hybrids.
+MRCA S1 | A, B, C
+Voting families 5 | direct copies 0 | external 5 | recurrent_distinct_sister_pair
+HyDe EXPLORATORY_REPLICATED_TARGET_H_SIGNAL
+eligible_2copy | 5 families | target valid
+  Target replication | 5/5 nominal groups | adjusted P=0.00361075
+  A x C -> B | valid | Z=7.4991 P_tail=3.2419e-14 log_p_tail=-31.06 gamma=0.5
+  B x C -> A | invalid_estimate
+  A x B -> C | invalid_estimate
+external_sisters | 5 families | target valid
+  Target replication | 5/5 nominal groups | adjusted P=0.00361075
+  A x C -> B | valid | Z=7.4991 P_tail=3.2419e-14 log_p_tail=-31.06 gamma=0.5
+  B x C -> A | invalid_estimate
+  A x B -> C | invalid_estimate
+T1_only_diagnostic | 5 families | target valid
+  Target replication | 5/5 nominal groups | adjusted P=0.00361075
+  A x C -> B | valid | Z=7.4991 P_tail=3.2419e-14 log_p_tail=-31.06 gamma=0.5
+  B x C -> A | invalid_estimate
+  A x B -> C | invalid_estimate

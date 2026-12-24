@@ -1,0 +1,10 @@
+min_n	min_pair	min_single	cutoff	call	parents	reason
+5	2	50	0.05	two	A,C	recurrent_distinct_sister_pair
+5	2	50	0.1	two	A,C	recurrent_distinct_sister_pair
+5	2	50	0.2	two	A,C	recurrent_distinct_sister_pair
+5	5	50	0.05	two	A,C	recurrent_distinct_sister_pair
+5	5	50	0.1	two	A,C	recurrent_distinct_sister_pair
+5	5	50	0.2	two	A,C	recurrent_distinct_sister_pair
+5	10	50	0.05	ambiguous		insufficient_or_conflicting_external_support
+5	10	50	0.1	ambiguous		insufficient_or_conflicting_external_support
+5	10	50	0.2	ambiguous		insufficient_or_conflicting_external_support

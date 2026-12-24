@@ -1180,296 +1180,112 @@ Hybridization and subgenomes
 Hybrid_Tracer
 ~~~~~~~~~~~~~
 
-Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and summarizes the
-admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
-on its own (see Tested limits).
+Start with rooted gene trees containing the original copies. Select the target and an MRCA broad enough to include potential relatives. Single-species lineages work. The target and the two candidate parents can be separated by other lineages. The search does not require a GD call.
 
-Both modes write ``gd_filters.json`` with counts before and after GD screening
-and the first reason for each exclusion. Among outgroup copies within 10\ :sup:`−12`
-of the minimum distance, select the most callable bases (A, C, G, T), then
-the first original gene ID in lexical order. The run log reports ties.
+Within each family, find maximal subtrees restricted to the MRCA. A unit needs two resolved target copies and at least one sampled comparison lineage to vote. Select one by decreasing species count, decreasing leaf count and stable unit ID. A pure clade of three or more genes of a single target species is flagged as complex. A tree with no numeric internal labels contributes with unknown support and a warning. In partly labelled trees unknown internal support fails a positive cutoff. Values strictly between 0 and 1 for either cutoff denote fractions. Zero disables the filter.
 
-**Integrated focal analysis (exploratory).** Supply the same four inputs and add
-``--integrated --mrca_node A,C`` to rotate three focal species through the hybrid role.
-For larger clades, ``--lineage_map`` assigns every focal species to one of three monophyletic
-groups (species and lineage, tab-separated). Each trio contains one member of each group.
-Choose a fixed ``--outgroup_species`` outside the shared duplication history. The automatic
-choice is the nearest mapped external species by topology and cannot verify that assumption.
+Read ``hybrid_summary.txt`` and ``hybrid_results.tsv`` first. ``hybrid_decision.json`` records thresholds, counts and the HyDe status. ``parent_candidates.tsv`` separates observed and supporting families. ``parent_pairs.tsv`` counts joint matches. ``per_unit_topologies.tsv`` records the actual subtree and sister genes. Match ``og_id`` and ``unit_id`` across runs. ``family_qc.tsv``, ``copy_classification.tsv`` and ``sister_pair_matrix.tsv`` describe exclusions and sampling. ``topo_summary.tsv`` describes T1 through T6 relative to selected parents. The ``template`` column is schematic. A mixed sister can leave a topology unresolved. T4 denotes direct sisters and cannot distinguish local duplication from polyploidy.
 
-At this one node the GD screen accepts one shared species and unlimited depth by default,
-without the node count or asymmetry requirement. Each complete quartet comes from a single
-resolved daughter plus the outgroup. Only complete A/C/G/T columns enter HyDe. Each gene
-must belong to just one family. The tree and alignment lists must cover the same families.
-Five groups of whole families are balanced by total usable quartet sites. Use ``--gene_blocks``
-(gene ID and block ID, tab-separated) to keep linked units together. Set ``--split_groups 1``
-to concatenate once.
+The denominator for the external fraction is all voting families. External votes include mixed and same-lineage sisters. Below the cutoff a recurrent pair or single signal gives ``ambiguous``, otherwise the call is ``zero``. A pair must meet both thresholds and hold a strict majority of distinct pair votes. A single candidate needs a strict majority of external votes with a single resolved sister, an observable alternative and no strong competing signal. ``insufficient`` and ``ambiguous`` have no parent count. A zero means no credible candidate in this sample. ``threshold_sensitivity.tsv`` varies the pair and fraction cutoffs. These exploratory rules have no calibrated false-positive rate.
 
-**Replication test.** For each direction, order the one-sided HyDe P values
-of the *K* planned groups. The rank *r* is the smallest integer greater than half of *K*.
+Only ``--hyde`` requests a sequence analysis. Check ``hyde/alignment_qc.tsv`` and ``hyde/stage2_family_assignments.tsv`` for both callable copies, genes, sites and linked blocks. ``hyde/hyde_stage2_results.tsv`` separates the primary eligible set, the external-sister subset and the T1 diagnostic subset. These sets overlap. The primary arm retains mixed sisters and nested unresolved classes if both direct copy relationships pass QC. The latter two arms require specific topology classes. Read the pooled ``target_H`` row in ``eligible_2copy`` first. A swap tests a different hybrid. A valid positive Z and one-sided tail below 0.05 give a nominal signal. A rounded zero retains its log tail. With multiple groups, ``hyde/stage2_batch_summary.tsv`` tests a strict majority by partial conjunction and applies Holm across three directions within each arm. One resampling unit cannot establish replication.
 
-.. image:: figures/method-groups.svg
-   :alt: A strict majority requires floor of K over two plus one groups. Multiply the r-th smallest P value by K minus r plus one and cap at one.
-   :class: method-equation
+For ``hyde/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. ``SITE_PATTERN_DISTORTION_WARNING`` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
 
-For five groups, the required rank is three. Multiply the third-smallest P value by three and cap at one.
-Missing or invalid results and nonpositive Z scores contribute P = 1.
-Fewer than *r* valid results make a direction untestable. Holm correction
-covers all planned directions across trios. Shared family selection and
-systematic copy loss can bias the underlying tests.
+**Correction scope.** For comparison, the legacy GD-based Python filter applies Benjamini-Hochberg across all tests of the run. The target-first CLI instead reports an exploratory pooled test and, for multiple groups, Holm-adjusted replication within each arm. The candidate search and overlapping arms receive no joint correction.
 
-**Origin models.** For each direction, select families independently of
-the GD and HyDe results. Require two to four genes from H and one to four
-from each of P1, P2 and the outgroup. The four-copy limit applies to this
-comparison only. Integrated analysis returns ``insufficient_data`` below
-20 resampling units. Standalone Hybrid_Event warns below 20 and can still
-fit the models. The default is 500 resamples (``--n_boot``). Both
-``--threads`` and ``--seed`` default to one.
-
-Read ``hybrid_summary.txt`` and ``hybrid_results.tsv``. Use ``--visualize`` for group-level
-SVG and PDF figures. The default screen described below has a separate output format.
-
-**Ordinary HyDe screen.** Apply the GD_Detector filters. At each mapped
-node, count the relaxed AABB, AXBB and AABX events. Require at least ten
-in total, with AXBB and AABX together representing at least 10%.
-Specifying a node does not bypass this screen.
-
-By default, search the sister lineage in order of topological distance.
-Within each batch, group events by the first usable outgroup species.
-Remove duplicate gene-ID columns from each matrix. For *k* reference
-species below the focal node and *r* actual matrix rows including the
-outgroup, require at least min(*r*, max(4, *k* + 1)) occupied rows per column.
-If the matrix contains only four of six expected rows, a column containing
-all four passes this step. HyDe still needs a usable species trio and outgroup.
-
-**Why a duplication may yield no evidence.** The ordinary defaults require
-two shared species and a depth difference of at most one edge. Relaxing these
-filters does not recover a missing quartet. For example, with two copies
-of H in ``((P1,H1),(H2,P2));``, neither daughter contains H, P1 and P2
-together. Hybrid_Event can evaluate eligible quintets from the original
-families independently of this screen.
-
-**Input.** Gene-tree list, a matching list of alignments (``family_ID<TAB>alignment_path``),
-gene-to-species map, species tree. Gene trees must be rooted (e.g. by Phylo_Rooter): a tree whose
-root has more than two children is skipped (category ``unrooted_gene_tree``).
+**Historical comparator.** An earlier GD-based pre-registered simulation (commit 3dfdf4fd, 1,000 families, base condition) reported calls in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates without allopolyploid origin and 17/20 = 0.85 (0.621-0.968) with it. Those rates do not calibrate this target-first workflow.
 
 .. code-block:: bash
 
-   PhyloTracer Hybrid_Tracer \
-     --input_GF_list example_data/15_Hybrid_Tracer/gf.txt \
-     --input_Seq_GF_list example_data/15_Hybrid_Tracer/gf_aln.txt \
-     --input_sps_tree example_data/15_Hybrid_Tracer/sptree.nwk \
-     --input_imap example_data/15_Hybrid_Tracer/gene2sps.imap
+   ex=example_data/15_Hybrid_Tracer
+   PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/gene2sps.imap" \
+     --input_sps_tree "$ex/sptree.nwk" --mrca_node ard,ari --target_species arh --output_dir demo/15
+   cat demo/15/hybrid_summary.txt
 
-.. list-table::
+.. list-table:: Hybrid_Tracer inputs and settings
    :header-rows: 1
-   :widths: 30 12 58
 
    * - Option
      - Default
-     - Meaning
-   * - ``--input_GF_list FILE``
+     - Description
+   * - ``--input_GF_list``
      - required
-     - Gene-tree list.
-   * - ``--input_Seq_GF_list FILE``
+     - Family IDs and rooted Newick paths, one pair per row.
+   * - ``--input_imap``
      - required
-     - Alignment list with the same family IDs.
-   * - ``--input_sps_tree FILE``
+     - Gene ID and species per row. Use unique IDs across families.
+   * - ``--input_sps_tree``
      - required
-     - Species tree (bifurcating).
-   * - ``--input_imap FILE``
+     - Rooted binary species tree with matching leaf labels.
+   * - ``--mrca_node``
      - required
-     - Gene-to-species map.
-   * - ``--mrca_node SP1,SP2``
-     - all nodes
-     - Analyse only the duplication node at the MRCA of the two species (first valid pair).
-   * - ``--outgroup_species SP``
-     - automatic
-     - Outgroup species for the node chosen with ``--mrca_node``; requires it (exit 2 without).
-   * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
-       ``--dup_species_num``, ``--deepvar``
-     - 50, 0, 0, 2, 1
-     - Duplication detection, as in GD_Detector.
-   * - ``--split_groups INT``
+     - One pair of distinct leaves, e.g. A,C. Their common ancestor defines the search scope.
+   * - ``--target_species``
+     - required
+     - One species or a comma-separated monophyletic clade within that scope.
+   * - ``--copy_mode``
+     - strict_2_genes
+     - Use strict_2_genes for two individual genes or two_clades for two pure target clades. Multi-species targets require the latter and complete representation in each copy.
+   * - ``--sister_support``
+     - 50
+     - Minimum percent support at the two-copy ancestor and each direct sister split.
+   * - ``--copy_support``
+     - 0
+     - Minimum percent support within each target copy clade. Singletons have no internal support.
+   * - ``--lineage_map``
+     - none
+     - Optional species-to-lineage pairs. Non-target species in a group must form a clade. Unlisted species stand alone.
+   * - ``--subgenome_labels``
+     - none
+     - Optional gene-to-subgenome pairs for annotation. Labels do not change votes.
+   * - ``--min_classified``
+     - 10
+     - Minimum number of voting families.
+   * - ``--min_pair``
+     - 20
+     - Minimum families showing the same pair of distinct direct sisters.
+   * - ``--min_single_parent``
+     - 50
+     - Minimum single-sister families for one candidate.
+   * - ``--ext_ratio_cutoff``
+     - 0.1
+     - Minimum fraction of external votes and minimum winning pair share within them.
+   * - ``--hyde``
+     - off
+     - Request sequence tests if two candidates qualify. Requires --input_Seq_GF_list and --outgroup_species.
+   * - ``--input_Seq_GF_list``
+     - none
+     - Family IDs and aligned DNA FASTA paths for HyDe. Ignored in topology-only runs.
+   * - ``--outgroup_species``
+     - none
+     - Species outside the MRCA. Optional for discovery. Required for HyDe.
+   * - ``--compare_outgroups``
+     - none
+     - Comma-separated alternatives outside the MRCA for paired HyDe comparisons on shared columns.
+   * - ``--split_groups``
      - 1
-     - Number of batches for HyDe. Nested duplications at the same node share gene columns; the same genes can then enter several
-       batches (and the test of each), so the batches are not independent samples of sites.
-
-Also accepts ``--output_dir`` (default ``hybrid_tracer/``) and
-``--skip_trees_with_unmapped_genes``.
-
-**Outputs.** ``hyde_out.txt`` (every HyDe test: ``Outgroup``, ``P1``, ``Hybrid``, ``P2``,
-``Zscore``, ``Pvalue``, ``Gamma`` and the site-pattern counts), ``hyde_filtered_out.txt`` (tests
-rejected by the Benjamini-Hochberg procedure at a false discovery rate of 0.05 over
-all tests of the run, with \|Z\| not the sentinel 99999.9 and 0 < gamma < 1), ``hyde_summary.txt`` (counts of
-nodes, events, triples and the filter used; per node a ``note`` saying why it gave no HyDe test), ``hyde_event_assignments.tsv`` (which duplication
-went to which node and outgroup), ``hyde_gene_matrices_unified.csv``, ``numed_sptree.nwk``.
-Of the two candidate parents, ``P1`` is the one whose species name sorts first, whatever the
-order of the species tree in the Newick file. ``Gamma`` is HyDe's estimate of the fraction of the
-hybrid's genome from ``P1`` (the weight of the ((P1, Hybrid), P2) topology); the ``P2`` fraction
-is 1 - ``Gamma``.
-
-**Tested limits.** In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
-each, 1,000 families, base condition; PhyloTracer commit 3dfdf4fd, phyde 1.0.2), Hybrid_Tracer
-made a call (a row of ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid
-of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates
-without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs,
-introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true
-allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived
-gene sets, not evidence of hybrid origin on its own. That test used a per-run Bonferroni filter;
-re-filtering its raw output with the Benjamini-Hochberg filter of this version gave calls in
-17/50 replicates without and 17/20 with an allopolyploid origin. ``hyde_out.txt`` keeps every
-raw P-value for another correction.
-
-A second pre-registered test (2026-12-13; new simulations of the same 7 scenarios, 10 replicates
-each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with the defaults
-on the same gene trees: calls in 19/20 instead of 15/20 replicates with and 20/50 instead of
-17/50 without an allopolyploid origin (six-species clade with a two-species hybrid lineage), and
-19/20 and 21/50 instead of 19/20 and 19/50 for a three-species clade (one hybrid species). The
-relaxed settings trade specificity for sensitivity; the defaults are unchanged.
-
-A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
-allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-20 replicates each) gave, at the defaults, calls in 68/120 (six-species clade) and 70/120
-(three-species clade) replicates without an allopolyploid origin; the true hybrid was named in 35/60
-and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two introgression
-scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
-
-
-In integrated runs, ``P_tail`` retains a valid HyDe P value or recomputes a
-rounded zero from a positive Z with the one-sided normal tail. The original
-``Pvalue`` is preserved. Check ``event/fit_diagnostics.tsv`` for model convergence.
-
-Hybrid_Event
-~~~~~~~~~~~~
-
-Asks where the duplicated genes of a candidate polyploid H come from, given two candidate parents
-P1, P2 and an outgroup species E, and calls a class of origin only when the data separate it from
-the other classes.
-
-**Hypotheses.** Eleven, in four classes: ``allopolyploid_P1xP2`` (allo: one copy from each parent
-lineage); ``one_parent_unsampled`` (ghost1/ghost2: one copy from P1 or P2, the other from an
-unsampled lineage; p1stem/p2stem: the other copy from the stem of P1 or P2); ``autopolyploid``
-(auto1/auto2: duplication on the H lineage after its split from P1 or P2);
-``no_hybrid_specific_event`` (dip1/dip2: H sister to P1 or P2, copies from one duplication shared
-with both parents; dip1_2w/dip2_2w: two nested shared duplications).
-
-**Family-weighted inference.** A family needs two H genes and one each
-from P1, P2 and E. Eligibility does not require a detected duplication.
-Prune the rooted gene tree to each eligible quintet. Within family *f*,
-count all eligible quintets and those with topology *t*. Divide the
-second count by the first so each family has total weight one.
-
-.. image:: figures/method-quintets.svg
-   :alt: Weight each topology by its frequency within its family. Sum weighted log probabilities over families and topologies.
-   :class: method-equation
-
-For each model *M*, the multispecies coalescent gives rooted topology
-probabilities at branch lengths θ in coalescent units. The optimizer
-clips log lengths to the interval [−7, 3] before exponentiation. Maximize the
-composite log likelihood with six Nelder–Mead starts. Before taking logarithms,
-floor topology probabilities at 10\ :sup:`−300`. Overlapping quintets
-within a family are dependent.
-
-**Support.** Resample families or ``--gene_blocks`` blocks 500 times by
-default. Keep the fitted lengths fixed. Each resample divides its vote
-equally among tied best scores. Relative and absolute tolerances are
-10\ :sup:`−12` and 10\ :sup:`−10`. At the cumulative support boundary,
-retain ties in both resampling support and fitted score.
-
-Only finite, converged starts contribute. The comparison stops if any model
-has no successful start. See ``hybrid_event_fits.tsv`` for the successful and
-failed starts, total iterations and tied resamples. The support set takes hypotheses in order of
-support (ties by composite likelihood) until their supports add up to at least 0.95; the call is its
-class if all members share one class, else ``undetermined``.
-
-**Not identifiable in principle.** A duplication shared by P1, P2 and H whose second copy was lost
-in P1 and P2 gives the same model as an unsampled parent attached at that point, so the classes
-``no_hybrid_specific_event`` and ``one_parent_unsampled`` cannot be separated in that case. Without
-subgenome labels, which H copy came from which parent is not identifiable; with
-``--subgenome_labels`` (e.g. from synteny) the oriented hypotheses ``[A=X]`` / ``[B=X]`` are fitted.
-X and Y are the two H copies of a hypothesis, as named in the ``description`` column: X is the copy
-sister to P1 in allo, ghost1 and p1stem and the copy sister to P2 in ghost2 and p2stem, so
-``ghost2[A=X]`` means that the copy labelled A came from P2.
-
-.. code-block:: bash
-
-   PhyloTracer Hybrid_Event \
-     --input_GF_list example_data/18_Hybrid_Event/gf.txt \
-     --input_imap example_data/18_Hybrid_Event/gene2sps.imap \
-     --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 12 58
-
-   * - Option
-     - Default
-     - Meaning
-   * - ``--input_GF_list FILE``
-     - required
-     - Gene-tree list.
-   * - ``--input_imap FILE``
-     - required
-     - Gene-to-species map.
-   * - ``--hybrid SP``
-     - required
-     - Candidate polyploid.
-   * - ``--parents SP1 SP2``
-     - required
-     - The two candidate parents.
-   * - ``--outgroup_species SP``
-     - required
-     - Outgroup species outside (H, P1, P2).
-   * - ``--root_species SP``
+     - HyDe partitions per arm. Use more than one to check replication.
+   * - ``--gene_blocks``
      - none
-     - Root every tree on this species (genes must be monophyletic; may be the outgroup species).
-       Without it, trees must be rooted; unrooted trees are skipped.
-   * - ``--subgenome_labels FILE``
-     - none
-     - ``gene_id<TAB>label`` for H genes, exactly two label values; only pairs with different
-       labels are used. Only genes of ``--hybrid`` are used; other lines give a warning.
-   * - ``--gene_blocks FILE``
-     - none
-     - ``gene_id<TAB>block_id``; blocks are resampled instead of families. A family goes to the
-       block of its first H gene ID in sorted order (with ``--subgenome_labels``: the first labelled
-       H gene); a used family whose first H gene has no block is its own unit (one WARNING with the count; an error if this holds for
-       every used family).
-   * - ``--max_copies INT``
-     - 4
-     - Skip a family with more genes than this of H, either parent or the outgroup (quintets grow
-       as the product of copy numbers).
-   * - ``--n_boot INT``
+     - Gene-to-block pairs for linked HyDe partitioning and bootstrap.
+   * - ``--threads``
+     - 1
+     - Concurrent tree readers. Family order stays fixed.
+   * - ``--seed``
+     - 1
+     - Seed for partition ties and resampling.
+   * - ``--n_boot``
      - 500
-     - Bootstrap resamples (minimum 100).
-   * - ``--seed INT``
-     - 1
-     - Random seed.
-   * - ``--threads INT``
-     - 1
-     - Processes for the fits; results do not depend on it.
+     - Family or block bootstrap draws for the 2-by-2 site pattern contrast.
+   * - ``--visualize``
+     - off
+     - Write PDF and SVG plots in figures/.
+   * - ``--output_dir``
+     - none
+     - New or empty destination. When omitted the command uses hybrid_tracer/.
 
-Also accepts ``--output_dir`` (default ``hybrid_event/``) and ``--skip_trees_with_unmapped_genes``.
-
-**Outputs.** ``hybrid_event_call.txt`` (call, support set, best hypothesis, families used and
-skipped, bootstrap; a ``warning`` line below 20 resampling units, i.e. used families or ``--gene_blocks`` blocks, see :doc:`limitations`), ``hybrid_event_hypotheses.tsv`` (rank, hypothesis, class, support,
-in_support_set, composite_loglik, delta_loglik, fitted lengths, description; the fitted lengths are
-not branch-length estimates, see :doc:`limitations`),
-``hybrid_event_families.tsv`` (per family: used or reason for skipping, quintets, block).
-
-**Tested.** Pre-registered simulation test (15 histories × 20 replicates × 1,000 families; true and
-IQ-TREE trees; with and without subgenome labels; 1,200 analyses). Wrong calls were at most 1 of 20
-in 14 of the 15 histories in every mode. In one history (allopolyploid with heavy loss and biased
-fractionation, only 2-15 usable families per replicate) 2 of 20 calls were wrong in every mode; see
-:doc:`limitations`. Correct allopolyploid calls with IQ-TREE trees (unlabelled / labelled): 18-20 / 20
-of 20 at default ILS, 3 / 19 of 20 with all branches halved. Without labels the call is often
-``undetermined`` where the labelled run is right (two shared WGDs: 2 vs 20 of 20). Introgression from
-P2 into H (30 %, not modelled): 1 of 20 wrong without labels, 0 with labels. Peanut (*A. hypogaea*,
-parents *A. duranensis* and *A. ipaensis*, outgroup *Medicago* or *Glycine*): ``allopolyploid_P1xP2``,
-support 1.000; labelled ``[A=X]`` (A subgenome from *A. duranensis*). An independent implementation
-of the likelihood gave the same call in 587 of 600 analyses (0.978; the pre-registered bar was 0.98,
-not met); the differences are replicates with support near 0.95 and 19 of 6,600 fits (0.3 %) in which
-one of the two optimizers stopped in a worse local optimum (up to 8 log-likelihood units, in both
-directions). Runtime: 200 families, 987 s on 1 thread, 330 s on 8 threads, 0.3 GB.
+Use ``--skip_trees_with_unmapped_genes`` to record and exclude families with missing mappings.
 
 
 HaploFinder
@@ -1973,7 +1789,7 @@ species (or, with ``--node``, per internal node).
      - Meaning
    * - ``--hyde_out FILE``
      - required
-     - ``hyde_out.txt`` or ``hyde_filtered_out.txt`` of Hybrid_Tracer.
+     - ``hyde/hyde_stage2_results.tsv`` (valid primary pooled rows) or a legacy HyDe table.
    * - ``--input_sps_tree FILE``
      - required
      - Species tree.

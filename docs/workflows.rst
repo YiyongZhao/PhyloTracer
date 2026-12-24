@@ -140,50 +140,27 @@ example, count identical observed topologies in ``absolute_topology.txt``.
 Incomplete trees can fit several relative groups. The greedy grouping in
 ``relative_topology.txt`` reports one assignment among those possibilities.
 
-4. Screening, model comparison and chromosome plots
----------------------------------------------------
+4. Discover candidate parents and examine chromosomes
+-----------------------------------------------------
 
-These are **three separate examples**. They use different input families
-and species labels. Each addresses a different question.
-
-Screen site patterns
-~~~~~~~~~~~~~~~~~~~~
+The five peanut families illustrate insufficient evidence at default thresholds. The synthetic example lowers both counts to five to exercise the sequence path. Its repeated patterns test software behavior only.
 
 .. code-block:: bash
 
    ex=example_data/15_Hybrid_Tracer
-   PhyloTracer Hybrid_Tracer \
-     --input_GF_list "$ex/gf.txt" --input_Seq_GF_list "$ex/gf_aln.txt" \
-     --input_sps_tree "$ex/sptree.nwk" --input_imap "$ex/gene2sps.imap" \
-     --output_dir study4/screen
-   cat study4/screen/hyde_summary.txt
-
-**Check the denominator.** The example reports four candidate nodes. Only
-one has enough complete columns to run HyDe. A missing test is uninformative.
-Inspect ``hyde_event_assignments.tsv`` and ``hyde_out.txt`` before quoting
-a filtered result. Choices of outgroup, missing relatives, copy loss and
-ancestral duplications can affect the observed signal. The estimated mixing
-coefficient is conditional on a model and a selected alignment.
-
-Compare hypotheses for a specified lineage
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/gene2sps.imap" \
+     --input_sps_tree "$ex/sptree.nwk" --mrca_node ard,ari --target_species arh --output_dir demo/15
+   cat demo/15/hybrid_summary.txt
 
 .. code-block:: bash
 
-   ex=example_data/18_Hybrid_Event
-   PhyloTracer Hybrid_Event \
-     --input_GF_list "$ex/gf.txt" --input_imap "$ex/gene2sps.imap" \
-     --hybrid Ha --parents P1a P2a --outgroup_species E --root_species O \
-     --threads 4 --output_dir study4/models
-   cat study4/models/hybrid_event_call.txt
+   ex=example_data/15_Hybrid_Tracer/synthetic
+   PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.txt" \
+     --input_sps_tree "$ex/sp.nwk" --mrca_node A,C --target_species B --hyde \
+     --input_Seq_GF_list "$ex/seq.txt" --outgroup_species O --split_groups 5 \
+     --min_classified 5 --min_pair 5 --visualize --output_dir demo/15-hyde
 
-**Read the support set.** This example supplies the focal species and both
-candidate parents. The outgroup E is part of the five-gene comparison.
-O orients the tree. The bundled case uses 200 gene families. Compare
-``families_used`` with ``resampling_units`` when using gene blocks.
-High support can still accompany a wrong model, especially with few
-eligible families or unsampled parents. Preserve uncertainty if competing
-histories remain compatible.
+Read ``hybrid_results.tsv`` first. A zero means no candidate in this sample. The two-parent case can enter HyDe. Use the target direction in the primary pooled arm. Inspect family counts and warnings before interpreting it.
 
 Project gene relationships onto chromosomes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

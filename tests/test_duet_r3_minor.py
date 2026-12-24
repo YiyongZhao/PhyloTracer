@@ -9,7 +9,7 @@ import os
 import pytest
 from ete3 import PhyloTree
 
-from _release_helpers import cli, skipped_rows, write_inputs
+from _release_helpers import cli, write_inputs
 from phylotracer import read_phylo_tree, read_tree
 
 
@@ -219,7 +219,7 @@ def test_r3_35_run_info_hashes_outgroup_file(tmp_path):
     assert len(entry) == 1 and entry[0]["sha256"] == sha256_of_file(str(tmp_path / "out.txt"))
 
 
-def test_r3_35_run_info_hashes_hybrid_event_side_files(tmp_path):
+def test_r3_35_run_info_hashes_hybrid_side_files(tmp_path):
     import argparse
 
     from phylotracer.run_info import collect_inputs
@@ -277,147 +277,6 @@ def test_r3_27_hybrid_not_in_species_tree_is_an_input_error(tmp_path):
     assert not list(tmp_path.glob("out/*.pdf")) and not list(tmp_path.glob("out/*.png"))
 
 
-# ---------------------------------------------------------------- R3-29: X and Y named in the descriptions
-
-def _x_sister_lineage(h):
-    from phylotracer import Hybrid_Event as he
-
-    def walk(node):
-        if isinstance(node, str):
-            return None
-        _, a, b = node
-        for one, other in ((a, b), (b, a)):
-            if one == "Xa":
-                return other
-        return walk(a) or walk(b)
-
-    sister = walk(he._world(h, [1.0] * he.NPAR[h], "a"))
-    return sister[:2]          # "P1" or "P2"
-
-
-def test_r3_29_oriented_descriptions_define_x_and_y():
-    from phylotracer import Hybrid_Event as he
-
-    for h in he.ORIENTED:
-        text = he.DESCRIPTIONS[h]
-        assert "(X)" in text and "(Y)" in text, h                    # was undefined for users
-        assert f"one copy (X) from the {_x_sister_lineage(h)} lineage" in text, h
-    assert {_x_sister_lineage(h) for h in ("ghost2", "p2stem")} == {"P2"}
-    for h in set(he.DESCRIPTIONS) - set(he.ORIENTED):
-        assert "(X)" not in he.DESCRIPTIONS[h]
-
-
-# ---------------------------------------------------------------- R3-31: "support set", not "confidence set"
-
-def test_r3_31_outputs_say_support_set(tmp_path, monkeypatch, he_stub):
-    _he_inputs(tmp_path, HE_TREES)
-    assert _he_cli(monkeypatch, tmp_path, "--n_boot", "100") == 0
-    header = (tmp_path / "out" / "hybrid_event_hypotheses.tsv").read_text().splitlines()[0].split("\t")
-    assert header[4] == "in_support_set"                             # was in_confidence_set
-    call = (tmp_path / "out" / "hybrid_event_call.txt").read_text()
-    assert "support_set\tallo\t(cumulative support >= 0.95)\n" in call
-    assert "confidence" not in call
-
-
-# ---------------------------------------------------------------- Hybrid_Event helpers (fit replaced by a stub)
-
-HE_TREES = {
-    "F1": "((((H_a1,P_a1),(H_b1,Q_a1)),E_a1),O_a1);",
-    "F2": "((((H_a2,P_a2),((H_b2,Q_a2),Q_b2)),E_a2),O_a2);",
-    "F3": "(((H_a3,(P_a3,(H_b3,Q_a3))),E_a3),O_a3);",
-}
-
-
-@pytest.fixture
-def he_stub(monkeypatch):
-    from phylotracer import Hybrid_Event as he
-
-    seen = {}
-
-    def stub(families, labelled=False, blocks=None, **kw):
-        seen.update(families=families)
-        names = [n for n, _, _ in he.hypothesis_list(labelled)]
-        return {"diagnostics": {n: (1, 0, 20) for n in names}, "tied_resamples": 0,
-                "names": names, "cll": {n: 0.0 for n in names},
-                "params": {n: [1.0] * he.NPAR[he.base_of(n)] for n in names},
-                "support": {n: (1.0 if n == names[0] else 0.0) for n in names}, "confidence_set": [names[0]],
-                "call": "undetermined", "n_families": len(families), "n_units": len(families)}
-
-    monkeypatch.setattr(he, "analyse", stub)
-    return seen
-
-
-def _he_inputs(tmp_path, trees):
-    rows, genes = [], set()
-    for fam, nwk in trees.items():
-        (tmp_path / f"{fam}.nwk").write_text(nwk + "\n")
-        rows.append(f"{fam}\t{tmp_path / (fam + '.nwk')}")
-        genes |= set(read_tree(nwk).get_leaf_names())
-    (tmp_path / "gf.txt").write_text("\n".join(rows) + "\n")
-    (tmp_path / "imap.txt").write_text("".join(f"{g}\t{g.split('_')[0]}\n" for g in sorted(genes)))
-    return str(tmp_path / "gf.txt"), str(tmp_path / "imap.txt")
-
-
-def _he_cli(monkeypatch, tmp_path, *extra):
-    from _release_helpers import run_main
-
-    return run_main(monkeypatch, tmp_path, "Hybrid_Event", "--input_GF_list", "gf.txt", "--input_imap", "imap.txt",
-                    "--hybrid", "H", "--parents", "P", "Q", "--outgroup_species", "E", "--root_species", "O",
-                    "--output_dir", "out", *extra)
-
-
-# ---------------------------------------------------------------- R3-32: families skipped inside Hybrid_Event
-
-def test_r3_32_structurally_unusable_families_are_skipped_trees(tmp_path, monkeypatch, he_stub):
-    trees = dict(HE_TREES,
-                 POLY="(((H_a5,P_a5,(H_b5,Q_a5)),E_a5),O_a5);",                  # polytomy
-                 NOTMONO="((((H_a6,P_a6),(H_b6,O_b6)),(E_a6,Q_a6)),O_a6);",      # O genes not one clade
-                 NOROOT="(((H_a7,P_a7),(H_b7,Q_a7)),E_a7);",                      # no gene of --root_species
-                 FEW="(((H_a8,P_a8),Q_a8),(E_a8,O_a8));")                         # copy number: not a skip
-    _he_inputs(tmp_path, trees)
-    assert _he_cli(monkeypatch, tmp_path, "--n_boot", "100") == 0
-    rows = {r["tree_id"]: r for r in skipped_rows(tmp_path / "out" / "skipped_trees.tsv")}
-    # was: header only, and "Skipped trees: 0 of 7"
-    assert {k: r["category"] for k, r in rows.items()} == {
-        "POLY": "polytomy_in_gene_tree", "NOTMONO": "root_species_not_monophyletic",
-        "NOROOT": "no_root_species_gene"}
-    assert all(r["stage"] == "Hybrid_Event" for r in rows.values())
-    fams = (tmp_path / "out" / "hybrid_event_families.tsv").read_text()
-    assert "FEW\tcopy number" in fams and sorted(he_stub["families"]) == ["F1", "F2", "F3"]
-
-
-# ---------------------------------------------------------------- R3-33: --subgenome_labels lines that are ignored
-
-def test_r3_33_labels_of_other_species_and_unknown_genes_are_warned(tmp_path, caplog):
-    import logging
-
-    from phylotracer import Hybrid_Event as he
-
-    (tmp_path / "labels.tsv").write_text("H_a1\tsubA\nH_b1\tsubB\nP_a1\tsubA\nX_9\tsubB\nZ_1\tsubA\n")
-    gene2sp = {"H_a1": "H", "H_b1": "H", "P_a1": "P"}
-    with caplog.at_level(logging.WARNING):
-        labels, values = he._read_labels(str(tmp_path / "labels.tsv"), "H", gene2sp)
-    assert labels == {"H_a1": "A", "H_b1": "B"} and values == ["subA", "subB"]
-    msgs = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    # was silent
-    assert len(msgs) == 1 and "3 of 5 listed genes are ignored: 1 are genes of other species" in msgs[0]
-    assert "2 are not in --input_imap" in msgs[0]
-
-
-# ---------------------------------------------------------------- R3-40: no usable family -> reasons named (b4e23423)
-
-def test_r3_40_no_usable_family_names_the_skip_reasons(tmp_path):
-    from phylotracer import Hybrid_Event as he
-
-    gf, imap = _he_inputs(tmp_path, {"F1": "(((H_a1,P_a1),Q_a1),(E_a1,O_a1));",
-                                     "F2": "(((H_a2,P_a2,(H_b2,Q_a2)),E_a2),O_a2);"})
-    with pytest.raises(he.InputError) as err:
-        he.hybrid_event_main(gf, imap, "H", "P", "Q", "E", str(tmp_path / "out"), root_species="O", n_boot=100)
-    text = str(err.value)
-    assert "families skipped: " in text and "1 polytomy" in text and "1 copy number" in text
-
-
-# ---------------------------------------------------------------- R3-39: --gdtype_mode dispatch
 
 @pytest.mark.parametrize("mode, gd_type", [("relaxed", "AABB"), ("strict", "AXBB")])
 def test_r3_39_gdtype_mode_selects_its_classifier(tmp_path, mode, gd_type):
