@@ -1,6 +1,6 @@
 # Example Data
 
-This directory contains runnable inputs and expected results for the 18 commands. The full suite runs 24 steps, including the five-family integrated example. Its tiny sample illustrates untestable directions and insufficient origin evidence.
+This directory contains runnable inputs and expected results for the 18 commands. The full suite runs 22 steps, including the five-family integrated example. Its tiny sample illustrates untestable directions and insufficient origin evidence.
 Keep the whole example directory together. Several numbered examples share inputs.
 For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
@@ -29,9 +29,7 @@ Run the integrated example in the main README. Use `git sparse-checkout disable`
 ## Running Individual Examples
 
 Use paths relative to the repository root so the commands work on any machine.
-`12_GD_Loss_Tracker/gd_loss_tracker/` and `13_GD_Loss_Visualizer/` separate
-`parsimony/` and `accumulate/` outputs so the two node-counting modes can be
-compared directly.
+The loss examples use `parsimony/` for both the tracker and the visualizer.
 
 ### 01. `Phylo_Rooter`
 

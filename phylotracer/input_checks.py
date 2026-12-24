@@ -784,7 +784,8 @@ TREE_VALUE_WARNINGS = (
 
 def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
                       species_tree_species=None, species_tree_path=None,
-                      rooted_metric=None, gene_lengths=None, notes=None, count_polytomies=False):
+                      rooted_metric=None, gene_lengths=None, notes=None, count_polytomies=False,
+                      require_binary_root=False):
     """Return a :class:`TreeProblem` for a gene tree that cannot be used, or ``None``.
 
     ``rooted_metric``: name of a Tree_Comparator metric that needs a rooted tree
@@ -804,6 +805,8 @@ def inspect_gene_tree(tree_path, gene_to_species=None, imap_path=None,
         tree = _parse_newick(tree_path)
     except Exception as exc:
         return TreeProblem("not_newick", f"cannot be parsed as a Newick tree ({describe_exception(exc)})")
+    if require_binary_root and len(tree.children) != 2:
+        return TreeProblem("unrooted_gene_tree", f"the root has {len(tree.children)} children")
     names = tree.get_leaf_names()
     if not names or any(not name for name in names):
         return TreeProblem("unnamed_leaf", "tree has leaves without a name")
@@ -1111,7 +1114,14 @@ def preflight(args) -> PreflightReport:
                 gene_lengths=gene_lengths,
                 notes=notes,
                 count_polytomies=command in COMMANDS_CALLING_GDS,
+                require_binary_root=command == "GD_Loss_Tracker",
             )
+            if command == "GD_Loss_Tracker" and problem and problem.category == "unrooted_gene_tree":
+                raise InputError(
+                    f"GD_Loss_Tracker requires rooted gene trees with exactly two children at the root. "
+                    f"--input_GF_list {gf_list_user}, line {line_no}, family {tree_id} ({tree_path}): "
+                    f"{problem.reason}. Check the root and supply a rooted gene tree, e.g. from Phylo_Rooter."
+                )
             if problem is not None and problem.genes_without_length:
                 without_length.update(dict.fromkeys(problem.genes_without_length))
                 problem = None

@@ -176,8 +176,18 @@ def test_no_species_of_the_map_in_the_species_tree_is_refused(tmp_path):
 # gene trees the command itself cannot use
 # ----------------------------------------------------------------------
 
-@pytest.mark.parametrize("command", ["GD_Detector", "GD_Loss_Tracker"])
-def test_only_unrooted_gene_trees_are_all_skipped_with_exit_code_1(tmp_path, command):
+@pytest.mark.parametrize("threads", ["1", "2"])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_loss_tracker_refuses_unrooted_gene_trees_before_any_output(tmp_path, threads, mixed):
+    families = {"GF1": TREE_GD} if mixed else {}
+    families["GF2"] = TREE_UNROOTED.replace("_1", "_3")
+    write_inputs(tmp_path, families)
+    p = run(tmp_path, "GD_Loss_Tracker", "--threads", threads, "--skip_trees_with_errors")
+    assert_refused(p, tmp_path, "GF2", "GF2.nwk", "root has 3 children", "Phylo_Rooter")
+
+
+def test_only_unrooted_gene_trees_are_all_skipped_with_exit_code_1(tmp_path):
+    command = "GD_Detector"
     write_inputs(tmp_path, {"GF1": TREE_UNROOTED, "GF2": TREE_UNROOTED.replace("_1", "_2")})
     p = run(tmp_path, command)
     assert p.returncode == 1 and no_traceback(p), (p.returncode, p.stderr[-1500:])
@@ -372,3 +382,18 @@ def test_good_inputs_still_exit_zero(tmp_path):
     for command in sorted(COMMANDS):
         p = cli(tmp_path, command, *COMMANDS[command], "--output_dir", f"out_{command}")
         assert p.returncode == 0 and no_traceback(p), (command, p.stderr[-1500:])
+
+
+@pytest.mark.parametrize("threads", [1, 2])
+def test_loss_batch_api_does_not_swallow_root_error(tmp_path, threads):
+    from phylotracer import gene_id_transfer, num_sptree, read_phylo_tree
+    from phylotracer.GD_Loss_Tracker import get_path_str_num_dic
+    from phylotracer.input_checks import InputError
+
+    write_inputs(tmp_path, {"GF1": TREE_GD, "GF2": TREE_UNROOTED.replace("_1", "_3")})
+    sptree = read_phylo_tree(str(tmp_path / "sp.nwk"))
+    num_sptree(sptree)
+    mapping = gene_id_transfer(str(tmp_path / "imap"))
+    files = {key: str(tmp_path / f"{key}.nwk") for key in ("GF1", "GF2")}
+    with pytest.raises(InputError, match="GF2"):
+        get_path_str_num_dic(files, sptree, *mapping, threads=threads)

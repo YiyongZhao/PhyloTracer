@@ -16,6 +16,8 @@ two records (one per species path). Numeric paths are identical in both modes.
 """
 
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -67,11 +69,22 @@ def _tables(tmp_path, out):
     return csv, summ
 
 
+def copy_legacy_results(destination):
+    """Frozen hand-built output of 2018932, for legacy visualization tests only."""
+    shutil.copytree(Path(__file__).parent / "data" / "gd_loss_legacy", destination)
+
+
+def test_accumulate_rejected_before_running(tmp_path):
+    p = _run(tmp_path, "removed", "--node_count_mode", "accumulate", expect=2)
+    assert "accumulate" in p.stderr and "parsimony" in p.stderr
+    assert not (tmp_path / "removed").exists()
+
+
 @pytest.fixture(scope="module")
-def both_modes(tmp_path_factory):
+def current_and_archived(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("loss")
     _run(tmp, "pars", "--node_count_mode", "parsimony")
-    _run(tmp, "acc", "--node_count_mode", "accumulate")
+    copy_legacy_results(tmp / "acc")
     return _tables(tmp, "pars"), _tables(tmp, "acc")
 
 
@@ -81,8 +94,8 @@ def _row(csv, fam, species):
     return r.iloc[0]
 
 
-def test_terminal_classes_and_paths(both_modes):
-    (csv, _), _ = both_modes
+def test_terminal_classes_and_paths(current_and_archived):
+    (csv, _), _ = current_and_archived
     assert _row(csv, "F1", "X")["GD loss path"] == "S3(2)->S1(2)->S0(0)->X(0)"
     assert _row(csv, "F1", "X")["Species final loss type"] == "2_0"
     assert _row(csv, "F2", "X")["GD loss path"] == "S3(2)->S1(2)->S0(1)->X(1)"
@@ -95,14 +108,14 @@ def test_terminal_classes_and_paths(both_modes):
     assert z["Species final loss type"] == "2_2"
 
 
-def test_numeric_paths_identical_in_both_modes(both_modes):
-    (pars, _), (acc, _) = both_modes
+def test_numeric_paths_identical_in_current_and_archived(current_and_archived):
+    (pars, _), (acc, _) = current_and_archived
     key = ["Tree ID", "GD node", "Species", "GD loss path", "Species final loss type"]
     assert pars[key].sort_values(key).values.tolist() == acc[key].sort_values(key).values.tolist()
 
 
-def test_shared_drop_counts_once_in_parsimony_and_per_path_in_accumulate(both_modes):
-    (_, pars), (_, acc) = both_modes
+def test_shared_drop_counts_once_in_parsimony_and_per_path_in_accumulate(current_and_archived):
+    (_, pars), (_, acc) = current_and_archived
     # S0: F1 has one direct 2_0 shared by X and Y; F2 one 2_1 shared by X and Y
     assert (pars.loc["S0", "P2_0"], pars.loc["S0", "P2_1"], pars.loc["S0", "P1_0"]) == ("1", "1", "0")
     assert (acc.loc["S0", "C2_0"], acc.loc["S0", "C2_1"], acc.loc["S0", "C1_0"]) == ("2", "2", "0")

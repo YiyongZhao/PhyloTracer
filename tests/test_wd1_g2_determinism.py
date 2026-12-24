@@ -62,8 +62,8 @@ CASES = {
                              ["GD_Detector", *GF, *IMAP, *SP, "--ils_check"], threads=True),
     "GD_Loss_Tracker_parsimony": _case("12_GD_Loss_Tracker", "GF_ID2path.imap", 12,
                                        ["GD_Loss_Tracker", *GF, *SP, *IMAP], threads=True),
-    "GD_Loss_Tracker_accumulate": _case("12_GD_Loss_Tracker", "GF_ID2path.imap", 12,
-                                        ["GD_Loss_Tracker", *GF, *SP, *IMAP, "--node_count_mode", "accumulate"],
+    "GD_Loss_Tracker_exclude_missing": _case("12_GD_Loss_Tracker", "GF_ID2path.imap", 12,
+                                        ["GD_Loss_Tracker", *GF, *SP, *IMAP, "--no-include_unobserved_species"],
                                         threads=True),
     "Ortho_Retriever": _case("14_Ortho_Retriever", "GF_ID2path.imap", 12,
                              ["Ortho_Retriever", *GF, *IMAP, "--input_gene_length", "{f:gene2length.imap}"],
@@ -80,7 +80,7 @@ CASES = {
 VARIANTS = ("gf_order", "imap_order", "child_order", "sptree_child_order", "threads")
 
 ROTATED = {"GD_Detector_relaxed", "GD_Detector_strict", "GD_Detector_ils",
-           "GD_Loss_Tracker_parsimony", "GD_Loss_Tracker_accumulate", "Hybrid_Tracer"}
+           "GD_Loss_Tracker_parsimony", "GD_Loss_Tracker_exclude_missing", "Hybrid_Tracer"}
 ORDER_CASES = ROTATED | {"Phylo_Rooter", "Tree_Comparator_m1", "Tree_Comparator_mulrf",
                          "TreeTopology_Summarizer", "Ortho_Retriever"}
 ORDER_CHECKS = {(case, variant) for variant, cases in (

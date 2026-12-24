@@ -1103,7 +1103,7 @@ GD_Loss_Tracker
 
 Follows the two copies of each duplication down the species tree and reports, per species, how
 many of the two copy lineages it kept, and where along the tree they were lost. Detects
-duplications itself with the GD_Detector rule. The full description of states, counting modes
+duplications itself with the GD_Detector rule. The full description of states, shared losses
 and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
 
 .. code-block:: bash
@@ -1122,7 +1122,7 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
      - Meaning
    * - ``--input_GF_list FILE``
      - required
-     - Gene-tree list (rooted trees).
+     - Rooted gene trees. Any root without exactly two children stops the entire run before analysis.
    * - ``--input_sps_tree FILE``
      - required
      - Species tree (bifurcating).
@@ -1140,12 +1140,8 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
    * - ``--include_unobserved_species`` / ``--no-include_unobserved_species``
      - on
      - Classify species absent from the whole family by GD-child presence (marked
-       ``Species in family`` = ``no``). The ``--no-`` form gives them ``NA`` (use it with
-       incomplete genomes or transcriptomes).
-   * - ``--node_count_mode {parsimony,accumulate}``
-     - ``parsimony``
-     - ``parsimony``: assign each loss type to fully affected clades and count it once per
-       GD, node and type. ``accumulate``: count every descendant-species path transition.
+       ``Species in family`` = ``no``). The ``--no-`` form marks these species ``NA``
+       but their numeric paths can still contribute to loss counts.
    * - ``--parsimony_min_support_species INT``
      - 2
      - Minimum affected species at an internal node in parsimony mode; terminal assignments are
@@ -1161,7 +1157,7 @@ Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
 **Outputs.** ``gd_loss.csv`` (one row per GD and species: A/B gene lists and counts,
 ``Species final loss type`` 2_2 / 2_1 / 2_0, ``Lost copy``, numeric paths),
 ``gd_loss_events.tsv`` (one row per copy-resolved loss event), ``gd_loss_node_summary.tsv``
-(loss transitions per species-tree node: ``P2_0/P2_1/P1_0`` or ``C2_0/C2_1/C1_0``),
+(loss transitions per species-tree node in ``P2_0/P2_1/P1_0``),
 ``numed_sptree.nwk``. Join with GD_Detector on ``Tree ID`` + ``GD node``, not on ``GD ID``.
 
 **Tested limits.** On simulated WGDs with incomplete lineage sorting, the per-species loss call

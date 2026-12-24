@@ -748,6 +748,8 @@ PhyloTracer GD_Visualizer \
 
 **12 · Where does the evidence for a copy lineage disappear?**
 
+**Before running.** Supply rooted gene trees. If any root has fewer or more than two children, the whole run stops before analysis and identifies the family and file. Inspect the root or use `Phylo_Rooter`. Two children alone cannot establish that the root is biologically correct.
+
 **What the states count.** For each species below an accepted duplication, inspect the two gene-tree daughters. Three genes from daughter 1 and one from daughter 2 give state 2. Four genes from daughter 1 alone give state 1. Descendant presence of each daughter contributes at most one to an internal path state.
 
 | Path states | Recorded decreases | Terminal class |
@@ -758,14 +760,11 @@ PhyloTracer GD_Visualizer \
 
 A direct `2_0` contributes one transition record. Its resolution does not establish that the two biological losses happened simultaneously.
 
-**Where the transition is counted**
-
-- **Parsimony.** For each duplication, group affected species by transition type and by the daughter copy lost. Find the largest clades in which every species is affected in the same way. Count a qualifying clade once. A candidate internal clade below the support requirement is skipped. The algorithm does not subdivide a rejected clade into terminal losses.
-- **Accumulate.** Count each decrease on every exported species path at its destination node. A shared decrease appearing on 19 paths contributes 19 counts. These records share ancestry.
+**Where a loss is counted.** For each duplication, group species by the transition and the daughter lost. Parsimony assigns one loss to the largest clade in which every descendant shares that change. An internal clade below the support threshold is skipped without splitting it into terminal losses.
 
 For example, event 12 in family `OG0000629_253` has a `2_1` assignment at S10 affecting GLY and PHA. The report identifies lost daughter A and retained daughter B. Losing opposite daughters in those species would prevent this shared assignment.
 
-**Missing observations.** Check `Species in family` when a species appears in neither daughter. Under the default policy a missing family can contribute a terminal `2_0`. Repeat with `--no-include_unobserved_species` to assess dependence on missing families. The `--target_species` filter restricts the export after inference.
+**Missing observations.** A species missing from the entire family can contribute a `2_0` by default. Check `Species in family`. Use `--no-include_unobserved_species` to mark these species `NA` in the species table. Their numeric paths can still contribute to loss counts. The `--target_species` filter restricts the export after inference.
 
 ```bash
 ex=example_data/12_GD_Loss_Tracker
@@ -774,26 +773,24 @@ PhyloTracer GD_Loss_Tracker \
   --input_sps_tree "$ex/sptree.nwk" \
   --input_imap "$ex/gene2sps.imap" \
   --subclade_support 50 \
-  --node_count_mode parsimony \
   --output_dir demo/12
 ```
 
-**Output.** `gd_loss.csv` records terminal states. `gd_loss_events.tsv` locates inferred transitions. `gd_loss_node_summary.tsv` gives counts for the selected mode. Keep all three files with `numed_sptree.nwk`.
+**Output.** `gd_loss.csv` records species states and paths. `gd_loss_events.tsv` locates inferred transitions. `gd_loss_node_summary.tsv` counts them by node. Keep all three files with `numed_sptree.nwk`.
 
-**Check.** If two sisters share a decrease on their ancestral branch, parsimony can count it once and accumulation can count it twice. The event concerns representation of the two lineages. Additional copies within one lineage do not restore the other.
+**Check.** A shared loss affecting two sister species gives one event with `N affected species` equal to 2. Additional genes within one daughter cannot restore the other. Gene-tree discordance can change which daughter appears to be missing.
 
 **Required inputs**
 
-- `--input_GF_list` · Family ID and path to one Newick tree per row.
-- `--input_sps_tree` · Reference species tree in Newick format.
+- `--input_GF_list` · Tab-separated family ID and path to one rooted Newick gene tree per row.
+- `--input_sps_tree` · Rooted, bifurcating reference species tree in Newick format.
 - `--input_imap` · Gene ID and species code for every tree tip.
 
 **Options and defaults**
 
 - `--target_species` · Restrict reported paths to this species. Repeat for additional species.
 - `--gd_node` · Select duplications originating at the MRCA of two species, e.g. `A,B`. Repeat for additional origins.
-- `--include_unobserved_species` · Include species missing from the entire family by default. Use `--no-include_unobserved_species` to mark their final loss state as NA.
-- `--node_count_mode` · Choose `parsimony` (default) for shared transitions or `accumulate` for counts along each path.
+- `--include_unobserved_species` · Include species missing from the entire family by default. Use `--no-include_unobserved_species` to mark their terminal state as NA.
 - `--parsimony_min_support_species` · Minimum affected species for an internal parsimony assignment. Default 2. Terminal assignments are exempt.
 - `--gd_support` · Minimum support at the duplication node. Default 50%.
 - `--subclade_support` · Minimum support for each daughter. Default 0, which disables this check.
@@ -824,7 +821,7 @@ PhyloTracer GD_Loss_Visualizer \
 
 **Output.** Open `gd_loss_visualizer.pdf` and compare the plotted counts with `gd_loss_node_summary.tsv`.
 
-**Check.** Keep the output directory together. The terminal states alone cannot reconstruct all branch assignments. Record the counting mode in the figure legend.
+**Check.** Keep the output directory together. The terminal states alone cannot reconstruct all branch assignments. Verify the plotted counts against `gd_loss_node_summary.tsv`.
 
 **Required inputs**
 

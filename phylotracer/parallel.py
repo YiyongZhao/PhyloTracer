@@ -70,7 +70,7 @@ def map_ordered(function, items, threads: int = 1, initializer=None, initargs=()
         ) from exc
 
 
-def run_one_tree(body, tree_id, tree_path, stage: str, cleanup=()):
+def run_one_tree(body, tree_id, tree_path, stage: str, cleanup=(), *, fatal=()):
     """Run ``body()`` for one gene tree inside a ``map_ordered`` task.
 
     Returns ``(result, rows)``. ``result`` is what ``body`` returned, or None
@@ -78,11 +78,14 @@ def run_one_tree(body, tree_id, tree_path, stage: str, cleanup=()):
     ``unexpected_error``, as in a single process) and the files in ``cleanup``
     are removed. ``rows`` are the skipped-tree rows recorded while ``body`` ran;
     the caller adds them with ``extend_skipped_trees`` in input order, so
-    skipped_trees.tsv does not depend on the number of processes.
+    skipped_trees.tsv does not depend on the number of processes. Exceptions
+    listed in fatal propagate to the caller without being converted to skips.
     """
     start = len(skipped_trees())
     try:
         result = body()
+    except fatal:
+        raise
     except Exception as exc:
         # one unusable tree must not stop the batch
         record_skipped_tree(tree_id, tree_path, stage, describe_exception(exc))

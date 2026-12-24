@@ -44,7 +44,7 @@ COMMANDS = {
     "gd_relaxed": ["GD_Detector", "--input_sps_tree", "sp.nwk"],
     "gd_strict": ["GD_Detector", "--input_sps_tree", "sp.nwk", "--gdtype_mode", "strict"],
     "loss_parsimony": ["GD_Loss_Tracker", "--input_sps_tree", "sp.nwk"],
-    "loss_accumulate": ["GD_Loss_Tracker", "--input_sps_tree", "sp.nwk", "--node_count_mode", "accumulate"],
+    "loss_exclude_missing": ["GD_Loss_Tracker", "--input_sps_tree", "sp.nwk", "--no-include_unobserved_species"],
     "rooter": ["Phylo_Rooter", "--input_sps_tree", "sp.nwk"],
     "ortho": ["Ortho_Retriever", "--input_gene_length", "len"],
 }

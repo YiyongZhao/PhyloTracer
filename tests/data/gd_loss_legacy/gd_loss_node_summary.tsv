@@ -1,0 +1,5 @@
+Node	Mode	GD event count	Node loss count	C2_0	C2_1	C1_0
+Y	accumulate	0	1	0	0	1
+S3	accumulate	2	0	0	0	0
+S2	accumulate	1	0	0	0	0
+S0	accumulate	0	4	2	2	0

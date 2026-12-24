@@ -1,0 +1,4 @@
+Tree ID	GD ID	GD node	GD burst node	Count mode	Loss node	Loss type	Lost copy	Retained copy	N affected species	Affected species	Affected species absent from family	Retained copy genes
+F1	1	N4	S3	accumulate	S0	2_0	AB	-	2	X,Y	NA	NA
+F2	2	N5	S3	accumulate	S0	2_1	A	B	2	X,Y	NA	F2X_2
+F2	2	N5	S3	accumulate	Y	1_0	B	-	1	Y	NA	NA

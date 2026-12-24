@@ -1,0 +1,13 @@
+Tree ID,GD ID,GD burst node,GD loss node,GD loss pattern,GD support,GD node,Species,GD subclade A genes,GD subclade B genes,GD subclade A gene count,GD subclade B gene count,Species final loss type,Lost copy,Retained copy path,GD loss pattern by copy,Species in family,S4,S3,S2,S1,S0,X,Y,V,Z,W,O,GD loss path
+F1,1,S3,S0,S0:2_0,100.0,N4,V,F1V_1,F1V_2,1,1,2_2,none,S3(AB)->S1(AB)->V(AB),S0:2_0[AB],yes,NA,2,NA,2,NA,NA,NA,2,NA,NA,NA,S3(2)->S1(2)->V(2)
+F1,1,S3,S0,S0:2_0,100.0,N4,W,F1W_1,F1W_2,1,1,2_2,none,S3(AB)->S2(AB)->W(AB),S0:2_0[AB],yes,NA,2,2,NA,NA,NA,NA,NA,NA,2,NA,S3(2)->S2(2)->W(2)
+F1,1,S3,S0,S0:2_0,100.0,N4,X,NA,NA,0,0,2_0,AB,S3(AB)->S1(AB)->S0(-)->X(-),S0:2_0[AB],yes,NA,2,NA,2,0,0,NA,NA,NA,NA,NA,S3(2)->S1(2)->S0(0)->X(0)
+F1,1,S3,S0,S0:2_0,100.0,N4,Y,NA,NA,0,0,2_0,AB,S3(AB)->S1(AB)->S0(-)->Y(-),S0:2_0[AB],yes,NA,2,NA,2,0,NA,0,NA,NA,NA,NA,S3(2)->S1(2)->S0(0)->Y(0)
+F1,1,S3,S0,S0:2_0,100.0,N4,Z,F1Z_1,F1Z_2,1,1,2_2,none,S3(AB)->S2(AB)->Z(AB),S0:2_0[AB],yes,NA,2,2,NA,NA,NA,NA,NA,2,NA,NA,S3(2)->S2(2)->Z(2)
+F2,2,S3,S0,S0:2_1,100.0,N5,V,F2V_1,F2V_2,1,1,2_2,none,S3(AB)->S1(AB)->V(AB),S0:2_1[A],yes,NA,2,NA,2,NA,NA,NA,2,NA,NA,NA,S3(2)->S1(2)->V(2)
+F2,2,S3,S0,S0:2_1,100.0,N5,W,F2W_1,F2W_2,1,1,2_2,none,S3(AB)->S2(AB)->W(AB),S0:2_1[A],yes,NA,2,2,NA,NA,NA,NA,NA,NA,2,NA,S3(2)->S2(2)->W(2)
+F2,2,S3,S0,S0:2_1,100.0,N5,X,NA,F2X_2,0,1,2_1,A,S3(AB)->S1(AB)->S0(B)->X(B),S0:2_1[A],yes,NA,2,NA,2,1,1,NA,NA,NA,NA,NA,S3(2)->S1(2)->S0(1)->X(1)
+F2,2,S3,S0,S0:2_1,100.0,N5,Y,NA,NA,0,0,2_0,AB,S3(AB)->S1(AB)->S0(B)->Y(-),S0:2_1[A],yes,NA,2,NA,2,1,NA,0,NA,NA,NA,NA,S3(2)->S1(2)->S0(1)->Y(0)
+F2,2,S3,S0,S0:2_1,100.0,N5,Z,F2Z_1,F2Z_2,1,1,2_2,none,S3(AB)->S2(AB)->Z(AB),S0:2_1[A],yes,NA,2,2,NA,NA,NA,NA,NA,2,NA,NA,S3(2)->S2(2)->Z(2)
+F3,3,S2,NA,NA,100.0,N4,W,F3W_1,F3W_2,1,1,2_2,none,S2(AB)->W(AB),NA,yes,NA,NA,2,NA,NA,NA,NA,NA,NA,2,NA,S2(2)->W(2)
+F3,3,S2,NA,NA,100.0,N4,Z,"F3Z_1,F3Z_2,F3Z_3",F3Z_4,3,1,2_2,none,S2(AB)->Z(AB),NA,yes,NA,NA,2,NA,NA,NA,NA,NA,2,NA,NA,S2(2)->Z(2)

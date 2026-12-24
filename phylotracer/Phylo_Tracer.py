@@ -366,25 +366,25 @@ GD_Loss_Tracker_parser = subparsers.add_parser(
         'Examples:\n'
         '  PhyloTracer GD_Loss_Tracker --input_GF_list GF_ID2path.imap '
         '--input_sps_tree sptree.nwk --input_imap gene2sps.imap\n'
-        '  Add --gd_node "SpeciesA,SpeciesB" --node_count_mode accumulate '
+        '  Add --gd_node "SpeciesA,SpeciesB" '
         'to select GDs born at that MRCA.\n\n'
         'Outputs: gd_loss.csv (event/species rows and numeric paths), '
-        'gd_loss_node_summary.tsv (mode-specific loss counts), '
+        'gd_loss_node_summary.tsv (shared losses counted once), '
         'gd_loss_events.tsv (one row per loss event with the lost GD copy A/B), numed_sptree.nwk.\n'
-        'Parsimony counts clade-cover loss assignments once per GD/node/type; '
-        'accumulate counts every descendant-species path transition.\n'
-        'Neither mode directly exports cumulative inherited-state histories or 2_2 retention counts.\n'
+        'All gene trees must be rooted. A root without exactly two children stops the run.\n'
+        'Each shared transition is counted once per GD, node and type.\n'
         'Detailed English and Chinese definitions: docs/gd_loss_tracker.rst'
     ),
 )
-GD_Loss_Tracker_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
+GD_Loss_Tracker_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited GF_ID<TAB>gene_tree_path. Every gene tree must be rooted with two root children.')
 GD_Loss_Tracker_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
 GD_Loss_Tracker_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Loss_Tracker_parser.add_argument('--target_species', metavar='SP', action='append', default=None, help='Keep output rows/paths ending in SP; repeat to select several species.\nUse exact input species names. Filtering is applied after per-GD transition inference.')
 GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is a legacy alias.')
-GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA (internal reason: missing_data), the behaviour before 1.1.0; use it when genomes or transcriptomes are incomplete.\nDoes not change GD detection or numeric paths; it does change terminal classification labels.')
-GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony', 'accumulate'], default='parsimony', help='Loss-transition counting mode (default: parsimony).\nparsimony: group species sharing a transition type into fully affected clades; count each\n           assigned Tree ID + GD ID + node + type once in the node summary.\naccumulate: count each descendant-species path transition, including repeated ancestral steps.\nChanges GD loss pattern and node-summary counts, not numeric path states or GD detection.\nCounts are transition records, not numbers of lost genes or cumulative inherited states.')
-GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_species', metavar='INT', type=bounded_int(1), default=2, help='Minimum affected descendant-species count for an internal parsimony node (default: 2).\nA rejected clade is skipped, not re-expanded into terminal assignments.\nTerminal assignments are exempt; ignored in accumulate mode.')
+GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA (internal reason: missing_data), the behaviour before 1.1.0; use it when genomes or transcriptomes are incomplete.\nTheir numeric paths can still contribute to loss counts.')
+# Accept the former explicit default in existing pipelines.
+GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony'], default='parsimony', help=argparse.SUPPRESS)
+GD_Loss_Tracker_parser.add_argument('--parsimony_min_support_species', metavar='INT', type=bounded_int(1), default=2, help='Minimum affected descendant-species count for an internal parsimony node (default: 2).\nA rejected clade is skipped, not re-expanded into terminal assignments.\nTerminal assignments are exempt.')
 GD_Loss_Tracker_parser.add_argument('--gd_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=50, help='GD detection: minimum support of a GD candidate node (same meaning as GD_Detector), default = 50')
 GD_Loss_Tracker_parser.add_argument('--subclade_support', metavar='NUM', type=bounded_float(0.0, 100.0), default=0, help='GD detection: minimum support of both GD child clades (same meaning as GD_Detector), default = 0')
 GD_Loss_Tracker_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='GD detection: minimum shared-species fraction (same meaning as GD_Detector), default = 0')

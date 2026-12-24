@@ -14,7 +14,7 @@ import shutil
 
 import pytest
 from ete3 import Tree
-from test_audit_gd_loss_cases import _run
+from test_audit_gd_loss_cases import _run, copy_legacy_results
 
 from phylotracer.GD_Loss_Visualizer import (
     format_event_birth_summary,
@@ -38,7 +38,7 @@ EXPECTED = {
 def tracker(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("lossvis_cov")
     _run(tmp, "parsimony", "--node_count_mode", "parsimony")
-    _run(tmp, "accumulate", "--node_count_mode", "accumulate")
+    copy_legacy_results(tmp / "accumulate")
     return tmp
 
 

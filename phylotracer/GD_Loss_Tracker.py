@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 import pandas as pd
 from ete3 import PhyloTree
 
-from phylotracer.input_checks import InputError, extend_skipped_trees, record_skipped_tree
+from phylotracer.input_checks import InputError, extend_skipped_trees
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import cross_run
 from phylotracer import (
@@ -508,6 +508,12 @@ def get_tips_to_clade_path_lst(taget_node: object, dic) -> list:
 # ======================================================
 
 
+def _check_count_mode(mode):
+    """Reject retired counting modes for Python callers as well as the CLI."""
+    if mode != "parsimony":
+        raise InputError("GD_Loss_Tracker supports only parsimony. Omit node_count_mode.")
+
+
 def get_path_str_with_count_num_lst(
     tre_id,
     gd_id_start,
@@ -551,6 +557,9 @@ def get_path_str_with_count_num_lst(
     -----------
     Duplication nodes can be detected by ``find_dup_node``.
     """
+    _check_count_mode(node_count_mode)
+    if len(genetree.children) != 2:
+        raise InputError(f"GD_Loss_Tracker requires a rooted gene tree for family {tre_id}.")
     records = []
     path_info_list = []
     dup_nodes = find_dup_node(
@@ -626,7 +635,6 @@ def get_path_str_with_count_num_lst(
         seen_species = set()
         seen_keys = set()
         gd_counter = {LOSS_TYPE_2_2: 0, LOSS_TYPE_2_1: 0, LOSS_TYPE_2_0: 0, "missing_data": 0}
-        mode_normalized = node_count_mode
         pending_rows = []
         for species_voucher in sorted(clade_species):
             if species_voucher in seen_species:
@@ -719,21 +727,10 @@ def get_path_str_with_count_num_lst(
                 }
             )
 
-        if mode_normalized == "parsimony":
-            pending_rows = infer_parsimony_transition_keys(
-                pending_rows,
-                max_clade2sp,
-                voucher2taxa_dic,
-                min_support_species=parsimony_min_support_species,
-            )
-        else:
-            for row in pending_rows:
-                row["effective_transition_keys"] = row["raw_transition_keys"]
-                copy_keys = row.get("copy_transition_keys")
-                row["effective_copy_keys"] = (
-                    list(copy_keys) if copy_keys is not None
-                    else [(node, t, LOSS_TYPE_NA) for node, t in row["raw_transition_keys"]]
-                )
+        pending_rows = infer_parsimony_transition_keys(
+            pending_rows, max_clade2sp, voucher2taxa_dic,
+            min_support_species=parsimony_min_support_species,
+        )
 
         for row in pending_rows:
             effective_keys = row.get("effective_transition_keys", [])
@@ -861,6 +858,7 @@ def get_path_str_num_dic(
     -----------
     Species tree and gene tree identifiers are mutually compatible.
     """
+    _check_count_mode(node_count_mode)
     target_voucher_set = set()
     if target_species_list:
         # A misspelled name matched no voucher and gave empty tables with exit 0.
@@ -986,18 +984,15 @@ def loss_records_for_tree(tre_id, tre_path, context):
     """Records of one gene tree with GD IDs numbered from 1.
 
     Returns ``(records, path_info_list, number_of_gd_ids)``, or None when the
-    tree is skipped (recorded in skipped_trees.tsv).
+    tree is skipped. A non-binary root is an input error.
     """
     t = read_phylo_tree(tre_path)
 
     if len(t.children) != 2:
-        record_skipped_tree(
-            tre_id, tre_path, "GD_Loss_Tracker",
-            f"the root has {len(t.children)} children; GD_Loss_Tracker needs a rooted "
-            "(bifurcating root) gene tree, e.g. the output of Phylo_Rooter",
-            category="unrooted_gene_tree",
+        raise InputError(
+            f"GD_Loss_Tracker requires rooted gene trees. Family {tre_id} ({tre_path}): the root has "
+            f"{len(t.children)} children, expected two. Check the root or use Phylo_Rooter."
         )
-        return None
     renamed_sptree = context["renamed_sptree"]
     t1 = rename_input_tre(t, context["gene2new_named_gene_dic"])
     # Same postorder node names (N0, N1, ...) as GD_Detector, so that
@@ -1022,6 +1017,7 @@ def _loss_tree_task(item):
     context = worker_context(__name__)
     result, rows = run_one_tree(
         lambda: loss_records_for_tree(tre_id, tre_path, context), tre_id, tre_path, "GD_Loss_Tracker",
+        fatal=(InputError,),
     )
     return tre_id, result, rows
 
@@ -1030,6 +1026,7 @@ def _loss_tree_task(item):
 # ======================================================
 def summarize_event_level_loss(records, node_count_mode="parsimony"):
     """Build event-level loss-node and loss-pattern labels for export."""
+    _check_count_mode(node_count_mode)
     event_level = {}
     for rec in records:
         event_key = (
@@ -1098,6 +1095,7 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
     The exported CSV also keeps the legacy path-expanded node/species columns so
     users can trace one loss path directly from the same table.
     """
+    _check_count_mode(node_count_mode)
     if not records:
         logger.warning("No GD-loss records found. Creating placeholder CSV.")
         pd.DataFrame(
@@ -1202,12 +1200,13 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
     """Write one row per copy-resolved loss event.
 
     An event is ``Tree ID + GD ID + Loss node + Loss type + Lost copy`` taken
-    from the mode-specific effective assignments (the same assignments behind
+    from the copy-aware clade assignments (the same assignments behind
     ``gd_loss_node_summary.tsv``), including terminal-species events. ``A`` and
     ``B`` are the two GD child lineages listed in ``gd_loss.csv`` as
     ``GD subclade A genes`` / ``GD subclade B genes``; the labels are local to
     one GD and must not be compared across GD events.
     """
+    _check_count_mode(node_count_mode)
     columns = [
         "Tree ID", "GD ID", "GD node", "GD burst node", "Count mode", "Loss node", "Loss type",
         "Lost copy", "Retained copy", "N affected species", "Affected species",
@@ -1270,27 +1269,13 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
 
 
 def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.tsv", node_count_mode="parsimony"):
-    """Write node-level GD-loss summary for the selected counting mode.
-
-    The table mirrors the statistics used by ``GD_Loss_Visualizer``:
-
-    - ``GD event count`` is the number of unique GD events born at the node.
-    - ``Node loss count`` and mode-specific ``P2_0/P2_1/P1_0`` or
-      ``C2_0/C2_1/C1_0`` summarize node-level loss transitions. In accumulate
-      mode, every species path transition is counted. In parsimony mode, shared
-      events are collapsed by
-      ``Tree ID + GD ID + Node + Type``.
-    """
-    mode = str(node_count_mode or "parsimony").strip().lower()
-    if mode not in {"parsimony", "accumulate"}:
-        mode = "parsimony"
-
+    """Count one shared transition per gene tree, GD, node and type."""
+    _check_count_mode(node_count_mode)
     if not records:
-        prefix = "P" if str(node_count_mode or "parsimony").strip().lower() == "parsimony" else "C"
         pd.DataFrame(
             columns=[
                 "Node", "Mode", "GD event count", "Node loss count",
-                f"{prefix}2_0", f"{prefix}2_1", f"{prefix}1_0",
+                "P2_0", "P2_1", "P1_0",
             ]
         ).to_csv(output_file, sep="\t", index=False)
         logger.info("Node summary TSV generated: %s", output_file)
@@ -1313,11 +1298,10 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
             transition_type = str(transition_type).replace("-", "_")
             if transition_type not in {LOSS_TYPE_2_0, LOSS_TYPE_2_1, LOSS_TYPE_1_0}:
                 continue
-            if mode == "parsimony":
-                logical_event = (tree_id, gd_id, node_name, transition_type)
-                if logical_event in seen_parsimony_events:
-                    continue
-                seen_parsimony_events.add(logical_event)
+            logical_event = (tree_id, gd_id, node_name, transition_type)
+            if logical_event in seen_parsimony_events:
+                continue
+            seen_parsimony_events.add(logical_event)
             node_loss_counts[node_name][transition_type] += 1
 
     # Species (terminal) rows first in name order, then internal nodes from the
@@ -1329,7 +1313,6 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
     )
 
     rows = []
-    count_prefix = "P" if mode == "parsimony" else "C"
     for node in all_nodes:
         c20 = node_loss_counts[node][LOSS_TYPE_2_0]
         c21 = node_loss_counts[node][LOSS_TYPE_2_1]
@@ -1337,12 +1320,12 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
         rows.append(
             {
                 "Node": node,
-                "Mode": mode,
+                "Mode": "parsimony",
                 "GD event count": len(gd_birth_sets.get(node, set())),
                 "Node loss count": c20 + c21 + c10,
-                f"{count_prefix}2_0": c20,
-                f"{count_prefix}2_1": c21,
-                f"{count_prefix}1_0": c10,
+                "P2_0": c20,
+                "P2_1": c21,
+                "P1_0": c10,
             }
         )
 

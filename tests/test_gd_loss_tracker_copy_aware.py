@@ -192,10 +192,9 @@ def test_cli_different_copies_lost_are_two_terminal_losses(tmp_path):
     assert csv["GD loss pattern"].isna().all()
 
 
-def test_cli_accumulate_mode_unchanged_by_copy_grouping(tmp_path):
-    tree = "(((A_1:1,B_1:1)100:1,C_1:1)100:1,((A_2:1,B_2:1)100:1,D_2:1)100:1)100;"
-    summary, _ = _run_loss_tracker(tmp_path, tree, mode="accumulate")
-    assert _losses(summary, "C2_1") == {"C": 1, "D": 1}
+def test_explicit_parsimony_preserves_distinct_opposite_losses(tmp_path):
+    summary, _ = _run_loss_tracker(tmp_path, EX2, mode="parsimony")
+    assert _losses(summary, "P2_1") == {"C": 1, "D": 1}
 
 
 # ----------------------------------------------------------------------
@@ -252,9 +251,9 @@ def _check_copy_consistency(csv, events, summary, mode):
         assert {k: int(v) for k, v in got.items()} == want, (t, got, want)
 
 
-@pytest.mark.parametrize("mode", ["parsimony", "accumulate"])
 @pytest.mark.parametrize("tree,sp", [(EX1, SPECIES_TREE), (EX2, SPECIES_TREE), (RICH, SP6)])
-def test_copy_outputs_are_internally_consistent(tmp_path, tree, sp, mode):
+def test_copy_outputs_are_internally_consistent(tmp_path, tree, sp):
+    mode = "parsimony"
     summary, csv, events = _run_loss_tracker(tmp_path, tree, mode, sp, with_events=True)
     _check_copy_consistency(csv, events, summary, mode)
 

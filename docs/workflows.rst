@@ -98,7 +98,7 @@ is zero. The detector classifies events using the relaxed rule.
      --input_imap "$ex/gene2sps.imap" \
      --input_sps_tree "$ex/sptree.nwk" \
      --gd_support 50 --subclade_support 50 --dup_species_num 2 --deepvar 1 \
-     --node_count_mode parsimony --output_dir study2/losses
+     --output_dir study2/losses
    head -n 3 study2/duplications/gd_type_relaxed.tsv
    head -n 3 study2/losses/gd_loss_node_summary.tsv
 

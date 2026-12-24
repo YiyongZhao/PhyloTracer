@@ -33,8 +33,12 @@ def _families():
     return families
 
 
-def _write(tmp_path):
-    genes = write_inputs(tmp_path, _families())
+def _write(tmp_path, command=None):
+    families = _families()
+    if command == "GD_Loss_Tracker":
+        # This command rejects unrooted input before starting any workers.
+        del families["UNROOTED"]
+    genes = write_inputs(tmp_path, families)
     # two lineages for OrthoFilter_Mono: (A, B) and (C, D, E)
     (tmp_path / "taxa").write_text("".join(f"{g}\t{'L1' if g[0] in 'AB' else 'L2'}\n" for g in sorted(genes)))
     return genes
@@ -63,7 +67,7 @@ def _files(directory):
 
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_outputs_are_byte_identical_for_one_and_three_processes(tmp_path, command):
-    _write(tmp_path)
+    _write(tmp_path, command)
     outputs = {}
     for threads in (1, 3):
         p = cli(tmp_path, command, *COMMANDS[command], "--output_dir", f"out{threads}", "--threads", threads)
@@ -77,7 +81,7 @@ def test_outputs_are_byte_identical_for_one_and_three_processes(tmp_path, comman
 
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_threads_must_be_positive_and_default_is_one_process(tmp_path, command):
-    _write(tmp_path)
+    _write(tmp_path, command)
     p = cli(tmp_path, command, *COMMANDS[command], "--threads", "0")
     assert p.returncode == 2 and "--threads" in p.stderr
     assert "--threads" in cli(tmp_path, command, "--help").stdout
@@ -88,7 +92,7 @@ def test_threads_must_be_positive_and_default_is_one_process(tmp_path, command):
 
 def test_gd_ids_continue_across_trees_like_in_one_process(tmp_path):
     """GD_Loss_Tracker numbers GDs per tree in the workers and shifts them in input order."""
-    _write(tmp_path)
+    _write(tmp_path, "GD_Loss_Tracker")
     for threads in (1, 4):
         p = cli(tmp_path, *["GD_Loss_Tracker"] + COMMANDS["GD_Loss_Tracker"], "--output_dir", f"o{threads}",
                 "--threads", threads)
@@ -133,7 +137,7 @@ def test_a_tree_that_fails_in_a_worker_is_skipped_like_in_one_process(tmp_path, 
     for threads in (1, 3):
         work = tmp_path / f"t{threads}"
         work.mkdir()
-        _write(work)
+        _write(work, command)
         # an unexpected error: exit code 1 by default, 0 with --skip_trees_with_errors
         assert run_main(monkeypatch, work, command, *COMMANDS[command], "--output_dir", "out",
                         "--threads", threads, "--skip_trees_with_errors") == 0

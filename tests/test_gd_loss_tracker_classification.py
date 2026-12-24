@@ -270,7 +270,7 @@ def test_node_summary_uses_p_columns_for_parsimony(tmp_path):
     assert s18["Node loss count"] == 1
 
 
-def test_node_summary_uses_c_columns_for_accumulate(tmp_path):
+def test_node_summary_rejects_retired_counting_mode(tmp_path):
     output = tmp_path / "gd_loss_node_summary.tsv"
     records = [
         {
@@ -286,10 +286,7 @@ def test_node_summary_uses_c_columns_for_accumulate(tmp_path):
             "effective_transition_keys_for_export": [("S18", "2_1")],
         },
     ]
-    write_gd_loss_node_summary_tsv(records, str(output), node_count_mode="accumulate")
-    df = pd.read_csv(output, sep="\t")
-    assert {"C2_0", "C2_1", "C1_0"} <= set(df.columns)
-    assert not {"P2_0", "P2_1", "P1_0"} & set(df.columns)
-    s18 = df[df["Node"] == "S18"].iloc[0]
-    assert s18["C2_1"] == 2
-    assert s18["Node loss count"] == 2
+    from phylotracer.input_checks import InputError
+    with pytest.raises(InputError, match="parsimony"):
+        write_gd_loss_node_summary_tsv(records, str(output), node_count_mode="accumulate")
+    assert not output.exists()

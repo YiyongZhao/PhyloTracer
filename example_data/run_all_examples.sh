@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Run all 18 PhyloTracer example modules (24 steps) with low CPU pressure and per-module outputs.
+# Run all 18 PhyloTracer example modules (22 steps) with low CPU pressure and per-module outputs.
 # Usage:
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
@@ -169,19 +169,9 @@ run_cmd m12_parsimony 1 GD_Loss_Tracker \
   --input_sps_tree "${SCRIPT_DIR}/12_GD_Loss_Tracker/sptree.nwk" \
   --input_imap "${SCRIPT_DIR}/12_GD_Loss_Tracker/gene2sps.imap"
 
-run_cmd m12_accumulate 1 GD_Loss_Tracker \
-  --input_GF_list "${SCRIPT_DIR}/12_GD_Loss_Tracker/GF_ID2path.imap" \
-  --input_sps_tree "${SCRIPT_DIR}/12_GD_Loss_Tracker/sptree.nwk" \
-  --input_imap "${SCRIPT_DIR}/12_GD_Loss_Tracker/gene2sps.imap" \
-  --node_count_mode accumulate
-
 run_cmd m13_parsimony 1 GD_Loss_Visualizer \
   --gd_loss_result "${SCRIPT_DIR}/12_GD_Loss_Tracker/gd_loss_tracker/parsimony/gd_loss.csv" \
   --input_sps_tree "${SCRIPT_DIR}/12_GD_Loss_Tracker/gd_loss_tracker/parsimony/numed_sptree.nwk"
-
-run_cmd m13_accumulate 1 GD_Loss_Visualizer \
-  --gd_loss_result "${SCRIPT_DIR}/12_GD_Loss_Tracker/gd_loss_tracker/accumulate/gd_loss.csv" \
-  --input_sps_tree "${SCRIPT_DIR}/12_GD_Loss_Tracker/gd_loss_tracker/accumulate/numed_sptree.nwk"
 
 run_cmd m14 1 Ortho_Retriever \
   --input_GF_list "${SCRIPT_DIR}/14_Ortho_Retriever/GF_ID2path.imap" \

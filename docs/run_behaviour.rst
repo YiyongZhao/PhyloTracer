@@ -27,6 +27,9 @@ option, the file and the line:
   ``--skip_trees_with_unmapped_genes`` these trees are skipped instead, listed in
   ``skipped_trees.tsv``, and a warning at the start and at the end of the run
   gives their number;
+- a gene tree supplied to ``GD_Loss_Tracker`` has a root with other than two children.
+  Check the family and file in the message and root the tree before rerunning.
+  The skip options do not override this input requirement.
 - the species tree cannot be read, names a species twice, or shares no species with the map;
 - the species tree is not strictly bifurcating and the command reconciles gene
   trees with it (``Phylo_Rooter``, ``OrthoFilter_Mono``, ``GD_Detector``,

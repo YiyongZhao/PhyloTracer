@@ -301,8 +301,8 @@ def infer_visualizer_mode(filepath: str) -> str:
 
     GD_Loss_Visualizer renders GD_Loss_Tracker output directly and does not
     ask the user to restate the counting mode. In practice, the tracker
-    default is parsimony, so files without an explicit accumulate hint are
-    interpreted as parsimony-style node counts.
+    uses parsimony. Legacy mode metadata is read only from sibling tables.
+    A directory name cannot establish the counting method.
     """
     node_summary_file = find_node_summary_file(filepath)
     if node_summary_file:
@@ -314,8 +314,6 @@ def infer_visualizer_mode(filepath: str) -> str:
         _, resolved_mode, used = load_loss_events_counts(events_file, requested_mode=None)
         if used:
             return resolved_mode
-    if 'accumulate' in str(filepath).lower():
-        return 'accumulate'
     return 'parsimony'
 
 
@@ -534,7 +532,7 @@ def visualizer_sptree(
     The visualizer consumes one GD_Loss_Tracker result at a time. Node-loss counts
     are taken directly from that summary. By default the summary is interpreted
     with parsimony semantics; accumulate-style wording is only used when the
-    input path explicitly indicates accumulate output.
+    input summary or event table explicitly identifies legacy path counts.
     """
     try:
         from ete3 import TreeStyle, NodeStyle, TextFace

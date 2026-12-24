@@ -12,7 +12,7 @@ import logging
 import shutil
 
 import pytest
-from test_audit_gd_loss_cases import _run
+from test_audit_gd_loss_cases import _run, copy_legacy_results
 
 from phylotracer import GD_Loss_Visualizer as V
 
@@ -26,7 +26,7 @@ EXPECTED = {
 def outputs(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("lossvis")
     _run(tmp, "parsimony", "--node_count_mode", "parsimony")
-    _run(tmp, "accumulate", "--node_count_mode", "accumulate")
+    copy_legacy_results(tmp / "accumulate")
     return tmp
 
 

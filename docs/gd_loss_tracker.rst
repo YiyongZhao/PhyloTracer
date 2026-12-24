@@ -1,4 +1,4 @@
-GD_Loss_Tracker: counting modes and interpretation
+GD_Loss_Tracker: shared losses and interpretation
 ==================================================
 
 English
@@ -6,6 +6,10 @@ English
 
 Scope and state definitions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Supply rooted gene trees, a rooted bifurcating species tree and a gene-to-species map.
+A gene-tree root with other than two children stops the entire run before analysis.
+Check the reported family and file. A binary root alone cannot verify its placement.
 
 The module maps each inferred gene duplication (GD) onto the species tree and
 traces its two child lineages through descendant nodes. A numeric state of 2, 1
@@ -70,10 +74,10 @@ selection. A restricted rerun need not reproduce the event count of an independe
 filtered dataset. To retain an already selected event set, filter its existing
 CSV by ``GD burst node`` and keep its original Tree/GD identities.
 
-Two counting modes
+Shared losses
 ~~~~~~~~~~~~~~~~~~
 
-``--node_count_mode parsimony`` (default)
+Parsimony
     For each GD and transition type separately, collect species whose raw paths
     contain that type. Cover that affected set with maximal species-tree clades
     for which every descendant species is affected. Apply the internal-node
@@ -88,22 +92,10 @@ Two counting modes
     all possible evolutionary histories. Its assignments need not coincide with
     the first raw path decrease; ``GD loss pattern`` reflects those assignments.
 
-``--node_count_mode accumulate``
-    Keep each raw decrease on every descendant-species path and count every
-    occurrence at its destination node. A shared ancestral decrease appearing
-    on 19 exported species paths contributes 19 counts, not 19 independent
-    biological loss events. The same Tree/GD can contribute repeatedly.
-
-For one GD whose 19 descendant paths share a single accepted ancestral ``2_1``
-assignment, parsimony contributes 1 at that assigned node; accumulate contributes
-19 at the raw transition node if all 19 paths decrease there. The two nodes need
-not always be the same because parsimony reassigns by clade cover.
-
-Switching mode does not change GD detection, numeric ``GD loss path`` states,
-A/B gene membership, or terminal classification with otherwise identical inputs.
-It changes the effective loss assignments, ``GD loss pattern``, and node-summary
-counts. ``GD loss node`` is derived separately from first raw decreases, not from
-the parsimony assignments; do not assume it is identical to the nodes in the pattern.
+For example, a shared ancestral decrease affecting 19 descendants contributes
+one event with ``N affected species`` equal to 19. The event-level ``GD loss node``
+summarizes first raw decreases. It can differ from the clade assignments in
+``GD loss pattern``.
 
 Parsimony support gates
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -112,8 +104,7 @@ Parsimony support gates
   count for internal candidate nodes. Terminal assignments are exempt.
 * A candidate that fails the gate is skipped; it is not recursively re-expanded
   after rejection (re-expansion splits one ancestral loss into terminal ones; on
-  simulated families it lowered precision from 0.98 to 0.47). The parameter is
-  ignored in accumulate mode. The clade cover selects only fully affected clades.
+  simulated families it lowered precision from 0.98 to 0.47).
 
 Endpoint and missing-data policies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -125,12 +116,8 @@ export is not a fresh parsimony inference on only those terminal species.
 By default (``--include_unobserved_species``), a species
 absent from the entire gene family is classified from GD-child presence and marked
 ``Species in family`` = ``no``. With ``--no-include_unobserved_species`` it receives
-terminal ``NA`` instead (internal reason ``missing_data``), which suits incomplete genomes or transcriptomes. The option changes terminal
-labels, not GD detection or numeric path states. An ``NA`` row may still have a numeric
-path ending in 0, and those numeric transitions can enter node counts in either
-mode. ``NA`` is not automatically excluded from path-based calculations. Absence
-in a family tree or both GD children is not independent proof of biological loss;
-sampling, annotation and tree uncertainty remain relevant.
+terminal ``NA`` instead. Its numeric path remains visible even if it ends in 0.
+Numeric paths can still contribute to loss assignments and first decreases. Missing annotations and tree uncertainty can mimic loss.
 
 Outputs and cumulative histories
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -141,7 +128,7 @@ Outputs and cumulative histories
     species, A/B gene lists and observed gene counts, terminal classification,
     path-expanded numeric columns, and ``GD loss path``. Event-level pattern
     strings deduplicate internal-node/type pairs and are repeated on species rows;
-    summing their occurrences across rows does not recover either mode's counts.
+    use the node summary to count transitions.
 
     Copy-resolved columns (after ``Species final loss type``). ``A`` and ``B``
     are the two GD child lineages listed in ``GD subclade A genes`` and
@@ -160,28 +147,27 @@ Outputs and cumulative histories
 
 ``gd_loss_events.tsv``
     One row per copy-resolved loss event (``Tree ID + GD ID + Loss node + Loss
-    type + Lost copy``), taken from the same mode-specific assignments as the
+    type + Lost copy``), taken from the same assignments as the
     node summary and including terminal-species events. Columns: ``Count mode``,
     ``Loss node``, ``Loss type``, ``Lost copy``, ``Retained copy`` (``-`` for
     ``2_0``/``1_0``), ``N affected species``, ``Affected species``,
-    ``Affected species absent from family`` (losses that rest only on missing
-    data), and ``Retained copy genes`` (genes of the retained copy in the affected
-    species, for ``2_1``). In parsimony mode the number of rows per node and type
-    equals ``P2_0/P2_1/P1_0``; in accumulate mode the sum of
-    ``N affected species`` equals ``C2_0/C2_1/C1_0``.
+    ``Affected species absent from family`` (the subset missing from the family)
+    and ``Retained copy genes`` (genes of the retained copy in affected species
+    for ``2_1``). The number of rows per node and type equals the corresponding
+    count in ``P2_0/P2_1/P1_0``.
 
 ``gd_loss_node_summary.tsv``
     Includes ``Node``, ``Mode``, ``GD event count`` (distinct Tree/GD origins at
-    that node), ``Node loss count``, and either ``P2_0/P2_1/P1_0`` or
-    ``C2_0/C2_1/C1_0``. Loss total is the sum of the three type columns. It does
+    that node), ``Node loss count`` and ``P2_0/P2_1/P1_0``.
+    Loss total is the sum of the three type columns. It does
     not include ``2_2`` retention or a complete inherited-state distribution.
 
 ``numed_sptree.nwk``
     The numbered species tree used to interpret the output labels. Generated
     numbering must not be assumed identical across different input trees.
 
-A cumulative history of a fixed GD set is a **downstream summary**, not a third
-``--node_count_mode`` or a native accumulate column. Select an explicit event set,
+A cumulative history of a fixed GD set is a **downstream summary**.
+Select an explicit event set,
 read each numeric path, and deduplicate by Tree/GD/target node after checking
 repeated species paths agree. A state of 1 inherited from a parent remains 1,
 without a new loss. If subdividing state 0 into direct 2→0 versus earlier
@@ -205,7 +191,7 @@ lineage sorting is likely.
 Examples
 ~~~~~~~~
 
-Use separate output directories for the two modes. The example keeps the GDs at the
+This example keeps the GDs at the
 MRCA of PHA and ARD (the legume node of the bundled species tree):
 
 .. code-block:: bash
@@ -215,20 +201,20 @@ MRCA of PHA and ARD (the legume node of the bundled species tree):
       --input_sps_tree example_data/12_GD_Loss_Tracker/sptree.nwk \
       --input_imap example_data/12_GD_Loss_Tracker/gene2sps.imap \
       --gd_node "PHA,ARD" \
-      --node_count_mode parsimony \
       --output_dir loss_parsimony
 
-    # Repeat the same inputs and GD-origin filter, changing only these options:
-    # --node_count_mode accumulate --output_dir loss_accumulate
-
 Keep each node-summary TSV next to its own CSV when using GD_Loss_Visualizer;
-the visualizer can use that adjacent table to choose mode-specific counts.
+the visualizer reads the adjacent table for node counts.
 
 中文译文
 --------
 
 状态和转换的含义
 ~~~~~~~~~~~~~~~~
+
+输入为已定根的基因树、已定根的二叉物种树及基因与物种的对应表。
+任一基因树的根不是二分叉时，程序在分析前终止整批任务，并提示家族和文件。
+根有两个子支不能证明其生物学位置正确。
 
 每个 GD 有两个子谱系。路径中的 0/1/2 表示映射后有几个子谱系被表示，
 不是实际基因条数；同一子谱系即使含多个同物种基因，也最多贡献 1。
@@ -267,10 +253,10 @@ GD_Loss_Tracker 也接受 ``--gd_node`` 的别名 ``--mrca_node``。
 若要保持既有事件集，直接在其 CSV 中按 ``GD burst node`` 筛选，并保留原
 Tree/GD 标识，比重跑后假定数量相同更可靠。
 
-两种计数模式
+共享丢失计数
 ~~~~~~~~~~~~
 
-``parsimony``\ （默认，简约计数）
+简约法
     对每个 GD、每种转换类型，找出原始路径出现过该转换的物种集合；
     用所有后代物种均属于该集合的最大完整类群覆盖它。
     通过内部节点支持门槛后，将转换分配到类群根；节点表按
@@ -280,31 +266,22 @@ Tree/GD 标识，比重跑后假定数量相同更可靠。
     这是当前实现的类群覆盖规则，不代表穷举所有演化历史后的全局最优。
     分配节点不一定等于原始路径第一次下降的位置。
 
-``accumulate``\ （路径累加计数）
-    对每个后代物种的路径逐步统计原始下降。同一祖先下降若出现在
-    19 条输出路径中，就计 19 次；这些不是 19 次独立的生物学丢失。
-
-一个 GD 的 19 条路径若共享同一祖先下降，且满足简约分配条件，简约模式在
-分配节点计 1；累加模式若 19 条路径均在同一节点下降，则在该原始节点计 19。
-由于简约模式按类群重新定位，两模式的计数位置不保证总是一致。
-
-切换模式不改变 GD 检测、数值路径、A/B 基因集合及同条件下的终端分类，
-但改变有效转换分配、``GD loss pattern`` 和节点汇总。
+若一个 GD 的 19 个后代物种共享同一次符合条件的祖先丢失，该节点计 1 次，
+事件表的 ``N affected species`` 为 19。
 ``GD loss node`` 另由原始路径首次下降推得，不保证与简约 pattern 节点相同。
 
 支持参数、缺失值及输出
 ~~~~~~~~~~~~~~~~~~~~~~
 
 * ``--parsimony_min_support_species`` 默认 2，只限制内部候选节点，终端豁免。
-  不满足门槛的候选会被跳过，不会再拆回终端；该参数在 accumulate 中不使用。完整类群覆盖只选完全受影响的类群。
+  未达到门槛的候选会被跳过，不再拆回终端。只有受影响的完整类群可以合并。
 * ``--target_species`` 在每个事件推断完成后筛选输出终点，不会在仅保留的
   物种集合上重新做一次简约推断。
 * 默认（``--include_unobserved_species``）整个家族均未观察到的物种
   按 GD 子支有无基因分类，并标记 ``Species in family`` = ``no``；
-  ``--no-include_unobserved_species`` 则标为终端 ``NA``（内部原因 ``missing_data``，
-  适合基因组或转录组不完整的数据）。该选项只改变终端分类，不改变数值路径。
-  NA 行仍可能有终点为 0 的数值路径，相关下降仍可进入两模式的路径计数，
-  不能假定 NA 已自动排除。基因树缺失和路径 0 本身不证明生物学丢失。
+  ``--no-include_unobserved_species`` 将其标为 ``NA``，保留数值路径，
+  数值路径仍然可以参与丢失计数。
+  仅凭基因树缺失和路径终点为 0 无法证实生物学丢失。
 
 ``gd_loss.csv`` 保存每个事件/物种的 A/B 基因、终端分类和路径；事件级
 ``GD loss pattern`` 是内部节点/类型的去重字符串，会重复写在物种行上，
@@ -316,15 +293,13 @@ A 为输入有根树中 GD 节点的第一个子支；A/B 只在同一个 GD 内
 ``GD loss pattern by copy``（如 ``S6:2_1[A]``，仅内部节点）。
 ``gd_loss_events.tsv`` 每行一个按拷贝区分的丢失事件（含终端物种），列出
 丢失节点、类型、丢失拷贝、保留拷贝、受影响物种、其中整个家族缺失的物种
-（仅由缺失数据支撑的丢失）及保留拷贝的基因；简约模式下每个节点、类型的
-行数等于 ``P2_0/P2_1/P1_0``，累加模式下 ``N affected species`` 之和等于
-``C2_0/C2_1/C1_0``。
+及保留拷贝的基因。每个节点、类型的行数等于对应的 ``P2_0/P2_1/P1_0``。
 ``gd_loss_node_summary.tsv`` 保存起源 GD 数、丢失转换总数及
-``P2_0/P2_1/P1_0`` 或 ``C2_0/C2_1/C1_0``，不含 ``2_2`` 保留数。
+``P2_0/P2_1/P1_0``，不含 ``2_2`` 保留数。
 ``numed_sptree.nwk`` 保存对应节点编号，不同输入树的编号不保证可互换。
 
-固定事件集在各节点的“累计历史”需要下游额外汇总，不是原生 accumulate
-模式的直接输出：先固定事件集，再按 Tree/GD/目标节点去重，并检查重复物种
+固定事件集在各节点的“累计历史”需要下游额外汇总。先固定事件集，
+再按 Tree/GD/目标节点去重，并检查重复物种
 路径一致。继承的状态 1 不等于当前分支又发生一次丢失；把状态 0 细分为直接
 2→0 或曾经过 1 的历史时，需读此前路径并声明 NA 政策。
 只有每个事件在该目标节点都有一致状态时，分类和才等于固定事件集大小。

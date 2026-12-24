@@ -50,7 +50,6 @@ REFERENCE_MAP = {
     "m10_relaxed": "10_GD_Detector/gd_detector",
     "m10_strict": "10_GD_Detector/gd_detector",
     "m12_parsimony": "12_GD_Loss_Tracker/gd_loss_tracker/parsimony",
-    "m12_accumulate": "12_GD_Loss_Tracker/gd_loss_tracker/accumulate",
     "m14": "14_Ortho_Retriever/ortho_retriever_no_synteny",
     "m15": "15_Hybrid_Tracer/hybrid_tracer",
     "m15_integrated": "15_Hybrid_Tracer/integrated",
