@@ -1778,6 +1778,7 @@ def find_conversion_zones_with_ids_to_file(
     min_run: int = 5,
     max_gap: int = CONV_MAX_GAP_GENES,
     terminal_zones: bool = True,
+    barriers=(),
 ) -> list:
     """Scan for candidate conversion-like zones (not independently validated).
 
@@ -1838,6 +1839,15 @@ def find_conversion_zones_with_ids_to_file(
         if gff1 and gff2 and g1 in ranks_a and g2 in ranks_b:
             chr_groups[(gff1[0], gff2[0])].append((global_idx, g1, g2, c))
 
+    blocked = defaultdict(lambda: ([], []))
+    for a, b in barriers:
+        ab = blocked[dict_gff1[a][0], dict_gff2[b][0]]
+        ab[0].append(ranks_a[a])
+        ab[1].append(ranks_b[b])
+    for axes in blocked.values():
+        for axis in axes:
+            axis.sort()
+
     all_conversion_zones = []  # (zone_id, global indices, signal run in genes)
     zone_id = 1
     for (chrom1, chrom2), indexed_pairs in chr_groups.items():
@@ -1876,6 +1886,18 @@ def find_conversion_zones_with_ids_to_file(
                     # the chain must run away from that end
                     if abs(open_rb - end_rb) > max_gap or abs(other_rb - end_rb) <= abs(open_rb - end_rb):
                         continue
+                axes = blocked.get((chrom1, chrom2))
+                if axes:
+                    from phylotracer.haplofinder_local import boundary_core
+                    core = boundary_core(
+                        points, members, axes, left[1][-1] if left_bg else None,
+                        right[1][0] if right_bg else None,
+                        None if left_bg and right_bg else end_rb, max_gap,
+                        lambda part, pairs=indexed_pairs: _run_length([pairs[i][1:] for i in part]) >= min_run,
+                    )
+                    if not core:
+                        continue
+                    members, _ = core
                 sig_pairs = [indexed_pairs[i][1:] for i in members]
                 run_len = _run_length(sig_pairs)
                 if run_len < min_run:

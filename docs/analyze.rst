@@ -1533,19 +1533,40 @@ is removed when the tree is read, as in every command (before, such a tree stopp
      - Gene-to-species map.
    * - ``--input_sps_tree FILE``
      - required
-     - Species tree (bifurcating).
-   * - ``--species_a``, ``--species_b``
+     - Bifurcating species tree for single-reference analysis. The panel uses species membership.
+   * - ``--species_b``
      - required
-     - The two species compared (names as in the map); B is drawn on the y axis. A is the
-       diploid parent, B the polyploid: with the roles inverted no projection is confident
-       (a warning is logged when A has 2-4x the chromosomes of B or equals ``--hyb_sps``).
-   * - ``--species_a_gff``, ``--species_b_gff``
+     - Target species code in the gene map, usually the polyploid.
+   * - ``--species_b_gff``
      - required
-     - Gene position tables: chromosome, gene ID, start, end, strand, gene order (6
-       tab-separated columns; not raw GFF3).
-   * - ``--species_a_lens``, ``--species_b_lens``
+     - Target positions with chromosome, gene ID, start, end, strand and gene order (six tab-separated columns).
+   * - ``--species_b_lens``
      - required
-     - Chromosome tables: chromosome, number of genes (WGDI lens).
+     - Chromosome and gene count (WGDI lens).
+   * - ``--species_a``
+     - single-reference only
+     - Reference species code in the gene map, typically a diploid relative.
+   * - ``--species_a_gff``
+     - single-reference only
+     - Six-column reference positions in the same format as the target.
+   * - ``--species_a_lens``
+     - single-reference only
+     - Reference chromosome and gene count.
+   * - ``--reference_panel FILE``
+     - none
+     - Experimental alternative to the three species A arguments. Supply at least two rows
+       with reference code, positions file and lens file separated by tabs. Paths are relative
+       to the panel file. See the HaploFinder section of the README for interpretation.
+   * - ``--evidence_support TYPE``
+     - unknown
+     - Panel support type for singleton grading. Use one numeric label per branch.
+       Choices are ``unknown``, ``bootstrap``, ``ufboot``, ``fasttree`` and ``posterior``.
+   * - ``--synteny FILE [FILE ...]``
+     - none
+     - Additional position links for the panel.
+   * - ``--panel_alignments FILE``
+     - none
+     - Tab-separated family ID and aligned DNA FASTA path for descriptive site counts in the panel.
    * - ``--gd_support NUM``
      - 50
      - Minimum support of duplication nodes used for blue pairs (0-100); 0 = no check (unknown

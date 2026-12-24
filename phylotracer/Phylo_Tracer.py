@@ -481,11 +481,11 @@ haplofinder_parser = subparsers.add_parser('HaploFinder', help='Unified GD-pair 
 haplofinder_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path)')
 haplofinder_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 haplofinder_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-haplofinder_parser.add_argument('--species_a', metavar='SPECIES_A', type=str, required=True, help='Name of species A (typically the diploid/donor)')
+haplofinder_parser.add_argument('--species_a', metavar='SPECIES_A', type=str, required=False, help='Name of species A (typically the diploid/donor)')
 haplofinder_parser.add_argument('--species_b', metavar='SPECIES_B', type=str, required=True, help='Name of species B (typically the polyploid/hybrid)')
-haplofinder_parser.add_argument('--species_a_gff', metavar='GFF', required=True, help='Gene position table for species A, WGDI style: chr, gene_id, start, end, strand, order (6 columns; not raw GFF3)')
+haplofinder_parser.add_argument('--species_a_gff', metavar='GFF', required=False, help='Gene position table for species A, WGDI style: chr, gene_id, start, end, strand, order (6 columns; not raw GFF3)')
 haplofinder_parser.add_argument('--species_b_gff', metavar='GFF', required=True, help='Gene position table for species B, same 6-column WGDI style')
-haplofinder_parser.add_argument('--species_a_lens', metavar='LENS', required=True, help='Chromosome file for species A: chr<TAB>number of genes (WGDI lens)')
+haplofinder_parser.add_argument('--species_a_lens', metavar='LENS', required=False, help='Chromosome file for species A: chr<TAB>number of genes (WGDI lens)')
 haplofinder_parser.add_argument('--species_b_lens', metavar='LENS', required=True, help='Chromosome file for species B: chr<TAB>number of genes (WGDI lens)')
 haplofinder_parser.add_argument('--visual_chr_a', metavar='CHR_LIST', required=False, help='Optional chromosome list file (one name per line): draw only these species A chromosomes in the dotplot. Plotting only: haplofinder_output.tsv and the other analysis outputs do not change. May be given without --visual_chr_b (species B then shows all chromosomes)')
 haplofinder_parser.add_argument('--visual_chr_b', metavar='CHR_LIST', required=False, help='Optional chromosome list file (one name per line): draw only these species B chromosomes in the dotplot. Plotting only: the analysis outputs do not change. May be given without --visual_chr_a')
@@ -501,6 +501,10 @@ haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, hel
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
+haplofinder_parser.add_argument('--reference_panel', metavar='TSV', help='Opt in to ancestry-pattern audit. Rows: reference, GFF, lens (tab-separated).')
+haplofinder_parser.add_argument('--evidence_support', choices=('unknown','bootstrap','ufboot','fasttree','posterior'), default='unknown', help='Support type for panel evidence grades.')
+haplofinder_parser.add_argument('--panel_alignments', metavar='TSV', help='Optional family and aligned DNA FASTA paths for panel diagnostics.')
+haplofinder_parser.add_argument('--synteny', nargs='+', metavar='FILE', help='Optional anchor files for panel positional matching.')
 # --- microsynteny plot of one hybrid region (optional) ---
 haplofinder_parser.add_argument('--micro_region', metavar='CHR:START-END', default=None, help='Draw a microsynteny plot of this species_b (hybrid) region: species_a region above it, optional --micro_parent2 region below; writes microsynteny_<chr>_<start>_<end>.pdf, .tsv (every drawn link, link counts) and the JCVI inputs .blocks, .bed, .layout. START/END in bp or with a k/M suffix, e.g. chr05:540000-1200000 or chr05:0.54-1.2Mb. Links, decided per gene pair at its lowest common ancestor L: blue = GD paralog (L is a duplication node, supported with both children at --gd_support, whose two children both hold the hybrid and whose species lie within the species-tree clade of the hybrid and the parents species_a, --micro_parent2, --parental_sps), red = GD ortholog (L is a speciation node supported at --pair_support below such a duplication), grey = syntenic pair from --micro_synteny')
 haplofinder_parser.add_argument('--micro_parent_region', metavar='CHR:START-END', default=None, help='species_a region of the microsynteny plot. Default: the species_a chromosome with the most partners of the --micro_region genes (syntenic partners from --micro_synteny, else red/blue GD partners), spanning the longest collinear chain of those pairs (consecutive pairs at most 50 genes apart on both genomes)')
@@ -1194,6 +1198,12 @@ def handle_hybrid_visualizer(cli_args):
 
 
 def handle_haplofinder(cli_args):
+    if getattr(cli_args, 'reference_panel', None):
+        from phylotracer.haplofinder_panel import run_panel
+        links = read_synteny(cli_args.synteny) if cli_args.synteny else ()
+        if cli_args.synteny and not links:
+            raise InputError("--synteny supplied but no links were found")
+        return run_panel(cli_args, read_and_return_dict(cli_args.input_GF_list).items(), links)
     start_time = time.time()
     # the position files are checked before the gene-tree step, which can take long
     gff_a = read_gff(cli_args.species_a_gff, "--species_a_gff")[0]
@@ -1407,6 +1417,7 @@ def _normalize_input_paths(args):
         "heatmap_matrix",
         "input_fasta",
         "output",
+        "reference_panel", "panel_alignments",
         "species_a_gff",
         "species_b_gff",
         "species_a_lens",
@@ -1423,6 +1434,8 @@ def _normalize_input_paths(args):
     # List-like path args
     if hasattr(args, "gene_categories") and args.gene_categories:
         args.gene_categories = [os.path.abspath(p) for p in args.gene_categories]
+    if getattr(args, "synteny", None):
+        args.synteny = [os.path.abspath(p) for p in args.synteny]
     if getattr(args, "micro_synteny", None):
         args.micro_synteny = [os.path.abspath(p) for p in args.micro_synteny]
 
@@ -1503,6 +1516,15 @@ def main():
         what = f"{args.command} --visual" if args.command.startswith("OrthoFilter_") else args.command
         _parser.error(f"{what}: {TREE_RENDERING_ADVICE}")
     if args.command == "HaploFinder":
+        a_inputs = (args.species_a, args.species_a_gff, args.species_a_lens)
+        if args.reference_panel:
+            if any(a_inputs + (args.hyb_sps, args.parental_sps, args.input_fasta, args.micro_region,
+                               args.visual_chr_a, args.visual_chr_b)):
+                _parser.error("--reference_panel uses only target inputs and panel references")
+        elif not all(a_inputs):
+            _parser.error("Provide --species_a, --species_a_gff and --species_a_lens or --reference_panel")
+        elif args.panel_alignments or args.synteny or args.evidence_support != 'unknown':
+            _parser.error("Additional panel options require --reference_panel")
         has_hybrid = bool(args.hyb_sps)
         has_parents = bool(args.parental_sps)
         if has_hybrid != has_parents:

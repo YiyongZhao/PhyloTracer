@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- HaploFinder can compare multiple references with `--reference_panel`. The experimental
+  scan reports target genes, collinear chains, paired ancestry patterns and directional
+  evidence. The single-reference command retains its existing outputs.
+
 ## 1.1.2 - 2026-12-20
 
 - Integrated Hybrid_Tracer now records all GD filter failures, lineage coverage

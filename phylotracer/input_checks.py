@@ -110,6 +110,8 @@ SINGLE_FILE_OPTIONS = (
     ("--heatmap_matrix", "heatmap_matrix"),
     ("--input_fasta", "input_fasta"),
     ("--species_a_gff", "species_a_gff"),
+    ("--reference_panel", "reference_panel"),
+    ("--panel_alignments", "panel_alignments"),
     ("--species_b_gff", "species_b_gff"),
     ("--species_a_lens", "species_a_lens"),
     ("--species_b_lens", "species_b_lens"),
@@ -250,6 +252,8 @@ def check_input_files(args) -> None:
             check_readable_file(value, option)
     for value in getattr(args, "gene_categories", None) or []:
         check_readable_file(value, "--gene_categories")
+    for value in getattr(args, "synteny", None) or []:
+        check_readable_file(value, "--synteny")
     for value in getattr(args, "micro_synteny", None) or []:
         check_readable_file(value, "--micro_synteny")
     synteny = getattr(args, "input_synteny_blocks", None)
@@ -1014,6 +1018,9 @@ def preflight(args) -> PreflightReport:
     species_tree_species = None
     if species_tree_path:
         needs_bifurcating = reconciles
+        if command == "HaploFinder" and getattr(args, "reference_panel", None):
+            # The panel uses species membership, never reconciles onto internal species nodes.
+            needs_bifurcating = False
         if command == "Tree_Visualizer" and not getattr(args, "visual_gd", False):
             # without --visual_gd the species tree is only used to place families on it
             needs_bifurcating = False

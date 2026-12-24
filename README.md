@@ -1180,20 +1180,26 @@ PhyloTracer HaploFinder \
 
 **Check.** A red raw pair has a supported speciation relationship. A blue raw pair has a duplication relationship. Inspect `Projection_type` and `Gene_conversion_zone` before interpreting a run. Several pairs can come from one family. Confirm proposed exchange regions with independent evidence.
 
+Choose either one reference (all three `--species_a` arguments) or a multi-reference panel. Both use the following target inputs.
+
 **Required inputs**
 
 - `--input_GF_list` · Family ID and path to one Newick tree per row.
 - `--input_imap` · Gene ID and species code for every tree tip.
 - `--input_sps_tree` · Reference species tree in Newick format.
-- `--species_a` · Reference species code, usually a diploid relative.
 - `--species_b` · Second species code, usually the proposed polyploid.
-- `--species_a_gff` · Six-column position file for species A.
 - `--species_b_gff` · Six-column position file for species B.
-- `--species_a_lens` · Chromosome names and gene counts for species A.
 - `--species_b_lens` · Chromosome names and gene counts for species B.
 
 **Options and defaults**
 
+- `--species_a` · Reference species code, usually a diploid relative.
+- `--species_a_gff` · Six-column position file for species A.
+- `--species_a_lens` · Chromosome names and gene counts for species A.
+- `--reference_panel` · Experimental panel file in place of the three species A arguments. Available on `main` only.
+- `--evidence_support` · Panel support type. Default `unknown`. Choose `bootstrap`, `ufboot`, `fasttree` or `posterior` to grade unclustered genes.
+- `--synteny` · Optional files of position links for the panel. Use `--micro_synteny` for a single-reference regional plot.
+- `--panel_alignments` · Optional two-column file of family IDs and aligned DNA FASTA paths, tab-separated. Adds descriptive site counts for genes with directional evidence.
 - `--visual_chr_a` · File listing the A chromosomes to display, one per line.
 - `--visual_chr_b` · File listing the B chromosomes to display, one per line.
 - `--gd_support` · Minimum support at the duplication node and both children. Default 50%.
@@ -1222,6 +1228,42 @@ PhyloTracer HaploFinder \
 **Why the regional view can differ from the dot plot.** Microsynteny requires a supported duplication with B in both daughters and with its species inside the reference clade defined by B and the specified parents. A pair whose common ancestor is that duplication is blue. A supported speciation below a qualifying duplication can give a red link. A speciation outside all such duplications gets no red link here. Conflicting tree votes use the majority colour. Ties remain uncoloured.
 
 **Regional output** · Add `--micro_region chr05:100919436-101009464` for a region in matching coordinates. Choose a window covered by your gene list. The regional files share the prefix `microsynteny_<chr>_<start>_<end>` and include a PDF, a link table and JCVI input files. Grey links represent separately supplied synteny evidence. A tree excluded from the main analysis contributes no gene-tree votes to either parent.
+
+**Multi-reference analysis · experimental**
+
+Use this mode to ask whether two corresponding positions in a polyploid show complementary changes in ancestry. Install from `main` by substituting `--branch main` in the installation command above. The published v1.1.2 tag contains the single-reference workflow only. Record the commit with `git rev-parse HEAD`.
+
+For example, to compare cultivated peanut (`ARH`) with two wild relatives, prepare the following tab-separated `refs.tsv` without a header. Use your own rooted trees and matching position files. The bundled single-reference example contains only one reference. Paths in the panel are relative to the panel file.
+
+```text
+ARD	ARD.gff	ARD.lens
+ARI	ARI.gff	ARI.lens
+```
+
+```bash
+PhyloTracer HaploFinder \
+  --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree species.nwk \
+  --species_b ARH --species_b_gff ARH.gff --species_b_lens ARH.lens \
+  --reference_panel refs.tsv --evidence_support ufboot --output_dir peanut_panel
+```
+
+Use unique gene IDs without colons. Supply a single numeric support label per branch. Split compound labels such as `80/95` before analysis and select the statistic that matches `--evidence_support`. The panel treats compound labels as missing. Specify cutoffs on a 0–100 scale. Use the single-reference command for microsynteny plots, chromosome display filters and FASTA partitioning.
+
+**How the panel tests a pair.** For references A and B and target genes a and b, the expected pairs are Aa and Bb. The crossed pairs are Ab and Ba. Both target positions must select one another and the same reference copies. Each match needs at least three other families as local anchors, with a lead of two when copies compete. Both defining branches must reach the larger of the two support cutoffs. The scan follows gene order in either orientation, with gaps of at most 50 ranks on both axes. A supported normal pair interrupts a crossed run. Five distinct families are required by default.
+
+**Read the panel output.** `haplofinder_output.tsv` has one row per target gene. Start with `Pattern` and group rows by `Event_ID`. The PDF shows raw red and blue gene pairs above a separate pattern track.
+
+| Pattern | Interpretation |
+|---|---|
+| `Replacement` | Directional affinity in a region. An existing chain needs at least two agreeing families and no conflicting direction. |
+| `Crossed` | Complementary affinities on two chromosomes. The arms share an event ID and each has its own coordinates. |
+| `Undirected` | A qualifying chain without a consistent direction. |
+| `Singleton` | A high-support quartet outside a called region. Adjacent singletons may belong to the same process. |
+| `Hint` | Evidence to inspect. Exclude these rows from event counts. |
+
+`Direction` records a gene's own vote. `Event_direction` summarizes the region. For example, `ARD_to_ARI` means ARD-like affinity at an ARI-derived position. Count independent families with `N_votes`. Inspect `Chain_ID` and `Chain_max_gap` for gaps before interpreting boundaries. A dot marks an unavailable or inapplicable value.
+
+Only complete, position-supported quartets can qualify as singletons. The support threshold is 70 for bootstrap and 95 for the other specified types. With `unknown`, unclustered evidence remains a hint. A crossed pattern can arise from differential retention of ancient duplicates or assembly errors. Confirm gene conversion or crossing over with independent evidence.
 
 ---
 

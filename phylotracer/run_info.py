@@ -51,6 +51,8 @@ FILE_OPTIONS = (
     ("heatmap_matrix", "--heatmap_matrix"),
     ("input_fasta", "--input_fasta"),
     ("species_a_gff", "--species_a_gff"),
+    ("reference_panel", "--reference_panel"),
+    ("panel_alignments", "--panel_alignments"),
     ("species_b_gff", "--species_b_gff"),
     ("species_a_lens", "--species_a_lens"),
     ("species_b_lens", "--species_b_lens"),
@@ -191,7 +193,8 @@ def collect_inputs(args) -> list:
         value = getattr(args, attr, None)
         if isinstance(value, str) and value and os.path.exists(value):
             inputs.append(_file_entry(option, value))
-    for attr, option in (("gene_categories", "--gene_categories"), ("micro_synteny", "--micro_synteny")):
+    for attr, option in (("gene_categories", "--gene_categories"), ("micro_synteny", "--micro_synteny"),
+                         ("synteny", "--synteny")):
         for value in getattr(args, attr, None) or []:
             if os.path.exists(value):
                 inputs.append(_file_entry(option, value))
