@@ -379,7 +379,7 @@ GD_Loss_Tracker_parser.add_argument('--input_imap', metavar='IMAP', required=Tru
 GD_Loss_Tracker_parser.add_argument('--target_species', metavar='SP', action='append', default=None, help='Keep output rows/paths ending in SP; repeat to select several species.\nUse exact input species names. Filtering is applied after per-GD transition inference.')
 GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is an alias.')
 GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA. Use this option for incomplete genomes or transcriptomes.\nTheir numeric paths can still contribute to loss counts.')
-# Accept the former explicit default in existing pipelines.
+# Explicit mode selection is restricted to parsimony.
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony'], default='parsimony', help=argparse.SUPPRESS)
 GD_Loss_Tracker_parser.add_argument(
     '--ils_check', action='store_true',
@@ -413,7 +413,7 @@ Ortho_Retriever_parser.add_argument('--add_outgroup', action='store_true', defau
 Ortho_Retriever_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # Hybrid_Tracer
-Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Test GD-derived triplets with HyDe', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nThe output is a summary and visualisation of HyDe output, not evidence of hybrid origin on its own.\nFor its call rates in a pre-registered simulation test see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
+Hybrid_Tracer_parser = subparsers.add_parser('Hybrid_Tracer', help='Test GD-derived triplets with HyDe', description='Screen GD-derived gene sets with HyDe and summarize admixture-compatible triplets.\nA signal is not evidence of hybrid origin on its own.\nFor grouping, correction and worked examples, see the README, section "Hybrid_Tracer".', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Tracer --input_GF_list gf.txt --input_Seq_GF_list gf_aln.txt --input_sps_tree sptree.nwk --input_imap gene2sps.imap')
 Hybrid_Tracer_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Hybrid_Tracer_parser.add_argument('--input_Seq_GF_list', metavar='ALIGNMENT_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>alignment_path), aligned with --input_GF_list IDs')
 Hybrid_Tracer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
@@ -470,11 +470,11 @@ haplofinder_parser.add_argument('--hyb_sps', metavar='HYBRID_SPECIES', type=str,
 haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Subgenome labels A, B, ... follow the names sorted as text, not the order given (e.g., ARD = A, ARI = B). Requires --hyb_sps')
 haplofinder_parser.add_argument('--input_fasta', metavar='FASTA_FILE', required=False, help='Input FASTA file (.fa/.fasta). If provided, triggers per-subgenome FASTA partitioning')
 haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
-# --- gene conversion detection (refactored) ---
+# Candidate conversion zones
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
-haplofinder_parser.add_argument('--reference_panel', metavar='TSV', help='Opt in to ancestry-pattern audit. Rows: reference, GFF, lens (tab-separated).')
+haplofinder_parser.add_argument('--reference_panel', metavar='TSV', help='Assess ancestry patterns with multiple references. Rows: reference, GFF, lens (tab-separated).')
 haplofinder_parser.add_argument('--evidence_support', choices=('unknown','bootstrap','ufboot','fasttree','posterior'), default='unknown', help='Support type for panel evidence grades.')
 haplofinder_parser.add_argument('--panel_alignments', metavar='TSV', help='Optional family and aligned DNA FASTA paths for panel diagnostics.')
 haplofinder_parser.add_argument('--synteny', nargs='+', metavar='FILE', help='Optional anchor files for panel positional matching.')
@@ -1171,7 +1171,7 @@ def handle_haplofinder(cli_args):
         if cli_args.micro_parent2:
             if cli_args.micro_parent2 not in species_in_imap(cli_args.input_imap):
                 raise InputError(f"--micro_parent2 {cli_args.micro_parent2}: no gene of this species in --input_imap")
-            read_gff(cli_args.micro_parent2_gff, "--micro_parent2_gff")  # errors name the option (D10)
+            read_gff(cli_args.micro_parent2_gff, "--micro_parent2_gff")  # errors name the option
             micro_parents.append(dict(name=cli_args.micro_parent2, gff=cli_args.micro_parent2_gff,
                                       region=cli_args.micro_parent2_region))
         micro_region_genes = microsynteny_precheck(

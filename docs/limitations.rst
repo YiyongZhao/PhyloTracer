@@ -48,7 +48,7 @@ Gene duplications (GD_Detector)
   node. Raising it adds true duplications and tree-error duplications.
 - An allopolyploid duplication maps to the last common ancestor of the hybrid and both parents. When
   the hybrid lineage sits two or more species-tree levels below that node, the default
-  ``--deepvar 1`` drops it. In one simulated design (pre-registered test, 2026-12-13: six-species
+  ``--deepvar 1`` drops it. In one simulation (a six-species
   clade with a two-species hybrid lineage two levels below that node) the defaults found allopolyploid
   duplications at that node in 30 of 60 replicates (203 events); ``--deepvar 2`` found them in all 60
   (5,131 events) but also raised the duplications that no simulated duplication explains from 9,127
@@ -105,8 +105,7 @@ Filters
 - SRBR counts only for tips at least 1.25 x the tree's mean root-to-tip distance (RRBR >= 0.25):
   a tip below that is never removed by SRBR. A tip above it can still be removed only because its
   sister is short (for example a sister close to the root), even when other tips of the same tree
-  are as far from the root; inspect the removed genes. The value 0.25 was chosen among 0, 0.25, 0.5 and 1 by a pre-registered rule; it
-  changed no removal on the held-out test sets (clean, 2x and 4x contaminants, 10-fold stretched
+  are as far from the root; inspect the removed genes. The 0.25 threshold changed no removal on the held-out test sets (clean, 2x and 4x contaminants, 10-fold stretched
   branches) or in 303 real trees, whereas 1 missed contaminants at 2x (clock-like simulation:
   1 of 485 found instead of 97).
 - Both filters measure from the root (root-to-tip ratios; sister and aunt subtrees) and skip
@@ -147,27 +146,14 @@ Hybridization (Hybrid_Tracer)
 - The exploratory ``--integrated`` workflow tests a fixed set of three lineages. Shared
   data, systematic losses and unmodelled linkage can produce repeated signals. Valid
   group P values are an assumption. A supported combination identifies sampled relatives
-  only, and does not establish an ancestral hybrid or absolute ploidy. The following
-  simulation results do not quantify performance of the default five groups in either mode.
-- Calls were made in 17/50 simulated replicates without allopolyploid origin and 17/20 with one
-  (Benjamini-Hochberg filter). The output is a summary of HyDe tests, not evidence of hybrid origin
-  on its own.
+  only, and does not establish an ancestral hybrid or absolute ploidy.
 - One shared species and unrestricted depth allow deeply nested overlaps in both modes.
   A daughter missing one of the focal species cannot supply that specific quartet.
-  In the six-species simulations, relative to ``--dup_species_num 2 --deepvar 1``, ``--dup_species_num 1
-  --deepvar 100`` raised calls with an allopolyploid origin from 15/20 to
-  19/20 and without one from 17/50 to 20/50.
-
-- Sister relationships between duplicated copies and sampled relatives can also arise
-  through incomplete lineage sorting, introgression or differential loss.
-- A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
-  allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-  20 replicates each) used ``--dup_species_num 2 --deepvar 1`` and gave calls in 68/120 (six-species clade) and 70/120
-  (three-species clade) replicates without an allopolyploid origin; the true hybrid was named in
-  35/60 and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two
-  introgression scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
-- With ``--split_groups`` > 1: nested duplications at the same node share gene columns; the same genes can then enter several
-  batches (and the test of each), so the batches are not independent samples of sites.
+  Incomplete lineage sorting, introgression and differential loss can also place
+  duplicated copies next to different sampled relatives.
+- Nested duplications can share genes across ordinary event batches. For evidence
+  across families, use ``--integrated`` and keep linked families together with
+  ``--gene_blocks``. No valid quartet means the hypothesis remains untested.
 
 HaploFinder
 -----------

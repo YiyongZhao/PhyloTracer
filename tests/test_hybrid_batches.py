@@ -5,8 +5,8 @@ from collections import Counter
 from ete3 import Tree
 
 from phylotracer.Hybrid_Tracer import event_batches
-from _wd1_helpers import build_case, run_cli
-from test_wd1_g2_determinism import CASES
+from _cli_comparison_helpers import build_case, run_cli
+from test_cli_determinism import CASES
 
 
 def test_batch_keys_are_independent_of_ids_and_child_order():

@@ -31,8 +31,7 @@ from phylotracer.OrthoFilter_Mono import (
 class TestBuildLeafAnnotations:
     """Labels come from --input_taxa via a dict keyed by leaf; leaf names are never parsed for a label.
 
-    Until 52_external_review_fixes the label was prefixed to the leaf name and read back up to the first
-    "_", so "Clade_X" became "Clade" (and this file tested "A_B_C_D" -> clade "A" as expected).
+    Underscores are part of the lineage label.
     """
 
     def test_label_with_underscores_is_kept_whole(self):

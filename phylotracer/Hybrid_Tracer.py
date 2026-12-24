@@ -432,7 +432,7 @@ def get_process_gd_clade(gd_type_dic, gd_count_dic, stages=None, target=None):
 
     Assumptions
     -----------
-    Thresholds follow the original pipeline heuristics.
+    Require at least ten typed events and at least 10% asymmetric retention.
     """
     gd_clade = []
     for k, v in gd_type_dic.items():
@@ -1063,7 +1063,7 @@ def run_hyde_from_matrix_integrated(
     # becomes 1 - gamma, and Z differs when gamma is outside 0-1). Write the rows
     # of the target clade sorted by species name (other taxa after, sorted), so
     # P1 is always the alphabetically first parent, whatever the Newick child
-    # order of the species tree (WD1-04; it used to follow that order).
+    # order of the species tree.
     clade_order = sorted(sp for sp in clade.get_leaf_names() if sp in clean_matrix.index)
     others = sorted(sp for sp in clean_matrix.index if sp not in set(clade_order))
     clean_matrix = clean_matrix.loc[clade_order + others]

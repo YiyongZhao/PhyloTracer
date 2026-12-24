@@ -377,7 +377,7 @@ def offcut_tre(Phylo_t: object, renamed_len_dic: dict, renamed2gene: dict | None
         sides of a duplication tie (same species count, gene count and mean
         length), the side holding the alphabetically first input gene name is
         kept, so the result does not depend on the child order of the Newick
-        file (before 52_external_review_fixes the first-written side was kept).
+        file.
 
     Returns
     -------

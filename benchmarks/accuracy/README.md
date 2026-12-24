@@ -32,3 +32,48 @@ independent observations.
 The denominator is all replicates for the specified design and origin.
 The base intervals use the two-sided exact binomial method at 95%.
 These frequencies do not evaluate the grouped focal workflow.
+
+## Ordinary screen results
+
+In the base design (1,000 families, base condition), seven scenarios each
+contributed ten replicates. The comparison group included autopolyploidy,
+ancestral whole-genome duplication and introgression. A positive result
+in this group need not be a false detection of gene flow.
+
+| Correction on the same raw tests | Focal signal without allopolyploid origin | Focal signal with allopolyploid origin |
+|---|---:|---:|
+| Run-wide Benjamini–Hochberg | 17/50 | 17/20 |
+| Per-matrix Bonferroni | 22/50 = 0.44 (95 % interval 0.300-0.587) | 17/20 = 0.85 (0.621-0.968) |
+
+The pre-registered per-matrix analysis used exact Clopper–Pearson intervals.
+The ordinary command applies Benjamini–Hochberg across the entire run.
+
+The D6 and D3 designs used `--dup_species_num 2 --deepvar 1`.
+The six scenarios without allopolyploid origin included introgression
+into a diploid or a retained copy after whole-genome duplication.
+
+| Design | Any signal without allopolyploid origin | Focal combination with allopolyploid origin | Alternative H with allopolyploid origin | Both H calls in the same positive replicate |
+|---|---:|---:|---:|---:|
+| D6 | 68/120 | 35/60 | 32/60 | 31/60 |
+| D3 | 70/120 | 38/60 | 5/60 | 5/60 |
+
+The last two types of hybrid assignment can coincide. Count each replicate
+once per endpoint. These numbers cannot estimate a false-positive rate
+under complete isolation.
+
+### Sensitivity to duplication thresholds
+
+A separate simulation used the same seven scenario types as the base design
+with ten new replicates per scenario and a run-wide Benjamini–Hochberg filter.
+Each pair of settings used the same gene trees. These additional counts are
+reported separately because `replicates.tsv` covers only base, D6 and D3.
+
+| Focal species | Shared species required | Maximum depth difference | With allopolyploid origin | Without allopolyploid origin |
+|---|---:|---:|---:|---:|
+| 6 | 1 | 100 | 19/20 | 20/50 |
+| 6 | 2 | 1 | 15/20 | 17/50 |
+| 3 | 1 | 100 | 19/20 | 21/50 |
+| 3 | 2 | 1 | 19/20 | 19/50 |
+
+More permissive thresholds can increase calls under both histories.
+A HyDe signal is not evidence of hybrid origin on its own.

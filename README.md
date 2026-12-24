@@ -24,7 +24,7 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-Use Bash on Linux or macOS. Clone **v1.1.2** with its example data. Record the commit hash as well as the version number to identify the exact code used in your analysis.
+Use Bash on Linux or macOS. The commands below install the **v1.1.2 release** with its example data. To install the current development build, replace `--branch v1.1.2` with `--branch main`. Both can report the same version number. Save the output of `git rev-parse HEAD` with your results to identify the exact source.
 
 If you have a source ZIP, extract it and start at `conda env create` in the directory containing `pyproject.toml`.
 
@@ -1038,18 +1038,7 @@ cat demo/15/hyde_batches.tsv
 
 **If the log says “HyDe not run”** · Check the `note` field in `hyde_summary.txt`. For the peanut example, a complete column needs `ard`, `arh`, `ari` and `MED` together. An event marked `used` in `hyde_event_assignments.tsv` can still yield no eligible column. Match its `gd_event_id` to `hyde_gene_matrices_unified.csv` to see which species are missing.
 
-**Limits of the inference** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. One shared species can also arise from a lineage-specific duplication. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
-
-**Ordinary screen in simulations** · These study-specific estimates do not measure the default five-batch screen. In a pre-registered simulation (1,000 families, base condition), applying the run-wide Benjamini–Hochberg filter to the raw tests recovered a focal combination in 17/50 replicates without an allopolyploid origin and 17/20 with one. The pre-registered per-matrix Bonferroni analysis gave 22/50 = 0.44 (95 % interval 0.300-0.587) and 17/20 = 0.85 (0.621-0.968). Intervals use the exact Clopper–Pearson method.
-
-A separate simulation used `--dup_species_num 2 --deepvar 1` and included introgression and retained duplications. Each count below is a number of simulation replicates. A replicate can support both the focal combination and another hybrid candidate.
-
-| Focal clade | Any signal without allopolyploid origin | Focal combination with allopolyploid origin | Incorrect H detected with allopolyploid origin |
-|---|---:|---:|---:|
-| Six species | 68/120 | 35/60 | 32/60 |
-| Three species | 70/120 | 38/60 | 5/60 |
-
-The two positive columns overlap in 31 and 5 replicates respectively. These screens measure different endpoints. The first column includes gene flow and cannot estimate the false-positive rate under complete isolation. These benchmarks apply to the ordinary screen only. See [benchmark definitions and counts](benchmarks/accuracy/README.md) for the calculation.
+**Interpreting a signal** · A focal node can contain several species per lineage. HyDe tests individual species triplets and does not estimate a pooled γ for an entire clade. One shared species can also arise from a lineage-specific duplication. Tightening `--deepvar` cannot by itself rule out ancient duplication followed by differential loss. A signal is not evidence of hybrid origin on its own.
 
 ---
 
@@ -1059,9 +1048,9 @@ The two positive columns overlap in 31 and 5 replicates respectively. These scre
 
 Group HyDe results by candidate hybrid species and place the parental pairs in species-tree order. The program uses 1 − γ when it reverses the parental order. It omits rows with missing or nonnumeric P values, γ outside the open interval (0, 1), or the HyDe error code |Z| = 99999.9.
 
-**Read a cell.** Suppose two records for the same proposed hybrid and parental pair have γ = 0.20 and 0.70, with the parents reversed in the second record. Orient both to the first record before averaging. The two values become 0.20 and 0.30, giving a count of two and a mean of 0.25. The complementary orientation gives 0.75. Match the row and column parents to the source table when reporting a value.
+**Read a cell.** Suppose two records for the same proposed hybrid and parental pair have γ = 0.20 and 0.70, with the parents reversed in the second record. If the first record lists the parents in alphabetical order, reverse the second estimate with 1 − γ before averaging. The two values become 0.20 and 0.30, giving a count of two and a mean of 0.25. The complementary orientation gives 0.75. Match the row and column parents to the source table when reporting a value.
 
-In node mode each eligible record contributes once. A species with ten records therefore contributes ten times as much as one with a single record. An empty cell has no usable estimate. Do not replace it by zero when comparing panels.
+In node mode, each non-root internal node gets a figure. Each eligible record contributes once within its clade. A species with ten records therefore contributes ten times as much as one with a single record. An empty cell has no usable estimate. Do not replace it by zero when comparing panels.
 
 **Before running** · Run Hybrid_Tracer above. This example reuses its unfiltered output and the matching species tree.
 
@@ -1072,7 +1061,15 @@ PhyloTracer Hybrid_Visualizer \
   --output_dir demo/16
 ```
 
-**Output.** Open `demo/16/arh.png` to see the retained peanut signal for the `ard`–`ari` pair. The unfiltered input also produces `ard.png` for a nonsignificant result. The test with `ari` as the candidate hybrid has an invalid Z-score and a negative γ, so it produces no plot.
+**Output.** The unfiltered peanut table from `demo/15/` produces three figures. Each heatmap cell averages usable γ values for one parental pair after sorting the parent names and orienting γ consistently.
+
+| Candidate hybrid | Figure | Usable records | Mean γ | Batches passing the run-wide filter |
+|---|---|---:|---:|---|
+| `ard` | `ard.png` | 5 | 0.442 | None |
+| `arh` | `arh.png` | 2 | 0.260 | 1 |
+| `ari` | `ari.png` | 2 | 0.175 | 4 |
+
+To plot only the two retained signals, use `--hyde_out demo/15/hyde_filtered_out.txt` and a fresh output directory. The two batches support different candidates. Use the grouped analysis to check whether either direction recurs across families.
 
 **Check.** The plot can show configurations that failed the significance filter. A blank cell can reflect an untested combination or an unusable estimate. The node view summarizes species-level tests. It does not test a clade for hybrid origin.
 
@@ -1083,7 +1080,7 @@ PhyloTracer Hybrid_Visualizer \
 
 **Options and defaults**
 
-- `--node` · Pool eligible records across candidate hybrid species within each clade. Each parental pair is summarized by its record count and mean γ. The default view separates hybrid species.
+- `--node` · Pool eligible records across candidate hybrid species within each non-root internal clade. Each parental pair is summarized by its record count and mean γ. The default view separates hybrid species.
 - `--output_dir` · Default `hybrid_visualizer/`. The example writes directly to `demo/16/`.
 
 ---

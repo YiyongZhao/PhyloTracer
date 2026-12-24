@@ -50,7 +50,7 @@ class TestGetDynamicBasalSet:
 
 
 # =============================================
-# Outgroup handling, user step list of 2026-12-12 (steps 2-5)
+# Outgroup handling
 # =============================================
 
 from _release_helpers import cli as _cli, write_inputs as _write_inputs  # noqa: E402
@@ -61,7 +61,7 @@ _SP5 = "(((A,B),(C,D)),E);"
 _GD_WINS = ("((E_1:1.04,D_1:0.46):0.26,((C_1:0.09,(B_1:0.36,A_1:1.42):0.08):1.23,"
             "(C_2:0.34,B_2:1.45):1.64):1.8);")
 _SP10 = "(O1,(O2,(((A,B),(C,D)),((E,F),(G,H)))));"
-# SimPhy family (rooter benchmark 2026-12-12, c2lowDL_highILS_s12_108): two O1 genes and no
+# SimPhy family (c2lowDL_highILS_s12_108): two O1 genes and no
 # branch that separates exactly them.
 _O1_SPLIT = ("(O1_1_0:0.0129389100,((B_0_0:0.0069729300,(G_0_0:0.0020312000,(H_0_0:0.0018950600,"
              "(E_0_0:0.0005872600,F_0_0:0.0008923900):0.0002687100):0.0000269200):0.0005116100):0.0033217700,"
@@ -235,7 +235,7 @@ def test_step4_old_duplication_roots_between_the_two_paralog_clades(tmp_path):
 @pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
 def test_step4_ingroup_gene_next_to_the_outgroup_clade_stays_with_the_ingroup():
     """An ingroup gene placed just outside the outgroup clade: the clean branch separates the outgroup
-    from all ingroup genes (acceptance case 2 as revised by the user on 2026-12-12)."""
+    from all ingroup genes."""
     from phylotracer.Phylo_Rooter import _clean_outgroup_candidate
     t = Tree("(((O_1,O_2),A_2),(A_1,(B_1,C_1)));")
     assert _clean_outgroup_candidate(t, {"O"}).leaf_names == ("O_1", "O_2")
@@ -244,7 +244,7 @@ def test_step4_ingroup_gene_next_to_the_outgroup_clade_stays_with_the_ingroup():
 @pytest.mark.skipif(not HAS_ETE3, reason="ete3 not installed")
 def test_step4_ingroup_gene_inside_the_outgroup_clade_is_read_as_a_duplication():
     """An ingroup gene nested inside the outgroup clade: the rule takes it as a duplication older than the
-    outgroup split (2D+L 3) rather than a misplaced gene (2D+L 7); decided by the user on 2026-12-12
+    outgroup split (2D+L 3) rather than a misplaced gene (2D+L 7)
     (SimPhy, 20 such trees: correct root 0.50 with this rule, 0.05 for S_IO/S_AD over all branches)."""
     sides, res = _rule_root("((O_1,(O_2,A_2)),(A_1,(B_1,C_1)));", "(O,(A,(B,C)));", {"O"})
     assert ["A_2", "O_2"] in sides
@@ -312,7 +312,7 @@ def test_step5_one_row_per_input_tree_with_root_columns(tmp_path):
         "SINGLE": ("outgroup", "single_copy", "0"),
         "MONO": ("outgroup", "monophyletic_multi", "0"),
         "DUPTIE": ("outgroup_rule", "non_monophyletic", "1"),
-        "TINY": ("outgroup", "single_copy", "0"),    # 2 genes, outgroup A present (minor review fix 4)
+        "TINY": ("outgroup", "single_copy", "0"),    # 2 genes, outgroup A present
         "BROKEN": ("not_rooted", "NA", "NA"),
     }
     assert float(rows["DUPTIE"]["score_gap"]) == 0.0

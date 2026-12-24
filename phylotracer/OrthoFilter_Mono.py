@@ -69,10 +69,8 @@ def rename_output_tre(
 # 2. Dominant-Lineage Metrics
 # --------------------------
 
-# Lineage labels are looked up in a dict keyed by leaf and never written into leaf
-# names: a label that contains "_" (e.g. "Clade_X") used to be cut at the first "_"
-# when it was read back from the name, and a gene without a label was read as the
-# lineage "<voucher>".
+# Separate labels preserve underscores and distinguish missing annotations
+# from species vouchers in the leaf names.
 UNLABELED = ""
 
 

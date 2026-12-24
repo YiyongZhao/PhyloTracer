@@ -161,9 +161,7 @@ class TestFindDupNodeIntegration:
     def test_low_support_not_detected(self):
         """A duplication node with low support should be filtered out.
 
-        Until 52_external_review_fixes this test used the default dup_species_num=2, which already removes
-        this one-species duplication, so it passed whatever the support; the control below now fails if
-        any other filter removes the node.
+        A supported control isolates the support filter from the species count filter.
         """
         assert len(self._dups(80)) == 1      # control: same tree and filters, supported
         assert len(self._dups(10)) == 0

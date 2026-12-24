@@ -1,4 +1,4 @@
-"""B3: one version number, ``PhyloTracer --version`` and ``run_info.json``."""
+"""One version number, ``PhyloTracer --version`` and ``run_info.json``."""
 
 import datetime
 import hashlib

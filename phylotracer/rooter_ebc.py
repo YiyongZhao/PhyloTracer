@@ -32,7 +32,7 @@ from collections import defaultdict
 
 import numpy as np
 
-MIN_CONFIDENT_TREES = 20     # fewer confident trees in a run: EBc is not used (release rules, documented)
+MIN_CONFIDENT_TREES = 20     # below this count the run uses the fallback rooting rules
 MIN_TRAINING_EXAMPLES = 10   # fewer training examples: w = (1, 0) (reconciliation term only)
 PSEUDOCOUNT = 5.0            # pseudo-observations towards the pooled rates (fixed, not tuned)
 MAX_TRAINING_LEAVES = 300    # larger trees do not enter the learning pass (memory: all-branch counts are kept)

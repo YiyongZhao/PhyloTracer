@@ -1,4 +1,4 @@
-"""B6: the CI workflow must not hide failures, and the example comparison it runs must be strict."""
+"""The CI workflow must not hide failures, and the example comparison it runs must be strict."""
 
 import gzip
 import importlib.util

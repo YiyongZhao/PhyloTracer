@@ -200,10 +200,6 @@ def test_species_tree_family_map_titles_and_legend(tmp_path, monkeypatch):
     assert ("   ▐  F1", stable_color_for_label("F1")) in pairs and ("   ▐  F2", stable_color_for_label("F2")) in pairs
 
 
-# Fixed 2026-12-12 (was a strict xfail): the species-tree family map marked the MRCA of every pair of
-# same-family genes, so speciation nodes (and families without any duplication) were drawn as family
-# duplications. Families are now marked only at GD nodes (GD_Detector rule) where they have genes on
-# both sides.
 @needs_qt
 def test_species_tree_family_map_marks_only_duplications(tmp_path, monkeypatch):
     # Family F1 has two orthologs and no duplication: no node may carry its code.
@@ -257,8 +253,6 @@ def test_dup_family_dic_needs_genes_of_the_family_on_both_sides():
     assert get_dup_family_dic(t, gene2fam, names, dup_nodes=[t & "n1"]) == {}
 
 
-# Fixed 2026-12-12 (was a strict xfail): heat-map rows were matched with re.search(row_id, gene), so gene
-# Aa_10, absent from the matrix, was drawn with the values of row Aa_1.
 @needs_qt
 def test_gene_missing_from_the_heat_map_is_drawn_empty(tmp_path, monkeypatch):
     _inputs(tmp_path, trees={"P": "((Aa_1:1,Aa_10:1)90:1,Bb_1:2);"}, heat={"Aa_1": ("95", "95")})

@@ -1,12 +1,5 @@
-"""annotate_gene_tree / find_dup_node: species sets by one post-order pass and memoized
-species-tree lookups (Phylo_Rooter speed-up A1, 2026-12-12) give exactly the results of the
-earlier code, which is kept here as the reference (``_annotate_reference``,
-``_find_dup_node_reference``: PhyloTracer ce73124e, unchanged).
-
-Random gene trees (multi-copy, polytomies, species missing from the species tree, leaves
-without ``_``) against named, numbered and unnamed species trees; every threshold and both
-support modes; with and without one ``SpeciesTreeLookup`` shared by many gene trees.
-"""
+"""Compare postorder annotation and indexed lookups against direct tree traversal.
+Cover polytomies, repeated species, absent taxa, support modes and shared species trees."""
 
 import random
 

@@ -354,10 +354,7 @@ def _clean_outgroup_candidate(tree: object, basal_species_set: set):
 # Re-implemented in PhyloTracer from a written description of the behaviour of
 # OrthoFinder 2.3.8 (Emms & Kelly 2019, Genome Biol. 20:238; S_IO and S_AD as
 # defined there). No OrthoFinder code is used. The candidate rule is applied
-# without regard to the orientation of the input tree ("R1"): on the SimPhy
-# benchmark of 2026-12-12 it recovered 0.72 of known roots in trees with an
-# outgroup duplication older than the outgroup split, against 0.37 for the
-# earlier outgroup-candidate enumeration and 0.58 for S_IO/S_AD over all branches.
+# without regard to the orientation of the input tree.
 
 def _sio_sad_score(a1, a2, b1, b2, n1, n2) -> float:
     """max(S_AD, S_IO) of one branch.

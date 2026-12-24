@@ -1,4 +1,4 @@
-"""B5: the declared Python range has to be true.
+"""The declared Python range has to be true.
 
 ``X | None`` in an annotation is evaluated when the function is defined unless
 the module starts with ``from __future__ import annotations``; on Python 3.9

@@ -1,4 +1,4 @@
-"""Synthetic allotetraploid for HaploFinder tests (from the 2026-12-05 review).
+"""Synthetic allotetraploid for HaploFinder tests.
 Diploids ARD (A-parent) and ARI (B-parent), 2 chromosomes x N genes each; tetraploid ARH carries
 A subgenome on chr01/chr02 and B subgenome on chr03/chr04; MED outgroup. One gene family per ancestral locus.
 Locus classes (truth for each ARH gene = parental origin by phylogeny):

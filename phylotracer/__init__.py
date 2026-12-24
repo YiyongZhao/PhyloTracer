@@ -292,12 +292,9 @@ def read_and_return_dict(filename: str, separator: str = "\t") -> Dict[str, str]
         raise FileNotFoundError(f"File not found: {filename}")
 
     try:
-        # Every field is text: without dtype=str a column holding only numbers
-        # became int/float (gene "001" -> 1, species "3702" -> 3702) and "NA"
-        # became NaN, so leaves no longer matched the map (audit 2026-12-11).
-        # QUOTE_NONE: a double quote is part of the text, as in the input checks
-        # (input_checks.read_two_columns); pandas stripped "OG4" to OG4 and failed
-        # on an unbalanced quote.
+        # Preserve leading zeros, numeric species codes, literal "NA" and quotes.
+        # QUOTE_NONE keeps quoted identifiers consistent with the input checks
+        # in input_checks.read_two_columns.
         df = pd.read_csv(filename, sep=separator, header=None, dtype=str, keep_default_na=False,
                          quoting=csv.QUOTE_NONE)
         if df.empty:
@@ -1192,7 +1189,7 @@ def get_node_support(node, scale: float) -> float:
     parent = node.up
     if parent is not None and parent.is_root() and len(parent.get_children()) == 2:
         # Only a bifurcating root makes its two children share one bipartition;
-        # under a multifurcating root each child is its own split (WD2-06).
+        # under a multifurcating root each child is its own split.
         siblings = parent.get_children()
         if any(sibling.is_leaf() for sibling in siblings if sibling is not node):
             return scale
@@ -1223,7 +1220,7 @@ def support_passes(node, cutoff: float, scale: float) -> bool:
 # decimals. Converting a 0-1 value to percent is a binary floating-point
 # multiplication (0.29 * 100 = 28.999999999999996), so without rounding a
 # support equal to an integer cutoff (0.29 vs 29) was read as below it and,
-# for example, collapsed by PhyloTree_CollapseExpand (smoke test 2026-12-12).
+# for example, collapsed by PhyloTree_CollapseExpand.
 # Both sides are rounded here, so every caller (support_passes, find_dup_node,
 # PhyloTree_CollapseExpand, OrthoFilter_Mono, HaploFinder, ...) is covered.
 SUPPORT_PERCENT_DECIMALS = 9

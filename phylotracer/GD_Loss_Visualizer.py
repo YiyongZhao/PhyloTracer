@@ -492,7 +492,7 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
 
 def warn_species_not_in_tree(filepath: str, sptree) -> None:
     """One warning for the rows of ``filepath`` whose species is not a leaf of ``sptree``;
-    their losses cannot be drawn on the tree (WD2-04)."""
+    their losses cannot be drawn on the tree."""
     leaves = set(sptree.get_leaf_names())
     absent = defaultdict(int)
     for cols, idx in _read_summary_rows(filepath):

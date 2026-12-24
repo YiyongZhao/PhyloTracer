@@ -105,7 +105,7 @@ def test_unfiltered_table_name_gives_a_warning(tmp_path, caplog):
 
 def test_triples_are_grouped_by_key_and_by_hybrid(tmp_path):
     summary = calculate_three_tup(parse_hyde_out(_hyde(tmp_path)))
-    # keys are (P1, Hybrid, P2) tuples (were 'P1-Hybrid-P2' strings until 2026-12-12)
+    # keys are (P1, Hybrid, P2) tuples
     assert {k: len(v) for k, v in summary.items()} == {
         ("A", "B", "C"): 2, ("A", "C", "D"): 1, ("A", "D", "B"): 1, ("Y", "E", "Z"): 1}
     assert get_hybrid_dic(summary) == {"B": [("A", "B", "C")], "C": [("A", "C", "D")], "D": [("A", "D", "B")],
@@ -210,8 +210,6 @@ def test_command_draws_the_example(tmp_path, monkeypatch):
     assert math.isclose(height / width, 1.0, rel_tol=0.5)
 
 
-# Fixed 2026-12-12 (was a strict xfail): triple keys were '-'.join((P1, Hybrid, P2)) split on '-' again, so a
-# species name containing '-' raised ValueError. Keys are now tuples.
 @needs_qt
 def test_species_names_with_hyphens(tmp_path, monkeypatch):
     """Species names are joined with '-' into triple keys; a hyphen inside a name must not break drawing."""

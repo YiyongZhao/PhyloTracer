@@ -1,4 +1,4 @@
-"""C6: one validated behaviour for a polytomous species tree.
+"""One validated behaviour for a polytomous species tree.
 
 Before: GD_Detector crashed with ``ValueError: too many values to unpack``;
 Phylo_Rooter and GD_Loss_Tracker accepted the tree silently and exited 0.

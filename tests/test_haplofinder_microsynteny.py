@@ -198,7 +198,7 @@ def test_nested_gds_each_pair_decided_at_its_lca(tmp_path):
 
 
 def test_lineage_duplication_inside_the_subgenome_gd_keeps_the_subgenome_links(tmp_path):
-    """Review 47 case c02: parent ARI (sister of ARH) duplicated inside the ARI/ARD subgenome GD. The B-type
+    """Parent ARI (sister of ARH) duplicated inside the ARI/ARD subgenome GD. The B-type
     copy ARH_2 stays blue to both ARI copies; ARD (the other parent) is red to ARH_2 and blue to the others."""
     tree = ("((((ARI_1:1,ARH_1:1)100:1,(ARI_2:1,ARH_3:1)100:1)100:1,(ARD_1:1,ARH_2:1)100:1)100:1,MED_1:1);")
     assert _gd(tmp_path, tree, parent="ARI") == {

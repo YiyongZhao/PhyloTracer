@@ -156,7 +156,7 @@ Also accepts ``--threads``, ``--output_dir`` (default ``rooted_trees/``),
 
 **1. Root recovery in simulations**
 
-Pre-registered confirmatory test with new seeds; IQ-TREE trees from simulated alignments; 8,499
+IQ-TREE inferred gene trees from simulated alignments for 8,499
 families in runs of about 200 families each, from a WGD simulator with fractionation (two species
 trees; WGD shared with the sister lineage or specific to one clade, 10-50 % of the copies retained;
 cells with small-scale duplications only), an msprime WGD simulator, and SimPhy with small-scale
@@ -204,8 +204,8 @@ duplications only. Fraction of families rooted on the true root:
 
 The WGD was placed on the true species-tree node (GD detection on the rooted tree) in 0.636 vs
 0.503 of the WGD-visible families without outgroup genes of the WGD simulator (sister kept one
-copy: 0.843 vs 0.088) and in 0.624 vs 0.210 for msprime. No pre-registered population was rooted
-worse than by the outgroup rules (smallest difference +0.000). Of the trees rooted by EBc, those with
+copy: 0.843 vs 0.088) and in 0.624 vs 0.210 for msprime. Root recovery matched or exceeded that of the
+outgroup rules in each group in the table above. Of the trees rooted by EBc, those with
 ``score_gap`` < 0.5 (11 %) were correct in 0.48, 0.5-2 in 0.75, 2-5 in 0.95 and ≥ 5 in 1.00; in
 SimPhy trees with ``score_gap`` < 0.5 (n = 74) the outgroup rules were right more often (0.50 vs
 0.30). Wall time was 1.1-1.3 times that of the outgroup rules.
@@ -1152,9 +1152,9 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
        exempt.
    * - ``--gd_support``, ``--subclade_support``, ``--dup_species_proportion``,
        ``--dup_species_num``, ``--deepvar``
-     - 50, 0, 0, 1, unlimited
-     - Shared by both Hybrid_Tracer modes. Use ``--dup_species_num 2 --deepvar 1``
-       to apply the GD_Detector thresholds. A depth limit of zero requires coincident nodes. Use the same values as there.
+     - 50, 0, 0, 2, 1
+     - Match GD_Detector settings when comparing the two commands. The defaults
+       require at least two shared species and allow a depth difference of one edge.
 
 Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
@@ -1180,7 +1180,7 @@ Hybrid_Tracer
 
 Runs HyDe (phylogenetic invariants) on gene sets derived from duplications and summarizes the
 admixture-compatible triplets. The output is descriptive: it is not evidence of hybrid origin
-on its own (see Tested limits).
+on its own.
 
 Both modes write ``gd_filters.json`` with counts before and after GD screening
 and the first reason for each exclusion. Among outgroup copies within 10\ :sup:`−12`
@@ -1304,35 +1304,11 @@ order of the species tree in the Newick file. ``Gamma`` is HyDe's estimate of th
 hybrid's genome from ``P1`` (the weight of the ((P1, Hybrid), P2) topology); the ``P2`` fraction
 is 1 - ``Gamma``.
 
-**Tested limits.** These simulations do not estimate performance of the five-batch default.
-In a pre-registered simulation test (2026-12-10; 7 scenarios, 10 replicates
-each, 1,000 families, base condition, phyde 1.0.2), Hybrid_Tracer
-made a call (a row of ``hyde_filtered_out.txt`` naming one of the two tested species as a hybrid
-of the two candidate parent lineages) in 22/50 = 0.44 (95 % interval 0.300-0.587) replicates
-without allopolyploid origin (autopolyploidy, a diploid with one or two ancestral WGDs,
-introgression into a diploid) and in 17/20 = 0.85 (0.621-0.968) replicates with a true
-allopolyploid origin. Its output is a summary and visualisation of HyDe output on GD-derived
-gene sets, not evidence of hybrid origin on its own. That test used a per-matrix Bonferroni filter.
-Applying the run-wide Benjamini-Hochberg filter to the same raw tests gave calls in
-17/50 replicates without and 17/20 with an allopolyploid origin. ``hyde_out.txt`` keeps every
-raw P-value for another correction.
-
-The binomial intervals for these proportions use the Clopper–Pearson method.
-
-A second pre-registered test (2026-12-13; new simulations of the same 7 scenarios, 10 replicates
-each, Benjamini-Hochberg filter) compared ``--dup_species_num 1 --deepvar 100`` with ``--dup_species_num 2 --deepvar 1``
-on the same gene trees. The respective counts were calls in 19/20 instead of 15/20 replicates with and 20/50 instead of
-17/50 without an allopolyploid origin (six-species clade with a two-species hybrid lineage), and
-19/20 and 21/50 instead of 19/20 and 19/50 for a three-species clade (one hybrid species). The
-more permissive settings increased calls in both categories for the six-species clade.
-
-A third pre-registered test (2026-12-13; new seeds; three scenarios with and six without an
-allopolyploid origin, among them introgression into a diploid and into one copy of a retained WGD;
-20 replicates each) used ``--dup_species_num 2 --deepvar 1`` and gave calls in 68/120 (six-species clade) and 70/120
-(three-species clade) replicates without an allopolyploid origin; the true hybrid was named in 35/60
-and 38/60 replicates with one, and a wrong hybrid in 32 and 5 of these 60. The two introgression
-scenarios gave calls in 19-20 of 20 replicates at every GD setting tested.
-
+**Interpreting the screen.** An ordinary batch can test several candidate directions.
+Batches can share families. In the peanut example at ``--mrca_node ard,ari``
+with ``--outgroup_species MED``, batches 1 and 4 retain different candidates.
+In the integrated analysis of the same five families, neither testable direction
+passes the replication test. A third direction has too few valid groups.
 
 In integrated runs, ``P_tail`` retains a valid HyDe P value or recomputes a
 rounded zero from a positive Z with the one-sided normal tail. The original
@@ -1847,18 +1823,18 @@ species (or, with ``--node``, per internal node).
      - Species tree.
    * - ``--node``
      - off
-     - One figure per internal node (heat maps of its clade stacked) instead of one per hybrid
-       species.
+     - Draw a figure for each non-root internal node by pooling eligible records within its clade.
 
 Also accepts ``--output_dir`` (default ``hybrid_visualizer/``). A hybrid of the table that is not a
 leaf of the species tree stops the run (names must match exactly); a table without data rows gives a
 warning and no figure.
 
-**Outputs.** ``<species>.png`` per tested hybrid species (``<node>.png`` with ``--node``). Legend:
+**Outputs.** One ``<species>.png`` for each candidate hybrid with usable records, or
+one ``<node>.png`` per non-root internal node with ``--node``. Legend:
 red = focal hybrid or clade, blue = target internal node label (``--node``), yellow = gamma
-values, white = tested HyDe combinations. Figures of ``hyde_out.txt`` show every test, not only
-the significant ones; they inherit the limits of Hybrid_Tracer. Rows whose ``P1``, ``Hybrid`` or
+values, white = tested HyDe combinations. Use ``hyde_out.txt`` for all usable estimates, including
+nonsignificant ones, or ``hyde_filtered_out.txt`` for retained signals only. Rows whose ``P1``, ``Hybrid`` or
 ``P2`` is not a leaf of ``--input_sps_tree`` cannot be drawn, and rows whose ``Gamma`` or ``Pvalue``
 is not a number are skipped; one warning each gives their number (a table in which no row has
-numeric values is an input error). Rows removed by the documented filter (gamma outside 0-1, the
-Z-score sentinel 99999.9) are not reported.
+numeric values is an input error). Rows removed by the documented filter (γ outside the open interval (0, 1) or
+an absolute Z-score of 99999.9) are not reported.

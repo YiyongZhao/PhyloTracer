@@ -195,8 +195,6 @@ def test_gd_detector_output_is_drawn_at_the_three_gd_nodes(tmp_path, monkeypatch
         assert marks[node][1] == pytest.approx({"AABB": 1.0}, abs=0.002)
 
 
-# Fixed 2026-12-12 (was a strict xfail): GD events whose level is not a node of the species tree
-# were dropped without a message, so an unnumbered species tree gave a figure with no GD at all.
 def test_gd_levels_missing_from_the_species_tree_are_reported(tmp_path, monkeypatch, caplog):
     table = _gd_table(tmp_path)
     (tmp_path / "sp.nwk").write_text("((A,B),C);\n")  # not numbered: no S0/S1 nodes

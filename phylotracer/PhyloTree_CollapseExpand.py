@@ -63,7 +63,7 @@ def collapse_nodes(phylo_tree: object, node_support_value: int) -> object:
     scale = infer_support_scale(phylo_tree_copy)
     # The two children of a bifurcating root carry one split (its support is written on
     # both); collapsing them would make the rooted tree multifurcating at the root, i.e.
-    # unrooted, so they are kept (WD2-01). The children of a multifurcating root are
+    # unrooted, so they are kept. The children of a multifurcating root are
     # separate splits and are collapsed like any other node.
     keep = set(phylo_tree_copy.children) if len(phylo_tree_copy.children) == 2 else set()
     # collect nodes first to avoid mutate-during-traverse (ete3 skips nodes)

@@ -1,23 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-HaploFinder (refactored) — GD-pair projection and local conversion-zone analysis.
+HaploFinder maps gene-tree pairs to chromosome positions.
 
-Key changes vs original
------------------------
-1. Subgenome assignment  — supports diploid, triploid (AAB/ABB) and arbitrary
-   polyploids; no longer hard-codes a binary A/B split; distance threshold is
-   now topology-aware rather than len(tags).
-2. Chromosome-pair projection inference — inferred from collinear-block coverage instead
-   of the chr1*ratio==chr2 numeric rule.
-3. Candidate conversion-like zones (not independently validated) — runs of
-   signal-colour pairs (red→blue→red polarity, from the projection) inside
-   collinear chains, at least --min_conv_run genes long, with background on
-   both sides; no significance test (see find_conversion_zones_with_ids_to_file).
-4. Gene-pair sorting — pairs are sorted along species_a and split into
-   chains that are collinear on both genomes before zone scanning.
-5. Duplication nodes — handles arbitrary subtree sizes (removes len==3/4 cap),
-   emits a WARNING for skipped trees.
+The single-reference analysis compares raw gene-tree relationships with
+chromosome projections. It scans collinear chains for runs of discordant
+pairs and can draw local microsynteny. Optional subgenome assignment uses
+parental species in sister lineages. The reference panel evaluates local
+ancestry patterns with multiple references. Reported regions are candidates
+for follow-up, without a significance test for the mechanism.
 """
 
 import gc
@@ -913,7 +904,7 @@ def write_unified_output(
 
 def warn_genes_not_in_gff(pair_lines: list, dict_gff1: dict, dict_gff2: dict) -> None:
     """One warning for the gene-tree genes of the pairs that are missing from their gene table
-    (``--species_a_gff`` / ``--species_b_gff``); their pairs get chromosome "." (WD3-01)."""
+    (``--species_a_gff`` / ``--species_b_gff``); their pairs get chromosome "."."""
     missing, n_pairs = set(), 0
     for line in pair_lines:
         parts = line.strip().split("\t")
@@ -2124,7 +2115,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
         tree_tags = {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
         if not parental_tags.issubset(tree_tags) and len(processed_lines) > n_lines_before:
-            # a parent is missing: the pairs are written and drawn, not scanned (R3-09)
+            # a parent is missing: the pairs are written and drawn, not scanned
             n_trees_without_parent += 1
             n_pairs_without_parent += len(processed_lines) - n_lines_before
             if unscanned_pairs is not None:

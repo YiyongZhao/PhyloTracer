@@ -1,12 +1,8 @@
 """Species-cluster distance (Tree_Comparator) must not count gene copies of one
 species as topological conflict.
 
-Background (review 2026-12-05, A7/A15): a node grouping copies of a single
-species, e.g. (A_1,A_2), has the species cluster {A}; the species tree has no
-such internal cluster, so the node always counted as a mismatch. A multi-copy
-tree in full agreement with the species tree therefore had a non-zero distance,
-and removing redundant copies lowered the distance whatever the topology.
-Single-species clusters are now ignored; single-copy results are unchanged.
+The cluster of (A_1,A_2) contains a single species. Exclude it when
+comparing the topology against a species tree.
 """
 
 import random

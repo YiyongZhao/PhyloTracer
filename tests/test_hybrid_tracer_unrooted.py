@@ -9,7 +9,7 @@ from phylotracer import num_sptree
 from phylotracer.Hybrid_Tracer import get_gd_count_dic_and_gd_type_dic
 from phylotracer.input_checks import reset_skipped_trees, skipped_trees
 
-from _wd1_helpers import run_cli
+from _cli_comparison_helpers import run_cli
 
 SPECIES = "((((P1,H),P2),E),O);"
 ROOTED = "((((P1_1,H_1),(H_2,P2_1)),E_1),O_1);"

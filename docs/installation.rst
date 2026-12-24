@@ -9,7 +9,9 @@ tables or Newick trees can run without it.
 Get the source
 --------------
 
-Clone the **v1.1.2** tag and record the exact revision used in your analysis.
+Clone the **v1.1.2** tag for the release. For a development build, substitute
+``--branch main``. Record the commit from ``git rev-parse HEAD`` because the
+version number alone may refer to more than one revision.
 
 .. code-block:: bash
 

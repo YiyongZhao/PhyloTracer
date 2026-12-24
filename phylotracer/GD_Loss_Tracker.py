@@ -662,7 +662,7 @@ def get_path_str_with_count_num_lst(
                 family_species_set,
                 include_unobserved_species=include_unobserved_species,
             )
-            # sorted by the user's gene names: the renamed IDs follow the --input_imap line order (WD1-05)
+            # sorted by the user's gene names: the renamed IDs follow the --input_imap line order
             orig_left_genes = sorted(new_named_gene2gene_dic.get(g, g) for g in left_map.get(species_voucher, []))
             orig_right_genes = sorted(new_named_gene2gene_dic.get(g, g) for g in right_map.get(species_voucher, []))
 

@@ -16,7 +16,6 @@ from phylotracer.HaploFinder import process_gd_result, write_unified_output
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
-# ---------------------------------------------------------------- M11
 def _direction(tmp_path, projection_map, zone_ids, raw):
     gff1 = {"a1": ["chr01", 1, 10], "a2": ["chr01", 20, 30]}
     gff2 = {"b1": ["chr11", 1, 10], "b2": ["chr11", 20, 30]}
@@ -51,7 +50,6 @@ def test_direction_only_inside_a_zone(tmp_path):
     assert _direction(tmp_path, {("chr01", "chr11"): "primary"}, zone, "red") == {"a1": ".", "a2": "."}
 
 
-# ---------------------------------------------------------------- M12
 @pytest.mark.parametrize("order", list(itertools.permutations(["ARI_1", "ARH_1", "ARD_1"])))
 def test_polytomy_with_hybrid_and_both_parents_is_unassigned(tmp_path, order):
     nw = f"(({order[0]}:1,{order[1]}:1,{order[2]}:1)100:1,OUT_1:1);"
@@ -108,7 +106,6 @@ def test_subgenome_log_counts_all_labels_and_conflicts(tmp_path, caplog, parents
     assert f"Subgenome assigned to {len(parents)} H genes (1 unresolved)" in caplog.messages
 
 
-# ---------------------------------------------------------------- M13
 def _cli(d, out, species_a, species_b):
     cmd = [sys.executable, "-m", "phylotracer.Phylo_Tracer", "HaploFinder",
            "--input_GF_list", f"{d}/gf.txt", "--input_imap", f"{d}/gene2sps.imap",

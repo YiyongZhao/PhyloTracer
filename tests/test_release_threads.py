@@ -1,4 +1,4 @@
-"""B10: ``--threads`` must not change any output byte."""
+"""``--threads`` must not change any output byte."""
 
 import multiprocessing
 import os

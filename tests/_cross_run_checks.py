@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from _wd1_helpers import canonical_newick_text
+from _cli_comparison_helpers import canonical_newick_text
 
 
 def rows(file):

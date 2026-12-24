@@ -1,4 +1,4 @@
-"""Genes missing from the gene-to-species map (ruling Q3 of the 2026-12-10 review).
+"""Genes missing from the gene-to-species map.
 
 * Default: the run stops before any output (exit code 2). The message names the
   number of affected trees, the first trees and genes, and a file that lists

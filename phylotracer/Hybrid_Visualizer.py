@@ -117,7 +117,7 @@ def parse_hyde_out(filename):
 
 def warn_rows_not_in_tree(rows, sptree, filename):
     """One warning for the HyDe rows (``parse_hyde_out``) that name a species that is not a
-    leaf of the species tree; such rows cannot be drawn (WD2-04)."""
+    leaf of the species tree; such rows cannot be drawn."""
     leaves = set(sptree.get_leaf_names())
     absent = [row for row in rows if not set(row[:3]) <= leaves]
     if absent:

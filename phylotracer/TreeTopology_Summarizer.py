@@ -645,9 +645,7 @@ def statistical_main(
 
         t2 = get_only_sps_tree(t1)
         species = get_species_set(t2)
-        # Both cases were skipped before with at most a log line; they are now
-        # listed in skipped_trees.tsv like every other skipped tree (smoke test
-        # 2026-12-12).
+        # Include uninformative families in skipped_trees.tsv.
         if len(species) == 1:
             record_skipped_tree(
                 k, v, "TreeTopology_Summarizer",
@@ -677,7 +675,7 @@ def statistical_main(
 
     write_absolute_summary(outfile, trees_with_ids, voucher2taxa_dic, top_n)
 
-    # Relative groups do not depend on the order of the gene-tree list (A8).
+    # Relative groups do not depend on the order of the gene-tree list.
     dic_with_ids = group_relative_topologies(trees_with_ids)
     write_relative_summary_with_ids(outfile, dic_with_ids, voucher2taxa_dic, top_n)
 

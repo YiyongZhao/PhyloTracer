@@ -1,4 +1,4 @@
-"""Skipped trees are visible (risk 4.3.1 of the 2026-12-10 progress review).
+"""Skipped trees are visible.
 
 * ``skipped_trees.tsv`` has a ``category`` column. Every category except
   ``unexpected_error`` is an expected input problem.

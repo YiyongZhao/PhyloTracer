@@ -1,4 +1,4 @@
-"""C9: GD_Detector must not fail with ``KeyError: 'Newick_label'`` when no tree is usable.
+"""GD_Detector must not fail with ``KeyError: 'Newick_label'`` when no tree is usable.
 
 Before: with every listed tree skipped (e.g. only unrooted trees) the summary
 table was built from an empty row list and ``sort_values("Newick_label")`` raised.

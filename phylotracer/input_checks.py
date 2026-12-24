@@ -447,9 +447,8 @@ def read_name_list(path: str, option: str, what: str) -> list[str]:
 def read_gene_to_lineage(path: str, option: str = "--input_taxa") -> dict[str, str]:
     """Gene to lineage (taxon label) map for OrthoFilter_Mono.
 
-    Every listed gene needs a non-empty label. An empty label used to be read as a
-    missing value and turned into one pseudo-lineage ("nan") shared by all such genes,
-    which Mono then treated as a real lineage.
+    Every listed gene needs a non-empty label to avoid treating missing
+    values as a shared lineage.
     Genes that are not listed at all stay unlabeled.
     """
     check_readable_file(path, option)
@@ -527,8 +526,6 @@ def read_gene_to_species(path: str, option: str = "--input_imap", warn_repeats: 
 
     Used by the checks before a run and by every command (``gene_id_transfer``), so
     both see the same names: fields are stripped (``g1<TAB>A `` is species ``A``).
-    Before 52_external_review_fixes the commands re-read the file with pandas without
-    stripping, and such a tree failed later with "Node not found".
     """
     entries = read_two_columns(path, option, "gene_id<TAB>species_name")
     # For unique IDs, insertion order and values are exactly the input order.
@@ -685,20 +682,15 @@ class TreeProblem:
 
 # Tree_Comparator compares rooted clusters with --metric species_rf (always) and
 # with --metric mulrf --rooted. A gene tree whose root has more than two children
-# is unrooted; read as rooted, the same topology gave 1, 3 or 0 depending on how
-# it was written (52_external_review_fixes, M14).
+# has no unique root placement for these metrics.
 UNROOTED_FOR_ROOTED_COMPARISON = (
     "the root has {n} children (unrooted tree), but --metric {metric} compares rooted clusters, so the "
     "result would depend on how the tree is written; root the tree first (e.g. PhyloTracer Phylo_Rooter)"
 )
 
 # OrthoFilter_LB (root-to-tip ratios) and OrthoFilter_Mono (sister and aunt subtrees)
-# measure from the root. An unrooted tree used to be read with its root wherever the file
-# put it: the 100 example families written unrooted from another position changed the
-# LB removals in 31/100 families and the Mono removals in 5/100; midpoint rooting instead
-# of the Phylo_Rooter root changed LB in 26/100 (36 -> 16 genes removed) and Mono in 2/100
-# Such trees are skipped like in GD_Detector. Hybrid_Tracer
-# reads duplications, their child clades and the outgroup gene from the rooted tree as well
+# measure from the root. Hybrid_Tracer also uses the root to identify
+# daughter clades and the outgroup. Skip unrooted trees for these commands.
 COMMANDS_NEEDING_ROOTED_GENE_TREES = {
     "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
     "OrthoFilter_Mono": "sister and aunt subtrees",
@@ -721,7 +713,7 @@ def skip_if_unrooted(tree, tree_id, tree_path, command) -> bool:
     )
     return True
 
-# Commands whose duplications are called only at bifurcating gene-tree nodes (WD1-12).
+# Commands whose duplications are called only at bifurcating gene-tree nodes.
 COMMANDS_CALLING_GDS = ("GD_Detector", "GD_Loss_Tracker")
 
 
@@ -931,8 +923,8 @@ def unmapped_genes_error(unmapped, n_trees_listed: int, imap_path: str, gf_list_
 
 
 def check_species_tree_for_comparison(species_tree, species_tree_path, args, gene_to_species, imap_path) -> None:
-    """Tree_Comparator --mode 2: the species tree must be rooted for rooted distances (WD1-11),
-    and species of the map that are not in it are named (WD1-10).
+    """Tree_Comparator --mode 2: the species tree must be rooted for rooted distances,
+    and species of the map that are not in it are named.
 
     A root with more than two children is an unrooted tree (ASTRAL writes species trees this
     way); read as rooted, ``(((A,B),C),D,E)`` gave species_rf 1 to a gene tree that agrees with

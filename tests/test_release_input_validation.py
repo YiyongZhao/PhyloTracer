@@ -1,4 +1,4 @@
-"""B8: one behaviour for wrong input, on every command.
+"""One behaviour for wrong input, on every command.
 
 * A problem in a shared file (tree list, gene-to-species map, species tree,
   an option value) stops the run before any output: exit code 2, one message

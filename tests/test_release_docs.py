@@ -1,4 +1,4 @@
-"""Documentation that can be checked against the code (B11, C3, C12)."""
+"""Check the published instructions against the command-line interface."""
 
 import os
 import re
@@ -18,7 +18,7 @@ DOCUMENTS = [("README.md",), ("docs", "analyze.rst"), ("docs", "run_behaviour.rs
 
 
 # ----------------------------------------------------------------------
-# B11: plain errors
+# plain errors
 # ----------------------------------------------------------------------
 
 def test_documents_name_the_dotplot_files_that_haplofinder_writes():
@@ -59,7 +59,7 @@ def test_new_behaviour_is_documented(tmp_path):
 
 
 # ----------------------------------------------------------------------
-# C12: the documented blind spots are what the code does
+# the documented blind spots are what the code does
 # ----------------------------------------------------------------------
 
 SPECIES_TREE = "((((A,B),C),D),E);"
@@ -97,7 +97,7 @@ def test_ladder_like_loss_is_dropped_by_the_default_deepvar():
 
 
 # ----------------------------------------------------------------------
-# C3: AXBB / AABX follow the writing order of the species tree; single_copy_lineage does not
+# AXBB / AABX follow the writing order of the species tree; single_copy_lineage does not
 # ----------------------------------------------------------------------
 
 def _gd_rows(tmp_path, name, species_newick):
@@ -136,18 +136,20 @@ def test_axbb_and_aabx_swap_with_the_species_tree_order_but_the_single_copy_line
 
 
 def test_hybrid_tracer_documents_the_simulation_result(tmp_path):
-    """Hybrid tracer documents the simulation result."""
+    """Keep benchmark counts and their interpretation with the replicate data."""
     help_text = " ".join(cli(tmp_path, "Hybrid_Tracer", "--help").stdout.split())
-    readme = " ".join(open(os.path.join(REPO, "README.md")).read().split())
-    analyze = " ".join(open(os.path.join(REPO, "docs", "analyze.rst")).read().split())
-    assert "not evidence of hybrid origin on its own" in help_text
     assert 'see the README, section "Hybrid_Tracer"' in help_text
     assert "/50" not in help_text
-    for text in (readme, analyze):
-        assert "pre-registered" in text
-        assert "22/50" in text and "17/20" in text
-        assert "1,000 families, base condition" in text
-        assert "not evidence of hybrid origin on its own" in text
-    for text in (readme, analyze):
-        assert "22/50 = 0.44 (95 % interval 0.300-0.587)" in text
-        assert "17/20 = 0.85 (0.621-0.968)" in text
+    benchmark = " ".join(_text("benchmarks", "accuracy", "README.md").split())
+    for text in (help_text, _text("README.md"), _text("docs", "analyze.rst"), benchmark):
+        assert "not evidence of hybrid origin on its own" in " ".join(text.split())
+    assert "pre-registered" in benchmark
+    assert "1,000 families, base condition" in benchmark
+    assert "22/50 = 0.44 (95 % interval 0.300-0.587)" in benchmark
+    assert "17/20 = 0.85 (0.621-0.968)" in benchmark
+    assert "17/50" in benchmark
+    assert "performance of the default five event batches" in benchmark
+    for text in (_text("README.md"), _text("docs", "analyze.rst")):
+        for result in ("22/50", "17/20", "68/120", "70/120"):
+            assert result in benchmark and result not in text
+        assert "--integrated" in text and "--split_groups" in text

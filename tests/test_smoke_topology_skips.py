@@ -1,4 +1,4 @@
-"""TreeTopology_Summarizer lists every tree it leaves out (smoke test 2026-12-12).
+"""TreeTopology_Summarizer lists every tree it leaves out.
 
 Before, a multi-copy tree gave only a log warning and a one-species tree was
 dropped silently; only trees with a three-child root were written to

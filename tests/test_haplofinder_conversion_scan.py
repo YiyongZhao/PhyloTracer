@@ -50,7 +50,7 @@ def _diag(pattern, jump_at=None, jump=0):
     return rows
 
 
-# fix 1: a run may only continue along pairs collinear on both genomes
+# a run may only continue along pairs collinear on both genomes
 def test_collinear_control_gives_one_zone():
     zones = _scan(_diag("RRRBBBBBRR"), min_run=5)
     assert len(zones) == 1
@@ -76,7 +76,7 @@ def test_collinear_chains_keep_a_stray_pair_out_of_the_chain():
     assert chains == [[2], [0, 1, 3, 4]]
 
 
-# fix 4: a run at a chromosome end needs background on one side only
+# a run at a chromosome end needs background on one side only
 def test_run_at_a_chromosome_end_is_reported_with_one_sided_background():
     rows = _diag("RRRRRBBBBB")  # blue run reaches the last gene of species_b Chr1
     assert len(_scan(rows)) == 1
@@ -94,7 +94,7 @@ def test_run_at_a_break_in_collinearity_needs_two_sided_background():
     assert find_conversion_zones_with_ids_to_file(data, gff_a, gff_b, mode="intra", chrs_per_subgenome=10) == []
 
 
-# fix 2: run length counts genes, not pairs
+# run length counts genes, not pairs
 def test_one_species_a_gene_with_three_partners_is_a_run_of_one():
     rows = [("a0", 0, "b0", 0, "R"), ("a1", 1, "b1", 1, "R"),
             ("a2", 2, "b2", 2, "B"), ("a2", 2, "b3", 3, "B"), ("a2", 2, "b4", 4, "B"),
@@ -111,7 +111,7 @@ def test_one_species_b_gene_with_three_partners_is_a_run_of_one():
     assert _scan(rows, min_run=2) == {}
 
 
-# fix 3: --min_conv_run
+# --min_conv_run
 @pytest.mark.parametrize("min_run, n_zones", [(3, 1), (4, 1), (5, 0)])
 def test_min_run_threshold(min_run, n_zones):
     assert len(_scan(_diag("RRBBBBRR"), min_run=min_run)) == n_zones
@@ -134,7 +134,7 @@ def test_cli_lists_and_validates_min_conv_run():
     assert p.returncode == 2 and "min_conv_run" in p.stderr
 
 
-# fix 5: log numbering and pair count
+# log numbering and pair count
 def test_logged_zone_numbers_match_the_table(caplog):
     data, gff_a, gff_b = [], {}, {}
     for chrom_b in ("Chr1", "Chr2"):

@@ -26,6 +26,15 @@ python -m pip install ".[viz]"
 
 Run the integrated example in the main README. Use `git sparse-checkout disable` before running the full suite. To rerun an individual command, choose a fresh output folder with `--output_dir`.
 
+## Choosing the peanut heatmap input
+
+For the three-candidate peanut example in the README, use `demo/15/hyde_out.txt`
+from the ordinary screen at `--mrca_node ard,ari --outgroup_species MED`.
+The full example script runs the ordinary screen across nodes. Its separate
+`16_Hybrid_Visualizer/hyde_out.txt` fixture has one row per candidate and
+produces `ard.png` and `ari.png`. The `arh` row in that fixture has an
+invalid Z-score and a negative γ.
+
 ## Running Individual Examples
 
 Use paths relative to the repository root so the commands work on any machine.

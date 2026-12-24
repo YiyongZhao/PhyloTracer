@@ -1,6 +1,6 @@
 """GD_Loss_Visualizer: the drawn labels must match hand-counted GD births and losses.
 
-Uses the hand-built families of test_audit_gd_loss_cases on the species tree
+Uses the hand-built families of test_gd_loss_cases on the species tree
 ((((X,Y),V),(Z,W)),O), numbered S0 = (X,Y), S1 = ((X,Y),V), S2 = (Z,W),
 S3 = MRCA of V and Z, S4 = root:
 
@@ -14,7 +14,7 @@ import shutil
 
 import pytest
 from ete3 import Tree
-from test_audit_gd_loss_cases import _run, copy_legacy_results
+from test_gd_loss_cases import _run, copy_legacy_results
 
 from phylotracer.GD_Loss_Visualizer import (
     format_event_birth_summary,

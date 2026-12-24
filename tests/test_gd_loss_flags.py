@@ -2,7 +2,7 @@
 import csv
 
 from ete3 import Tree
-from test_audit_gd_loss_cases import _run
+from test_gd_loss_cases import _run
 
 from phylotracer.gd_loss_flags import annotate_loss_flags
 from phylotracer.GD_Loss_Visualizer import load_loss_events_counts

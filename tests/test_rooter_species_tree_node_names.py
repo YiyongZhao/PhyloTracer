@@ -1,4 +1,4 @@
-"""Duplications below the species-tree root need named species-tree nodes (2026-12-12).
+"""Duplications below the species-tree root need named species-tree nodes.
 
 ``annotate_gene_tree`` stores the mapped species-tree node by name and
 ``find_dup_node`` looks it up again by name. Phylo_Rooter passed the species

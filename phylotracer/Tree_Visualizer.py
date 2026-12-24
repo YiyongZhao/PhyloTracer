@@ -98,8 +98,7 @@ def plain_tree_copy(tree: object) -> Tree:
 
     Written and re-parsed (not ``copy()``: a ``PhyloTree`` copy would be drawn with
     ete3's PhyloTree layout). An unknown (NaN) support is written without a label,
-    which ete3 can read back, and set to NaN again (WD2-02: ``nan`` could not be
-    re-parsed and stopped the run).
+    which ete3 can read back. Restore NaN after parsing.
     """
     copy = Tree(strip_unknown_supports(tree.write()))
     for src, dst in zip(tree.traverse(), copy.traverse()):

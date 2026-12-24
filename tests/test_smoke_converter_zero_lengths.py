@@ -1,4 +1,4 @@
-"""BranchLength_NumericConverter warns when a non-zero length is written as 0 (smoke test 2026-12-12).
+"""BranchLength_NumericConverter warns when a non-zero length is written as 0.
 
 The converter always writes fixed-point decimals with --decimal_place digits
 (the README said it preserved scientific notation; it never did). A length

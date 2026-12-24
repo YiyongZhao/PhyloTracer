@@ -1,4 +1,4 @@
-"""A8: relative topology groups must not depend on the order of the input list.
+"""Relative topology groups must not depend on the order of the input list.
 
 ``S`` agrees with both four-species trees on the species they share, but the two
 four-species trees disagree with each other. Before the fix the greedy grouping

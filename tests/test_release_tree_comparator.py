@@ -89,7 +89,7 @@ def test_help_lists_the_command_and_not_the_unknown_names(tmp_path):
     assert "Tree_Comparator" in usage and "UnknownDistance" not in usage
 
 
-# ----------------------------------------------------------------- NA rule (user decision 2026-12-12)
+# ----------------------------------------------------------------- NA rule
 
 def test_every_pair_gets_a_row_and_the_na_rule(tmp_path):
     _inputs(tmp_path, {"GF4": TREE_OTHER_SPECIES, "GF5": TREE_ONE_SHARED})

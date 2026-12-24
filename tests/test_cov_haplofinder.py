@@ -106,7 +106,7 @@ def test_table_projection_and_exchange_zone(sim, monkeypatch):
     for i in range(8, 13):
         r = by_pair[(f"ARD_c1g{i:02d}", f"ARH_c3g{i:02d}")]
         assert (r["Raw_pair_color"], r["Pair_type"], r["Homeologous_exchange_direction"]) == (
-            "red", "Orthologs", "ARD_to_other")   # no --parental_sps: the other subgenome is "other" (R3-11)
+            "red", "Orthologs", "ARD_to_other")   # no --parental_sps: the other subgenome is "other"
     # swapped locus 3: ARD is sister of the B-located copy, a single pair outside every zone -> no direction
     assert by_pair[("ARD_c1g03", "ARH_c1g03")]["Homeologous_exchange_direction"] == "."
     # directions only on signal pairs inside a zone
@@ -154,8 +154,6 @@ def test_dotplot_chromosome_subset_draws_only_the_listed_chromosomes(sim, monkey
     assert sorted(texts) == sorted(["chr01", "ARD", "chr01", "chr03", "ARH"])
 
 
-# Fixed 2026-12-12 (was a strict xfail): the --visual_chr_* subsets were also used for mode detection,
-# projection inference and zone scanning, so chr01 & chr03 turned 'ambiguous' and the zone disappeared.
 def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -165,8 +163,6 @@ def test_visual_chromosome_subset_does_not_change_the_table(sim, monkeypatch):
     assert _table(d / "subset" / "haplofinder_output.tsv") == _table(d / "full" / "haplofinder_output.tsv")
 
 
-# Fixed 2026-12-12 (was a strict xfail): --visual_chr_a without --visual_chr_b (or the reverse) was ignored
-# without a message. A one-sided subset is now applied to that species; the other shows all chromosomes.
 def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, caplog):
     d, _ = sim
     (d / "ca.txt").write_text("chr01\n")
@@ -297,8 +293,6 @@ def test_zoom_mode_draws_only_the_chromosome_pair(sim, monkeypatch):
     png_shape(d / "zoom_dotplot.png")
 
 
-# Fixed 2026-12-12 (was a strict xfail; API only): the zoom-mode zone rectangle was placed at the raw gene
-# offsets (x from species A, y from species B), not at the dot coordinates (0.05 + offset_B, 0.95 - offset_A).
 def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     d, _ = sim
     rects = []
@@ -417,7 +411,6 @@ def test_homolog_pair_map(tmp_path):
         read_homolog_pair_map(str(tmp_path / "empty.tsv"))
 
 
-# Fixed 2026-12-12 (was a strict xfail; API only): a pair line 'chr1<TAB>chr2' was taken for a header and dropped.
 def test_homolog_pair_map_keeps_a_chr1_chr2_pair(tmp_path):
     path = tmp_path / "map.tsv"
     path.write_text("chr1\tchr2\nchr3\tchr4\n")
