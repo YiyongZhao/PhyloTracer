@@ -1,5 +1,4 @@
 """Phylo_Rooter speed-up (2026-12-12, 5_revision/30): the light tree copy equals ete3's copy.
-(The other equivalence tests covered composite-score code removed in 1.1.0.)
 """
 
 import random

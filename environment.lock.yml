@@ -1,4 +1,4 @@
-# Pinned environment used by the Dockerfile: the versions the 1.1.0 tests and examples ran with
+# Pinned environment used by the Dockerfile: versions used for tests and examples
 # (conda-forge, Python 3.12, 2026-12-11). environment.yml is the unpinned version for users.
 name: PhyloTracer
 channels:

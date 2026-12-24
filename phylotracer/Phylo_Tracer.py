@@ -225,7 +225,7 @@ Phylo_Rooter_parser = subparsers.add_parser('Phylo_Rooter', help='Root gene tree
 Phylo_Rooter_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 Phylo_Rooter_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 Phylo_Rooter_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-# removed in 1.1.0 (composite score); accepted only to refuse them with an explanation
+# Parse legacy rooting options to provide an actionable diagnostic.
 Phylo_Rooter_parser.add_argument('--weights', nargs='*', default=None, help=argparse.SUPPRESS)
 Phylo_Rooter_parser.add_argument('--root_mode', default=None, help=argparse.SUPPRESS)
 Phylo_Rooter_parser.add_argument('--outgroup', metavar='FILE', default=None, help='Outgroup species, one name per line (names as in --input_imap). Trees that contain any of them are rooted on these species instead of the dynamic outgroup layer; a tree with none of them uses its dynamic layer (outgroup_source = manual_absent in root_basis.tsv)')
@@ -381,7 +381,7 @@ GD_Loss_Tracker_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', r
 GD_Loss_Tracker_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Loss_Tracker_parser.add_argument('--target_species', metavar='SP', action='append', default=None, help='Keep output rows/paths ending in SP; repeat to select several species.\nUse exact input species names. Filtering is applied after per-GD transition inference.')
 GD_Loss_Tracker_parser.add_argument('--gd_node', '--mrca_node', dest='gd_node', metavar='SP1,SP2', action='append', default=None, help='Keep GD events born exactly at the MRCA of SP1 and SP2, then trace their descendants.\nUse two exact input species names separated by a comma; repeat to select several GD nodes.\nNot a loss-location filter; does not accept an S-node ID. --mrca_node is a legacy alias.')
-GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA (internal reason: missing_data), the behaviour before 1.1.0; use it when genomes or transcriptomes are incomplete.\nTheir numeric paths can still contribute to loss counts.')
+GD_Loss_Tracker_parser.add_argument('--include_unobserved_species', action=argparse.BooleanOptionalAction, default=True, help='Classify species absent from the entire gene family by GD-child presence (default: on); gd_loss.csv marks them with Species in family = no.\n--no-include_unobserved_species gives them Species final loss type NA. Use this option for incomplete genomes or transcriptomes.\nTheir numeric paths can still contribute to loss counts.')
 # Accept the former explicit default in existing pipelines.
 GD_Loss_Tracker_parser.add_argument('--node_count_mode', choices=['parsimony'], default='parsimony', help=argparse.SUPPRESS)
 GD_Loss_Tracker_parser.add_argument(
@@ -559,10 +559,8 @@ _parser = parser
 CURRENT_COMMAND = None
 
 
-# GD_Visualizer and GD_Loss_Visualizer took one output file (--output) before
-# 1.1.0. They now take --output_dir like every other command and write these
-# fixed file names; --output is kept as a deprecated alias so that old scripts
-# still run (with a warning).
+# Both visualizers use fixed file names under --output_dir.
+# The deprecated --output alias remains available with a warning.
 FIGURE_FILE_NAMES = {
     "GD_Visualizer": "gd_visualizer.pdf",
     "GD_Loss_Visualizer": "gd_loss_visualizer.pdf",
@@ -631,15 +629,12 @@ def handle_phylo_rooter(cli_args):
         start_time = time.time()
         if cli_args.root_mode == "outgroup_first" and cli_args.weights is None:
             logger.warning(
-                "--root_mode is ignored (removed in 1.1.0; --root_mode outgroup_first is still accepted so that "
-                "old scripts run, and changes nothing). Phylo_Rooter roots a tree on its outgroup branch at the "
-                "species-tree root, every other tree by the EBc score learned from the trees of the run (see README).")
+                "--root_mode is ignored. Omit --root_mode outgroup_first. Phylo_Rooter uses a clean outgroup "
+                "branch at the species-tree root when available. See the README for EBc and fallback rules.")
         elif cli_args.root_mode is not None or cli_args.weights is not None:
             raise InputError(
-                "Phylo_Rooter: the composite score (--root_mode composite / score, --weights) was removed in 1.1.0; "
-                "on simulated gene trees it was less accurate than rooting on the outgroup, even with re-fitted "
-                "weights. Phylo_Rooter roots a tree on its outgroup branch at the species-tree root, every other tree "
-                "by the EBc score learned from the trees of the run (see README). Remove these options."
+                "Phylo_Rooter no longer supports the composite score. Remove --root_mode and --weights "
+                "from the command. See the README for outgroup rooting, EBc and fallback rules."
             )
         gene2new_named_gene_dic, new_named_gene2gene_dic, _, taxa2voucher_dic = gene_id_transfer(cli_args.input_imap)
         sptree = read_phylo_tree(cli_args.input_sps_tree)
@@ -1576,7 +1571,7 @@ def _side_file_path(args, name: str) -> str:
 
     Commands with ``--output_dir`` run inside that directory. A run given the
     deprecated ``--output FILE`` (GD_Visualizer, GD_Loss_Visualizer) gets
-    ``<output>.<name>`` next to that file, as before 1.1.0, so two runs in one
+    ``<output>.<name>`` next to that file, so two runs in one
     directory do not overwrite each other's side files.
     """
     output_file = getattr(args, "output", None)

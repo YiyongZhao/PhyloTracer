@@ -23,7 +23,7 @@ DOCUMENTS = [("README.md",), ("docs", "analyze.rst"), ("docs", "run_behaviour.rs
 
 def test_documents_name_the_dotplot_files_that_haplofinder_writes():
     source = _text("phylotracer", "HaploFinder.py")
-    # the prefix is set by the CLI (since 1.1.0 the only entry point of HaploFinder)
+    # The HaploFinder CLI sets the prefix.
     assert "'haplofinder_pairs'" in _text("phylotracer", "Phylo_Tracer.py") and 'out_prefix + "_dotplot.pdf"' in source
     for parts in DOCUMENTS:
         text = _text(*parts)

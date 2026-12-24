@@ -1,5 +1,5 @@
 """Phylo_Rooter: root on the outgroup branch when one exists; otherwise use the OrthoFinder outgroup
-rule (rooter steps 2 and 4, 2026-12-12). --root_mode composite / score and --weights were removed in 1.1.0
+rule (rooter steps 2 and 4, 2026-12-12). --root_mode composite / score and --weights are unsupported
 (5_revision/41: the composite score was less accurate than outgroup rooting)."""
 
 import csv
@@ -82,7 +82,7 @@ def test_composite_and_other_modes_are_rejected(tmp_path):
     for mode in ("composite", "score", "midpoint"):
         p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--input_sps_tree",
                 "sp.nwk", "--root_mode", mode, "--output_dir", "x" + mode)
-        assert p.returncode != 0 and "removed in 1.1.0" in p.stderr
+        assert p.returncode != 0 and "no longer supports the composite score" in p.stderr
         assert not (tmp_path / ("x" + mode) / "CLEAN.nwk").exists()
 
 

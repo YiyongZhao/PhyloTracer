@@ -169,7 +169,7 @@ class TestHaploFinderCLI:
     @pytest.mark.parametrize("option,value", [
         ("--n_permutations", "200"), ("--p_threshold", "0.01"), ("--cluster_file", "legacy.tsv")])
     def test_removed_options_are_rejected(self, option, value):
-        """Removed in 1.1.0: they had no effect on the result (accepted with a warning before)."""
+        """Reject obsolete options that had no effect on the result."""
         from phylotracer.Phylo_Tracer import _parser
         with pytest.raises(SystemExit) as exc_info:
             _parser.parse_args(["HaploFinder", *self.required_args, option, value])

@@ -359,7 +359,7 @@ def test_comment_and_blank_lines_in_the_tree_list_are_ignored(tmp_path):
 def test_rooter_removed_composite_options_are_refused(tmp_path, args):
     write_inputs(tmp_path, {"GF1": TREE_GD})
     p = run(tmp_path, "Phylo_Rooter", *args)
-    assert_refused(p, tmp_path, "composite score", "removed in 1.1.0")
+    assert_refused(p, tmp_path, "composite score", "Remove --root_mode and --weights")
 
 
 def test_distance_mode_2_without_species_tree_is_refused(tmp_path):

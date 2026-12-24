@@ -6,7 +6,7 @@ tree as read, with unnamed internal nodes, so every internal map was "" and the
 lookup returned the root: a duplication mapped two or more levels below the
 root failed the depth test and was not counted (GD, SO, GD_consistency and the
 GD candidates of the score). GD_Detector names the internal nodes first
-(``num_sptree``). Phylo_Rooter no longer counts duplications (composite score removed in 1.1.0);
+(``num_sptree``). Phylo_Rooter no longer counts duplications;
 the mechanism test is kept for the other callers.
 """
 

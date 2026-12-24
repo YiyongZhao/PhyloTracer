@@ -578,8 +578,8 @@ def suppress_unary_nodes(tree):
     removed node's support: in ``((a,b))90`` the clade (a,b) gets 90 (Duet R4-01;
     before, the 90 was lost and the GD above failed every positive support
     cutoff). When both carry a value the child's own label is kept: it is the
-    one written on the clade, and the readers then behave as in 1.1.0 before
-    this fix. A root with a single child is replaced by that child (the root
+    one written on the clade.
+    A root with a single child is replaced by that child (the root
     support is never used). A tree without such nodes is returned unchanged.
 
     The shared readers (``read_tree``, ``read_phylo_tree``) call it: a node with

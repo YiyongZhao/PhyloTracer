@@ -146,7 +146,7 @@ def test_every_example_step_with_text_outputs_has_a_reference_entry():
 
 def test_ortho_retriever_standalone_entry_forwards_to_the_cli():
     # found by the lint job: the old __main__ block used two names that were not imported;
-    # since 1.1.0 every module's __main__ block only forwards to the PhyloTracer CLI
+    # Every module's __main__ block only forwards to the PhyloTracer CLI
     with open(os.path.join(REPO, "phylotracer", "Ortho_Retriever.py"), encoding="utf-8") as handle:
         source = handle.read()
     assert "from phylotracer.Phylo_Tracer import main" in source

@@ -1,4 +1,4 @@
-"""1.1.0 defaults: Phylo_Rooter roots on the outgroup branch; GD_Loss_Tracker classifies species absent from the family
+"""Default settings: Phylo_Rooter roots on the outgroup branch; GD_Loss_Tracker classifies species absent from the family
 and marks them (Species in family = no)."""
 
 import csv

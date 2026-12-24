@@ -1,6 +1,6 @@
 """Duet round 4, minor items R4-01 and R4-02 (5_revision/86_duet_r4_minor).
 
-The tests of each fix failed on release/v1.1.0-prep 27db00a5 before it (see 86_duet_r4_minor/OUTCOME.md).
+The tests of each fix failed on commit 27db00a5 before it (see 86_duet_r4_minor/OUTCOME.md).
 """
 import logging
 import math

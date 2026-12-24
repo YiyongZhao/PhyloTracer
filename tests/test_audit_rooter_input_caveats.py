@@ -1,10 +1,9 @@
 """Phylo_Rooter on cladograms and polytomies (audit round 2).
 
 A polytomy is resolved arbitrarily in the written tree; the run says how many
-trees are affected. The composite score with BLV and MAD/MinVar candidates was
-removed in 1.1.0 (5_revision/41). These runs have fewer than 20 trees to learn the
-EBc score (5_revision/45, which uses branch lengths) and use the 1.1.0 rules, which
-do not use branch lengths, so cladograms are rooted like trees with lengths.
+trees are affected. These runs have fewer than 20 trees for fitting
+the EBc score. The fallback rules do not use branch lengths, so cladograms
+are rooted like trees with lengths.
 """
 
 import os
@@ -42,7 +41,7 @@ def test_rooter_reports_cladograms_and_polytomies(tmp_path):
 
 
 # Simulated S4 family (S4_high_r02 F00090, IQ-TREE and true tree alike), written
-# without lengths. With BLV and MAD/MinVar on node counts (before 1.1.0) the root fell between
+# without lengths. With BLV and MAD/MinVar on node counts the root fell between
 # ((E,F),Ha_a) and (O,Ha_b); the true root separates the outgroup gene O.
 SP_S4 = "(((((P1a,P1b),(Ha,Hb)),(P2a,P2b)),(E,F)),O);"
 CLAD_S4 = "(O_F00090_O,((E_F00090_E,F_F00090_F),Ha_F00090_Ha_a),Ha_F00090_Ha_b);"

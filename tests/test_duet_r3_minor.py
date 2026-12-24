@@ -1,7 +1,7 @@
 """Duet round 3, minor items (5_revision/80_duet_r3_minor).
 
 Each test names its item (R3-nn; M1 and m2 are watchdog-81 findings). The tests of a fix failed on
-integrate/v1.1.0-20261213 (a6ed4c87) before it. The R3-39, R3-40 and R3-41 tests lock behaviour that was
+commit a6ed4c87 before it. The R3-39, R3-40 and R3-41 tests lock behaviour that was
 already right and fail when it is broken on purpose; see 80_duet_r3_minor/OUTCOME.md (mutation check).
 """
 import os
@@ -155,7 +155,7 @@ def test_r3_19_root_mode_warning_says_what_happens(tmp_path):
     p = cli(tmp_path, "Phylo_Rooter", "--input_GF_list", "gf.txt", "--input_imap", "imap",
             "--input_sps_tree", "sp.nwk", "--root_mode", "outgroup_first", "--output_dir", "out")
     assert p.returncode == 0, p.stderr[-1500:]
-    # was "outgroup_first is the only rooting rule since 1.1.0" (trees without an outgroup use EBc)
+    # The warning should also explain the EBc alternative.
     assert "--root_mode is ignored" in p.stderr and "EBc" in p.stderr
     assert "only rooting rule" not in p.stderr
 

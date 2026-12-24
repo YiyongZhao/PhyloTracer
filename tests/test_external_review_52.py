@@ -1,4 +1,4 @@
-"""Confirmed items of the external review of release/v1.1.0-prep (5_revision/51_external_review_check),
+"""Confirmed items of the external review (5_revision/51_external_review_check),
 fixed in 5_revision/52_external_review_fixes. Each test failed on b2485e6e.
 
 S1/S2  OrthoFilter_Mono: lineage labels were written into leaf names and read back up to the first "_";

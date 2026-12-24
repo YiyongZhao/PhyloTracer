@@ -1,6 +1,6 @@
 """GD_Visualizer and GD_Loss_Visualizer: ``--output_dir`` with fixed file names; ``--output`` is a deprecated alias.
 
-Before 1.1.0 both commands took one output file (``--output``). They now take
+Both commands take
 ``--output_dir`` like every other command. Old scripts that pass ``--output``
 keep working and get a deprecation warning; giving both is refused.
 """
