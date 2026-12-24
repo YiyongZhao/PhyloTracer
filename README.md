@@ -23,12 +23,12 @@ Run examples from the source directory. Their numbers match the folders in `exam
 
 ## Installation
 
-Use Bash on Linux or macOS. The examples on this page use **main**, including the optional GD loss check and multi-reference HaploFinder. Record the commit hash with your analysis. For the published [v1.1.2 release](https://github.com/YiyongZhao/PhyloTracer/tree/v1.1.2), use `--branch v1.1.2` and its matching README.
+Use Bash on Linux or macOS. Clone **v1.1.2** with its example data. Record the commit hash as well as the version number to identify the exact code used in your analysis.
 
 If you already have the source ZIP, extract it and start at `conda create` in the directory containing `pyproject.toml`.
 
 ```bash
-git clone --branch main --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
+git clone --branch v1.1.2 --depth 1 https://github.com/YiyongZhao/PhyloTracer.git
 cd PhyloTracer
 git rev-parse HEAD
 conda create -n phylotracer python=3.12 -y
@@ -1206,7 +1206,7 @@ Choose either one reference (all three `--species_a` arguments) or a multi-refer
 - `--species_a` · Reference species code, usually a diploid relative.
 - `--species_a_gff` · Six-column position file for species A.
 - `--species_a_lens` · Chromosome names and gene counts for species A.
-- `--reference_panel` · Experimental panel file in place of the three species A arguments. Available on `main` only.
+- `--reference_panel` · Experimental panel file in place of the three species A arguments.
 - `--evidence_support` · Panel support type. Default `unknown`. Choose `bootstrap`, `ufboot`, `fasttree` or `posterior` to grade unclustered genes.
 - `--synteny` · Optional files of position links for the panel. Use `--micro_synteny` for a single-reference regional plot.
 - `--panel_alignments` · Optional two-column file of family IDs and aligned DNA FASTA paths, tab-separated. Adds descriptive site counts for genes with directional evidence.

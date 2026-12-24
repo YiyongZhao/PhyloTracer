@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 - 2026-12-20
+
+### Updated 2026-12-24
 
 - GD_Loss_Tracker accepts `--ils_check` to annotate topology conflicts in the
   species and event tables. The check leaves inferred losses and counts unchanged.
@@ -8,12 +10,13 @@
   two children. The tracker counts a shared loss once by parsimony. Remove
   `--node_count_mode accumulate` from commands. GD_Loss_Visualizer can still
   read earlier accumulated summaries.
-
 - HaploFinder can compare multiple references with `--reference_panel`. The experimental
   scan reports target genes, collinear chains, paired ancestry patterns and directional
   evidence. The single-reference command retains its existing outputs.
+- HaploFinder logs now count all assigned parental subgenomes. The macOS
+  installation excludes a PyQt5 wheel with a plugin discovery issue.
 
-## 1.1.2 - 2026-12-20
+### Initial release
 
 - Integrated Hybrid_Tracer now records all GD filter failures, lineage coverage
   and quartet contributions for each target split. A second table shows HyDe
