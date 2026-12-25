@@ -825,8 +825,11 @@ def tips_mark(
         add_header_to_tree(ts, df, column)
         add_color_bar(ts)
 
-    return Phylo_t1.render(
-        os.path.join(dir_path, f"{tre_ID}.pdf"),
+    from phylotracer.figure_io import render_ete_tree
+
+    return render_ete_tree(
+        Phylo_t1,
+        os.path.join(dir_path, tre_ID),
         w=210,
         units="mm",
         tree_style=ts,
@@ -1382,7 +1385,7 @@ def _init_view_worker(context):
 
 
 def view_one_tree(tre_ID, tre_path, context):
-    """Draw one gene tree into ``<dir_path>/<tre_ID>.pdf``."""
+    """Draw one gene tree into ``<dir_path>/<tre_ID>.png`` and ``.svg``."""
     Phylo_t0 = read_phylo_tree(tre_path)
     Phylo_t0 = rename_input_tre(Phylo_t0, context["gene2new_named_gene_dic"])
     Phylo_t1, ts = get_treestyle(
@@ -1502,7 +1505,9 @@ def mark_gene_to_sptree_main(
     sp2.sort_descendants("support")
     ts = get_sptree_style(sorted_dict)
     sp2.convert_to_ultrametric()
-    sp2.render(file_name="genefamily_map2_sptree.pdf", tree_style=ts)
+    from phylotracer.figure_io import render_ete_tree
+
+    render_ete_tree(sp2, "genefamily_map2_sptree", tree_style=ts)
 
 
 # ======================================================

@@ -19,7 +19,7 @@ needs_pdftoppm = pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="pd
 # --- figures as pixels ------------------------------------------------------------------
 
 def rendered(directory):
-    """{relative path: pixel digest(s)} of every PDF / PNG below ``directory``."""
+    """{relative path: comparable digest or pixel array} of every PNG / SVG below ``directory``."""
     import matplotlib.image as mpimg
 
     out = {}
@@ -27,14 +27,22 @@ def rendered(directory):
         for name in sorted(files):
             path = os.path.join(base, name)
             rel = os.path.relpath(path, directory)
-            if name.endswith(".pdf"):
-                with tempfile.TemporaryDirectory() as tmp:
-                    subprocess.run(["pdftoppm", "-r", "30", "-gray", path, os.path.join(tmp, "p")], check=True)
-                    out[rel] = tuple(hashlib.md5(open(os.path.join(tmp, page), "rb").read()).hexdigest()
-                                     for page in sorted(os.listdir(tmp)))
-            elif name.endswith(".png"):
-                out[rel] = hashlib.md5(mpimg.imread(path).tobytes()).hexdigest()
+            if name.endswith(".png"):
+                out[rel] = mpimg.imread(path)
+            elif name.endswith(".svg"):
+                out[rel] = hashlib.md5(open(path, "rb").read()).hexdigest()
     return out
+
+
+def _figures_equal(lhs, rhs):
+    import numpy as np
+
+    if isinstance(lhs, str) or isinstance(rhs, str):
+        return lhs == rhs
+    if lhs is None or rhs is None or lhs.shape != rhs.shape:
+        return False
+    # Exact SVG match already guards every vector label/coordinate/colour; allow tiny Qt subpixel AA jitter on 300-dpi PNGs.
+    return float(np.abs(lhs - rhs).mean()) < 0.01
 
 
 def _all_outputs(directory):
@@ -130,7 +138,7 @@ def test_figures_do_not_depend_on_input_order(command, variant, tmp_path):
     assert base.returncode == 0 and other.returncode == 0, (base.stderr[-800:], other.stderr[-800:])
     a, b = rendered(str(tmp_path / "base" / "out")), rendered(str(tmp_path / variant / "out"))
     assert a, "no figure written"
-    differ = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+    differ = sorted(k for k in set(a) | set(b) if not _figures_equal(a.get(k), b.get(k)))
     assert not differ, f"{command}/{variant}: figures differ: {differ[:5]}"
 
 
@@ -154,7 +162,7 @@ MORE_COMMANDS = {
     "PhyloSupport_Scaler": ["PhyloSupport_Scaler", "--input_GF_list", "gf.txt", "--scale_to", "100"],
     "BranchLength_NumericConverter": ["BranchLength_NumericConverter", "--input_GF_list", "gf.txt",
                                       "--decimal_place", "3"],
-    "Hybrid_Tracer": ["Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "seq.txt",
+    "Hybrid_Tracer": ["Hybrid_Tracer", "--target_species", "A", "--mrca_node", "A,D", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "seq.txt",
                       "--input_sps_tree", "sp.nwk", "--input_imap", "imap"],
     "Tree_Visualizer": ["Tree_Visualizer", "--input_GF_list", "gf.txt", "--input_imap", "imap"],
     "TreeTopology_Summarizer": ["TreeTopology_Summarizer", "--input_GF_list", "gf.txt", "--input_imap", "imap"],
@@ -225,6 +233,16 @@ def test_more_commands_are_not_silent_on_malformed_input(command, case, tmp_path
     MALFORMED[case](work)
     proc = run_cli(work, [*MORE_COMMANDS[command], "--output_dir", "out"], timeout=600)
     outcome = _classify(clean, work, proc)
+    if command == 'Hybrid_Tracer' and case == 'support_0_1':
+        # Converting 90 to 0.9 must change the scale provenance and nothing else.
+        assert proc.returncode == 0
+        ref = _all_outputs(os.path.join(clean, 'out'))
+        actual = _all_outputs(os.path.join(work, 'out'))
+        key = 'per_unit_topologies.tsv'
+        assert '\tlabeled_percent\t' in ref[key] and '\tlabeled_fraction\t' in actual[key]
+        actual[key] = actual[key].replace('\tlabeled_fraction\t', '\tlabeled_percent\t')
+        assert actual == ref
+        return
     allowed = {"strict": ("error", "warned", "same"),
                "equivalent": ("error", "warned", "same", "same_without_supports"),
                "any": ("error", "warned", "same", "same_without_supports", "silent_change")

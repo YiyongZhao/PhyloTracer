@@ -4,7 +4,7 @@ import os
 import pytest
 from ete3 import PhyloTree
 
-from _release_helpers import cli, skipped_rows, write_inputs
+from _release_helpers import cli, write_inputs
 from phylotracer import read_phylo_tree, read_tree
 
 

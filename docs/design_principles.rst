@@ -14,11 +14,12 @@ species below the mapped node when calculating overlap. In GD_Loss_Tracker,
 separate a decrease on one ancestral branch from its occurrence along
 multiple descendant paths. Record the counting mode.
 
-**Choose the sampling unit.** A gene family may contribute several quartets.
-Keep its fragments in a single group. Use ``--gene_blocks`` to keep linked
-families together when sharing an evolutionary history could inflate replication.
+**Choose the sampling unit.** Hybrid_Tracer counts at most one vote per
+family. Two copies can share ancestral sites and parental sequences. Resample linked
+families together when block assignments are available. The effective
+number of independent units can be much smaller than the number of tests.
 
-**Report uncertainty.** A focal direction is untestable if fewer than a strict majority of groups yield valid estimates.
+**Report uncertainty.** A missing quartet leaves a direction untested.
 A small score gap leaves competing roots plausible. Compare the predictions
 of duplication and loss with those of hybridization before interpreting a
 candidate history. See :doc:`limitations` for measured failure cases.

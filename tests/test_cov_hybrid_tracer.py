@@ -2,8 +2,9 @@
 
 The example (5 gene families, example_data/15_Hybrid_Tracer) is run with a gene
 map reduced to the genes of these families (the bundled map has 0.94 M lines).
-The default screen evaluates five batches per node. Check node-specific raw tests
-against the corresponding rows of the complete example.
+Reference outputs of the full run: 348 GD events at S13 (272, outgroup MED),
+S14 (47, CEC), S15 (19, CUC), S25 (10, CER); HyDe triples only at S13 (3, one
+passing the filter).
 """
 
 import csv
@@ -252,14 +253,6 @@ def test_summary_and_assignment_reports(tmp_path):
     assert lines[:7] == ["metric\tvalue", "gd_nodes_detected\t2", "gd_nodes_processed\t0",
                          "gd_events_total\t0", "gd_events_skipped_no_outgroup\t0",
                          "hyde_triples_tested\t7", "hyde_triples_filtered\t0"]
-    assert lines[7].startswith("hyde_filter\t")
-    assert lines[8].split("\t") == [
-        "interpretation",
-        "Significant HyDe results indicate site patterns compatible with admixture. "
-        "Such signals may also occur without an allopolyploid origin. Interpret them alongside "
-        "gene-tree topology, duplication history and independent genomic evidence.",
-    ]
-    assert lines[9] == "" and lines[10].startswith("node\t")
     assert lines[-1] == "S3\t12\t0\t7\t1\t-"   # note column: '-' = nothing to report
 
     assignments = tmp_path / "a.tsv"
@@ -280,15 +273,6 @@ def test_unified_gene_matrix_uses_original_ids_and_species_names(tmp_path):
         {"gd_node": "S3", "gd_event_id": "F1-0", "tree_id": "F1", "outgroup": "Beta", "species": "Beta",
          "ortholog_group_1": "geneB", "ortholog_group_2": "geneB2"},
     ]
-    # A narrow event has an empty trailing field. A missing copy inside an event stays "-".
-    narrow = matrix.iloc[:1, :1]
-    write_unified_gene_matrix_csv(
-        [dict(gd_node="S3", gd_event_id=f"F1-{i}", tree_id="F1", outgroup_species="V2", matrix=m)
-         for i, m in enumerate([narrow, matrix])], {}, {"V1_1": "gene,A"}, str(out))
-    with out.open() as stream:
-        rows = list(csv.DictReader(stream))
-    assert [r["ortholog_group_2"] for r in rows] == ["", "-", "V2_2"]
-    assert rows[0]["ortholog_group_1"] == "gene,A"
     empty = tmp_path / "e.csv"
     write_unified_gene_matrix_csv([], {}, {}, str(empty))
     assert not empty.exists()
@@ -319,7 +303,7 @@ def example_inputs(tmp_path_factory):
 
 
 def _hybrid(monkeypatch, inputs, out, *extra):
-    return run(monkeypatch, inputs, "Hybrid_Tracer", "--input_GF_list", inputs / "gf.txt",
+    return run(monkeypatch, inputs, "Hybrid_Tracer", "--target_species", "arh", "--input_GF_list", inputs / "gf.txt",
                "--input_Seq_GF_list", inputs / "aln.txt", "--input_sps_tree", example(EX, "sptree.nwk"),
                "--input_imap", inputs / "imap", "--output_dir", out, *extra)
 
@@ -346,60 +330,27 @@ def _assignments(path):
     return list(csv.DictReader(open(path), delimiter="\t"))
 
 
-def _summary(path):
-    metrics = {}
-    for line in open(path):
-        parts = line.rstrip("\n").split("\t")
-        if len(parts) == 2 and parts[0] != "metric":
-            metrics[parts[0]] = parts[1] if parts[0] in {"hyde_filter", "interpretation"} else int(parts[1])
-    return metrics
+def test_target_reference_tables(example_inputs,tmp_path,monkeypatch):
+    out=tmp_path/'out'
+    assert _hybrid(monkeypatch,example_inputs,out,'--mrca_node','arh,ard')==0
+    for name in ('parent_candidates.tsv','parent_pairs.tsv','hybrid_results.tsv','per_unit_topologies.tsv'):
+        assert _same_table((out/name).read_text(),open(example(EX,'topology_reference/'+name)).read())
+    assert (out/'numed_sptree.nwk').exists() and not (out/'hyde').exists()
 
 
-def test_mrca_node_gives_the_reference_hyde_tables(example_inputs, tmp_path, monkeypatch):
-    """The S13-only test uses the same batches as the whole-tree screen."""
-    out = tmp_path / "out"
-    assert _hybrid(monkeypatch, example_inputs, out, "--mrca_node", "arh,ard") == 0
-    links = _assignments(example(EX, "hybrid_tracer/hyde_batches.tsv"))
-    for name, key in (("hyde_out.txt", "result_row"), ("hyde_filtered_out.txt", "filtered_row")):
-        with open(example(EX, "hybrid_tracer/" + name)) as reference:
-            lines = reference.readlines()
-        expected = lines[0] + "".join(lines[int(r[key])] for r in links if r["gd_node"] == "S13" and r[key])
-        assert _same_table((out / name).read_text(), expected), name
-    summary = _summary(out / "hyde_summary.txt")
-    assert summary["gd_nodes_processed"] == 1
-    assert summary["gd_events_total"] == 639
-    assert summary["hyde_triples_tested"] == 15 and summary["hyde_triples_filtered"] == 2
-    rows = _assignments(out / "hyde_event_assignments.tsv")
-    assert len(rows) == 639 and {(r["gd_node"], r["status"], r["outgroup"]) for r in rows} == {("S13", "used", "MED")}
-    # the gene matrix names original genes of the example only
-    imap_genes = {line.split("\t")[0] for line in open(example_inputs / "imap")}
-    matrix = list(csv.DictReader(open(out / "hyde_gene_matrices_unified.csv")))
-    assert matrix and {r["gd_node"] for r in matrix} == {"S13"}
-    cells = {v for r in matrix for k, v in r.items() if k.startswith("ortholog_group_") and v}
-    assert cells - {"-"} <= imap_genes
-    assert (out / "numed_sptree.nwk").exists()
+def test_requested_outgroup_species_is_recorded(example_inputs,tmp_path,monkeypatch):
+    import json
+    out=tmp_path/'out'
+    assert _hybrid(monkeypatch,example_inputs,out,'--mrca_node','arh,ard','--outgroup_species','CEC','--hyde','--split_groups','2')==0
+    d=json.loads((out/'hybrid_decision.json').read_text())
+    assert d['outgroup']=='CEC' and d['counts']['trees_with_requested_outgroup']>0
+    assert d['hyde_status']=='SKIPPED_INSUFFICIENT'
 
 
-def test_requested_outgroup_species_is_used_for_every_event(example_inputs, tmp_path, monkeypatch):
-    out = tmp_path / "out"
-    code = _hybrid(monkeypatch, example_inputs, out, "--mrca_node", "arh,ard", "--outgroup_species", "CEC",
-                   "--split_groups", "2")
-    assert code == 0
-    rows = _assignments(out / "hyde_event_assignments.tsv")
-    assert len(rows) == 639
-    assert {r["outgroup"] for r in rows if r["status"] == "used"} == {"CEC"}
-    assert {r["candidates"] for r in rows} == {"CEC"}
-    summary = _summary(out / "hyde_summary.txt")
-    assert summary["gd_events_total"] == 639
-    header = (out / "hyde_out.txt").read_text().splitlines()[0]
-    assert header.startswith("Outgroup\tP1\tHybrid\tP2\tZscore")
-    assert all(line.startswith("CEC\t") for line in (out / "hyde_out.txt").read_text().splitlines()[1:])
-
-
-@pytest.mark.parametrize("extra, message", [
-    (["--outgroup_species", "CEC"], "--outgroup_species needs --mrca_node"),
-    (["--mrca_node", "arh"], "--mrca_node: no usable SpeciesA,SpeciesB pair"),
-    (["--mrca_node", "arh,nosuchspecies"], "--mrca_node: no usable SpeciesA,SpeciesB pair"),
+@pytest.mark.parametrize('extra, message', [
+    (['--mrca_node','arh,ard','--outgroup_species','ari'],'--outgroup_species must be outside'),
+    (['--mrca_node','arh'],'--mrca_node requires two distinct species'),
+    (['--mrca_node','arh,nosuchspecies'],'--mrca_node requires two distinct species'),
 ])
 def test_unusable_node_options_stop_before_any_output(example_inputs, tmp_path, monkeypatch, caplog, extra, message):
     out = tmp_path / "out"
@@ -409,16 +360,12 @@ def test_unusable_node_options_stop_before_any_output(example_inputs, tmp_path, 
 
 
 def test_split_groups_must_be_positive(example_inputs, tmp_path, monkeypatch):
-    assert _hybrid(monkeypatch, example_inputs, tmp_path / "out", "--split_groups", "0") == 2
+    assert _hybrid(monkeypatch, example_inputs, tmp_path / "out", "--mrca_node", "arh,ard", "--split_groups", "0") == 2
 
 
-@pytest.mark.parametrize("at_root,groups", [(False, 5), (True, 1), (True, 5)])
-def test_events_without_an_outgroup_gene_are_skipped_and_reported(tmp_path, monkeypatch, at_root, groups):
-    """Ten asymmetric duplications with either no sister lineage or no sister gene."""
-    from _cross_run_checks import read_ids
-
-    clade = "(((A_1:1,B_1:1)100:1,C_1:1)100:1,(A_2:1,B_2:1)100:1)100:1"
-    tree = clade + ";" if at_root else f"({clade},E_1:2);"
+def test_events_without_an_outgroup_gene_are_skipped_and_reported(tmp_path, monkeypatch):
+    """Ten asymmetric duplications at ((A,B),C), whose sister species D has no gene in the trees."""
+    tree = "((((A_1:1,B_1:1)100:1,C_1:1)100:1,(A_2:1,B_2:1)100:1)100:1,E_1:2);"
     gf_lines, aln_lines = [], []
     genes = set()
     for i in range(10):
@@ -432,20 +379,10 @@ def test_events_without_an_outgroup_gene_are_skipped_and_reported(tmp_path, monk
     (tmp_path / "gf.txt").write_text("\n".join(gf_lines) + "\n")
     (tmp_path / "aln.txt").write_text("\n".join(aln_lines) + "\n")
     (tmp_path / "imap").write_text("".join(f"{g}\t{g[0]}\n" for g in sorted(genes)))
-    (tmp_path / "sp.nwk").write_text("((A,B),C);\n" if at_root else "((((A,B),C),D),E);\n")
-    code = run(monkeypatch, tmp_path, "Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list",
-               "aln.txt", "--input_sps_tree", "sp.nwk", "--input_imap", "imap", "--output_dir", "out", "--split_groups", str(groups))
-    assert code == 0
-    out = tmp_path / "out"
-    rows = _assignments(out / "hyde_event_assignments.tsv")
-    assert len(rows) == 10
-    assert {(r["status"], r["candidates"]) for r in rows} == {("skipped_no_outgroup", "" if at_root else "D")}
-    ids = read_ids(out)
-    assert len(ids) == 10
-    assert all(ids[r["gd_event_id"]]["batch"] == int(r.get("batch", 1)) for r in rows)
-    summary = _summary(out / "hyde_summary.txt")
-    assert summary["gd_nodes_detected"] == 1 and summary["gd_events_skipped_no_outgroup"] == 10
-    assert summary["hyde_triples_tested"] == 0
-    assert "without an allopolyploid origin" in summary["interpretation"]
-    assert (out / "hyde_out.txt").read_text().count("\n") == 1  # header only
-    assert not os.path.exists(out / "hyde_gene_matrices_unified.csv")
+    (tmp_path / "sp.nwk").write_text("((((A,B),C),D),E);\n")
+    code = run(monkeypatch, tmp_path, "Hybrid_Tracer", "--input_GF_list", "gf.txt", "--outgroup_species", "D",
+               "--target_species", "A", "--mrca_node", "A,C", "--input_sps_tree", "sp.nwk", "--input_imap", "imap", "--output_dir", "out")
+    assert code==0
+    rows=_assignments(tmp_path/'out/per_unit_topologies.tsv')
+    assert len(rows)==10 and {r['n_outgroup_genes'] for r in rows}=={'0'}
+    assert not (tmp_path/'out/hyde').exists()

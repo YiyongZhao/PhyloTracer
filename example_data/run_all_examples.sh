@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 
-# Run all 17 PhyloTracer commands (21 steps) with low CPU pressure and per-module outputs.
+# Run all 17 PhyloTracer example modules (21 steps) with low CPU pressure and per-module outputs.
 # Usage:
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
@@ -180,16 +180,17 @@ run_cmd m14 1 Ortho_Retriever \
 
 run_cmd m15 1 Hybrid_Tracer \
   --input_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf.txt" \
-  --input_Seq_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf_aln.txt" \
-  --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/sptree.nwk" \
-  --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/gene2sps.imap"
-
-run_cmd m15_integrated 1 Hybrid_Tracer --integrated \
-  --input_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf.txt" \
-  --input_Seq_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/gf_aln.txt" \
   --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/sptree.nwk" \
   --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/gene2sps.imap" \
-  --mrca_node ard,ari --outgroup_species MED --split_groups 5 --threads 2 --visualize
+  --mrca_node ard,ari --target_species arh
+
+run_cmd m15_hyde 1 Hybrid_Tracer --hyde \
+  --input_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/gf.txt" \
+  --input_Seq_GF_list "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/seq.txt" \
+  --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/sp.nwk" \
+  --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/imap.txt" \
+  --mrca_node A,C --target_species B --outgroup_species O \
+  --min_classified 5 --min_pair 5 --split_groups 5 --threads 2 --visualize
 
 run_cmd m16 1 Hybrid_Visualizer \
   --hyde_out "${SCRIPT_DIR}/16_Hybrid_Visualizer/hyde_out.txt" \

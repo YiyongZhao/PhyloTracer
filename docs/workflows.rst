@@ -98,7 +98,7 @@ is zero. The detector classifies events using the relaxed rule.
      --input_imap "$ex/gene2sps.imap" \
      --input_sps_tree "$ex/sptree.nwk" \
      --gd_support 50 --subclade_support 50 --dup_species_num 2 --deepvar 1 \
-     --output_dir study2/losses
+     --node_count_mode parsimony --output_dir study2/losses
    head -n 3 study2/duplications/gd_type_relaxed.tsv
    head -n 3 study2/losses/gd_loss_node_summary.tsv
 
@@ -140,47 +140,27 @@ example, count identical observed topologies in ``absolute_topology.txt``.
 Incomplete trees can fit several relative groups. The greedy grouping in
 ``relative_topology.txt`` reports one assignment among those possibilities.
 
-4. Screening, grouped tests and chromosome plots
-------------------------------------------------
+4. Discover candidate parents and examine chromosomes
+-----------------------------------------------------
 
-The first two examples use the same five families. The chromosome example
-uses a separate set of gene trees and genomic coordinates.
-
-Screen site patterns
-~~~~~~~~~~~~~~~~~~~~
+The five peanut families illustrate insufficient evidence at default thresholds. The synthetic example lowers both counts to five to exercise the sequence path. Its repeated patterns test software behavior only.
 
 .. code-block:: bash
 
    ex=example_data/15_Hybrid_Tracer
-   PhyloTracer Hybrid_Tracer \
-     --input_GF_list "$ex/gf.txt" --input_Seq_GF_list "$ex/gf_aln.txt" \
-     --input_sps_tree "$ex/sptree.nwk" --input_imap "$ex/gene2sps.imap" \
-     --output_dir study4/screen
-   cat study4/screen/hyde_summary.txt
-
-**Check the denominator.** The example reports 24 candidate nodes.
-Three yield HyDe tests across the five event batches per node. A missing test is uninformative.
-Inspect ``hyde_batches.tsv``, ``hyde_event_assignments.tsv`` and ``hyde_out.txt`` before quoting
-a filtered result. Choices of outgroup, missing relatives, copy loss and
-ancestral duplications can affect the observed signal. The estimated mixing
-coefficient is conditional on a model and a selected alignment.
-
-Test a focal lineage across family groups
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/gene2sps.imap" \
+     --input_sps_tree "$ex/sptree.nwk" --mrca_node ard,ari --target_species arh --output_dir demo/15
+   cat demo/15/hybrid_summary.txt
 
 .. code-block:: bash
 
-   ex=example_data/15_Hybrid_Tracer
-   PhyloTracer Hybrid_Tracer --integrated \
-     --input_GF_list "$ex/gf.txt" --input_Seq_GF_list "$ex/gf_aln.txt" \
-     --input_sps_tree "$ex/sptree.nwk" --input_imap "$ex/gene2sps.imap" \
-     --mrca_node ard,ari --outgroup_species MED --split_groups 5 \
-     --threads 4 --output_dir study4/focal
-   cat study4/focal/hybrid_summary.txt
+   ex=example_data/15_Hybrid_Tracer/synthetic
+   PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.txt" \
+     --input_sps_tree "$ex/sp.nwk" --mrca_node A,C --target_species B --hyde \
+     --input_Seq_GF_list "$ex/seq.txt" --outgroup_species O --split_groups 5 \
+     --min_classified 5 --min_pair 5 --visualize --output_dir demo/15-hyde
 
-For cultivated peanut, four groups give valid estimates. The median gamma
-is 0.367 and the adjusted P value is 1. Inspect the group estimates before
-interpreting the median. The small example gives no repeated signal.
+Read ``hybrid_results.tsv`` first. A zero means no candidate in this sample. The two-parent case can enter HyDe. Use the target direction in the primary pooled arm. Inspect family counts and warnings before interpreting it.
 
 Project gene relationships onto chromosomes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -198,7 +178,7 @@ Project gene relationships onto chromosomes
 
 **Read the projection.** This example compares one diploid reference and
 one polyploid. Look for the 501 reported pairs in the header and inspect
-``haplofinder_pairs_dotplot.pdf``. A pair count can include several pairs
+``haplofinder_pairs_dotplot.png`` / ``.svg``. A pair count can include several pairs
 from one family. Candidate discordant segments need corroborating data
 such as independent synteny anchors, copy-number estimates or read depth.
 

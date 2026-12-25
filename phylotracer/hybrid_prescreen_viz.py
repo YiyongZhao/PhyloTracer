@@ -1,0 +1,106 @@
+"""Optional publication-grade plotting (PNG/SVG) for Hybrid_Tracer."""
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+from typing import Dict, List
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+
+def _save_both(fig, out_stem: Path) -> List[Path]:
+    from phylotracer.figure_io import save_matplotlib_figure
+
+    png_path, svg_path = save_matplotlib_figure(fig, out_stem, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return [Path(png_path), Path(svg_path)]
+
+
+def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
+    """Generate PNG and SVG summary figures inside ``prescreen_dir/figures/``."""
+    fig_dir = prescreen_dir / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    generated: List[Path] = []
+
+    # 1. T1-T6 + Multi_gene_H_clade topology barplot (unit vs OG counts)
+    topos = ["T1", "T2", "T3", "T4", "T5a", "T5b", "T6", "Multi_gene_H_clade"]
+    u_counts = [int(summary.get("topology_counts", {}).get(k, 0)) for k in topos]
+    o_counts = [int(summary.get("og_topology_counts", {}).get(k, 0)) for k in topos]
+    x = np.arange(len(topos))
+    w = 0.38
+    fig, ax = plt.subplots(figsize=(9, 4.2))
+    ax.bar(x - w / 2, u_counts, width=w, label="Units", color="#2b6cb0")
+    ax.bar(x + w / 2, o_counts, width=w, label="Unique OGs", color="#63b3ed")
+    ax.set_xticks(x)
+    ax.set_xticklabels(topos, rotation=20, ha="right")
+    ax.set_ylabel("Count")
+    ax.set_title(
+        f"Target topologies for H={','.join(summary.get('target_species', []))} "
+        f"(P1={summary.get('P1')}, P2={summary.get('P2')}, mode={summary.get('copy_mode')})"
+    )
+    ax.legend(frameon=False)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    generated.extend(_save_both(fig, fig_dir / "prescreen_topologies"))
+
+    # 2. Sister-pair matrix bar/heatmap
+    spm_path = prescreen_dir / "sister_pair_matrix.tsv"
+    if spm_path.exists():
+        pairs = []
+        with spm_path.open(encoding="utf-8") as fh:
+            for row in csv.DictReader(fh, delimiter="\t"):
+                pairs.append((f"{row['sister_a']} / {row['sister_b']}", int(row["count"])))
+        if pairs:
+            pairs = pairs[:12]
+            labels = [p[0] for p in pairs][::-1]
+            vals = [p[1] for p in pairs][::-1]
+            fig, ax = plt.subplots(figsize=(7.5, max(3.0, 0.38 * len(pairs) + 1.0)))
+            ax.barh(labels, vals, color="#319795")
+            ax.set_xlabel("Representative families")
+            ax.set_title("Direct sister lineage combinations")
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            generated.extend(_save_both(fig, fig_dir / "sister_pair_counts"))
+
+    # 3. Stage-2 2:2 site patterns & valid pooled Z/Gamma (if Stage-2 ran)
+    stage2 = summary.get("stage2_hyde")
+    if stage2:
+        arm_names = [a for a in ("eligible_2copy", "external_sisters", "T1_only_diagnostic") if a in stage2 and stage2[a].get("n_families", 0) > 0]
+        if arm_names:
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
+            x = np.arange(len(arm_names))
+            xs = [stage2[a]["site_patterns"].get("O_eq_P1_and_H_eq_P2", 0) for a in arm_names]
+            ys = [stage2[a]["site_patterns"].get("O_eq_H_and_P1_eq_P2", 0) for a in arm_names]
+            zs = [stage2[a]["site_patterns"].get("O_eq_P2_and_P1_eq_H", 0) for a in arm_names]
+            bw = 0.25
+            ax1.bar(x - bw, xs, width=bw, label="X (O=P1 != H=P2)", color="#2b6cb0")
+            ax1.bar(x, ys, width=bw, label="Y (O=H != P1=P2)", color="#e53e3e")
+            ax1.bar(x + bw, zs, width=bw, label="Zp (O=P2 != P1=H)", color="#38a169")
+            ax1.set_xticks(x)
+            ax1.set_xticklabels(arm_names, rotation=15, ha="right")
+            ax1.set_ylabel("2:2 Site Count")
+            ax1.set_title("2:2 Site-Pattern Balance")
+            ax1.legend(frameon=False, fontsize=8)
+            ax1.spines["top"].set_visible(False)
+            ax1.spines["right"].set_visible(False)
+
+            deltas = [stage2[a]["site_patterns"].get("delta") for a in arm_names]
+            ci_lo = [stage2[a].get("bootstrap_delta", {}).get("delta_ci_low") for a in arm_names]
+            ci_hi = [stage2[a].get("bootstrap_delta", {}).get("delta_ci_high") for a in arm_names]
+            d_vals = [d if d is not None else 0.0 for d in deltas]
+            yerr_lo = [max(0.0, d - lo) if (d is not None and lo is not None) else 0.0 for d, lo in zip(deltas, ci_lo)]
+            yerr_hi = [max(0.0, hi - d) if (d is not None and hi is not None) else 0.0 for d, hi in zip(deltas, ci_hi)]
+            ax2.bar(x, d_vals, yerr=[yerr_lo, yerr_hi], capsize=4, color="#805ad5")
+            ax2.axhline(0.0, color="black", linewidth=0.8, linestyle="--")
+            ax2.set_xticks(x)
+            ax2.set_xticklabels(arm_names, rotation=15, ha="right")
+            ax2.set_ylabel("Delta = (Y - max(X, Zp)) / (X + Y + Zp)")
+            ax2.set_title("Site-Pattern Distortion Effect Size (95% Bootstrap CI)")
+            ax2.spines["top"].set_visible(False)
+            ax2.spines["right"].set_visible(False)
+            generated.extend(_save_both(fig, fig_dir / "stage2_site_patterns"))
+
+    return generated

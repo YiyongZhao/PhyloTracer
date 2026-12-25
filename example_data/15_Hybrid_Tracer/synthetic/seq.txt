@@ -1,0 +1,5 @@
+F0	F0.fa
+F1	F1.fa
+F2	F2.fa
+F3	F3.fa
+F4	F4.fa

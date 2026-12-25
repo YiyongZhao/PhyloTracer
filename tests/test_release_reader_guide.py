@@ -84,8 +84,7 @@ def test_workflow_examples_parse_and_resolve_paths():
                 if value.startswith("example_data/"):
                     assert (ROOT / value).is_file(), value
     assert used >= {"Phylo_Rooter", "Ortho_Retriever", "Tree_Comparator", "TreeTopology_Summarizer",
-                    "GD_Detector", "GD_Visualizer", "GD_Loss_Tracker", "Hybrid_Tracer",
-                    "HaploFinder"}
+                    "GD_Detector", "GD_Visualizer", "GD_Loss_Tracker", "Hybrid_Tracer", "HaploFinder"}
 
 
 def test_grouped_duplication_defaults_in_manual():
@@ -94,7 +93,7 @@ def test_grouped_duplication_defaults_in_manual():
 
     manual = (ROOT / "docs" / "analyze.rst").read_text(encoding="utf-8")
     keys = ("gd_support", "subclade_support", "dup_species_proportion", "dup_species_num", "deepvar")
-    for command in ("GD_Loss_Tracker", "Hybrid_Tracer", "Tree_Visualizer"):
+    for command in ("GD_Loss_Tracker", "Tree_Visualizer"):
         section = re.split(r"(?m)^" + command + r"\n~+$", manual)[1]
         section = re.split(r"(?m)^\w+\n~+$", section)[0]
         options, values = re.search(
@@ -104,32 +103,3 @@ def test_grouped_duplication_defaults_in_manual():
         assert re.findall(r"--(\w+)", options) == list(keys)
         defaults = [PARSERS[command].get_default(key) for key in keys]
         assert values.split(", ") == ["unlimited" if v == math.inf else f"{v:g}" for v in defaults]
-
-
-def test_peanut_heatmap_table_matches_the_focal_rows():
-    """Use S13 from the ordinary screen, not the standalone plotting fixture."""
-    import csv
-    from collections import defaultdict
-    from statistics import mean
-
-    folder = ROOT / "example_data" / "15_Hybrid_Tracer" / "hybrid_tracer"
-
-    def rows(name):
-        with (folder / name).open(encoding="utf-8") as handle:
-            return list(csv.DictReader(handle, delimiter="\t"))
-
-    tests = rows("hyde_out.txt")
-    usable, retained = defaultdict(list), defaultdict(list)
-    for entry in rows("hyde_batches.tsv"):
-        if entry["gd_node"] != "S13" or entry["outgroup"] != "MED":
-            continue
-        row = tests[int(entry["result_row"]) - 1]
-        h, g = row["Hybrid"], float(row["Gamma"])
-        if 0 < g < 1 and abs(float(row["Zscore"])) != 99999.9:
-            usable[h].append(g if row["P1"] < row["P2"] else 1 - g)
-        if entry["filtered_row"]:
-            retained[h].append(entry["batch"])
-    assert set(usable) == {"ard", "arh", "ari"}
-    for h, estimates in usable.items():
-        batches = ", ".join(retained[h]) or "None"
-        assert f"| `{h}` | `{h}.png` | {len(estimates)} | {mean(estimates):.3f} | {batches} |" in README

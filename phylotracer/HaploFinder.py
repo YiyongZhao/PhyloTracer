@@ -1180,8 +1180,9 @@ def generate_dotplot(
     root.set_ylim(0, 1)
     root.set_axis_off()
     out_prefix = os.path.join(output_dir, os.path.basename(file_name))
-    plt.savefig(out_prefix + "_dotplot.pdf", dpi=500)
-    plt.savefig(out_prefix + "_dotplot.png", dpi=500)
+    from phylotracer.figure_io import save_matplotlib_figure
+
+    save_matplotlib_figure(plt.gcf(), out_prefix + "_dotplot", dpi=500)
     plt.close()  # Free memory after saving
     logger.info("%s dotplot finished in %.1fs", file_name, time.time() - t1)
 

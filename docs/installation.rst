@@ -1,7 +1,7 @@
 Installation
 ============
 
-Use **Python 3.12**. Install from a matching GitHub source archive so that
+Use **Python 3.12**. Install from the development checkout or its matching source archive so that
 the command line, manual and bundled examples refer to the same version.
 The tree drawing commands also require PyQt5. Commands that only write
 tables or Newick trees can run without it.
@@ -9,18 +9,13 @@ tables or Newick trees can run without it.
 Get the source
 --------------
 
-Clone the **v1.1.2** tag for the release. For a development build, substitute
-``--branch main``. Record the commit from ``git rev-parse HEAD`` because the
-version number alone may refer to more than one revision.
+Clone the ``main`` branch for the latest target-first ``Hybrid_Tracer`` and PNG/SVG figure outputs (the historical **v1.1.2** tag predates this workflow). Record the commit from ``git rev-parse HEAD`` because the version number alone may refer to more than one revision.
 
 .. code-block:: bash
 
-   git clone --depth 1 --branch v1.1.2 https://github.com/YiyongZhao/PhyloTracer.git
+   git clone --depth 1 --branch main https://github.com/YiyongZhao/PhyloTracer.git
    cd PhyloTracer
    git rev-parse HEAD
-
-Alternatively, download the complete source ZIP from the
-`v1.1.2 release <https://github.com/YiyongZhao/PhyloTracer/releases/tag/v1.1.2>`__.
 Extract the complete archive and open a terminal in its root directory.
 You should see ``pyproject.toml`` and ``example_data/``. The examples
 share files across folders, so keep the directory structure intact.

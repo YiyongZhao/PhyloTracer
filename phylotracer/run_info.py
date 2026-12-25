@@ -61,6 +61,7 @@ FILE_OPTIONS = (
     ("micro_parent2_gff", "--micro_parent2_gff"),
     ("input_synteny_blocks", "--input_synteny_blocks"),
     ("outgroup", "--outgroup"),                    # Phylo_Rooter species list
+    ("subgenome_labels", "--subgenome_labels"),    # Hybrid_Tracer
     ("gene_blocks", "--gene_blocks"),
     ("lineage_map", "--lineage_map"),
 )

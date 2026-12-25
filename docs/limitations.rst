@@ -58,7 +58,7 @@ Gene duplications (GD_Detector)
   is placed at the last common ancestor of the hybrid and its parents and typed like a WGD in that
   ancestor followed by loss on one side (for example AABX); GD_Loss_Tracker then infers losses that
   never happened. A duplication there in a clade with a candidate polyploid is not evidence of a WGD
-  in the parents' ancestor. Evaluate alternative histories with independent evidence.
+  in the parents' ancestor; inspect target sisters with Hybrid_Tracer.
 - Not detectable: duplications followed by complementary loss (no species keeps both copies), and
   duplications shared by fewer than ``--dup_species_num`` species.
 - GD types under incomplete lineage sorting are often wrong (0.69-0.96 correct by condition); use
@@ -136,24 +136,29 @@ Row order and node labels
 
 - Gene-tree and species-tree node numbers refer to a particular traversal.
   Rotating children can reverse the local copy labels or exchange AXBB and
-  AABX. For GD_Detector, GD_Loss_Tracker and Hybrid_Tracer, match family
+  AABX. For GD_Detector and GD_Loss_Tracker, match family
   and ``event_key`` across runs and use the descendant species sets to
   check orientation. See :doc:`run_behaviour` for module-specific ordering.
 
 Hybridization (Hybrid_Tracer)
 -----------------------------
 
-- The exploratory ``--integrated`` workflow tests a fixed set of three lineages. Shared
-  data, systematic losses and unmodelled linkage can produce repeated signals. Valid
-  group P values are an assumption. A supported combination identifies sampled relatives
-  only, and does not establish an ancestral hybrid or absolute ploidy.
-- One shared species and unrestricted depth allow deeply nested overlaps in both modes.
-  A daughter missing one of the focal species cannot supply that specific quartet.
-  Incomplete lineage sorting, introgression and differential loss can also place
-  duplicated copies next to different sampled relatives.
-- Nested duplications can share genes across ordinary event batches. For evidence
-  across families, use ``--integrated`` and keep linked families together with
-  ``--gene_blocks``. No valid quartet means the hypothesis remains untested.
+A sister clade identifies sampled relatives. Extinction, incomplete sampling,
+incomplete lineage sorting, introgression, shared ancient genome duplication
+with differential loss, tandem duplication and gene-tree error can produce
+similar observations. A zero call does not rule out ancestral hybridization.
+Monophyletic multi-species targets require both copies in every target species
+within a voting unit. This can exclude families with differential loss.
+
+Counts and fractions are exploratory thresholds. Family votes can be linked.
+HyDe reuses outgroup and parental bases across the two copies. Even the
+primary set depends on the sampled candidates and alignment quality. Do not
+interpret a small nominal P value as an independently validated origin.
+Inspect alternative outgroups, linkage blocks and genomic context.
+``THRESHOLD_SENSITIVE`` flags changes within the reported parameter grid.
+A larger number of families can satisfy a count threshold even when a
+non-hybrid process repeatedly generates the same sister relationship. A dominant
+O+H split raises an ordering warning, without testing saturation or its cause.
 
 HaploFinder
 -----------

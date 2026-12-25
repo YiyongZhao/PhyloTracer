@@ -182,4 +182,6 @@ def test_panel_cli_links_both_arms_without_assigning_a_donor(tmp_path):
     assert len(arms) == 12 and len({r["Event_ID"] for r in arms}) == 1
     assert {r["Event_direction"] for r in arms} == {"A<->B"}
     assert all(r["Direction"] == "." and r["N_votes"] == "6" for r in arms)
-    assert (output / "haplofinder_pairs_dotplot.pdf").read_bytes().startswith(b"%PDF")
+    assert (output / "haplofinder_pairs_dotplot.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert b"<svg" in (output / "haplofinder_pairs_dotplot.svg").read_bytes()
+    assert not (output / "haplofinder_pairs_dotplot.pdf").exists()

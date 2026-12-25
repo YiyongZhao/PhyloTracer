@@ -35,7 +35,7 @@ from phylotracer.HaploFinder import (
     split_sequences,
     write_fasta,
 )
-from _cov_helpers import pdf_text, png_shape, run
+from _cov_helpers import png_shape, run, svg_text
 from _simhaplo import build
 
 CLASSES = {(1, i): "he" for i in (8, 9, 10, 11, 12)}
@@ -72,20 +72,22 @@ def _order(gene):
 
 
 def _spy_dots(monkeypatch):
+    from matplotlib.figure import Figure
+
     dots, texts = [], []
-    original_circle, original_save = hf.DrawCircle, hf.plt.savefig
+    original_circle, original_save = hf.DrawCircle, Figure.savefig
 
     def circle(ax, loc, radius, color, alpha):
         dots.append((round(loc[0], 9), round(loc[1], 9), color, alpha))
         return original_circle(ax, loc, radius, color, alpha)
 
-    def savefig(name, *args, **kwargs):
+    def savefig(self, name, *args, **kwargs):
         if str(name).endswith(".png"):
-            texts[:] = [t.get_text() for ax in hf.plt.gcf().axes for t in ax.texts]
-        return original_save(name, *args, **kwargs)
+            texts[:] = [t.get_text() for ax in self.axes for t in ax.texts]
+        return original_save(self, name, *args, **kwargs)
 
     monkeypatch.setattr(hf, "DrawCircle", circle)
-    monkeypatch.setattr(hf.plt, "savefig", savefig)
+    monkeypatch.setattr(Figure, "savefig", savefig)
     return dots, texts
 
 
@@ -127,7 +129,8 @@ def test_dotplot_draws_one_dot_per_pair_at_its_genes_in_its_pair_colour(sim, mon
     assert _haplo(monkeypatch, d, "out") == 0
     out = d / "out"
     png_shape(out / "haplofinder_pairs_dotplot.png")
-    pdf_text(out / "haplofinder_pairs_dotplot.pdf")
+    svg_text(out / "haplofinder_pairs_dotplot.svg")
+    assert not (out / "haplofinder_pairs_dotplot.pdf").exists()
     expected = []
     for r in _table(out / "haplofinder_output.tsv"):
         ca, oa = _order(r["ARD_gene"])
@@ -176,7 +179,7 @@ def test_one_sided_chromosome_subset_is_applied_or_reported(sim, monkeypatch, ca
 def _analysis_files(folder):
     """Every output except the two dotplot images and run_info.json (provenance: options, times), as bytes."""
     return {p.name: p.read_bytes() for p in sorted(folder.iterdir())
-            if p.is_file() and not p.name.endswith(("_dotplot.pdf", "_dotplot.png", "run_info.json"))}
+            if p.is_file() and not p.name.endswith(("_dotplot.svg", "_dotplot.png", "run_info.json"))}
 
 
 @pytest.mark.parametrize("subset", [("a", "b"), ("a",), ("b",)])
@@ -295,19 +298,21 @@ def test_zoom_mode_draws_only_the_chromosome_pair(sim, monkeypatch):
 
 def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
     d, _ = sim
-    rects = []
-    original_save = hf.plt.savefig
+    from matplotlib.figure import Figure
 
-    def savefig(name, *args, **kwargs):
+    rects = []
+    original_save = Figure.savefig
+
+    def savefig(self, name, *args, **kwargs):
         if str(name).endswith(".png"):
-            for ax in hf.plt.gcf().axes:
+            for ax in self.axes:
                 for patch in ax.patches:
                     if isinstance(patch, hf.mpatches.Rectangle):
                         x, y = patch.get_xy()
                         rects.append((x, y, x + patch.get_width(), y + patch.get_height()))
-        return original_save(name, *args, **kwargs)
+        return original_save(self, name, *args, **kwargs)
 
-    monkeypatch.setattr(hf.plt, "savefig", savefig)
+    monkeypatch.setattr(Figure, "savefig", savefig)
     pairs, sources, _ = hf.process_gd_result(str(d / "gf.txt"), str(d / "gene2sps.imap"), str(d / "sptree.nwk"),
                                              "ARD", "ARH", 50, 50)
     hf.generate_dotplot(str(d / "ARD.gff"), str(d / "ARH.gff"), str(d / "ARD.lens"), str(d / "ARH.lens"), pairs,

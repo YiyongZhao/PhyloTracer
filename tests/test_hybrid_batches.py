@@ -5,8 +5,6 @@ from collections import Counter
 from ete3 import Tree
 
 from phylotracer.Hybrid_Tracer import event_batches
-from _cli_comparison_helpers import build_case, run_cli
-from test_cli_determinism import CASES
 
 
 def test_batch_keys_are_independent_of_ids_and_child_order():
@@ -29,34 +27,25 @@ def _rows(path):
 
 
 def test_grouped_results_are_invariant(tmp_path):
-    baseline = None
-    for variant in ("base", "gf_order", "child_order", "sptree_child_order"):
-        work = tmp_path / variant
-        args = build_case(str(work), CASES["Hybrid_Tracer"], variant)
-        options = [] if variant == "base" else ["--split_groups", "5"]
-        proc = run_cli(work, [*args, *options, "--mrca_node", "ard,ari",
-                              "--outgroup_species", "MED", "--output_dir", "out"])
-        assert proc.returncode == 0, proc.stderr[-1000:]
-        out = work / "out"
-        rows = _rows(out / "hyde_out.txt")
-        passed = _rows(out / "hyde_filtered_out.txt")
-        links = _rows(out / "hyde_batches.tsv")
-        events = _rows(out / "hyde_event_assignments.tsv")
-        assert [Counter(e["batch"] for e in events)[str(i)] for i in range(1, 6)] == [128, 128, 128, 128, 127]
-        assert len(links) == len(rows) == 15
-        assert [int(x["batch"]) for x in links] == [i for i in range(1, 6) for _ in range(3)]
-        assert [int(x["result_row"]) for x in links] == list(range(1, 16))
-        selected = [(int(x["filtered_row"]), r) for x, r in zip(links, rows) if x["filtered_row"]]
-        assert selected == list(enumerate(passed, 1))
-        from _cross_run_checks import read_ids
-        ids = read_ids(out)
-        assert len(ids) == len(events)
-        membership = {}
-        for e in events:
-            record = ids[e["gd_event_id"]]
-            assert record["batch"] == int(e["batch"])
-            membership[record["event_key"]] = (record["batch"], e["tree_id"], e["outgroup"])
-        observed = rows, passed, membership
-        if baseline is None:
-            baseline = observed
-        assert observed == baseline, variant
+    from test_hybrid_workflow import fixture_files, run
+    baseline=None
+    for variant in ('base','gf_order','child_order','sptree_child_order'):
+        work=tmp_path/variant
+        work.mkdir()
+        fixture_files(work,11)
+        if variant=='gf_order':
+            p=work/'trees'
+            p.write_text(''.join(reversed(p.read_text().splitlines(True))))
+        if variant=='child_order':
+            for p in work.glob('*.nwk'):
+                t=Tree(p.read_text())
+                for node in t.traverse():node.children.reverse()
+                p.write_text(t.write(format=9))
+        if variant=='sptree_child_order':(work/'sp').write_text('(O,(C,(B,A)));')
+        assert run(work,'out','--split_groups','5')==0
+        out=work/'out/hyde'
+        members=[r for r in _rows(out/'stage2_family_assignments.tsv') if r['arm']=='eligible_2copy']
+        assert sorted(Counter(r['batch'] for r in members).values())==[2,2,2,2,3]
+        observed=members,_rows(out/'hyde_stage2_results.tsv'),_rows(out/'stage2_batch_summary.tsv')
+        if baseline is None:baseline=observed
+        assert observed==baseline

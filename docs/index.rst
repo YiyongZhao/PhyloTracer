@@ -41,7 +41,7 @@ Choose a command
      - TreeTopology_Summarizer, Tree_Visualizer
    * - Locate duplications and trace copy states
      - GD_Detector, GD_Visualizer, GD_Loss_Tracker, GD_Loss_Visualizer
-   * - Screen admixture signals and inspect chromosomal ancestry
+   * - Evaluate candidate polyploid histories
      - Hybrid_Tracer, Hybrid_Visualizer, HaploFinder
 
 Read :doc:`analyze` for the inputs, options and outputs of each command.

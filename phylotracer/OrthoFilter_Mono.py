@@ -901,38 +901,19 @@ def generate_pdf(tre_ID: str, Phylo_t: object, tag: str) -> None:
     Assumptions:
         ETE rendering is available in the runtime environment.
     """
+    from phylotracer.figure_io import render_ete_tree
+
     ts = TreeStyle()
     ts.show_leaf_name = False
     ts.title.add_face(TextFace(f"{tre_ID}_{tag}", fsize=10), 0)
-    Phylo_t.render(f"{tre_ID}_{tag}.pdf", tree_style=ts)
+    render_ete_tree(Phylo_t, f"{tre_ID}_{tag}", tree_style=ts)
 
 
 def merge_pdfs_side_by_side(f1: str, f2: str, out: str) -> None:
-    """Merge two single-page PDFs horizontally.
+    """Merge two single-panel tree figures (PNG and SVG) horizontally."""
+    from phylotracer.figure_io import merge_side_by_side_png_svg
 
-    Args:
-        f1 (str): Path to the first PDF.
-        f2 (str): Path to the second PDF.
-        out (str): Path to the output merged PDF.
-
-    Returns:
-        None
-
-    Assumptions:
-        Input PDFs contain at least one page.
-    """
-    writer = PdfWriter()
-    with open(f1, "rb") as a, open(f2, "rb") as b:
-        p1 = PdfReader(a).pages[0]
-        p2 = PdfReader(b).pages[0]
-        page = writer.add_blank_page(
-            float(p1.mediabox.width) + float(p2.mediabox.width),
-            max(float(p1.mediabox.height), float(p2.mediabox.height)),
-        )
-        page.merge_translated_page(p1, 0, 0)
-        page.merge_translated_page(p2, float(p1.mediabox.width), 0)
-        with open(out, "wb") as o:
-            writer.write(o)
+    merge_side_by_side_png_svg(f1, f2, out)
 
 
 # --------------------------
@@ -1113,12 +1094,18 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
         if visual:
             generate_pdf(tre_ID, t1, "after")
             merge_pdfs_side_by_side(
-                f"{tre_ID}_before.pdf",
-                f"{tre_ID}_after.pdf",
-                os.path.join(context["out_visual_dir"], f"{tre_ID}.pdf"),
+                f"{tre_ID}_before",
+                f"{tre_ID}_after",
+                os.path.join(context["out_visual_dir"], tre_ID),
             )
-            os.remove(f"{tre_ID}_before.pdf")
-            os.remove(f"{tre_ID}_after.pdf")
+            for _tmp_fig in (
+                f"{tre_ID}_before.png",
+                f"{tre_ID}_before.svg",
+                f"{tre_ID}_after.png",
+                f"{tre_ID}_after.svg",
+            ):
+                if os.path.exists(_tmp_fig):
+                    os.remove(_tmp_fig)
 
         t2 = rename_output_tre(t1, new_named_gene2gene_dic)
         tree_str = serialize_tree_by_input_branch_length_style(
@@ -1140,8 +1127,10 @@ def _mono_tree_task(item):
         cleanup=(
             os.path.join(context["out_delete_gene_dir"], f"{tre_ID}.delete_gene.tsv"),
             os.path.join(context["out_tree_dir"], f"{tre_ID}.nwk"),
-            f"{tre_ID}_before.pdf",
-            f"{tre_ID}_after.pdf",
+            f"{tre_ID}_before.png",
+            f"{tre_ID}_before.svg",
+            f"{tre_ID}_after.png",
+            f"{tre_ID}_after.svg",
         ),
     )
     return tre_ID, rows, without_supports

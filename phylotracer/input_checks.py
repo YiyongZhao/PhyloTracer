@@ -98,6 +98,7 @@ SINGLE_FILE_OPTIONS = (
     ("--input_Seq_GF_list", "input_Seq_GF_list"),
     ("--lineage_map", "lineage_map"),
     ("--gene_blocks", "gene_blocks"),
+    ("--subgenome_labels", "subgenome_labels"),
     ("--input_imap", "input_imap"),
     ("--input_sps_tree", "input_sps_tree"),
     ("--input_gene_length", "input_gene_length"),
@@ -694,7 +695,7 @@ UNROOTED_FOR_ROOTED_COMPARISON = (
 COMMANDS_NEEDING_ROOTED_GENE_TREES = {
     "OrthoFilter_LB": "root-to-tip distances (RRBR, SRBR)",
     "OrthoFilter_Mono": "sister and aunt subtrees",
-    "Hybrid_Tracer": "duplication nodes, their child clades and the nearest outgroup gene",
+    "Hybrid_Tracer": "target copies and their direct sister clades",
     # an unrooted tree had its root polytomy resolved arbitrarily
     "HaploFinder": "duplication and speciation nodes",
 }
@@ -1020,12 +1021,6 @@ def preflight(args) -> PreflightReport:
     report = PreflightReport()
     command = getattr(args, "command", None)
 
-    if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
-        for item in ("hybrid_results.tsv", "hybrid_summary.txt", "figures", "hyde", "details",
-                     "hyde_out.txt", "numed_sptree.nwk", "run_info.json"):
-            if os.path.exists(os.path.join(args.output_dir, item)):
-                raise InputError(f"Existing output {item} in {args.output_dir}. Use a new --output_dir.")
-
     # gene to species map
     imap_path = getattr(args, "input_imap", None)
     gene_to_species = read_gene_to_species(imap_path) if imap_path else None
@@ -1082,6 +1077,7 @@ def preflight(args) -> PreflightReport:
     # alignment list (Hybrid_Tracer): only the list itself is checked here; a
     # family without an alignment is handled by the module (its GDs are skipped)
     seq_list = getattr(args, "input_Seq_GF_list", None)
+    seq_entries = []
     if seq_list:
         seq_list_user = getattr(args, "input_Seq_GF_list_user", None) or seq_list
         seq_entries = read_two_columns(
@@ -1101,11 +1097,6 @@ def preflight(args) -> PreflightReport:
             if family in (".", "..") or any(c in family for c in ("/", "\\", "\x00")):
                 raise InputError(f"{gf_list_user}, line {line}: unsafe family ID {family!r}")
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
-        if command == "Hybrid_Tracer" and getattr(args, "integrated", False):
-            mismatch = {f for _, f, _ in entries} ^ {f for _, f, _ in seq_entries}
-            if mismatch:
-                raise InputError("Integrated analysis requires matching tree and alignment family IDs: "
-                                 + ", ".join(sorted(mismatch)[:5]))
         report.n_trees_listed = len(entries)
         skip_unmapped = bool(getattr(args, "skip_trees_with_unmapped_genes", False))
         rooted_metric = None

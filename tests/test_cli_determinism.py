@@ -55,7 +55,7 @@ CASES = {
                              ["Ortho_Retriever", *GF, *IMAP, "--input_gene_length", "{f:gene2length.imap}"],
                              imaps=("gene2sps.imap", "gene2length.imap"), sptree=None),
     "Hybrid_Tracer": _case("15_Hybrid_Tracer", "gf.txt", 5,
-                           ["Hybrid_Tracer", *GF, "--input_Seq_GF_list", "{seq}", *SP, *IMAP], seq="gf_aln.txt"),
+                           ["Hybrid_Tracer", *GF, "--mrca_node", "ard,ari", "--target_species", "arh", "--input_Seq_GF_list", "{seq}", *SP, *IMAP], seq="gf_aln.txt", threads=True),
     "HaploFinder": _case("17_Haplofinder", "gf.txt", 40,
                          ["HaploFinder", *GF, *IMAP, *SP, "--species_a", "ard", "--species_b", "arh",
                           "--species_a_gff", "{f:ard.gff}", "--species_b_gff", "{f:arh.gff}",
@@ -139,7 +139,11 @@ def test_outputs_do_not_depend_on_input_order(case, variant, tmp_path_factory):
     if case in ROTATED and canonical:
         from _cross_run_checks import rotated_content
         assert set(a) == set(b)
-        assert rotated_content(base_dir) == rotated_content(work)
+        if case == 'Hybrid_Tracer':
+            assert biological_content(base_dir)==biological_content(work)
+            different=[n for n in different if n!='hybrid_summary.txt']  # local S number checked by clade above
+        else:
+            assert rotated_content(base_dir) == rotated_content(work)
         local = {"numed_sptree.nwk", "gd_result_strict.txt", "gd_result_relaxed.txt",
                  "gd_type_strict.tsv", "gd_type_relaxed.tsv", "gd_loss.csv", "gd_loss_events.tsv",
                  "gd_loss_node_summary.tsv", "hyde_event_assignments.tsv",

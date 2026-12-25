@@ -16,7 +16,7 @@ from ete3 import Tree
 
 import phylotracer.OrthoFilter_LB as lb
 
-from _cov_helpers import needs_qt, pdf_text, run, svg_also, svg_texts, write_gf, write_imap
+from _cov_helpers import figure_text, needs_qt, run, svg_texts, write_gf, write_imap
 from _release_helpers import skipped_rows
 
 TREE = "((A_1:1,B_1:1):1,(C_1:1,D_1:30):1);"
@@ -85,13 +85,23 @@ def test_unexpected_error_in_one_tree(tmp_path, monkeypatch):
 
 @needs_qt
 def test_visual_shows_the_long_branch_gene_before_but_not_after(tmp_path, monkeypatch):
-    svg_also(monkeypatch)
+    import xml.etree.ElementTree as ET
+
     assert _lb(monkeypatch, tmp_path, None, "--visual") == 0
     out = tmp_path / "out"
-    text = pdf_text(out / "visual" / "F1.pdf")
+    text = figure_text(out / "visual" / "F1")
     assert "F1_before" in text and "F1_after" in text
-    before = {t["text"]: t["fill"] for t in svg_texts(out / "F1_before.svg")}
-    after = {t["text"]: t["fill"] for t in svg_texts(out / "F1_after.svg")}
+    assert not (out / "F1_before.png").exists() and not (out / "F1_after.png").exists()
+    assert not (out / "F1_before.svg").exists() and not (out / "F1_after.svg").exists()
+    root = ET.parse(str(out / "visual" / "F1.svg")).getroot()
+    panels = [el for el in root if el.tag.endswith("g")]
+    assert len(panels) == 2
+    before_svg = tmp_path / "panel_before.svg"
+    after_svg = tmp_path / "panel_after.svg"
+    before_svg.write_text(ET.tostring(panels[0], encoding="unicode"), encoding="utf-8")
+    after_svg.write_text(ET.tostring(panels[1], encoding="unicode"), encoding="utf-8")
+    before = {t["text"]: t["fill"] for t in svg_texts(before_svg)}
+    after = {t["text"]: t["fill"] for t in svg_texts(after_svg)}
     assert set(GENES) <= set(before)
     assert "D_1" not in after and {"A_1", "B_1", "C_1"} <= set(after)
     # gene labels in the colour of their species

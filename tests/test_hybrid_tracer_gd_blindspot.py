@@ -1,7 +1,4 @@
-"""Hybrid_Tracer accepts shallow and nested overlap without relaxing GD_Detector."""
-
-import math
-
+"""Legacy GD helpers remain available. The target-first CLI bypasses the GD gate."""
 import pytest
 from ete3 import PhyloTree
 
@@ -22,6 +19,28 @@ def _n_gd(case, **kw):
     return len(find_dup_node(gene_tree, species_tree, **kw))
 
 
+@pytest.mark.parametrize('case,target', [(ONE_HYBRID,'H'),(HYBRID_CLADE,'H1,H2')])
+def test_target_first_overcomes_gd_blindspot(tmp_path,monkeypatch,case,target):
+    from _release_helpers import run_main
+    import json
+    assert _n_gd(case)==0
+    (tmp_path/'sp').write_text(case[0])
+    (tmp_path/'tree').write_text(case[1])
+    (tmp_path/'gf').write_text('f\ttree\n')
+    (tmp_path/'map').write_text(''.join(f"{g}\t{g.split('_')[0]}\n" for g in PhyloTree(case[1]).get_leaf_names()))
+    assert run_main(monkeypatch,tmp_path,'Hybrid_Tracer','--input_GF_list','gf','--input_imap','map',
+        '--input_sps_tree','sp','--mrca_node','P1,P2','--target_species',target,'--copy_mode','two_clades',
+        '--min_classified','1','--min_pair','1','--output_dir','out')==0
+    d=json.loads((tmp_path/'out/hybrid_decision.json').read_text())
+    assert d['parents']==['P1','P2'] and d['hyde_status']=='NOT_REQUESTED'
+
+
+def test_the_same_gds_are_found_with_relaxed_settings():
+    """The trees do hold the duplication: relaxed settings find it (guards the xfails above)."""
+    assert _n_gd(ONE_HYBRID, dup_species_num=1, max_topology_distance=5) == 1
+    assert _n_gd(HYBRID_CLADE, max_topology_distance=5) == 1
+
+
 def _hybrid_tracer_gds(case, **kw):
     species_tree = num_sptree(PhyloTree(case[0], format=1))
     genes = PhyloTree(case[1]).get_leaf_names()
@@ -29,16 +48,13 @@ def _hybrid_tracer_gds(case, **kw):
     return sum(len(v) for v in gd_count_dic.values())
 
 
-@pytest.mark.parametrize("case,shared", [(ONE_HYBRID, 1), (HYBRID_CLADE, 2)],
-                         ids=["single-hybrid", "deep-hybrid-clade"])
-def test_hybrid_defaults_recover_gd_without_changing_detector(case, shared):
-    assert _hybrid_tracer_gds(case) == 1
-    assert _n_gd(case) == 0  # shared detection helper retains GD_Detector defaults
-    assert _hybrid_tracer_gds(case, dup_species_num=2, deepvar=1) == 0
-    assert _hybrid_tracer_gds(case, dup_species_num=2) == int(shared == 2)
-    assert _hybrid_tracer_gds(case, deepvar=3) == 0
-    assert _hybrid_tracer_gds(case, deepvar=4) == 1
-    assert _n_gd(case, dup_species_num=shared, max_topology_distance=4) == 1
+@pytest.mark.parametrize("case, kw", [
+    (ONE_HYBRID, dict(dup_species_num=1, deepvar=5)),
+    (HYBRID_CLADE, dict(deepvar=5)),
+])
+def test_hybrid_tracer_detection_options_reach_find_dup_node(case, kw):
+    assert _hybrid_tracer_gds(case) == 0
+    assert _hybrid_tracer_gds(case, **kw) == 1
 
 
 def test_hybrid_tracer_support_and_proportion_options_reach_find_dup_node():
@@ -55,18 +71,13 @@ def test_hybrid_tracer_support_and_proportion_options_reach_find_dup_node():
 def _cli_args(*extra):
     from phylotracer.Phylo_Tracer import _parser
     return _parser.parse_args(["Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "aln.txt",
-                               "--input_sps_tree", "sp.nwk", "--input_imap", "g.imap", *extra])
+                               "--input_sps_tree", "sp.nwk", "--input_imap", "g.imap", "--target_species", "A", "--mrca_node", "A,B", *extra])
 
 
-def test_hybrid_modes_share_defaults_but_detector_is_conservative():
-    from phylotracer.Phylo_Tracer import _parser
-    gd = _parser.parse_args(["GD_Detector", "--input_GF_list", "gf.txt", "--input_imap", "g.imap",
-                             "--input_sps_tree", "sp.nwk"])
-    assert (gd.gd_support, gd.subclade_support, gd.dup_species_proportion,
-            gd.dup_species_num, gd.deepvar) == (50, 0, 0, 2, 1)
-    for ht in (_cli_args(), _cli_args("--integrated", "--mrca_node", "A,B")):
-        assert (ht.gd_support, ht.subclade_support, ht.dup_species_proportion,
-                ht.dup_species_num, ht.deepvar, ht.split_groups) == (50, 0, 0, 1, math.inf, 5)
+def test_no_gd_filters_in_cli():
+    args=_cli_args()
+    assert (args.sister_support,args.copy_support,args.hyde)==(50,0,False)
+    assert not any(hasattr(args,k) for k in ['gd_support','deepvar','dup_species_num','subclade_support'])
 
 
 @pytest.mark.parametrize("bad", [
@@ -88,15 +99,11 @@ def test_hybrid_tracer_handler_passes_detection_options(monkeypatch, tmp_path):
     (tmp_path / "aln.txt").write_text(f"f1\t{tmp_path / 'a.fa'}\n")
     (tmp_path / "g.imap").write_text("A_1\tA\nB_1\tB\nC_1\tC\n")
     seen = {}
-    monkeypatch.setattr(cli, "hyde_main", lambda *a, **kw: seen.update(kw))
+    from phylotracer import hybrid_parents
+    monkeypatch.setattr(hybrid_parents,'run',lambda args,*a:seen.update(vars(args)))
     monkeypatch.chdir(tmp_path)
-    cli.handle_hybrid_tracer(_cli_args())
-    assert (seen["dup_species_num"], seen["deepvar"], seen["gd_group"]) == (1, math.inf, 5)
-    args = _cli_args("--gd_support", "70", "--subclade_support", "20", "--dup_species_proportion", "0.25",
-                     "--dup_species_num", "2", "--deepvar", "0", "--split_groups", "1")
-    cli.handle_hybrid_tracer(args)
-    assert (seen["gd_support"], seen["subclade_support"], seen["dup_species_proportion"],
-            seen["dup_species_num"], seen["deepvar"], seen["gd_group"]) == (70, 20, 0.25, 2, 0, 1)
+    cli.handle_hybrid_tracer(_cli_args('--sister_support','70','--copy_support','20'))
+    assert (seen['sister_support'],seen['copy_support'])==(70,20)
 
 
 def test_hyde_main_passes_detection_options(monkeypatch):
@@ -109,22 +116,18 @@ def test_hyde_main_passes_detection_options(monkeypatch):
         raise Stop(kw)
 
     monkeypatch.setattr(ht, "get_gd_count_dic_and_gd_type_dic", stub)
-    with pytest.raises(Stop) as default:
-        ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {})
-    settings = default.value.args[0]
-    assert (settings["dup_species_num"], settings["deepvar"]) == (1, math.inf)
     with pytest.raises(Stop) as stop:
         ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {}, gd_support=70, subclade_support=20,
                      dup_species_num=1, dup_species_proportion=0.25, deepvar=3)
-    stages = stop.value.args[0].pop("stages")
-    assert stages == dict.fromkeys(("excluded_nonbranching", "excluded_untyped", "excluded_node_count",
-                                   "excluded_node_asymmetry", "retained"), 0)
     assert stop.value.args[0] == dict(gd_support=70, subclade_support=20, dup_species_num=1,
                                       dup_species_proportion=0.25, deepvar=3, audit={}, audit_target=None)
 
 
 def test_allopolyploid_gd_gives_no_matrix_column_with_both_parents():
-    """Allopolyploid gd gives no matrix column with both parents."""
+    """Even when the allopolyploid duplication is detected, process_one_gd makes one column per
+    single-copy child clade, so P1 and P2 never share a column; such columns lack a species of the
+    analysed clade and clean_matrix_by_dash_count removes them. The duplication itself gives HyDe
+    no site for the (P1, H, P2) triple (folder 73 self-review)."""
     from phylotracer.Hybrid_Tracer import clean_matrix_by_dash_count, get_outgroup_gene, process_one_gd
 
     species_tree = PhyloTree("((((P1,H),P2),E),O);")

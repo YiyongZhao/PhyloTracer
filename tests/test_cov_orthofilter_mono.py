@@ -29,7 +29,7 @@ from phylotracer.OrthoFilter_Mono import (
     select_alien_tips_for_removal,
 )
 
-from _cov_helpers import needs_qt, pdf_text, run, svg_also, svg_texts
+from _cov_helpers import figure_text, needs_qt, run, svg_texts
 from _release_helpers import skipped_rows
 
 
@@ -143,17 +143,26 @@ def test_one_failing_tree_is_skipped_and_its_partial_outputs_removed(tmp_path, m
 @needs_qt
 @pytest.mark.parametrize("method", ["nested", "purity"])
 def test_visual_before_and_after_show_the_removed_gene_only_before(tmp_path, monkeypatch, method):
+    import xml.etree.ElementTree as ET
+
     k = 5 if method == "nested" else 12
     genes = _write(tmp_path, {"GF1": lineage_tree(k)}, sptree())
-    svg_also(monkeypatch)
     assert _mono(monkeypatch, tmp_path, "--method", method, "--visual") == 0
     out = tmp_path / "out"
-    text = pdf_text(out / "visual" / "GF1.pdf")
+    text = figure_text(out / "visual" / "GF1")
     assert "GF1_before" in text and "GF1_after" in text
-    # the before/after PDFs are removed, the SVG copies made by the test remain
-    assert not (out / "GF1_before.pdf").exists() and not (out / "GF1_after.pdf").exists()
-    before = {t["text"]: t["fill"] for t in svg_texts(out / "GF1_before.svg")}
-    after = {t["text"]: t["fill"] for t in svg_texts(out / "GF1_after.svg")}
+    # intermediate before/after files are removed
+    for ext in ("png", "svg", "pdf"):
+        assert not (out / f"GF1_before.{ext}").exists() and not (out / f"GF1_after.{ext}").exists()
+    root = ET.parse(str(out / "visual" / "GF1.svg")).getroot()
+    panels = [el for el in root if el.tag.endswith("g")]
+    assert len(panels) == 2
+    before_svg = tmp_path / "panel_before.svg"
+    after_svg = tmp_path / "panel_after.svg"
+    before_svg.write_text(ET.tostring(panels[0], encoding="unicode"), encoding="utf-8")
+    after_svg.write_text(ET.tostring(panels[1], encoding="unicode"), encoding="utf-8")
+    before = {t["text"]: t["fill"] for t in svg_texts(before_svg)}
+    after = {t["text"]: t["fill"] for t in svg_texts(after_svg)}
     # leaf labels are "<lineage>_<gene>" in the lineage colour
     assert {f"{g[0]}_{g}" for g in genes} <= set(before)
     assert "B_B9_g" in before and "B_B9_g" not in after

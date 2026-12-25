@@ -1,0 +1,6 @@
+og_id	unit_id	unit_idx	family_vote	status	relation	topo_class	topology_note	observed_topology_newick	copy1_genes	copy2_genes	copy1_support	copy2_support	sister1	sister2	sister1_genes	sister2_genes	lca_support	sister1_support	sister2_support	nested_mid_support	parent_clade_support	raw_target_gene_count	target_clade_count	copy_complexity	unit_species	support_source	n_outgroup_genes	tandem_status	subgenome_status
+F0	u_cff8172d3bdf	1	True	usable	pair	T1		((a0,b0),(c0,d0));	b0	d0	NA	NA	A	C	a0	c0	100.0	95.0	95.0	NA	NA	2	2	strict_2_genes	A,B,C	labeled_percent	1	unknown	unknown
+F1	u_69bb549039a6	1	True	usable	pair	T1		((a1,b1),(c1,d1));	b1	d1	NA	NA	A	C	a1	c1	100.0	95.0	95.0	NA	NA	2	2	strict_2_genes	A,B,C	labeled_percent	1	unknown	unknown
+F2	u_bb1d2f2b34c1	1	True	usable	pair	T1		((a2,b2),(c2,d2));	b2	d2	NA	NA	A	C	a2	c2	100.0	95.0	95.0	NA	NA	2	2	strict_2_genes	A,B,C	labeled_percent	1	unknown	unknown
+F3	u_437fa0529036	1	True	usable	pair	T1		((a3,b3),(c3,d3));	b3	d3	NA	NA	A	C	a3	c3	100.0	95.0	95.0	NA	NA	2	2	strict_2_genes	A,B,C	labeled_percent	1	unknown	unknown
+F4	u_fa8477a4ecdb	1	True	usable	pair	T1		((a4,b4),(c4,d4));	b4	d4	NA	NA	A	C	a4	c4	100.0	95.0	95.0	NA	NA	2	2	strict_2_genes	A,B,C	labeled_percent	1	unknown	unknown

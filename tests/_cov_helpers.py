@@ -84,6 +84,34 @@ def png_shape(path):
     return image.shape
 
 
+def svg_text(path):
+    """Assert that ``path`` is a non-empty, parseable SVG; return extracted text content."""
+    import xml.etree.ElementTree as ET
+
+    path = str(path)
+    assert os.path.isfile(path), path
+    assert os.path.getsize(path) > 0, path
+    root = ET.parse(path).getroot()
+    assert root.tag.endswith("svg"), root.tag
+    texts = [
+        "".join(elem.itertext()).strip()
+        for elem in root.iter()
+        if elem.tag.endswith("text") or elem.tag.endswith("tspan")
+    ]
+    return "\n".join(t for t in texts if t)
+
+
+def figure_text(stem_or_path):
+    """Assert both ``<stem>.png`` and ``<stem>.svg`` exist (and no ``.pdf``), returning SVG text."""
+    from phylotracer.figure_io import figure_paths, figure_stem
+
+    stem = figure_stem(stem_or_path)
+    png_path, svg_path = figure_paths(stem)
+    assert not os.path.exists(f"{stem}.pdf"), f"unexpected PDF output: {stem}.pdf"
+    png_shape(png_path)
+    return svg_text(svg_path)
+
+
 def write_gf(tmp_path, trees, name="gf.txt"):
     """Write Newick strings ``{family: newick}`` as files and a gene-tree list; return the list path."""
     lines = []

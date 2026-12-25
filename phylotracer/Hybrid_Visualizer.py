@@ -66,6 +66,19 @@ def parse_hyde_out(filename):
             i1 = i.strip().split("\t")
             if len(i1) < 6:
                 continue
+            if i1[0] == "arm" and "scope" in i1 and "direction_role" in i1:
+                header_map = {name: idx for idx, name in enumerate(i1)}
+                required = {"arm", "scope", "valid", "P1", "Hybrid", "P2", "P_tail", "Gamma", "Outgroup"}
+                if not required <= header_map.keys():
+                    raise InputError(f"--hyde_out missing Stage-2 fields: {sorted(required - header_map.keys())}")
+                continue
+            if header_map and "arm" in header_map:
+                # Overlapping subsets and batches must never be counted as additional estimates.
+                if len(i1) < len(header_map):
+                    raise InputError(f"--hyde_out truncated Stage-2 row at line {line_no}")
+                if (i1[header_map['arm']] != 'eligible_2copy' or i1[header_map['scope']] != 'pooled'
+                        or i1[header_map['valid']] != 'True'):
+                    continue
             if i1[0] in {"P1", "Outgroup"}:
                 header_map = {name: idx for idx, name in enumerate(i1)}
                 continue
@@ -74,7 +87,7 @@ def parse_hyde_out(filename):
                 p1 = i1[header_map["P1"]]
                 hybrid = i1[header_map["Hybrid"]]
                 p2 = i1[header_map["P2"]]
-                pvalue = i1[header_map["Pvalue"]]
+                pvalue = i1[header_map["P_tail" if "arm" in header_map else "Pvalue"]]
                 gamma = i1[header_map["Gamma"]]
                 zscore = i1[header_map["Zscore"]] if "Zscore" in header_map else "nan"
             else:
@@ -929,7 +942,9 @@ def combine_fig(prefix, mode="leaf"):
         draw.text((legend_x + 14, line_y), line, fill=color, font=font_legend)
         line_y += legend_spacing
 
-    combine.save(prefix + ".png")
+    from phylotracer.figure_io import save_pil_png_and_svg
+
+    save_pil_png_and_svg(combine, prefix)
 
 
 # ======================================================
@@ -1118,6 +1133,7 @@ def plot_integrated(rows, tests, focal):
                         if heat else "γ   ·   Circles = valid groups   ·   Diamonds = medians")
                 fig.text(.04, .06, note, color=muted, size=8)
                 fig.text(.95, .06, "* Holm P ≤ 0.05", ha="right", color=accent, size=8)
-                for ext in ("svg", "pdf"):
-                    fig.savefig(folder / f"{kind}{suffix}.{ext}", bbox_inches="tight", pad_inches=.12)
+                from phylotracer.figure_io import save_matplotlib_figure
+
+                save_matplotlib_figure(fig, folder / f"{kind}{suffix}", dpi=300, bbox_inches="tight", pad_inches=.12)
                 plt.close(fig)

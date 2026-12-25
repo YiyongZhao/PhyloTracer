@@ -86,7 +86,7 @@ def test_tree_path_with_spaces_without_a_tab_is_still_one_path(tmp_path):
 def test_alignment_list_line_with_three_columns_is_refused(tmp_path):
     _inputs(tmp_path)
     (tmp_path / "aln.txt").write_text(f"GF1\t{tmp_path / 'a.fa'}\tx\n")
-    p = cli(tmp_path, "Hybrid_Tracer", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "aln.txt",
+    p = cli(tmp_path, "Hybrid_Tracer", "--target_species", "A", "--mrca_node", "A,D", "--hyde", "--outgroup_species", "E", "--input_GF_list", "gf.txt", "--input_Seq_GF_list", "aln.txt",
             "--input_imap", "imap", "--input_sps_tree", "sp.nwk", "--output_dir", "out")
     assert_refused(p, tmp_path, "--input_Seq_GF_list", "aln.txt, line 1", "found 3")
 
@@ -179,7 +179,9 @@ def test_good_category_file_with_header_still_draws(tmp_path):
     (tmp_path / "cat").write_text("gene_id\tFamily\n" + "".join(f"{g}\tfam{g[0]}\n" for g in sorted(genes)))
     p = _visualize(tmp_path, "--gene_categories", "cat")
     assert p.returncode == 0, p.stderr[-1500:]
-    assert (tmp_path / "out" / "GF1.pdf").is_file()
+    assert (tmp_path / "out" / "GF1.png").is_file()
+    assert (tmp_path / "out" / "GF1.svg").is_file()
+    assert not (tmp_path / "out" / "GF1.pdf").exists()
 
 
 # ----------------------------------------------------------------------

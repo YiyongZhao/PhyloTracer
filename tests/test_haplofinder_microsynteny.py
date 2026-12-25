@@ -261,7 +261,9 @@ def test_one_parent_gd_colours_without_synteny(sim, monkeypatch, caplog):
     assert "no --micro_synteny file, so no grey (syntenic) links" in caplog.text
     out = sim / "out"
     tsv = out / "microsynteny_chr01_1000_20500.tsv"
-    assert (out / "microsynteny_chr01_1000_20500.pdf").read_bytes()[:5] == b"%PDF-"
+    assert (out / "microsynteny_chr01_1000_20500.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert b"<svg" in (out / "microsynteny_chr01_1000_20500.svg").read_bytes()
+    assert not (out / "microsynteny_chr01_1000_20500.pdf").exists()
     links = {(r["parent_gene"], r["hybrid_gene"]): r["colour"] for r in _rows(tsv)}
     regions = _regions(tsv)
     assert regions["hybrid"][2:7] == ["ARH", "chr01", "1000", "20500", "20"]
@@ -366,7 +368,7 @@ def test_shuffled_gene_tree_list_gives_identical_plot_and_table(sim, monkeypatch
     (sim / "gf.txt").write_text((sim / "gf_shuffled.txt").read_text())
     assert _haplo(monkeypatch, sim, "b", *extra) == 0
     assert (sim / "gf.txt").read_text() != gf
-    for name in ("microsynteny_chr01_1000_20500.tsv", "microsynteny_chr01_1000_20500.pdf"):
+    for name in ("microsynteny_chr01_1000_20500.tsv", "microsynteny_chr01_1000_20500.png", "microsynteny_chr01_1000_20500.svg"):
         assert (sim / "a" / name).read_bytes() == (sim / "b" / name).read_bytes()
 
 
@@ -502,7 +504,8 @@ def test_jcvi_files_and_gene_scale_keep_the_table(sim, monkeypatch):
     name = "microsynteny_chr01_1000_20500"
     for suffix in (".tsv", ".blocks", ".bed", ".layout"):  # the scale changes the drawing only
         assert (sim / "bp" / (name + suffix)).read_bytes() == (sim / "gene" / (name + suffix)).read_bytes()
-    assert (sim / "bp" / (name + ".pdf")).read_bytes() != (sim / "gene" / (name + ".pdf")).read_bytes()
+    assert (sim / "bp" / (name + ".png")).read_bytes() != (sim / "gene" / (name + ".png")).read_bytes()
+    assert (sim / "bp" / (name + ".svg")).read_bytes() != (sim / "gene" / (name + ".svg")).read_bytes()
 
     blocks, bed, tracks, edges = _read_jcvi(str(sim / "bp" / name))
     rows = _rows(sim / "bp" / (name + ".tsv"))
@@ -667,8 +670,8 @@ def test_gene_scale_cli_aligns_a_longer_parent_region(sim, monkeypatch):
     for top, bottom in centres:
         assert top == pytest.approx(bottom)
     assert max(t for t, _ in centres) == pytest.approx(9.5 / 15)  # h10 in column 9 of 15
-    name = "microsynteny_chr01_1000_10500.pdf"
-    assert (sim / "a" / name).read_bytes() == (sim / "b" / name).read_bytes()  # deterministic
+    for name in ("microsynteny_chr01_1000_10500.png", "microsynteny_chr01_1000_10500.svg"):
+        assert (sim / "a" / name).read_bytes() == (sim / "b" / name).read_bytes()  # deterministic
 
 
 # ---------------------------------------------------------------- strand colour as drawn, box outline

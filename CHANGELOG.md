@@ -2,18 +2,13 @@
 
 ## Analysis and interpretation
 
-- Hybrid_Tracer tests all three hybrid roles for a selected ancestral node with
-  `--integrated`. Family groups, complete quartet sites, valid estimates and
-  adjusted probabilities accompany the results. Related species are candidate
-  relatives. A site-pattern signal alone does not establish parental identity
-  or ploidy.
-- The ordinary screen reports initial duplication filters and the number of
-  events retained after typing and node selection. `hyde_batches.tsv` connects
-  individual tests to event assignments.
+- Hybrid_Tracer now searches for parent candidates from two target copies without a prior GD call. Specify one MRCA and one target. Add `--hyde` with an outgroup and an alignment list to test a two-parent candidate. The previous ordinary and integrated commands require migration. Use `hybrid_summary.txt` and `hybrid_results.tsv` for the initial screen.
+- Retired the standalone Hybrid_Event command. The CLI now has 17 commands. Hybrid_Visualizer accepts the primary pooled rows of the new Stage-2 table.
 - GD_Loss_Tracker requires rooted trees. It counts a shared loss once by
   parsimony. `--ils_check` annotates topological conflicts without changing counts.
-- HaploFinder supports a reference panel for ancestry patterns. Its log reports
+- HaploFinder supports a reference panel (`--reference_panel`) for ancestry patterns. Its log reports
   support coverage and labels that cannot be interpreted.
+- Figure-producing commands now output standardized PNG and SVG files.
 
 ## Reproducible runs
 

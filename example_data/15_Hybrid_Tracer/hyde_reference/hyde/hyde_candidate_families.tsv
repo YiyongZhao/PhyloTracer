@@ -1,0 +1,6 @@
+og_id	unit_id	topo_class	selected_for_stage2	c1_genes	c2_genes	p1_genes	p2_genes	out_genes
+F0	u_cff8172d3bdf	T1	True	b0	d0	a0	c0	o0
+F1	u_69bb549039a6	T1	True	b1	d1	a1	c1	o1
+F2	u_bb1d2f2b34c1	T1	True	b2	d2	a2	c2	o2
+F3	u_437fa0529036	T1	True	b3	d3	a3	c3	o3
+F4	u_fa8477a4ecdb	T1	True	b4	d4	a4	c4	o4

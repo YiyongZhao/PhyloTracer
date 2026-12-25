@@ -131,7 +131,7 @@ def mark_sptree(
     sptree: object,
     count_dic: dict,
     taxa: dict,
-    output_pdf: str = "phylotracer_gd_visualizer.pdf",
+    output_pdf: str = "phylotracer_gd_visualizer",
 ) -> object:
     """
     Annotate a species tree with duplication summaries and taxa labels.
@@ -260,7 +260,9 @@ def mark_sptree(
 
     sptree.convert_to_ultrametric()
 
-    return sptree.render(output_pdf, w=210, units="mm", tree_style=ts)
+    from phylotracer.figure_io import render_ete_tree
+
+    return render_ete_tree(sptree, output_pdf, w=210, units="mm", tree_style=ts)
 
 
 # ======================================================
@@ -318,7 +320,7 @@ def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
     taxa : dict
         Mapping from leaf names to taxa labels.
     output_file : str or None
-        Output PDF path. If None, default to ``<gd_result_basename>.pdf`` in cwd.
+        Output figure path/stem (``.png`` and ``.svg`` are written). If None, default to ``<gd_result_basename>`` in cwd.
 
     Returns
     -------
@@ -332,7 +334,7 @@ def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
     count_dic = get_count_dic(gds)
     check_levels_in_species_tree(sptree, count_dic, gd_result)
     gd_base = os.path.splitext(os.path.basename(gd_result))[0]
-    output_pdf = output_file if output_file else f"{gd_base}.pdf"
+    output_pdf = output_file if output_file else gd_base
     mark_sptree(sptree, count_dic, taxa, output_pdf=output_pdf)
 
 

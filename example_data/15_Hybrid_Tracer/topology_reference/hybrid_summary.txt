@@ -1,0 +1,6 @@
+arh | 证据不足，不能判断现存亲本数量
+Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.
+Parent counts apply only to sampled relatives. Ploidy and historical origin require independent evidence.
+MRCA S13 | ard, arh, ari
+Voting families 5 | direct copies 0 | external 5 | too_few_families_or_no_non_target_observed
+HyDe NOT_REQUESTED

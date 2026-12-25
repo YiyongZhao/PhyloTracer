@@ -5,8 +5,7 @@
 Input files
 ===========
 
-Examples of every file are in ``example_data/`` of the repository (`on GitHub
-<https://github.com/YiyongZhao/PhyloTracer/tree/v1.1.2/example_data/>`__).
+Examples are in the supplied ``example_data/`` directory.
 
 Two-column tables
 -----------------
@@ -30,8 +29,8 @@ the directory of the list file. Family IDs must be unique. Example:
    OG0000622_254   ../30sp_100_strict/trees_raw/OG0000622_254.treefile
    OG0000629_253   ../30sp_100_strict/trees_raw/OG0000629_253.treefile
 
-Hybrid_Tracer also takes an alignment list (``--input_Seq_GF_list``) of the same form,
-``family_ID<TAB>alignment_path``, with the same family IDs.
+Only ``Hybrid_Tracer --hyde`` requires an alignment list (``--input_Seq_GF_list``) of the same form,
+``family_ID<TAB>alignment_path``, with matching family IDs. Use unique whitespace-free FASTA IDs and equal-length DNA sequences. Missing family alignments are recorded in ``hyde/alignment_qc.tsv``.
 
 Gene-to-species map (``--input_imap``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
