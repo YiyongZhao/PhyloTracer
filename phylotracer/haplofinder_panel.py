@@ -521,7 +521,9 @@ def plot(rows, raw, genomes, target, output, size=None):
     ]
     fig.legend(handles=handles, ncol=5, frameon=False, loc="upper center", fontsize=9)
     fig.tight_layout(rect=(0, 0.02, 1, 0.955), h_pad=1.5)
-    fig.savefig(output, dpi=300)
+    from phylotracer.figure_io import save_matplotlib_figure
+
+    save_matplotlib_figure(fig, output, dpi=300)
     plt.close(fig)
 
 
@@ -570,4 +572,4 @@ def run_panel(args, entries, links=()):
     out = Path(args.output_dir or ".")
     out.mkdir(parents=True, exist_ok=True)
     write_table(rows, out / "haplofinder_output.tsv")
-    plot(rows, raw, genomes, target, out / "haplofinder_pairs_dotplot.pdf", args.size * 3600)
+    plot(rows, raw, genomes, target, out / "haplofinder_pairs_dotplot", args.size * 3600)

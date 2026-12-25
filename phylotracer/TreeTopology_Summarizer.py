@@ -330,8 +330,8 @@ def write_relative_summary_with_ids(
     sorted_dict = dict(sorted(dic.items(), key=topology_rank))
 
     if top_n:
-        output_pdf = f"merge_relative_top{top_n}.pdf"
-        visualize_top_trees(sorted_dict, output_pdf, voucher2taxa_dic, top_n)
+        output_stem = f"merge_relative_top{top_n}"
+        visualize_top_trees(sorted_dict, output_stem, voucher2taxa_dic, top_n)
 
     with open(f"relative_{outfile}.txt", "w") as file:
         file.write("Topology_ID\tTopology_num\tTopology\tTree_IDs\n")
@@ -394,8 +394,8 @@ def write_absolute_summary(
     sorted_dict = dict(sorted(topolo_dic.items(), key=topology_rank))
 
     if top_n:
-        output_pdf = f"merge_absolutely_top{top_n}.pdf"
-        visualize_top_trees(sorted_dict, output_pdf, voucher2taxa_dic, top_n)
+        output_stem = f"merge_absolutely_top{top_n}"
+        visualize_top_trees(sorted_dict, output_stem, voucher2taxa_dic, top_n)
 
     with open(f"absolute_{outfile}.txt", "w") as file:
         file.write("Topology_ID\tTopology_num\tTopology\tTree_IDs\n")
@@ -470,81 +470,23 @@ def visualize_top_trees(
             )
         return items, page_w, page_h
 
-    def _merge_pdf_with_pymupdf(
-        pdf_files: list[str],
-        output_pdf_path: str,
-        page_items: list[dict],
-        page_width: float,
-        page_height: float,
-    ) -> bool:
-        if fitz is None:
-            return False
-        merged_doc = fitz.open()
-        page = merged_doc.new_page(width=page_width, height=page_height)
-        for item in page_items:
-            src = fitz.open(pdf_files[item["idx"]])
-            src_rect = src[0].rect
-            cell_w = item["x1"] - item["x0"]
-            cell_h = item["y1"] - item["y0"]
-            scale = min(cell_w / float(src_rect.width), cell_h / float(src_rect.height))
-            draw_w = float(src_rect.width) * scale
-            draw_h = float(src_rect.height) * scale
-            dx = item["x0"] + (cell_w - draw_w) / 2.0
-            dy = item["y0"] + (cell_h - draw_h) / 2.0
-            rect = fitz.Rect(dx, dy, dx + draw_w, dy + draw_h)
-            page.show_pdf_page(rect, src, 0)
-            src.close()
-        merged_doc.save(output_pdf_path)
-        merged_doc.close()
-        return True
-
-    def _merge_pdf_with_pypdf(
-        pdf_files: list[str],
-        output_pdf_path: str,
-        page_items: list[dict],
-        page_width: float,
-        page_height: float,
-    ) -> bool:
-        if PdfReader is None or PdfWriter is None or Transformation is None:
-            return False
-        writer = PdfWriter()
-        page = writer.add_blank_page(width=page_width, height=page_height)
-        for item in page_items:
-            with open(pdf_files[item["idx"]], "rb") as handle:
-                src_page = PdfReader(handle).pages[0]
-                src_w = float(src_page.mediabox.width)
-                src_h = float(src_page.mediabox.height)
-                cell_w = item["x1"] - item["x0"]
-                cell_h = item["y1"] - item["y0"]
-                scale = min(cell_w / src_w, cell_h / src_h)
-                draw_w = src_w * scale
-                draw_h = src_h * scale
-                tx = item["x0"] + (cell_w - draw_w) / 2.0
-                # page_items y0/y1 are defined in a top-origin layout.
-                # pypdf uses bottom-origin coordinates, so flip Y here to keep
-                # panel order consistent with PyMuPDF (top-left -> bottom-right).
-                ty = page_height - item["y0"] - draw_h - (cell_h - draw_h) / 2.0
-                transform = Transformation().scale(scale, scale).translate(tx=tx, ty=ty)
-                page.merge_transformed_page(src_page, transform)
-        with open(output_pdf_path, "wb") as out_handle:
-            writer.write(out_handle)
-        return True
+    from phylotracer.figure_io import figure_paths, merge_grid_png_svg, render_ete_tree
 
     if TreeStyle is None or NodeStyle is None or TextFace is None:
         # The tables are the result; the figure needs PyQt5. Without it the run used to end
         # with exit 0 and a log line that did not say a requested output was missing (Duet R3-43).
-        pdf_name = output_path if output_path.lower().endswith(".pdf") else f"{os.path.splitext(output_path)[0]}.pdf"
+        png_name, svg_name = figure_paths(output_path)
         logger.warning(
-            "TreeTopology_Summarizer: %s was NOT written (the .txt tables were): drawing trees with ete3 needs "
+            "TreeTopology_Summarizer: %s / %s was NOT written (the .txt tables were): drawing trees with ete3 needs "
             "PyQt5. Install it with  pip install \"PhyloTracer[viz]\"  or  conda install -c conda-forge pyqt=5  "
-            "(on a server without a display also set QT_QPA_PLATFORM=offscreen).", pdf_name,
+            "(on a server without a display also set QT_QPA_PLATFORM=offscreen).", png_name, svg_name,
         )
         return
 
     # The same order as the Topology_ID column of the txt tables.
     sorted_trees = sorted(tree_count_dict.items(), key=topology_rank)[:top_n]
     temp_dir = tempfile.mkdtemp(prefix="temp_trees_")
-    tree_panels_pdf = []
+    tree_panels = []
     for i, (tree_str, tree_group) in enumerate(sorted_trees):
         tree0 = read_tree(tree_str)
         tree = rename_input_tre(tree0, voucher2taxa_dic)
@@ -579,19 +521,18 @@ def visualize_top_trees(
         ts.margin_top = 20
         ts.margin_bottom = 20
 
-        panel_pdf = os.path.join(temp_dir, f"tree_{i + 1}.pdf")
+        panel_stem = os.path.join(temp_dir, f"tree_{i + 1}")
         tree.convert_to_ultrametric(tree_length=1)
-        tree.render(panel_pdf, w=900, tree_style=ts)
-        tree_panels_pdf.append(panel_pdf)
+        render_ete_tree(tree, panel_stem, w=900, tree_style=ts)
+        tree_panels.append(panel_stem)
 
-    if tree_panels_pdf:
-        output_pdf = output_path if output_path.lower().endswith(".pdf") else f"{os.path.splitext(output_path)[0]}.pdf"
-        page_items, page_w, page_h = _build_a4_grid_layout(len(tree_panels_pdf))
-        merged_ok = _merge_pdf_with_pymupdf(tree_panels_pdf, output_pdf, page_items, page_w, page_h)
-        if not merged_ok:
-            merged_ok = _merge_pdf_with_pypdf(tree_panels_pdf, output_pdf, page_items, page_w, page_h)
-        if not merged_ok:
-            raise RuntimeError("Failed to merge vector PDF panels: install pymupdf or pypdf.")
+    if tree_panels:
+        page_items, page_w, page_h = _build_a4_grid_layout(len(tree_panels))
+        page_boxes = [
+            (item["idx"], item["x0"], item["y0"], item["x1"] - item["x0"], item["y1"] - item["y0"])
+            for item in page_items
+        ]
+        merge_grid_png_svg(tree_panels, output_path, [page_boxes], page_w, page_h)
 
     shutil.rmtree(temp_dir, ignore_errors=True)
 

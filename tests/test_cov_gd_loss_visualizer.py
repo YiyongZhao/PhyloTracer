@@ -25,7 +25,7 @@ from phylotracer.GD_Loss_Visualizer import (
     parse_path_count_summary,
 )
 
-from _cov_helpers import example, needs_qt, pdf_text, run, svg_also, svg_texts
+from _cov_helpers import example, figure_text, needs_qt, run, svg_texts
 
 LEAVES = ["X", "Y", "V", "Z", "W", "O"]
 EXPECTED = {
@@ -48,12 +48,11 @@ def _draw(tracker, mode, tmp_path, monkeypatch, species_tree=None, files=("gd_lo
     work.mkdir()
     for name in files:
         shutil.copy(tracker / mode / name, work / name)
-    svg_also(monkeypatch)
     out = tmp_path / f"{mode}.pdf"
     code = run(monkeypatch, tmp_path, "GD_Loss_Visualizer", "--gd_loss_result", work / "gd_loss.csv",
                "--input_sps_tree", species_tree or (work / "numed_sptree.nwk"), "--output", out)
     assert code == 0
-    pdf_text(out)
+    figure_text(tmp_path / mode)
     return svg_texts(tmp_path / f"{mode}.svg")
 
 
@@ -111,7 +110,7 @@ def test_example_tables_are_drawn(tmp_path, monkeypatch):
         out = tmp_path / f"{mode}.pdf"
         assert run(monkeypatch, tmp_path, "GD_Loss_Visualizer", "--gd_loss_result", f"{folder}/gd_loss.csv",
                    "--input_sps_tree", f"{folder}/numed_sptree.nwk", "--output", out) == 0
-        text = pdf_text(out)
+        text = figure_text(tmp_path / mode)
         assert ("P20/21/10" if mode == "parsimony" else "C20/21/10") in text
         leaves = Tree(f"{folder}/numed_sptree.nwk", format=1).get_leaf_names()
         assert all(leaf in text for leaf in leaves)

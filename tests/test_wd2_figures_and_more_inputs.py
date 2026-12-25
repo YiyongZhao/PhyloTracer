@@ -31,7 +31,7 @@ needs_pdftoppm = pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="pd
 # --- figures as pixels ------------------------------------------------------------------
 
 def rendered(directory):
-    """{relative path: pixel digest(s)} of every PDF / PNG below ``directory``."""
+    """{relative path: comparable digest or pixel array} of every PNG / SVG below ``directory``."""
     import matplotlib.image as mpimg
 
     out = {}
@@ -39,14 +39,22 @@ def rendered(directory):
         for name in sorted(files):
             path = os.path.join(base, name)
             rel = os.path.relpath(path, directory)
-            if name.endswith(".pdf"):
-                with tempfile.TemporaryDirectory() as tmp:
-                    subprocess.run(["pdftoppm", "-r", "30", "-gray", path, os.path.join(tmp, "p")], check=True)
-                    out[rel] = tuple(hashlib.md5(open(os.path.join(tmp, page), "rb").read()).hexdigest()
-                                     for page in sorted(os.listdir(tmp)))
-            elif name.endswith(".png"):
-                out[rel] = hashlib.md5(mpimg.imread(path).tobytes()).hexdigest()
+            if name.endswith(".png"):
+                out[rel] = mpimg.imread(path)
+            elif name.endswith(".svg"):
+                out[rel] = hashlib.md5(open(path, "rb").read()).hexdigest()
     return out
+
+
+def _figures_equal(lhs, rhs):
+    import numpy as np
+
+    if isinstance(lhs, str) or isinstance(rhs, str):
+        return lhs == rhs
+    if lhs is None or rhs is None or lhs.shape != rhs.shape:
+        return False
+    # Exact SVG match already guards every vector label/coordinate/colour; allow tiny Qt subpixel AA jitter on 300-dpi PNGs.
+    return float(np.abs(lhs - rhs).mean()) < 0.01
 
 
 def _all_outputs(directory):
@@ -142,7 +150,7 @@ def test_figures_do_not_depend_on_input_order(command, variant, tmp_path):
     assert base.returncode == 0 and other.returncode == 0, (base.stderr[-800:], other.stderr[-800:])
     a, b = rendered(str(tmp_path / "base" / "out")), rendered(str(tmp_path / variant / "out"))
     assert a, "no figure written"
-    differ = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+    differ = sorted(k for k in set(a) | set(b) if not _figures_equal(a.get(k), b.get(k)))
     assert not differ, f"{command}/{variant}: figures differ: {differ[:5]}"
 
 

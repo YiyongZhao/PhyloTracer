@@ -178,7 +178,7 @@ Project gene relationships onto chromosomes
 
 **Read the projection.** This example compares one diploid reference and
 one polyploid. Look for the 501 reported pairs in the header and inspect
-``haplofinder_pairs_dotplot.pdf``. A pair count can include several pairs
+``haplofinder_pairs_dotplot.png`` / ``.svg``. A pair count can include several pairs
 from one family. Candidate discordant segments need corroborating data
 such as independent synteny anchors, copy-number estimates or read depth.
 

@@ -11,7 +11,7 @@ from phylotracer.GD_Visualizer import (
 
 import pytest
 
-from _cov_helpers import example, needs_qt, pdf_has_label, pdf_text, pie_fraction, run, svg_also, svg_items
+from _cov_helpers import example, figure_text, needs_qt, pdf_has_label, pie_fraction, run, svg_items
 
 TYPE_COLOURS = {"#1f77b4": "AABB", "#ff7f0e": "AXBB", "#2ca02c": "AABX", "#d62728": "Complex"}
 
@@ -68,10 +68,10 @@ def test_empty_table_gives_no_counts(tmp_path):
 def test_species_tree_is_drawn_with_node_totals_and_present_types_only(tmp_path):
     sptree = Tree("((A:1,B:1)S1:1,C:1)S0;", format=1)
     taxa = {"A": "Alpha", "B": "Beta"}
-    out = tmp_path / "gd.pdf"
+    out = tmp_path / "gd"
     counts = {"S1": {"AABB": 1, "AXBB": 2}, "S0": {"Complex": 4}}
     mark_sptree(sptree, counts, taxa, output_pdf=str(out))
-    text = pdf_text(out)
+    text = figure_text(out)
     # leaves are labelled with the taxa names; C has no taxa name and keeps its own
     for label in ("Alpha", "Beta", "C", "S0", "S1"):
         assert pdf_has_label(text, label)
@@ -91,7 +91,7 @@ def test_default_output_is_named_after_the_gd_table(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     table = _gd_table(tmp_path)
     gd_visualizer_main(Tree("((A:1,B:1)S1:1,C:1)S0;", format=1), str(table), {})
-    text = pdf_text(tmp_path / "gd_result_test.pdf")
+    text = figure_text(tmp_path / "gd_result_test")
     assert pdf_has_label(text, "AXBB") and pdf_has_label(text, "Complex")
 
 
@@ -107,7 +107,7 @@ def test_command_draws_the_example_tables(tmp_path, monkeypatch):
             "--output", out,
         )
         assert code == 0
-        text = pdf_text(out)
+        text = figure_text(tmp_path / mode)
         assert pdf_has_label(text, "GD") and pdf_has_label(text, "S28") and pdf_has_label(text, "ARH")
 
 
@@ -149,11 +149,11 @@ def node_marks(svg):
 
 
 @needs_qt
-def test_node_totals_and_pie_shares_match_the_table(tmp_path, monkeypatch):
-    svg_also(monkeypatch)
+def test_node_totals_and_pie_shares_match_the_table(tmp_path):
     sptree = Tree("(((A:1,B:1)S2:1,C:1)S1:1,D:1)S0;", format=1)
     counts = {"S1": {"AABB": 1, "AXBB": 2}, "S0": {"Complex": 4}, "S2": {"AABX": 1, "AABB": 3}}
-    mark_sptree(sptree, counts, {}, output_pdf=str(tmp_path / "gd.pdf"))
+    mark_sptree(sptree, counts, {}, output_pdf=str(tmp_path / "gd"))
+    figure_text(tmp_path / "gd")
     marks = node_marks(tmp_path / "gd.svg")
     assert set(marks) == {"S0", "S1", "S2"}
     assert marks["S0"][0] == 4 and marks["S0"][1] == pytest.approx({"Complex": 1.0}, abs=0.002)
@@ -171,7 +171,6 @@ def test_gd_detector_output_is_drawn_at_the_three_gd_nodes(tmp_path, monkeypatch
     GD1 at S(A,B,C,D), GD2 at S(A,B) and GD3 at S(C,D), each with both copies in
     both child lineages (AABB).
     """
-    svg_also(monkeypatch)
     copy1 = "(((A_1:1,B_1:1)90:1,(A_3:1,B_3:1)90:1)95:1,(C_1:1,D_1:1)90:1)95:1"
     copy2 = "((A_2:1,B_2:1)90:1,((C_2:1,D_2:1)90:1,(C_4:1,D_4:1)90:1)95:1)95:1"
     tree = "((" + copy1 + "," + copy2 + ")99:1,E_1:3);"

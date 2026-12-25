@@ -7,18 +7,18 @@ keep working and get a deprecation warning; giving both is refused.
 
 import pytest
 
-from _cov_helpers import example, needs_qt, pdf_text
+from _cov_helpers import example, figure_text, needs_qt
 from _release_helpers import cli
 
 COMMANDS = {
     "GD_Visualizer": (
-        "gd_visualizer", "gd_visualizer.pdf",
+        "gd_visualizer", "gd_visualizer",
         ["--input_sps_tree", example("11_GD_Visualizer", "numed_sptree.nwk"),
          "--gd_result", example("11_GD_Visualizer", "gd_result_relaxed.txt"),
          "--input_imap", example("11_GD_Visualizer", "gene2sps.imap")],
     ),
     "GD_Loss_Visualizer": (
-        "gd_loss_visualizer", "gd_loss_visualizer.pdf",
+        "gd_loss_visualizer", "gd_loss_visualizer",
         ["--gd_loss_result", example("12_GD_Loss_Tracker", "gd_loss_tracker", "parsimony", "gd_loss.csv"),
          "--input_sps_tree", example("12_GD_Loss_Tracker", "gd_loss_tracker", "parsimony", "numed_sptree.nwk")],
     ),
@@ -28,23 +28,23 @@ COMMANDS = {
 @needs_qt
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_default_is_a_subfolder_with_a_fixed_file_name(tmp_path, command):
-    folder, name, args = COMMANDS[command]
+    folder, stem, args = COMMANDS[command]
     p = cli(tmp_path, command, *args)
     assert p.returncode == 0, p.stderr[-1500:]
     assert sorted(x.name for x in tmp_path.iterdir()) == [folder]
-    assert sorted(x.name for x in (tmp_path / folder).iterdir()) == [name, "run_info.json"]
-    pdf_text(tmp_path / folder / name)
+    assert sorted(x.name for x in (tmp_path / folder).iterdir()) == [f"{stem}.png", f"{stem}.svg", "run_info.json"]
+    figure_text(tmp_path / folder / stem)
     assert "deprecated" not in p.stderr
 
 
 @needs_qt
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_output_dir_holds_the_figure_and_run_info(tmp_path, command):
-    _, name, args = COMMANDS[command]
+    _, stem, args = COMMANDS[command]
     p = cli(tmp_path, command, *args, "--output_dir", "figs/run1")
     assert p.returncode == 0, p.stderr[-1500:]
-    assert sorted(x.name for x in (tmp_path / "figs" / "run1").iterdir()) == [name, "run_info.json"]
-    pdf_text(tmp_path / "figs" / "run1" / name)
+    assert sorted(x.name for x in (tmp_path / "figs" / "run1").iterdir()) == [f"{stem}.png", f"{stem}.svg", "run_info.json"]
+    figure_text(tmp_path / "figs" / "run1" / stem)
 
 
 @needs_qt
@@ -55,9 +55,11 @@ def test_deprecated_output_still_writes_that_file_and_warns(tmp_path, command):
     p = cli(tmp_path, command, *args, "--output", "old/figure.pdf")
     assert p.returncode == 0, p.stderr[-1500:]
     assert "--output is deprecated" in p.stderr and "--output_dir" in p.stderr
-    pdf_text(tmp_path / "old" / "figure.pdf")
-    # side file next to the figure, as before; no default output folder
-    assert sorted(x.name for x in (tmp_path / "old").iterdir()) == ["figure.pdf", "figure.pdf.run_info.json"]
+    figure_text(tmp_path / "old" / "figure")
+    # side file next to the figure, as before; no default output folder; no .pdf written
+    assert sorted(x.name for x in (tmp_path / "old").iterdir()) == [
+        "figure.pdf.run_info.json", "figure.png", "figure.svg",
+    ]
     assert not (tmp_path / folder).exists()
 
 

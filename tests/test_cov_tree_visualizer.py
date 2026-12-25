@@ -37,9 +37,9 @@ from phylotracer.Tree_Visualizer import (
 
 from _cov_helpers import (
     example,
+    figure_text,
     needs_qt,
     pdf_has_label,
-    pdf_text,
     rows_by_label,
     run,
     svg_also,
@@ -98,7 +98,7 @@ def test_tip_labels_categories_heat_map_and_gd_stars_match_the_inputs(tmp_path, 
                  "--visual_gd", "--keep_branch", "1")
     assert code == 0
     out = tmp_path / "out"
-    assert pdf_has_label(pdf_text(out / "T1.pdf"), "T1")
+    assert pdf_has_label(figure_text(out / "T1"), "T1")
     items = svg_items(out / "T1.svg")
     texts = [i for i in items if i["kind"] == "text"]
     labels = {i["text"] for i in texts}
@@ -157,6 +157,8 @@ def test_without_visual_gd_no_star_is_drawn(tmp_path, monkeypatch):
     assert "Gene duplication event" not in {i["text"] for i in texts}
     # without category files only the species column is titled
     assert "    Species" in {i["text"] for i in texts}
+    assert not (tmp_path / "out" / "genefamily_map2_sptree.png").exists()
+    assert not (tmp_path / "out" / "genefamily_map2_sptree.svg").exists()
     assert not (tmp_path / "out" / "genefamily_map2_sptree.pdf").exists()
 
 
@@ -190,7 +192,7 @@ def test_species_tree_family_map_titles_and_legend(tmp_path, monkeypatch):
     _inputs(tmp_path)
     assert _draw(tmp_path, monkeypatch, "--input_sps_tree", "sp.nwk") == 0
     texts = svg_texts(tmp_path / "out" / "genefamily_map2_sptree.svg")
-    pdf_text(tmp_path / "out" / "genefamily_map2_sptree.pdf")
+    figure_text(tmp_path / "out" / "genefamily_map2_sptree")
     pairs = {(i["text"], i["fill"]) for i in texts}
     # legend: families sorted by name, codes A, B in the family colour
     assert ("A F1", stable_color_for_label("F1")) in pairs and ("B F2", stable_color_for_label("F2")) in pairs
@@ -321,6 +323,8 @@ def test_unusable_options_stop_with_an_input_error(tmp_path, monkeypatch, caplog
     assert run(monkeypatch, tmp_path, "Tree_Visualizer", "--input_GF_list", "gf.txt", "--input_imap", "imap",
                "--output_dir", "out", *extra) == 2
     assert message in caplog.text
+    assert not (tmp_path / "out" / "T1.png").exists()
+    assert not (tmp_path / "out" / "T1.svg").exists()
     assert not (tmp_path / "out" / "T1.pdf").exists()
 
 
@@ -337,11 +341,11 @@ def test_example_trees_are_drawn(tmp_path, monkeypatch):
                "--visual_gd", "--output_dir", "out")
     assert code == 0
     for tree_id, path in trees:
-        text = pdf_text(tmp_path / "out" / f"{tree_id}.pdf")
+        text = figure_text(tmp_path / "out" / tree_id)
         assert tree_id in text
         some_gene = Tree(example(folder, path), format=1).get_leaf_names()[0]
         assert some_gene in text
-    pdf_text(tmp_path / "out" / "genefamily_map2_sptree.pdf")
+    figure_text(tmp_path / "out" / "genefamily_map2_sptree")
 
 
 # ---------------------------------------------------------------- helpers by hand

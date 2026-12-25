@@ -554,7 +554,7 @@ PhyloTracer TreeTopology_Summarizer \
   --output_dir demo/08
 ```
 
-**Output.** `absolute_topology.txt` and `relative_topology.txt` give counts and contributing tree IDs. The two `merge_*.pdf` files show the leading groups.
+**Output.** `absolute_topology.txt` and `relative_topology.txt` give counts and contributing tree IDs. The `merge_*.png` and `merge_*.svg` files show the leading groups.
 
 **Check.** The example includes 9,630 trees. Its most frequent absolute topology occurs 158 times. Relative groups depend on the choice of representative tree. Two members of a group can disagree with each other.
 
@@ -722,7 +722,7 @@ PhyloTracer GD_Visualizer \
   --output_dir demo/11
 ```
 
-**Output.** Open `gd_visualizer.pdf` and match a node to the corresponding row of `gd_type_relaxed.tsv`.
+**Output.** Open `gd_visualizer.png` (or `gd_visualizer.svg`) and match a node to the corresponding row of `gd_type_relaxed.tsv`.
 
 **Check.** Node labels can change when a species tree is renumbered. Always use the numbered tree generated with the event table.
 
@@ -817,7 +817,7 @@ PhyloTracer GD_Loss_Visualizer \
   --output_dir demo/13
 ```
 
-**Output.** Open `gd_loss_visualizer.pdf` and compare the plotted counts with `gd_loss_node_summary.tsv`.
+**Output.** Open `gd_loss_visualizer.png` (or `gd_loss_visualizer.svg`) and compare the plotted counts with `gd_loss_node_summary.tsv`.
 
 **Check.** Keep the output directory together. The terminal states alone cannot reconstruct all branch assignments. Record the counting mode in the figure legend.
 
@@ -902,7 +902,7 @@ PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.tx
 - `--threads` · Concurrent tree readers. Family order stays fixed. Default `1`.
 - `--seed` · Seed for partition ties and resampling. Default `1`.
 - `--n_boot` · Family or block bootstrap draws for the 2-by-2 site pattern contrast. Default `500`.
-- `--visualize` · Write PDF and SVG plots in figures/. Default `off`.
+- `--visualize` · Write PNG and SVG plots in figures/. Default `off`.
 - `--output_dir` · New or empty destination. When omitted the command uses hybrid_tracer/.
 
 The shared `--skip_trees_with_unmapped_genes` option excludes and records families with missing mappings.
@@ -1000,7 +1000,7 @@ PhyloTracer HaploFinder \
   --output_dir demo/17
 ```
 
-**Output.** Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pair_color` records the gene-tree classification. `Pair_color` gives the plotted colour after chromosome projection. The dot plot is available as `haplofinder_pairs_dotplot.pdf` and `haplofinder_pairs_dotplot.png`.
+**Output.** Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pair_color` records the gene-tree classification. `Pair_color` gives the plotted colour after chromosome projection. The dot plot is available as `haplofinder_pairs_dotplot.png` and `haplofinder_pairs_dotplot.svg`.
 
 **Check.** A red raw pair has a supported speciation relationship. A blue raw pair has a duplication relationship. Inspect `Projection_type` and `Gene_conversion_zone` before interpreting a run. Several pairs can come from one family. Confirm proposed exchange regions with independent evidence.
 

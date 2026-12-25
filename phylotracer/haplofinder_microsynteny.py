@@ -599,7 +599,7 @@ def microsynteny_main(
     max_gap: int = CONV_MAX_GAP_GENES,
     scale: str = "bp",
 ) -> Tuple[str, str]:
-    """Write ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv`` (return their paths) and the JCVI
+    """Write ``microsynteny_<chr>_<start>_<end>.png``, ``.svg`` and ``.tsv`` (return ``(.png, .tsv)``) and the JCVI
     inputs ``.blocks``, ``.bed`` and ``.layout`` (``write_jcvi``).
 
     ``parents``: one or two dicts with ``name``, ``gff``, ``gd_pairs`` ((parent gene, hybrid gene)
@@ -677,14 +677,23 @@ def microsynteny_main(
     if len(parents) > 1:
         links += [dict(top=1, bottom=2, top_gene=hg, bottom_gene=pg, colour=c) for hg, pg, c, _ in parent_links[1]]
 
+    from phylotracer.figure_io import save_matplotlib_figure
+
     stem = os.path.join(output_dir, f"microsynteny_{_safe(chrom)}_{start}_{end}")
     fig = build_figure(tracks, links, scale)
-    with matplotlib.rc_context({"pdf.fonttype": 42}):
-        # tight bounding box: long chromosome names in the labels stay on the page
-        fig.savefig(stem + ".pdf", metadata={"CreationDate": None}, bbox_inches="tight", pad_inches=0.05)
+    # tight bounding box: long chromosome names in the labels stay on the page
+    png_path, _svg_path = save_matplotlib_figure(
+        fig,
+        stem,
+        dpi=300,
+        metadata={"Date": None},
+        bbox_inches="tight",
+        pad_inches=0.05,
+    )
+    matplotlib.pyplot.close(fig)
 
     with open(stem + ".tsv", "w", encoding="utf-8") as fh:
-        fh.write("# HaploFinder microsynteny: every link drawn in " + os.path.basename(stem) + ".pdf\n")
+        fh.write("# HaploFinder microsynteny: every link drawn in " + os.path.basename(stem) + ".png / .svg\n")
         fh.write("# colour (per pair, at the LCA L of the two genes): blue = GD paralog (L is a supported GD "
                  "whose two children both hold the hybrid), red = GD ortholog (L is a supported speciation node "
                  "below such a GD), grey = syntenic pair (--micro_synteny) without GD colour; syntenic = pair "
@@ -709,8 +718,8 @@ def microsynteny_main(
                 fh.write(f"{hg}\t{hc}\t{hs}\t{he}\t{tr['name']}\t{pg}\t{pc}\t{ps}\t{pe}\t{colour}\t"
                          f"{'yes' if is_syn else 'no'}\n")
     write_jcvi(stem, tracks, links)
-    logger.info("Wrote %s.pdf, .tsv and the JCVI inputs .blocks, .bed, .layout", stem)
-    return stem + ".pdf", stem + ".tsv"
+    logger.info("Wrote %s.png, .svg, .tsv and the JCVI inputs .blocks, .bed, .layout", stem)
+    return png_path, stem + ".tsv"
 
 
 def write_jcvi(stem: str, tracks: List[dict], links: List[dict]) -> None:

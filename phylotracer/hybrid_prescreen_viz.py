@@ -1,4 +1,4 @@
-"""Optional publication-grade vector plotting (PDF/SVG) for Hybrid_Tracer."""
+"""Optional publication-grade plotting (PNG/SVG) for Hybrid_Tracer."""
 from __future__ import annotations
 
 import csv
@@ -12,17 +12,15 @@ import numpy as np
 
 
 def _save_both(fig, out_stem: Path) -> List[Path]:
-    paths = []
-    for ext in ("pdf", "svg"):
-        p = out_stem.with_suffix(f".{ext}")
-        fig.savefig(p, bbox_inches="tight")
-        paths.append(p)
+    from phylotracer.figure_io import save_matplotlib_figure
+
+    png_path, svg_path = save_matplotlib_figure(fig, out_stem, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    return paths
+    return [Path(png_path), Path(svg_path)]
 
 
 def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
-    """Generate PDF and SVG summary figures inside ``prescreen_dir/figures/``."""
+    """Generate PNG and SVG summary figures inside ``prescreen_dir/figures/``."""
     fig_dir = prescreen_dir / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
     generated: List[Path] = []

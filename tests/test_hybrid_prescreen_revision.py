@@ -433,8 +433,9 @@ def test_p2_prescreen_only_without_seq_list_and_plots(tmp_path: Path):
     assert (tmp_path / "out_noseq/family_qc.tsv").exists()
     assert (tmp_path / "out_noseq/copy_classification.tsv").exists()
     assert (tmp_path / "out_noseq/threshold_sensitivity.tsv").exists()
-    assert (tmp_path / "out_noseq/figures/prescreen_topologies.pdf").exists()
+    assert (tmp_path / "out_noseq/figures/prescreen_topologies.png").exists()
     assert (tmp_path / "out_noseq/figures/prescreen_topologies.svg").exists()
+    assert not (tmp_path / "out_noseq/figures/prescreen_topologies.pdf").exists()
 
     # An explicit HyDe request requires a sequence list.
     p_ord = _run_cli(
@@ -504,7 +505,9 @@ def test_p1_stage2_gene_blocks_compare_outgroups_and_all_missing(tmp_path: Path)
     assert (tmp_path / "out_s2/hyde/stage2_family_assignments.tsv").exists()
     assert (tmp_path / "out_s2/hyde/site_pattern_bootstrap.tsv").exists()
     assert (tmp_path / "out_s2/hyde/outgroup_sensitivity.tsv").exists()
-    assert (tmp_path / "out_s2/figures/stage2_site_patterns.pdf").exists()
+    assert (tmp_path / "out_s2/figures/stage2_site_patterns.png").exists()
+    assert (tmp_path / "out_s2/figures/stage2_site_patterns.svg").exists()
+    assert not (tmp_path / "out_s2/figures/stage2_site_patterns.pdf").exists()
 
     # 2. All alignments missing -> clean NO_USABLE_ALIGNMENTS + alignment_qc.tsv
     bad_aln = d / "bad_aln.txt"

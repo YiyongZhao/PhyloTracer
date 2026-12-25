@@ -607,7 +607,7 @@ Also accepts ``--threads``, ``--output_dir`` (default ``orthofilter_lb/``),
 
 **Outputs.** ``pruned_tree/<family_ID>.nwk`` (filtered trees); ``delete_gene/<family_ID>.delete_gene.tsv``
 with ``tre_ID``, ``gene``, ``root_relative_branch_ratio``, ``sister_relative_branch_ratio`` for
-every removed tip (header only when nothing was removed); ``visual/<family_ID>.pdf`` with
+every removed tip (header only when nothing was removed); ``visual/<family_ID>.png`` and ``.svg`` with
 ``--visual``.
 
 **Tested limits.** With the defaults it removes tips whose terminal branch is about 4 or more
@@ -721,7 +721,7 @@ Also accepts ``--threads``, ``--output_dir`` (default ``orthofilter_mono/``),
 ``--skip_trees_with_unmapped_genes``, ``--skip_trees_with_errors``.
 
 **Outputs.** The filtered tree is ``pruned_tree/<family_ID>.nwk``.
-Use ``--visual`` for ``visual/<family_ID>.pdf``. In
+Use ``--visual`` for ``visual/<family_ID>.png`` and ``.svg``. In
 ``delete_gene/<family_ID>.delete_gene.tsv``, interpret the rows by method.
 
 - **Nested** reports one row per candidate, with its host lineage, candidate
@@ -876,7 +876,7 @@ Also accepts ``--output_dir`` (default ``tree_topology_summarizer/``) and
 
 **Outputs.** ``absolute_topology.txt`` and ``relative_topology.txt`` with ``Topology_ID``,
 ``Topology_num`` (number of trees), ``Topology`` (species Newick) and ``Tree_IDs``;
-``merge_absolutely_top<N>.pdf`` and ``merge_relative_top<N>.pdf`` (vector PDF, one panel per
+``merge_absolutely_top<N>.png/.svg`` and ``merge_relative_top<N>.png/.svg`` (PNG and vector SVG, one panel per
 topology).
 
 **Interpretation.** Absolute topologies are identical rooted species topologies. Relative
@@ -1280,7 +1280,7 @@ For ``hyde/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic 
      - Family or block bootstrap draws for the 2-by-2 site pattern contrast.
    * - ``--visualize``
      - off
-     - Write PDF and SVG plots in figures/.
+     - Write PNG and SVG plots in figures/.
    * - ``--output_dir``
      - none
      - New or empty destination. When omitted the command uses hybrid_tracer/.
@@ -1450,9 +1450,9 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
-- ``haplofinder_pairs_dotplot.pdf`` and ``haplofinder_pairs_dotplot.png``: the dotplot coloured
+- ``haplofinder_pairs_dotplot.png`` and ``haplofinder_pairs_dotplot.svg``: the dotplot coloured
   by ``Pair_color``.
-- With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.pdf`` and ``.tsv``, and the same
+- With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.png``, ``.svg`` and ``.tsv``, and the same
   plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).
 - With ``--input_fasta``: ``split_assignment.tsv`` (``gene_id``, ``subgenome``, ``chromosome`` for
   every FASTA gene with a label), ``split_subgenome_<label>.fasta`` per label (genes without a call or
@@ -1693,7 +1693,7 @@ that duplicated at each node.
 Also accepts ``--threads`` (each tree is drawn into its own file), ``--output_dir`` (default
 ``tree_visualizer/``) and ``--skip_trees_with_unmapped_genes``.
 
-**Outputs.** ``<family_ID>.pdf`` per gene tree; ``genefamily_map2_sptree.pdf`` with
+**Outputs.** ``<family_ID>.png`` and ``.svg`` per gene tree; ``genefamily_map2_sptree.png`` and ``.svg`` with
 ``--gene_categories`` and ``--input_sps_tree``: a family is marked at a species-tree node only for
 a GD (GD_Detector rule and thresholds) at which the family has genes in both GD child clades.
 An internal node without a support label in a tree that has supports (some IQ-TREE nodes) has an
@@ -1730,7 +1730,7 @@ Draws the GD counts and types of a GD_Detector run on the species tree.
      - Gene-to-species map.
    * - ``--output_dir DIR``
      - ``gd_visualizer/``
-     - The figure is ``gd_visualizer.pdf``. ``--output PDF`` (one file) is a deprecated alias.
+     - The figures are ``gd_visualizer.png`` and ``gd_visualizer.svg``. ``--output PATH`` is a deprecated alias.
 
 GD_Loss_Visualizer
 ~~~~~~~~~~~~~~~~~~
@@ -1760,7 +1760,7 @@ the species tree.
      - The ``numed_sptree.nwk`` of the same GD_Loss_Tracker run.
    * - ``--output_dir DIR``
      - ``gd_loss_visualizer/``
-     - The figure is ``gd_loss_visualizer.pdf``. ``--output PDF`` is a deprecated alias.
+     - The figures are ``gd_loss_visualizer.png`` and ``gd_loss_visualizer.svg``. ``--output PATH`` is a deprecated alias.
 
 Without ``gd_loss_node_summary.tsv`` the counts are rebuilt from ``gd_loss_events.tsv`` of the
 same run; without both, parsimony counts come from the ``GD loss pattern`` column, which lists

@@ -211,48 +211,21 @@ def generate_tree_pdf(tree_id: str, tree: object, suffix: str) -> None:
     -----------
     The ETE rendering backend is available in the runtime environment.
     """
+    from phylotracer.figure_io import render_ete_tree
+
     ts = TreeStyle()
     ts.show_leaf_name = False
     ts.title.add_face(TextFace(f"{tree_id}_{suffix}", fsize=10), column=0)
-    tree.render(file_name=f"{tree_id}_{suffix}.pdf", tree_style=ts)
+    render_ete_tree(tree, f"{tree_id}_{suffix}", tree_style=ts)
 
 
 def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
     """
-    Merge two single-page PDFs into a single horizontal layout.
-
-    Parameters
-    ----------
-    left_pdf : str
-        Path to the left PDF file.
-    right_pdf : str
-        Path to the right PDF file.
-    output_pdf : str
-        Path to the merged output PDF.
-
-    Returns
-    -------
-    None
-
-    Assumptions
-    -----------
-    Each input PDF contains at least one page.
+    Merge two single-panel tree figures (PNG and SVG) into a horizontal layout.
     """
-    writer = PdfWriter()
+    from phylotracer.figure_io import merge_side_by_side_png_svg
 
-    with open(left_pdf, "rb") as f1, open(right_pdf, "rb") as f2:
-        pdf1, pdf2 = PdfReader(f1), PdfReader(f2)
-        page1, page2 = pdf1.pages[0], pdf2.pages[0]
-
-        width = float(page1.mediabox.width) + float(page2.mediabox.width)
-        height = max(float(page1.mediabox.height), float(page2.mediabox.height))
-
-        new_page = writer.add_blank_page(width, height)
-        new_page.merge_translated_page(page1, 0, 0)
-        new_page.merge_translated_page(page2, float(page1.mediabox.width), 0)
-
-        with open(output_pdf, "wb") as out:
-            writer.write(out)
+    merge_side_by_side_png_svg(left_pdf, right_pdf, output_pdf)
 
 
 # ======================================================
@@ -525,12 +498,18 @@ def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
     if visual:
         generate_tree_pdf(tree_id, pruned_tree, "after")
         merge_pdfs(
-            f"{tree_id}_before.pdf",
-            f"{tree_id}_after.pdf",
-            os.path.join(context["pdf_dir"], f"{tree_id}.pdf"),
+            f"{tree_id}_before",
+            f"{tree_id}_after",
+            os.path.join(context["pdf_dir"], tree_id),
         )
-        os.remove(f"{tree_id}_before.pdf")
-        os.remove(f"{tree_id}_after.pdf")
+        for _tmp_fig in (
+            f"{tree_id}_before.png",
+            f"{tree_id}_before.svg",
+            f"{tree_id}_after.png",
+            f"{tree_id}_after.svg",
+        ):
+            if os.path.exists(_tmp_fig):
+                os.remove(_tmp_fig)
 
     restored_tree = rename_input_tre(pruned_tree, renamed2gene)
     tree_str = serialize_tree_by_input_branch_length_style(
@@ -551,8 +530,10 @@ def _lb_tree_task(item):
         cleanup=(
             os.path.join(context["delete_gene_dir"], f"{tree_id}.delete_gene.tsv"),
             os.path.join(context["pruned_dir"], f"{tree_id}.nwk"),
-            f"{tree_id}_before.pdf",
-            f"{tree_id}_after.pdf",
+            f"{tree_id}_before.png",
+            f"{tree_id}_before.svg",
+            f"{tree_id}_after.png",
+            f"{tree_id}_after.svg",
         ),
     )
     return tree_id, rows

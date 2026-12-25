@@ -24,12 +24,14 @@ DOCUMENTS = [("README.md",), ("docs", "analyze.rst"), ("docs", "run_behaviour.rs
 def test_documents_name_the_dotplot_files_that_haplofinder_writes():
     source = _text("phylotracer", "HaploFinder.py")
     # the prefix is set by the CLI (since 1.1.0 the only entry point of HaploFinder)
-    assert "'haplofinder_pairs'" in _text("phylotracer", "Phylo_Tracer.py") and 'out_prefix + "_dotplot.pdf"' in source
+    assert "'haplofinder_pairs'" in _text("phylotracer", "Phylo_Tracer.py") and 'out_prefix + "_dotplot"' in source
     for parts in DOCUMENTS:
         text = _text(*parts)
         assert "gd_pairs_dotplot" not in text, parts
-    assert "haplofinder_pairs_dotplot.pdf" in _text("README.md")
+    assert "haplofinder_pairs_dotplot.png" in _text("README.md")
+    assert "haplofinder_pairs_dotplot.svg" in _text("README.md")
     assert "haplofinder_pairs_dotplot.png" in _text("docs", "analyze.rst")
+    assert "haplofinder_pairs_dotplot.svg" in _text("docs", "analyze.rst")
 
 
 def test_docs_requirements_are_the_declared_dependencies():

@@ -21,7 +21,7 @@ from ete3 import Tree
 import phylotracer.TreeTopology_Summarizer as tts
 from phylotracer.TreeTopology_Summarizer import statistical_main, visualize_top_trees
 
-from _cov_helpers import needs_qt, pdf_has_label, pdf_text, run, write_gf, write_imap
+from _cov_helpers import figure_text, needs_qt, pdf_has_label, run, write_gf, write_imap
 from _release_helpers import skipped_rows
 
 TREES = {
@@ -83,13 +83,13 @@ def test_absolute_and_relative_tables_and_skips(tmp_path, monkeypatch):
     # since fix/smoke-bugs-20261212 the one-species and multi-copy trees are also listed
     assert sorted(r["tree_id"] for r in skipped_rows(out / "skipped_trees.tsv")) == ["T6", "T7", "T8"]
 
-    # two panels per PDF (--visual_top 2), titled with the group size
-    absolute_pdf = pdf_text(out / "merge_absolutely_top2.pdf")
-    relative_pdf = pdf_text(out / "merge_relative_top2.pdf")
-    assert pdf_has_label(absolute_pdf, "Topology 0 Gene trees: 2") and pdf_has_label(absolute_pdf, "Topology 1 Gene trees: 1")
-    assert pdf_has_label(relative_pdf, "Topology 0 Gene trees: 3") and pdf_has_label(relative_pdf, "Topology 1 Gene trees: 1")
-    assert not pdf_has_label(relative_pdf, "Topology 2")
-    assert not pdf_has_label(absolute_pdf, "Topology 0 Gene trees: 3")
+    # two panels per PNG+SVG (--visual_top 2), titled with the group size
+    absolute_text = figure_text(out / "merge_absolutely_top2")
+    relative_text = figure_text(out / "merge_relative_top2")
+    assert pdf_has_label(absolute_text, "Topology 0 Gene trees: 2") and pdf_has_label(absolute_text, "Topology 1 Gene trees: 1")
+    assert pdf_has_label(relative_text, "Topology 0 Gene trees: 3") and pdf_has_label(relative_text, "Topology 1 Gene trees: 1")
+    assert not pdf_has_label(relative_text, "Topology 2")
+    assert not pdf_has_label(absolute_text, "Topology 0 Gene trees: 3")
 
 
 def test_tables_without_drawing(tmp_path, monkeypatch):
@@ -104,31 +104,24 @@ def test_tables_without_drawing(tmp_path, monkeypatch):
     statistical_main(tre_dic, "topo", gene2new, voucher2taxa, 0)
     assert [r[1] for r in _table(tmp_path / "relative_topo.txt")] == ["3", "1", "1"]
     assert [r[1] for r in _table(tmp_path / "absolute_topo.txt")] == ["2", "1", "1", "1"]
-    assert not list(tmp_path.glob("*.pdf"))
+    assert not list(tmp_path.glob("*.pdf")) and not list(tmp_path.glob("*.png")) and not list(tmp_path.glob("*.svg"))
 
 
 @needs_qt
-def test_panels_merge_with_pypdf_when_pymupdf_is_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(tts, "fitz", None)
-    trees = {"((A,B),C);": [("x", None)] * 3, "((A,C),B);": [("y", None)]}
-    out = tmp_path / "panels"  # no .pdf suffix: the suffix is added
-    visualize_top_trees(trees, str(out), {}, top_n=5)
-    text = pdf_text(tmp_path / "panels.pdf")
-    assert pdf_has_label(text, "Topology 0 Gene trees: 3") and pdf_has_label(text, "Topology 1 Gene trees: 1")
-
-
-@needs_qt
-def test_missing_pdf_backends_raise_a_clear_error(tmp_path, monkeypatch):
+def test_panels_merge_into_png_and_svg_without_pdf_backends(tmp_path, monkeypatch):
     monkeypatch.setattr(tts, "fitz", None)
     monkeypatch.setattr(tts, "PdfReader", None)
-    with pytest.raises(RuntimeError, match="install pymupdf or pypdf"):
-        visualize_top_trees({"((A,B),C);": [("x", None)]}, str(tmp_path / "p.pdf"), {}, top_n=1)
+    trees = {"((A,B),C);": [("x", None)] * 3, "((A,C),B);": [("y", None)]}
+    out = tmp_path / "panels"  # no suffix: .png and .svg are added
+    visualize_top_trees(trees, str(out), {}, top_n=5)
+    text = figure_text(out)
+    assert pdf_has_label(text, "Topology 0 Gene trees: 3") and pdf_has_label(text, "Topology 1 Gene trees: 1")
 
 
 def test_missing_ete3_drawing_classes_skip_the_figure(tmp_path, monkeypatch):
     monkeypatch.setattr(tts, "TreeStyle", None)
-    visualize_top_trees({"((A,B),C);": [("x", None)]}, str(tmp_path / "p.pdf"), {}, top_n=1)
-    assert not (tmp_path / "p.pdf").exists()
+    visualize_top_trees({"((A,B),C);": [("x", None)]}, str(tmp_path / "p"), {}, top_n=1)
+    assert not (tmp_path / "p.png").exists() and not (tmp_path / "p.svg").exists() and not (tmp_path / "p.pdf").exists()
 
 
 def test_visual_top_must_be_positive(tmp_path, monkeypatch):

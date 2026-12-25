@@ -944,7 +944,9 @@ def combine_fig(prefix, mode="leaf"):
         draw.text((legend_x + 14, line_y), line, fill=color, font=font_legend)
         line_y += legend_spacing
 
-    combine.save(prefix + ".png")
+    from phylotracer.figure_io import save_pil_png_and_svg
+
+    save_pil_png_and_svg(combine, prefix)
 
 
 # ======================================================
@@ -1133,6 +1135,7 @@ def plot_integrated(rows, tests, focal):
                         if heat else "γ   ·   Circles = valid groups   ·   Diamonds = medians")
                 fig.text(.04, .06, note, color=muted, size=8)
                 fig.text(.95, .06, "* Holm P ≤ 0.05", ha="right", color=accent, size=8)
-                for ext in ("svg", "pdf"):
-                    fig.savefig(folder / f"{kind}{suffix}.{ext}", bbox_inches="tight", pad_inches=.12)
+                from phylotracer.figure_io import save_matplotlib_figure
+
+                save_matplotlib_figure(fig, folder / f"{kind}{suffix}", dpi=300, bbox_inches="tight", pad_inches=.12)
                 plt.close(fig)

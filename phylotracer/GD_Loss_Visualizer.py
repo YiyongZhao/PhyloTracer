@@ -729,8 +729,10 @@ def visualizer_sptree(
         name_face.margin_left = 3
         leaf.add_face(name_face, column=2, position='aligned')
 
-    sptree.render(output_file, w=260, units='mm', tree_style=ts)
-    logger.info('Visualization saved to %s', output_file)
+    from phylotracer.figure_io import render_ete_tree
+
+    png_path, svg_path = render_ete_tree(sptree, output_file, w=260, units='mm', tree_style=ts)
+    logger.info('Visualization saved to %s and %s', png_path, svg_path)
 
 
 if __name__ == "__main__":

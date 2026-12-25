@@ -169,13 +169,11 @@ def _drawn_pages(path):
 
 def _compare_with_figures(one, three):
     assert sorted(one) == sorted(three)
-    figures = [name for name in one if name.endswith(".pdf")]
-    assert figures
+    pngs = [name for name in one if name.endswith(".png")]
+    svgs = [name for name in one if name.endswith(".svg")]
+    assert pngs and svgs and not any(name.endswith(".pdf") for name in one)
     for name in one:
-        if name.endswith(".pdf"):
-            assert _drawn_pages(one[name]) == _drawn_pages(three[name]), name
-        else:
-            assert one[name].read_bytes() == three[name].read_bytes(), name
+        assert one[name].read_bytes() == three[name].read_bytes(), name
 
 
 def _paths(directory):
@@ -195,7 +193,8 @@ def test_tree_visualizer_draws_the_same_pages_with_three_processes(tmp_path):
                 "--output_dir", f"v{threads}", "--threads", threads)
         assert p.returncode == 0, p.stderr[-1500:]
     one, three = _paths(tmp_path / "v1"), _paths(tmp_path / "v3")
-    assert "genefamily_map2_sptree.pdf" in one and "GD1.pdf" in one
+    assert "genefamily_map2_sptree.png" in one and "genefamily_map2_sptree.svg" in one
+    assert "GD1.png" in one and "GD1.svg" in one
     _compare_with_figures(one, three)
 
 

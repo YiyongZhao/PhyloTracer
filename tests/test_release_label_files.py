@@ -179,7 +179,9 @@ def test_good_category_file_with_header_still_draws(tmp_path):
     (tmp_path / "cat").write_text("gene_id\tFamily\n" + "".join(f"{g}\tfam{g[0]}\n" for g in sorted(genes)))
     p = _visualize(tmp_path, "--gene_categories", "cat")
     assert p.returncode == 0, p.stderr[-1500:]
-    assert (tmp_path / "out" / "GF1.pdf").is_file()
+    assert (tmp_path / "out" / "GF1.png").is_file()
+    assert (tmp_path / "out" / "GF1.svg").is_file()
+    assert not (tmp_path / "out" / "GF1.pdf").exists()
 
 
 # ----------------------------------------------------------------------
