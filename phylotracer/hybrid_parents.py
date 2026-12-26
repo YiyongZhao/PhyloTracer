@@ -231,6 +231,25 @@ def read_trees(families, threads):
             yield from pool.map(load, batch)
 
 
+def _resolve_sister_node_id(sister_id, sps, tree):
+    """Resolve a sister species set to a real species-tree leaf or LCA internal node ID.
+
+    Returns ``None`` (so ``build_gd_gene_pairs_rows`` fails closed instead of writing ``NA``)
+    when the species set is empty, when ``tree`` is missing for multi-species sets, or when
+    the species-tree LCA internal node is unnumbered.
+    """
+    if sister_id is not None:
+        return sister_id
+    if not sps:
+        return None
+    if len(sps) == 1:
+        return next(iter(sps))
+    if tree is None:
+        return None
+    mrca = tree.get_common_ancestor(*sorted(sps))
+    return mrca.name or None
+
+
 def discover(args, families, mapping, scope, target, groups, extra, labels, tree=None, excluded_lt2_records=None):
     by_sp = {sp: name for name, sps in groups.items() for sp in sps}
     stats = Counter()
@@ -426,12 +445,14 @@ def discover(args, families, mapping, scope, target, groups, extra, labels, tree
                 if len(siblings) != 1:
                     sister_id = None
                     sister_status = "unresolved"
+                sister_node_id = _resolve_sister_node_id(sister_id, sps, tree)
                 sides.append(
                     dict(
                         genes=sorted(c.get_leaf_names()),
                         copy_support=cv,
                         sister=label,
                         sister_id=sister_id,
+                        sister_node_id=sister_node_id,
                         sister_status=sister_status,
                         sister_genes=sib,
                         sister_support=sv,
@@ -513,14 +534,23 @@ def describe(result):
     parents = result["parents"]
     call = result["call"]
     if call == "two":
-        return f"当前取样范围内有两个现存杂交亲本候选（{parents[0]}和{parents[1]}）的异源多倍化事件（拓扑候选）"
+        return (
+            f"Allopolyploidy candidate with two extant parental lineages "
+            f"({parents[0]} and {parents[1]}) within sampled taxa"
+        )
     if call == "one":
-        return f"当前取样范围内有一个现存杂交亲本候选（{parents[0]}）的多倍化事件（拓扑候选）"
+        return (
+            f"Polyploidy candidate with one extant parental lineage "
+            f"({parents[0]}) within sampled taxa"
+        )
     if call == "zero":
-        return "当前取样范围内未检出可信现存亲本（未检出亲本≠同源多倍体，异源双亲缺失/灭绝/未采样或同源多倍体均可能）"
+        return (
+            "No confident extant parental lineage detected within sampled taxa "
+            "(either allopolyploidy with unsampled/extinct parents or autopolyploidy)"
+        )
     if call == "insufficient":
-        return "当前取样范围内证据不足，不能判断现存亲本数量"
-    return "当前取样范围内亲本证据存在冲突或支持不足，需复核"
+        return "Insufficient evidence within sampled taxa to determine the number of extant parental lineages"
+    return "Conflicting or insufficient parental evidence within sampled taxa; manual review required"
 
 
 def annotate(rows, args, mapping, target, groups, result, outgroups):

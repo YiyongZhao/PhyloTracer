@@ -1,2 +1,2 @@
 target	call	parent_count	parents	threshold_sensitive	usable_families	direct_sister_families	ambiguous_families	external_families	external_fraction	reason	hyde_requested	hyde_attempted	hyde_completed	hyde_status	evidence_level	message	hyde_out	hyde_filtered_out	diagnostics_dir
-arh	insufficient	NA		False	5	0	1	5	1.0	too_few_families_or_no_non_target_observed	False	False	False	NOT_REQUESTED	exploratory_uncalibrated_sister_topology	当前取样范围内证据不足，不能判断现存亲本数量	NA	NA	diagnostics
+arh	insufficient	NA		False	5	0	1	5	1.0	too_few_families_or_no_non_target_observed	False	False	False	NOT_REQUESTED	exploratory_uncalibrated_sister_topology	Insufficient evidence within sampled taxa to determine the number of extant parental lineages	NA	NA	diagnostics

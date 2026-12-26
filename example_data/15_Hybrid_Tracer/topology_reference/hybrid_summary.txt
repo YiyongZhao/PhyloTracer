@@ -1,4 +1,4 @@
-arh | 当前取样范围内证据不足，不能判断现存亲本数量
+arh | Insufficient evidence within sampled taxa to determine the number of extant parental lineages
 Polyploid_type | NONE_DETERMINED | too_few_families_or_no_non_target_observed; usable_families=5<min_classified=10
 Sampling_scope | within_sampled_taxa_only | Formal_origin_model | pending_confirmation
 Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.

@@ -120,7 +120,7 @@ def _mixed_scenario_specs() -> tuple[str, list[tuple[str, str]], list[tuple[str,
         tree_specs.append((og, f"(O_{i},((A_{i},B1_{i})95,(C_{i},B2_{i})92)96)99;"))
         imap_rows.extend([(f"O_{i}", "O"), (f"A_{i}", "A"), (f"B1_{i}", "B"), (f"C_{i}", "C"), (f"B2_{i}", "B")])
 
-    # OG06: 2 distinct T1 units in one OG (tests unit_count vs og_count vs representative_ogs)
+    # OG06: 2 distinct T1 units in one OG (tests gd_count vs og_count vs representative_ogs)
     tree_specs.append(
         (
             "OG06",
@@ -213,9 +213,10 @@ def test_public_tables_recount_consistency_exact_headers_and_real_ids(tmp_path):
 
     # 2. topo_summary.tsv: recount from per_unit_topologies.tsv and verify clear denominators + unresolved state
     ts_cols, ts_rows = _read_tsv(out_dir / "topo_summary.tsv")
-    for required in ("topology", "unit_count", "og_count", "representative_ogs", "status", "biological_meaning", "cautions"):
+    for required in ("topology", "topology_structure", "gd_count", "total_gds", "og_count", "representative_ogs", "status", "biological_meaning", "cautions"):
         assert required in ts_cols
     assert ts_cols == list(hpt.TOPO_SUMMARY_FIELDS)
+    assert ts_cols[1] == "topology_structure"
 
     recounted_units = Counter(r["topo_class"] for r in pu_rows)
     recounted_ogs: dict[str, set[str]] = defaultdict(set)
@@ -226,23 +227,24 @@ def test_public_tables_recount_consistency_exact_headers_and_real_ids(tmp_path):
         if r["family_vote"] == "True":
             recounted_rep[r["topo_class"]] += 1
 
-    total_units = len(pu_rows)
+    total_gds = len(pu_rows)
     total_ogs = len(all_ogs)
     total_rep = sum(recounted_rep.values())
     for r in ts_rows:
         topo = r["topology"]
-        assert int(r["unit_count"]) == recounted_units[topo]
-        assert int(r["total_units"]) == total_units
+        assert r["topology_structure"].strip(), f"Empty topology_structure for {topo}"
+        assert int(r["gd_count"]) == recounted_units[topo]
+        assert int(r["total_gds"]) == total_gds
         assert int(r["og_count"]) == len(recounted_ogs[topo])
         assert int(r["total_ogs"]) == total_ogs
         assert int(r["representative_ogs"]) == recounted_rep[topo]
         assert int(r["total_representative_ogs"]) == total_rep
-    assert sum(int(r["unit_count"]) for r in ts_rows) == total_units
+    assert sum(int(r["gd_count"]) for r in ts_rows) == total_gds
     assert sum(int(r["representative_ogs"]) for r in ts_rows) == total_rep
 
     poly_row = next(r for r in ts_rows if r["topology"] == "Other_polytomy_at_LCA")
     assert poly_row["status"] == "unresolved"
-    assert int(poly_row["unit_count"]) == 1
+    assert int(poly_row["gd_count"]) == 1
 
     # 3. sister_pair_matrix.tsv: exact 9-column contract and recount consistency
     spm_cols, spm_rows = _read_tsv(out_dir / "sister_pair_matrix.tsv")
@@ -298,9 +300,9 @@ def test_public_tables_recount_consistency_exact_headers_and_real_ids(tmp_path):
     assert len(gp_rows) == sum(1 for r in pu_rows if r["status"] == "usable")
     for r in gp_rows:
         for col in ("Gene1_sister", "Gene2_sister"):
+            assert r[col] != "NA"
             assert r[col] not in FORBIDDEN_SPECIES_TOKENS
-            if r[col] != "NA":
-                assert r[col] in valid_ids
+            assert r[col] in valid_ids
 
     # 5. Polyploid_type.txt: valid label, counts including ambiguous_families, real IDs
     pt_kv = _read_kv(out_dir / "Polyploid_type.txt")
@@ -1212,3 +1214,66 @@ def test_zero_and_one_target_gene_units_recorded_and_strictly_isolated(tmp_path)
     # Figures generated cleanly without 0/1 leakage
     assert (out_aug / "figures" / "prescreen_topologies.svg").exists()
     assert (out_aug / "figures" / "sister_pair_counts.svg").exists()
+
+
+def test_sister_node_id_boundaries_and_fail_closed():
+    """Verify _resolve_sister_node_id & build_gd_gene_pairs_rows across all boundary cases:
+    single species, multi-species LCA, polytomy sister, and fail-closed on empty / tree=None / unnumbered.
+    """
+    from ete3 import Tree
+    from phylotracer import hybrid_parents as hpar
+
+    spt = hpt.canonical_num_sptree(Tree("(((BAVA:1,CECA:1):1,TAIN:1):1,OUT:1);"))
+    valid_ids = hpt.valid_species_tree_ids(spt)
+    lca_bc = spt.get_common_ancestor("BAVA", "CECA").name
+    lca_bct = spt.get_common_ancestor("BAVA", "CECA", "TAIN").name
+    assert lca_bc in valid_ids and lca_bct in valid_ids
+
+    # 1. Single species -> real species ID
+    assert hpar._resolve_sister_node_id(None, {"CECA"}, spt) == "CECA"
+    assert hpar._resolve_sister_node_id("CECA", {"CECA"}, spt) == "CECA"
+
+    # 2. Multi-species (outer / mixed) -> real numed_sptree LCA S#
+    assert hpar._resolve_sister_node_id(None, {"BAVA", "CECA"}, spt) == lca_bc
+    assert hpar._resolve_sister_node_id(None, {"BAVA", "CECA", "TAIN"}, spt) == lca_bct
+
+    # 3. Polytomy sister (3 siblings) -> sister_id=None but sister_node_id resolves to LCA S#
+    poly_tree = Tree("((BAVA_1:1,CECA_1:1,TAIN_1:1)100:1,OUT_1:1);")
+    bava_leaf = poly_tree.search_nodes(name="BAVA_1")[0]
+    poly_siblings = bava_leaf.get_sisters()
+    assert len(poly_siblings) == 2
+    poly_sps = {g.split("_")[0] for n in poly_siblings for g in n.get_leaf_names()}
+    assert hpar._resolve_sister_node_id(None, poly_sps, spt) == lca_bct
+
+    # 4. Empty species set -> None -> fail-closed (never writes NA)
+    assert hpar._resolve_sister_node_id(None, set(), spt) is None
+    # 5. tree=None with >=2 species -> None -> fail-closed
+    assert hpar._resolve_sister_node_id(None, {"BAVA", "CECA"}, None) is None
+    # 6. Unnumbered internal node -> None -> fail-closed
+    unnumbered_spt = Tree("(((BAVA:1,CECA:1):1,TAIN:1):1,OUT:1);")
+    assert hpar._resolve_sister_node_id(None, {"BAVA", "CECA"}, unnumbered_spt) is None
+
+    def _usable_row(s1_node, s2_node):
+        return dict(
+            og_id="OG_BOUND",
+            unit_idx=1,
+            unit_id="N1",
+            status="usable",
+            topo_class="T2",
+            sides=[
+                dict(genes=["BAVA_1"], sister_id=None, sister_node_id=s1_node, sister_support=100),
+                dict(genes=["BAVA_2"], sister_id=None, sister_node_id=s2_node, sister_support=100),
+            ],
+        )
+
+    # Valid resolved LCA passes without NA
+    ok_rows = hpt.build_gd_gene_pairs_rows([_usable_row("CECA", lca_bc)], valid_ids)
+    assert len(ok_rows) == 1
+    assert ok_rows[0]["Gene1_sister"] == "CECA"
+    assert ok_rows[0]["Gene2_sister"] == lca_bc
+
+    # None (from empty set / tree=None / unnumbered LCA) raises InputError instead of leaking NA
+    with pytest.raises(InputError):
+        hpt.build_gd_gene_pairs_rows([_usable_row("CECA", None)], valid_ids)
+    with pytest.raises(InputError):
+        hpt.build_gd_gene_pairs_rows([_usable_row(None, lca_bc)], valid_ids)

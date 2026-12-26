@@ -40,8 +40,9 @@ _HYDE_PRIMARY_SIGNIFICANT_STATUSES = frozenset(
 
 TOPO_SUMMARY_FIELDS = (
     "topology",
-    "unit_count",
-    "total_units",
+    "topology_structure",
+    "gd_count",
+    "total_gds",
     "og_count",
     "total_ogs",
     "representative_ogs",
@@ -317,7 +318,7 @@ def build_topo_summary_rows(
     eligible_rows = [r for r in rows if r.get("status") not in EXCLUDED_LT2_STATUSES]
     distinct_ogs: dict[str, set[str]] = defaultdict(set)
     all_ogs: set[str] = set()
-    total_units = len(eligible_rows)
+    total_gds = len(eligible_rows)
     total_rep_ogs = 0
     for r in eligible_rows:
         distinct_ogs[r["topo_class"]].add(r["og_id"])
@@ -332,8 +333,9 @@ def build_topo_summary_rows(
         out_rows.append(
             dict(
                 topology=topo,
-                unit_count=counts.get(topo, 0),
-                total_units=total_units,
+                topology_structure=tpl.get("template", ""),
+                gd_count=counts.get(topo, 0),
+                total_gds=total_gds,
                 og_count=len(distinct_ogs[topo]),
                 total_ogs=total_ogs,
                 representative_ogs=ogcounts.get(topo, 0),
@@ -993,17 +995,17 @@ def build_gd_gene_pairs_rows(
                 gd_id=r["unit_id"],
                 TopologyID=r["topo_class"],
                 targetGene1=",".join(sorted(s1["genes"])),
-                Gene1_sister=s1["sister_id"],
+                Gene1_sister=s1.get("sister_node_id") or s1["sister_id"],
                 sister1_support=s1["sister_support"],
                 targetGene2=",".join(sorted(s2["genes"])),
-                Gene2_sister=s2["sister_id"],
+                Gene2_sister=s2.get("sister_node_id") or s2["sister_id"],
                 sister2_support=s2["sister_support"],
             )
         )
     validate_table_species_columns(
         out_rows,
         valid_ids,
-        [("Gene1_sister", True), ("Gene2_sister", True)],
+        [("Gene1_sister", False), ("Gene2_sister", False)],
         "gd.gene_pairs.txt",
     )
     return out_rows

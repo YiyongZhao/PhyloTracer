@@ -1,4 +1,4 @@
-B | 当前取样范围内有两个现存杂交亲本候选（A和C）的异源多倍化事件（拓扑候选）
+B | Allopolyploidy candidate with two extant parental lineages (A and C) within sampled taxa
 Polyploid_type | ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS | recurrent_distinct_sister_pair
 Sampling_scope | within_sampled_taxa_only | Formal_origin_model | pending_confirmation
 Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.

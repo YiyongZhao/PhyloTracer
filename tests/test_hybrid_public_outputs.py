@@ -199,6 +199,7 @@ def test_public_outputs_schema_real_ids_count_backcalc_and_default_diagnostics(t
     # 2. topo_summary.tsv: exact columns and exact count back-calculation from per_unit_topologies.tsv
     ts_cols, ts_rows = _read_tsv(out_dir / "topo_summary.tsv")
     assert ts_cols == list(hpar.TOPO_SUMMARY_FIELDS)
+    assert ts_cols[1] == "topology_structure"
     expected_units = Counter(r["topo_class"] for r in pu_rows)
     expected_ogs = defaultdict(set)
     expected_rep = Counter()
@@ -208,13 +209,16 @@ def test_public_outputs_schema_real_ids_count_backcalc_and_default_diagnostics(t
             expected_rep[r["topo_class"]] += 1
     for r in ts_rows:
         topo = r["topology"]
-        assert int(r["unit_count"]) == expected_units[topo]
+        assert r["topology_structure"].strip(), f"Empty topology_structure for {topo}"
+        assert int(r["gd_count"]) == expected_units[topo]
+        assert int(r["total_gds"]) == len(pu_rows)
         assert int(r["og_count"]) == len(expected_ogs[topo])
         assert int(r["representative_ogs"]) == expected_rep[topo]
         assert r["status"]
-    assert sum(int(r["unit_count"]) for r in ts_rows) == len(pu_rows)
+    assert sum(int(r["gd_count"]) for r in ts_rows) == len(pu_rows)
     t1_row = next(r for r in ts_rows if r["topology"] == "T1")
-    assert int(t1_row["unit_count"]) == 7
+    assert t1_row["topology_structure"]
+    assert int(t1_row["gd_count"]) == 7
     assert int(t1_row["og_count"]) == 6
     assert int(t1_row["representative_ogs"]) == 6
 
@@ -306,9 +310,13 @@ def test_public_outputs_schema_real_ids_count_backcalc_and_default_diagnostics(t
     assert len(gp_rows) == len(usable_pu)
     for r in gp_rows:
         for col in ("Gene1_sister", "Gene2_sister"):
+            assert r[col] != "NA"
             assert r[col] not in forbidden_tokens
-            if r[col] != "NA":
-                assert r[col] in valid_ids
+            assert r[col] in valid_ids
+    # Ensure no Chinese characters in public output files
+    for pub_name in ("topo_summary.tsv", "sister_pair_matrix.tsv", "Polyploid_type.txt", "per_unit_topologies.tsv", "gd.gene_pairs.txt"):
+        text = (out_dir / pub_name).read_text(encoding="utf-8")
+        assert not any("\u4e00" <= ch <= "\u9fff" for ch in text), f"Chinese character found in {pub_name}"
 
     # 6. Default diagnostics/ directory holds diagnostic tables and main dir is clean
     diag_dir = out_dir / "diagnostics"

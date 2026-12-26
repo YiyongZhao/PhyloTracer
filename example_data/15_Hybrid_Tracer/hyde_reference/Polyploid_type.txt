@@ -12,7 +12,7 @@ ambiguous_families	0
 reason	recurrent_distinct_sister_pair
 hyde_status	EXPLORATORY_REPLICATED_TARGET_H_SIGNAL
 evidence_level	exploratory_uncalibrated_sister_topology
-summary	当前取样范围内有两个现存杂交亲本候选（A和C）的异源多倍化事件（拓扑候选）
+summary	Allopolyploidy candidate with two extant parental lineages (A and C) within sampled taxa
 cautions	Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls. | Candidate call applies within sampled taxa only. No extant parent detected != autopolyploidy; ploidy and historical origin require independent evidence. | THRESHOLD_SENSITIVE | Candidate count or identity changes in diagnostics/threshold_sensitivity.tsv. | HyDe reuses parental and outgroup sites. Swapped directions test other hybrids.
 sampling_scope	within_sampled_taxa_only
 formal_origin_model	pending_confirmation
