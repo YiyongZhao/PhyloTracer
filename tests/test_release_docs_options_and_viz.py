@@ -54,7 +54,7 @@ def test_every_option_used_in_the_documents_exists():
 
 def test_every_command_takes_output_dir_and_output_is_only_a_deprecated_alias():
     assert all("--output_dir" in o for o in OPTIONS.values())
-    # GD_Visualizer and GD_Loss_Visualizer keep --output (one file) as a deprecated alias
+    # The legacy --output option supplies a stem for the PNG and SVG pair.
     assert {c for c, o in OPTIONS.items() if "--output" in o} == {"GD_Visualizer", "GD_Loss_Visualizer"}
 
 
@@ -76,3 +76,25 @@ def test_missing_pyqt5_stops_tree_drawing_commands_with_advice(args, tmp_path):
 
 def test_tree_drawing_commands_are_known():
     assert set(TREE_RENDERING_COMMANDS) <= set(SUBCOMMANDS)
+
+
+@pytest.mark.parametrize("command,option", [
+    ("OrthoFilter_LB", "--visual"), ("OrthoFilter_Mono", "--visual"),
+    ("TreeTopology_Summarizer", "--output_dir"), ("Tree_Visualizer", "--output_dir"),
+    ("Tree_Visualizer", "--threads"),
+    ("GD_Visualizer", "--output_dir"), ("GD_Loss_Visualizer", "--output_dir"),
+    ("Hybrid_Tracer", "--visualize"), ("Hybrid_Visualizer", "--output_dir"),
+    ("HaploFinder", "--output_dir"),
+])
+def test_figure_option_names_both_output_formats(command, option):
+    action = next(a for a in SUBCOMMANDS[command]._actions if option in a.option_strings)
+    text = action.help.lower()
+    assert "png" in text and "svg" in text, (command, option, text)
+
+
+def test_public_instructions_describe_current_figure_formats():
+    for path in [*_documents(), "benchmarks/scaling/README.md"]:
+        with open(os.path.join(REPO, path), encoding="utf-8") as stream:
+            assert not re.search(r"\bpdfs?\b", stream.read(), re.I), path
+    for name, parser in SUBCOMMANDS.items():
+        assert not re.search(r"\bpdfs?\b", parser.format_help(), re.I), name

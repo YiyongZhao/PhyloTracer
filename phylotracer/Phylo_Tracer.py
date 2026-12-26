@@ -265,7 +265,7 @@ OrthoFilter_LB_parser.add_argument('--input_imap', metavar='IMAP', required=True
 OrthoFilter_LB_parser.add_argument('--rrbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=5, help='RRBR cutoff based on root-to-tip distance, default = 5. RRBR is at most n_leaves - 1, so a tree with at most cutoff + 1 leaves (6 with the default cutoff) loses no tip by RRBR; SRBR still applies')
 OrthoFilter_LB_parser.add_argument('--srbr_cutoff', metavar='FLOAT', type=bounded_float(0.0), default=2.5, help='SRBR cutoff based on sister-relative branch ratio, default = 2.5; SRBR counts only for tips with RRBR >= 0.25 (at least 1.25 x the mean root-to-tip distance)')
 OrthoFilter_LB_parser.add_argument('--lb_mode', choices=['or', 'and'], default='or', help='Long-branch decision mode: or=RRBR OR SRBR, and=RRBR AND SRBR, default = or')
-OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='If set, export before/after tree visualization PDFs, default = False')
+OrthoFilter_LB_parser.add_argument('--visual', action='store_true', help='Write the original and pruned trees side by side as PNG and SVG in visual/ (default: off)')
 OrthoFilter_LB_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_LB_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -280,7 +280,7 @@ OrthoFilter_Mono_parser.add_argument('--remove_clusters', action='store_true', h
 OrthoFilter_Mono_parser.add_argument('--purity_cutoff', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.95, help='purity only: target purity for dominant lineage, default = 0.95')
 OrthoFilter_Mono_parser.add_argument('--max_remove_fraction', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0.5, help='purity only: maximum fraction of tips removed, per dominant lineage and in total per tree over all pruning rounds (at least one tip), default = 0.5')
 OrthoFilter_Mono_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='If set, export before/after pruning visualization PDFs, default = False')
+OrthoFilter_Mono_parser.add_argument('--visual', action='store_true', help='Write the original and pruned trees side by side as PNG and SVG in visual/ (default: off)')
 OrthoFilter_Mono_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for the per-tree work, default = 1. The output files are byte-identical for any value')
 OrthoFilter_Mono_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
@@ -289,7 +289,7 @@ TreeTopology_Summarizer_parser = subparsers.add_parser('TreeTopology_Summarizer'
 TreeTopology_Summarizer_parser.add_argument('--input_GF_list', metavar='GENE_TREE_LIST', required=True, help='Tab-delimited mapping file (GF_ID<TAB>gene_tree_path); one gene tree path per line')
 TreeTopology_Summarizer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 TreeTopology_Summarizer_parser.add_argument('--visual_top', metavar='INT', type=bounded_int(1), required=False, default=10, help='Number of top-ranked topologies to visualize, default = 10')
-TreeTopology_Summarizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
+TreeTopology_Summarizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Write tables directly in DIR. With PyQt5, write PNG and SVG panels for the absolute and relative rankings. Default: tree_topology_summarizer/.')
 
 # Tree_Visualizer command
 Tree_Visualizer_parser = subparsers.add_parser(
@@ -317,8 +317,8 @@ Tree_Visualizer_parser.add_argument('--subclade_support', metavar='NUM', type=bo
 Tree_Visualizer_parser.add_argument('--dup_species_proportion', metavar='FLOAT', type=bounded_float(0.0, 1.0), default=0, help='Minimum number of shared species divided by the number of species under the mapped species-tree node, used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector; range: 0-1), default = 0')
 Tree_Visualizer_parser.add_argument('--dup_species_num', metavar='INT', type=bounded_int(1), default=2, help='Minimum number of overlapping duplicated species under a GD node used by --visual_gd and by the species-tree family map, default = 2')
 Tree_Visualizer_parser.add_argument('--deepvar', metavar='INT', type=bounded_int(0), default=1, help='Maximum depth difference used by --visual_gd and by the species-tree family map (same meaning as in GD_Detector), default = 1')
-Tree_Visualizer_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of worker processes for drawing the gene trees, default = 1. Each tree is drawn into its own file')
-Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
+Tree_Visualizer_parser.add_argument('--threads', metavar='INT', type=bounded_int(1), default=1, help='Number of drawing workers (default = 1). Each rendered tree gets a PNG and an SVG.')
+Tree_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Write <family_ID>.png and <family_ID>.svg in DIR. With a species tree and gene categories, also write the PNG and SVG family map. Default: tree_visualizer/.')
 
 # GD_Detector command
 GD_Detector_parser = subparsers.add_parser('GD_Detector', help='Detect gene-duplication events and classify GD types', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer GD_Detector --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_sps_tree sptree.nwk --gd_support 50 --subclade_support 50 --dup_species_proportion 0 --dup_species_num 2 --deepvar 1')
@@ -345,7 +345,7 @@ GD_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', req
 GD_Visualizer_parser.add_argument('--gd_result', metavar='GD_RESULT', required=True, help='GD result table produced by GD_Detector')
 GD_Visualizer_parser.add_argument('--input_imap', metavar='IMAP', required=True, help='Two-column mapping file (gene_id<TAB>species_name)')
 GD_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory; figures are written as gd_visualizer.png and gd_visualizer.svg. default: gd_visualizer/ in the current working directory')
-GD_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Deprecated, use --output_dir. Write the figure to this PDF path instead (run_info.json is then <PDF>.run_info.json); cannot be combined with --output_dir')
+GD_Visualizer_parser.add_argument('--output', metavar='PATH', default=None, help='Deprecated, use --output_dir. The stem plot produces plot.png, plot.svg and plot.run_info.json. Cannot be combined with --output_dir.')
 
 # GD_Loss_Tracker command
 GD_Loss_Tracker_parser = subparsers.add_parser(
@@ -354,7 +354,8 @@ GD_Loss_Tracker_parser = subparsers.add_parser(
     description=(
         'Trace the two child lineages of each GD event on a species tree.\n'
         'Path states 0/1/2 count represented GD child lineages, not individual genes.\n'
-        'Loss transitions: 2_1 = two to one; 1_0 = one to zero; 2_0 = two directly to zero.\n'
+        'Per-edge node summary states: P2_2 = 2->2 retained; P2_1 = 2->1 loss; P2_0 = 2->0 loss.\n'
+        'Node loss count equals P2_1 + P2_0; gd_loss_events.tsv reports 2_1 and 2_0 loss events.\n'
         'A 2_0 transition counts once, not twice; absence alone does not prove biological loss.'
     ),
     formatter_class=CustomHelpFormatter,
@@ -365,8 +366,8 @@ GD_Loss_Tracker_parser = subparsers.add_parser(
         '  Add --gd_node "SpeciesA,SpeciesB" '
         'to select GDs born at that MRCA.\n\n'
         'Outputs: gd_loss.csv (event/species rows and numeric paths), '
-        'gd_loss_node_summary.tsv (shared losses counted once), '
-        'gd_loss_events.tsv (one row per loss event with the lost GD copy A/B), numed_sptree.nwk.\n'
+        'gd_loss_node_summary.tsv (Node, Mode, GD event count, Node loss count, P2_2, P2_1, P2_0), '
+        'gd_loss_events.tsv (one row per 2_1 or 2_0 loss event with the lost GD copy A/B), numed_sptree.nwk.\n'
         'All gene trees must be rooted. A root without exactly two children stops the run.\n'
         'Each shared transition is counted once per GD, node and type.\n'
         'Detailed English and Chinese definitions: docs/gd_loss_tracker.rst'
@@ -395,11 +396,11 @@ GD_Loss_Tracker_parser.add_argument('--threads', metavar='INT', type=bounded_int
 GD_Loss_Tracker_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
 
 # GD_Loss_Visualizer command
-GD_Loss_Visualizer_parser = subparsers.add_parser('GD_Loss_Visualizer', help='Visualize GD-loss tracker results on species tree topology', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer GD_Loss_Visualizer --input_sps_tree numed_sptree.nwk --gd_loss_result gd_loss.csv')
-GD_Loss_Visualizer_parser.add_argument('--gd_loss_result', metavar='GD_LOSS_RESULT', required=True, help='CSV table generated by GD_Loss_Tracker (gd_loss.csv). When present, the neighboring gd_loss_node_summary.tsv is also used to recover mode-specific node-loss counts.')
+GD_Loss_Visualizer_parser = subparsers.add_parser('GD_Loss_Visualizer', help='Visualize GD-loss tracker P2_2/P2_1/P2_0 states on species tree topology', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer GD_Loss_Visualizer --input_sps_tree numed_sptree.nwk --gd_loss_result gd_loss.csv')
+GD_Loss_Visualizer_parser.add_argument('--gd_loss_result', metavar='GD_LOSS_RESULT', required=True, help='CSV table generated by GD_Loss_Tracker (gd_loss.csv). Reads neighboring gd_loss_node_summary.tsv (P2_2/P2_1/P2_0) first, then gd_loss_events.tsv (2_1/2_0), and falls back to gd_loss.csv with a warning.')
 GD_Loss_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Numbered species tree file in Newick format (required for species tree layout)')
 GD_Loss_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory; figures are written as gd_loss_visualizer.png and gd_loss_visualizer.svg. default: gd_loss_visualizer/ in the current working directory')
-GD_Loss_Visualizer_parser.add_argument('--output', metavar='PDF', default=None, help='Deprecated, use --output_dir. Write the figure to this PDF path instead (run_info.json is then <PDF>.run_info.json); cannot be combined with --output_dir')
+GD_Loss_Visualizer_parser.add_argument('--output', metavar='PATH', default=None, help='Deprecated, use --output_dir. The stem plot produces plot.png, plot.svg and plot.run_info.json. Cannot be combined with --output_dir.')
 
 # Ortho_Retriever command
 Ortho_Retriever_parser = subparsers.add_parser('Ortho_Retriever', help='Retrieve ortholog sets from rooted gene trees', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Ortho_Retriever --input_GF_list GF_ID2path.imap --input_imap gene2sps.imap --input_gene_length gene2length.imap')
@@ -440,18 +441,19 @@ hybrid.add_argument('--gene_blocks', help='Gene ID to linkage block for grouping
 hybrid.add_argument('--threads', type=bounded_int(1), default=1, help='Concurrent tree readers (default 1)')
 hybrid.add_argument('--seed', type=bounded_int(0), default=1, help='Batch and bootstrap seed (default 1)')
 hybrid.add_argument('--n_boot', type=bounded_int(1), default=500, help='Block bootstrap samples (default 500)')
-hybrid.add_argument('--visualize', action='store_true', help='Draw PNG and SVG evidence plots')
+hybrid.add_argument('--visualize', action='store_true', help='Write evidence plots as PNG and SVG pairs in figures/ (default: off)')
+hybrid.add_argument('--keep_diagnostics', action='store_true', default=False, help='Also write legacy diagnostic tables in the output root and hyde/ in addition to diagnostics/ (default: off; diagnostics stay in diagnostics/)')
 hybrid.add_argument('--prescreen', action='store_true', help=argparse.SUPPRESS)
 hybrid.add_argument('--prescreen_only', action='store_true', help=argparse.SUPPRESS)
 hybrid.add_argument('--prescreen_plot', dest='visualize', action='store_true', help=argparse.SUPPRESS)
 hybrid.add_argument('--output_dir', metavar='DIR', help='New or empty output directory')
 
 # Hybrid_Visualizer
-Hybrid_Visualizer_parser = subparsers.add_parser('Hybrid_Visualizer', help='Visualize HyDe admixture summaries on the species tree', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.txt --input_sps_tree sptree.nwk')
-Hybrid_Visualizer_parser.add_argument('--hyde_out', metavar='HYDE_OUT', required=True, help='HyDe output table file')
+Hybrid_Visualizer_parser = subparsers.add_parser('Hybrid_Visualizer', help='Visualize HyDe admixture summaries on the species tree', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.filtered.txt --input_sps_tree sptree.nwk')
+Hybrid_Visualizer_parser.add_argument('--hyde_out', metavar='HYDE_OUT', required=True, help='HyDe results table (hyde_out.filtered.txt, hyde_out.txt, diagnostics/hyde_stage2_results.tsv, or legacy hyde_filtered_out.txt).')
 Hybrid_Visualizer_parser.add_argument('--input_sps_tree', metavar='NEWICK_TREE', required=True, help='Species tree file in Newick format')
-Hybrid_Visualizer_parser.add_argument('--node', action="store_true", default=False, help="Use node-mode heatmaps (monophyletic clade stacking) instead of leaf-mode output")
-Hybrid_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
+Hybrid_Visualizer_parser.add_argument('--node', action="store_true", default=False, help="Pool records for hybrids in each non-root clade and show parent pairs outside that clade")
+Hybrid_Visualizer_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Write a PNG and an editable SVG per hybrid species, or per non-root internal node with --node. Default: hybrid_visualizer/.')
 
 # HaploFinder
 haplofinder_parser = subparsers.add_parser('HaploFinder', help='Unified GD-pair extraction, projection-aware dotplot rendering, candidate conversion-like zone scan, subgenome assignment, and optional FASTA partitioning', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer HaploFinder --input_GF_list gf.txt --input_imap gene2sps.imap --input_sps_tree sptree.nwk --species_a ARD --species_b ARH --species_a_gff ARD.gff --species_b_gff ARH.gff --species_a_lens ARD.lens --species_b_lens ARH.lens')
@@ -473,13 +475,14 @@ haplofinder_parser.add_argument('--size', metavar='FLOAT', type=bounded_float(0.
 haplofinder_parser.add_argument('--hyb_sps', metavar='HYBRID_SPECIES', type=str, required=False, help='Hybrid species name for subgenome assignment. Requires --parental_sps')
 haplofinder_parser.add_argument('--parental_sps', metavar='PARENTAL_SPECIES', type=str, required=False, help='Parental species names for subgenome assignment; space-separated, quoted string (e.g., "ARD ARI"). Subgenome labels A, B, ... follow the names sorted as text, not the order given (e.g., ARD = A, ARI = B). Requires --hyb_sps')
 haplofinder_parser.add_argument('--input_fasta', metavar='FASTA_FILE', required=False, help='Input FASTA file (.fa/.fasta). If provided, triggers per-subgenome FASTA partitioning')
-haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Output directory. If provided, write results directly in DIR (no extra nested module folder). default: command-specific subfolder in current working directory')
+haplofinder_parser.add_argument('--output_dir', metavar='DIR', default=None, help='Write results directly in DIR, including haplofinder_pairs_dotplot.png and haplofinder_pairs_dotplot.svg. Default: haplofinder/.')
 # Candidate conversion zones
 haplofinder_parser.add_argument('--min_shared_pairs', metavar='INT', type=bounded_int(1), default=5, help='Minimum gene pairs required between two chromosomes to infer a supported chromosome-pair projection by collinear coverage (default = 5). Increase for noisy datasets.')
 haplofinder_parser.add_argument('--min_conv_pairs', metavar='INT', type=bounded_int(1), default=10, help='Minimum gene pairs on a chromosome pair to attempt gene conversion detection (default = 10).')
 haplofinder_parser.add_argument('--min_conv_run', metavar='INT', type=bounded_int(1), default=5, help='Minimum length, in genes (the smaller of the distinct species_a and species_b gene counts), of a run of signal-colour pairs reported as a candidate conversion-like zone (default = 5)')
 haplofinder_parser.add_argument('--reference_panel', metavar='TSV', help='Assess ancestry patterns with multiple references. Rows: reference, GFF, lens (tab-separated).')
 haplofinder_parser.add_argument('--evidence_support', choices=('unknown','bootstrap','ufboot','fasttree','posterior'), default='unknown', help='Support type for panel evidence grades.')
+haplofinder_parser.add_argument('--panel_support_scale', choices=('auto','unit','percent'), default='auto', help='Numeric scale of non-root internal branch supports for panel mode only: auto (infer per tree), unit (0-1), or percent (0-100). Controls numeric scale only, not evidence type (default = auto).')
 haplofinder_parser.add_argument('--panel_alignments', metavar='TSV', help='Optional family and aligned DNA FASTA paths for panel diagnostics.')
 haplofinder_parser.add_argument('--synteny', nargs='+', metavar='FILE', help='Optional anchor files for panel positional matching.')
 # --- microsynteny plot of one hybrid region (optional) ---
@@ -540,7 +543,7 @@ FIGURE_FILE_NAMES = {
 
 
 def _figure_path(cli_args, command: str) -> str:
-    """The deprecated --output path, else the fixed file name in the output directory (the working directory)."""
+    """Use the legacy --output path or the default figure stem in the output directory."""
     return getattr(cli_args, "output", None) or os.path.join(os.getcwd(), FIGURE_FILE_NAMES[command])
 
 
@@ -1043,9 +1046,10 @@ def handle_ortho_retriever(cli_args):
 
 def handle_hybrid_tracer(cli_args):
     from phylotracer.hybrid_parents import run
+    from phylotracer.hybrid_public_tables import canonical_num_sptree
     start = time.time()
     tree = read_phylo_tree(cli_args.input_sps_tree)
-    num_sptree(tree)
+    canonical_num_sptree(tree)
     families = dict(sorted(read_and_return_dict(cli_args.input_GF_list).items()))
     run(cli_args, tree, families)
     cross_run.species_index(tree)
@@ -1074,6 +1078,8 @@ def handle_haplofinder(cli_args):
         if cli_args.synteny and not links:
             raise InputError("--synteny supplied but no links were found")
         return run_panel(cli_args, read_and_return_dict(cli_args.input_GF_list).items(), links)
+    if getattr(cli_args, 'panel_support_scale', 'auto') != 'auto':
+        raise InputError("--panel_support_scale requires --reference_panel")
     start_time = time.time()
     # the position files are checked before the gene-tree step, which can take long
     gff_a = read_gff(cli_args.species_a_gff, "--species_a_gff")[0]
@@ -1394,10 +1400,11 @@ def main():
             _parser.error(
                 f"{args.command}: --output is the deprecated form of --output_dir; give one of them, not both"
             )
+        from phylotracer.figure_io import figure_paths
         logging.getLogger(f"phylotracer.{args.command}").warning(
             "--output is deprecated and will be removed in a future version; use --output_dir DIR "
-            "(figures are then DIR/%s.png and DIR/%s.svg). This run writes %s (.png and .svg).",
-            FIGURE_FILE_NAMES[args.command], FIGURE_FILE_NAMES[args.command], args.output,
+            "(figures are then DIR/%s.png and DIR/%s.svg). This run writes %s and %s.",
+            FIGURE_FILE_NAMES[args.command], FIGURE_FILE_NAMES[args.command], *figure_paths(args.output),
         )
     if _needs_tree_rendering(args) and not _tree_rendering_available():
         what = f"{args.command} --visual" if args.command.startswith("OrthoFilter_") else args.command
@@ -1412,7 +1419,12 @@ def main():
                 _parser.error("--reference_panel uses only target inputs and panel references")
         elif not all(a_inputs):
             _parser.error("Provide --species_a, --species_a_gff and --species_a_lens or --reference_panel")
-        elif args.panel_alignments or args.synteny or args.evidence_support != 'unknown':
+        elif (
+            args.panel_alignments
+            or args.synteny
+            or args.evidence_support != 'unknown'
+            or args.panel_support_scale != 'auto'
+        ):
             _parser.error("Additional panel options require --reference_panel")
         has_hybrid = bool(args.hyb_sps)
         has_parents = bool(args.parental_sps)
@@ -1457,9 +1469,9 @@ def _side_file_path(args, name: str) -> str:
     """Where a per-run side file (``skipped_trees.tsv``) goes.
 
     Commands with ``--output_dir`` run inside that directory. A run given the
-    deprecated ``--output FILE`` (GD_Visualizer, GD_Loss_Visualizer) gets
-    ``<output>.<name>`` next to that file, so two runs in one
-    directory do not overwrite each other's side files.
+    deprecated ``--output PATH`` (GD_Visualizer, GD_Loss_Visualizer) gets
+    ``<PATH>.<name>`` next to its PNG and SVG. The run record uses the original
+    path, including any supplied extension.
     """
     output_file = getattr(args, "output", None)
     if not getattr(args, "output_dir", None) and output_file:
@@ -1540,12 +1552,20 @@ def _execute_command(args, handler) -> int:
                 args.input_Seq_GF_list = None
             if getattr(args, 'compare_outgroups', None) or getattr(args, 'gene_blocks', None) or getattr(args, 'split_groups', 1) != 1:
                 raise InputError('--compare_outgroups, --gene_blocks and multiple --split_groups require --hyde')
+        if args.command == 'Hybrid_Visualizer' and getattr(args, 'hyde_out', None):
+            from phylotracer.Hybrid_Visualizer import resolve_hyde_out_path
+            args.hyde_out = resolve_hyde_out_path(args.hyde_out)
         check_input_files(args)
         temp_files_to_cleanup = _normalize_input_paths(args)
         report = preflight(args)
         if args.command == 'Hybrid_Tracer':
             from phylotracer.hybrid_parents import design
-            design(args, read_phylo_tree(args.input_sps_tree), read_gene_to_species(args.input_imap, warn_repeats=False))
+            from phylotracer.hybrid_public_tables import canonical_num_sptree
+            design(
+                args,
+                canonical_num_sptree(read_phylo_tree(args.input_sps_tree)),
+                read_gene_to_species(args.input_imap, warn_repeats=False),
+            )
         if hasattr(args, 'output_dir') and args.output_dir:
             directory = args.output_dir
             if os.path.islink(directory) or (os.path.exists(directory) and not os.path.isdir(directory)):
@@ -1565,9 +1585,16 @@ def _execute_command(args, handler) -> int:
             except FileExistsError as exc:
                 raise InputError(f"Output directory already in use: {directory}") from exc
         elif getattr(args, "output", None):
-            if os.path.lexists(args.output):
-                raise InputError(f"Output file already exists: {args.output}")
+            from phylotracer.figure_io import figure_paths
+
+            png_target, svg_target = figure_paths(args.output)
             sidecar = _side_file_path(args, RUN_INFO_FILE)
+            for candidate in dict.fromkeys((args.output, png_target, svg_target, sidecar)):
+                if os.path.lexists(candidate):
+                    raise InputError(f"Output file already exists: {candidate}")
+            parent_dir = os.path.dirname(os.path.abspath(args.output))
+            if parent_dir and not os.path.isdir(parent_dir):
+                raise InputError(f"Output directory does not exist: {parent_dir}")
             try:
                 with open(sidecar, "x", encoding="utf-8"):
                     pass

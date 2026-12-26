@@ -36,7 +36,7 @@ RUN_INFO_FILE = "run_info.json"
 # distribution names of the packages whose installed versions are recorded
 DEPENDENCIES = (
     "ete3", "numpy", "pandas", "scipy", "matplotlib", "seaborn", "tqdm",
-    "biopython", "pypdf", "pillow", "phyde", "PyQt5", "six", "lxml",
+    "biopython", "pillow", "phyde", "PyQt5", "six", "lxml",
 )
 
 # options that name one input file (argparse attribute, option)

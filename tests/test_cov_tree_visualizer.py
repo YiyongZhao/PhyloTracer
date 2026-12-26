@@ -1,7 +1,6 @@
 """Tree_Visualizer: what is drawn must match the inputs.
 
-Every ete3 drawing is also written as SVG (``svg_also``) so that the tests can
-read the drawn labels, colours, heat-map cells and GD stars.
+The tests inspect the final SVG to read the drawn labels, colours, heat-map cells and GD stars.
 
 Hand-built gene tree T1 (species tree (((Aa,Bb),(Cc,Dd)),Ee)) with three GDs:
 
@@ -39,10 +38,9 @@ from _cov_helpers import (
     example,
     figure_text,
     needs_qt,
-    pdf_has_label,
+    figure_has_label,
     rows_by_label,
     run,
-    svg_also,
     svg_items,
     svg_texts,
 )
@@ -84,7 +82,6 @@ def _inputs(tmp_path, trees=None, heat=HEAT):
 
 
 def _draw(tmp_path, monkeypatch, *extra, categories=("fam.tsv", "clade.tsv")):
-    svg_also(monkeypatch)
     args = ["Tree_Visualizer", "--input_GF_list", "gf.txt", "--input_imap", "imap", "--output_dir", "out"]
     if categories:
         args += ["--gene_categories", *categories]
@@ -98,7 +95,7 @@ def test_tip_labels_categories_heat_map_and_gd_stars_match_the_inputs(tmp_path, 
                  "--visual_gd", "--keep_branch", "1")
     assert code == 0
     out = tmp_path / "out"
-    assert pdf_has_label(figure_text(out / "T1"), "T1")
+    assert figure_has_label(figure_text(out / "T1"), "T1")
     items = svg_items(out / "T1.svg")
     texts = [i for i in items if i["kind"] == "text"]
     labels = {i["text"] for i in texts}

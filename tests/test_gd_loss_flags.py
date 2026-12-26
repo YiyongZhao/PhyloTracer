@@ -30,7 +30,7 @@ def test_opt_in_invariant_paths_events_and_counts(tmp_path):
     assert load_loss_events_counts(a / "gd_loss_events.tsv", None) == load_loss_events_counts(
         b / "gd_loss_events.tsv", None)
     events = {(r["Tree ID"], r["Loss type"]): r["Loss check"] for r in _read(b, "gd_loss_events.tsv")}
-    assert events == {("F1", "2_0"): "conflict", ("F2", "2_1"): "mixed", ("F2", "1_0"): "conflict"}
+    assert events == {("F1", "2_0"): "conflict", ("F2", "2_1"): "mixed"}
 
 
 def test_target_filter_does_not_reclassify_shared_event(tmp_path):

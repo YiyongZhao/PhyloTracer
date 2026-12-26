@@ -122,36 +122,53 @@ def test_gd_loss_rows_of_species_not_in_the_tree_give_one_warning(tmp_path, capl
 
 # GD_Loss_Visualizer without the Tracker side files
 
-def test_node_summary_without_a_total_column_sums_the_three_types(tmp_path):  # M073
+def test_node_summary_without_a_total_column_sums_the_three_types(tmp_path, caplog):  # M073
+    # New P2_2/P2_1/P2_0 format without a total column computes loss total and state_total.
+    new_f = tmp_path / "new_node_summary.tsv"
+    new_f.write_text("Node\tMode\tP2_2\tP2_1\tP2_0\nS1\tparsimony\t5\t2\t1\n")
+    new_counts, new_mode, new_used = V.load_node_summary_counts(str(new_f), "parsimony")
+    assert new_used and new_mode == "parsimony"
+    assert new_counts == {"S1": {"2_2": 5, "2_1": 2, "2_0": 1, "total": 3, "state_total": 8}}
+
+    # Legacy P2_0/P2_1/P1_0 format ignores P1_0 with a warning and sets P2_2 to 0.
     f = tmp_path / "gd_loss_node_summary.tsv"
     f.write_text("Node\tMode\tP2_0\tP2_1\tP1_0\nS1\tparsimony\t1\t2\t4\n")
+    caplog.set_level(logging.WARNING)
+    caplog.clear()
     counts, mode, used = V.load_node_summary_counts(str(f), "parsimony")
     assert used and mode == "parsimony"
-    assert counts == {"S1": {"2_0": 1, "2_1": 2, "1_0": 4, "total": 7}}
+    assert counts == {"S1": {"2_2": 0, "2_1": 2, "2_0": 1, "total": 3, "state_total": 3}}
+    assert any("P1_0 is ignored" in r.getMessage() for r in caplog.records)
 
 
-def test_cumulative_path_counts_start_at_zero(tmp_path):  # M076
+def test_cumulative_path_counts_start_at_zero(tmp_path, caplog):  # M076
     f = tmp_path / "gd_loss.csv"
     f.write_text('Tree ID,GD ID,GD loss path\nT,1,"S2(2)->S1(1)->A(0)"\nT,2,"S2(2)->B(0)"\n')
-    assert V.get_cumulative_counts_from_paths(str(f)) == {
-        "S1": {"2_0": 0, "2_1": 1, "1_0": 0, "total": 1},
-        "A": {"2_0": 0, "2_1": 0, "1_0": 1, "total": 1},
-        "B": {"2_0": 1, "2_1": 0, "1_0": 0, "total": 1},
+    caplog.set_level(logging.WARNING)
+    caplog.clear()
+    counts = V.get_cumulative_counts_from_paths(str(f))
+    assert counts == {
+        "S1": {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1},
+        "B": {"2_2": 0, "2_1": 0, "2_0": 1, "total": 1, "state_total": 1},
     }
+    assert "A" not in counts
+    assert any("legacy 1_0 path transitions" in r.getMessage() for r in caplog.records)
 
 
 def test_node_events_skip_a_row_shorter_than_the_header(tmp_path):  # M077
     f = tmp_path / "gd_loss.csv"
     f.write_text("Tree ID,GD ID,Node loss events\nT,1,S1:2_1\nT,2\n")
     counts, used = V.get_node_event_counts(str(f), "parsimony")
-    assert used and counts == {"S1": {"2_0": 0, "2_1": 1, "1_0": 0, "total": 1}}
+    assert used and counts == {"S1": {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1}}
 
 
-def test_accumulate_node_events_are_not_deduplicated(tmp_path):  # M078
+def test_node_events_are_deduplicated_in_both_modes(tmp_path):  # M078
     f = tmp_path / "gd_loss.csv"
     f.write_text("Tree ID,GD ID,Species,Node loss events\nT,1,A,S1:2_1\nT,1,B,S1:2_1\n")
-    assert V.get_node_event_counts(str(f), "accumulate")[0]["S1"]["2_1"] == 2
-    assert V.get_node_event_counts(str(f), "parsimony")[0]["S1"]["2_1"] == 1
+    expected = {"S1": {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1}}
+    # Formal visualizer always applies parsimony deduplication per (Tree ID, GD ID, node, type).
+    assert V.get_node_event_counts(str(f), "accumulate") == (expected, True)
+    assert V.get_node_event_counts(str(f), "parsimony") == (expected, True)
 
 
 def test_species_fallback_needs_its_columns(tmp_path):  # M081
@@ -162,7 +179,9 @@ def test_species_fallback_needs_its_columns(tmp_path):  # M081
     short = tmp_path / "short.csv"
     short.write_text("Tree ID,GD ID,GD burst node,Species,Species final loss type\nT,1,S2,A,2_0\nT,1,S2,B,2_0\n"
                      "T,1,S2\n")
-    assert V.get_fallback_parsimony_counts(str(short), sptree) == {"S1": {"2_0": 1, "2_1": 0, "1_0": 0, "total": 1}}
+    assert V.get_fallback_parsimony_counts(str(short), sptree) == {
+        "S1": {"2_2": 0, "2_1": 0, "2_0": 1, "total": 1, "state_total": 1}
+    }
 
 
 # Tree_Visualizer family map midpoint-roots an unrooted gene tree

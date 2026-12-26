@@ -3,20 +3,56 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Dict, List
+from typing import List, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+_STATUS_ONLY_TOKENS = frozenset({"", "na", "mixed", "outer", "unresolved", "none", "polytomy"})
+
 
 def _save_both(fig, out_stem: Path) -> List[Path]:
     from phylotracer.figure_io import save_matplotlib_figure
 
-    png_path, svg_path = save_matplotlib_figure(fig, out_stem, dpi=300, bbox_inches="tight")
-    plt.close(fig)
-    return [Path(png_path), Path(svg_path)]
+    try:
+        for axis in fig.axes:
+            for coll in axis.collections:
+                coll.set_rasterized(False)
+        png_path, svg_path = save_matplotlib_figure(fig, out_stem, dpi=300, bbox_inches="tight")
+        return [Path(png_path), Path(svg_path)]
+    finally:
+        plt.close(fig)
+
+
+def _read_sister_pair_rows(spm_path: Path) -> List[Tuple[str, int]]:
+    """Read valid ``row_kind=pair`` rows with real sister IDs from ``sister_pair_matrix.tsv``."""
+    pairs: List[Tuple[str, int]] = []
+    with spm_path.open(encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh, delimiter="\t")
+        if not reader.fieldnames:
+            return pairs
+        has_row_kind = "row_kind" in reader.fieldnames
+        for row in reader:
+            if has_row_kind:
+                kind = (row.get("row_kind") or "").strip().lower()
+                if kind != "pair":
+                    continue
+            sister_a = (row.get("sister_a") or "").strip()
+            sister_b = (row.get("sister_b") or "").strip()
+            if sister_a.lower() in _STATUS_ONLY_TOKENS or sister_b.lower() in _STATUS_ONLY_TOKENS:
+                continue
+            raw_count = (row.get("count") or "").strip()
+            try:
+                cnt = int(raw_count)
+            except (TypeError, ValueError):
+                continue
+            if cnt <= 0:
+                continue
+            pairs.append((f"{sister_a} / {sister_b}", cnt))
+    pairs.sort(key=lambda item: (-item[1], item[0]))
+    return pairs
 
 
 def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
@@ -27,8 +63,8 @@ def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
 
     # 1. T1-T6 + Multi_gene_H_clade topology barplot (unit vs OG counts)
     topos = ["T1", "T2", "T3", "T4", "T5a", "T5b", "T6", "Multi_gene_H_clade"]
-    u_counts = [int(summary.get("topology_counts", {}).get(k, 0)) for k in topos]
-    o_counts = [int(summary.get("og_topology_counts", {}).get(k, 0)) for k in topos]
+    u_counts = [int((summary.get("topology_counts") or {}).get(k, 0)) for k in topos]
+    o_counts = [int((summary.get("og_topology_counts") or {}).get(k, 0)) for k in topos]
     x = np.arange(len(topos))
     w = 0.38
     fig, ax = plt.subplots(figsize=(9, 4.2))
@@ -37,22 +73,22 @@ def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
     ax.set_xticks(x)
     ax.set_xticklabels(topos, rotation=20, ha="right")
     ax.set_ylabel("Count")
+    target_label = summary.get("target_id") or ",".join(summary.get("target_species", [])) or "NA"
+    p1_label = summary.get("P1") or "NA"
+    p2_label = summary.get("P2") or "NA"
     ax.set_title(
-        f"Target topologies for H={','.join(summary.get('target_species', []))} "
-        f"(P1={summary.get('P1')}, P2={summary.get('P2')}, mode={summary.get('copy_mode')})"
+        f"Target topologies for {target_label} "
+        f"(P1={p1_label}, P2={p2_label}, mode={summary.get('copy_mode')})"
     )
     ax.legend(frameon=False)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     generated.extend(_save_both(fig, fig_dir / "prescreen_topologies"))
 
-    # 2. Sister-pair matrix bar/heatmap
+    # 2. Sister-pair matrix barplot (only row_kind=pair with real sister IDs)
     spm_path = prescreen_dir / "sister_pair_matrix.tsv"
     if spm_path.exists():
-        pairs = []
-        with spm_path.open(encoding="utf-8") as fh:
-            for row in csv.DictReader(fh, delimiter="\t"):
-                pairs.append((f"{row['sister_a']} / {row['sister_b']}", int(row["count"])))
+        pairs = _read_sister_pair_rows(spm_path)
         if pairs:
             pairs = pairs[:12]
             labels = [p[0] for p in pairs][::-1]
@@ -67,14 +103,18 @@ def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
 
     # 3. Stage-2 2:2 site patterns & valid pooled Z/Gamma (if Stage-2 ran)
     stage2 = summary.get("stage2_hyde")
-    if stage2:
-        arm_names = [a for a in ("eligible_2copy", "external_sisters", "T1_only_diagnostic") if a in stage2 and stage2[a].get("n_families", 0) > 0]
+    if isinstance(stage2, dict):
+        arm_names = [
+            a
+            for a in ("eligible_2copy", "external_sisters", "T1_only_diagnostic")
+            if isinstance(stage2.get(a), dict) and stage2[a].get("n_families", 0) > 0
+        ]
         if arm_names:
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
             x = np.arange(len(arm_names))
-            xs = [stage2[a]["site_patterns"].get("O_eq_P1_and_H_eq_P2", 0) for a in arm_names]
-            ys = [stage2[a]["site_patterns"].get("O_eq_H_and_P1_eq_P2", 0) for a in arm_names]
-            zs = [stage2[a]["site_patterns"].get("O_eq_P2_and_P1_eq_H", 0) for a in arm_names]
+            xs = [(stage2[a].get("site_patterns") or {}).get("O_eq_P1_and_H_eq_P2", 0) for a in arm_names]
+            ys = [(stage2[a].get("site_patterns") or {}).get("O_eq_H_and_P1_eq_P2", 0) for a in arm_names]
+            zs = [(stage2[a].get("site_patterns") or {}).get("O_eq_P2_and_P1_eq_H", 0) for a in arm_names]
             bw = 0.25
             ax1.bar(x - bw, xs, width=bw, label="X (O=P1 != H=P2)", color="#2b6cb0")
             ax1.bar(x, ys, width=bw, label="Y (O=H != P1=P2)", color="#e53e3e")
@@ -87,9 +127,9 @@ def plot_prescreen_summary(prescreen_dir: Path, summary: dict) -> List[Path]:
             ax1.spines["top"].set_visible(False)
             ax1.spines["right"].set_visible(False)
 
-            deltas = [stage2[a]["site_patterns"].get("delta") for a in arm_names]
-            ci_lo = [stage2[a].get("bootstrap_delta", {}).get("delta_ci_low") for a in arm_names]
-            ci_hi = [stage2[a].get("bootstrap_delta", {}).get("delta_ci_high") for a in arm_names]
+            deltas = [(stage2[a].get("site_patterns") or {}).get("delta") for a in arm_names]
+            ci_lo = [(stage2[a].get("bootstrap_delta") or {}).get("delta_ci_low") for a in arm_names]
+            ci_hi = [(stage2[a].get("bootstrap_delta") or {}).get("delta_ci_high") for a in arm_names]
             d_vals = [d if d is not None else 0.0 for d in deltas]
             yerr_lo = [max(0.0, d - lo) if (d is not None and lo is not None) else 0.0 for d, lo in zip(deltas, ci_lo)]
             yerr_hi = [max(0.0, hi - d) if (d is not None and hi is not None) else 0.0 for d, hi in zip(deltas, ci_hi)]

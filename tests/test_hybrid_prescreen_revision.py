@@ -113,11 +113,11 @@ def test_p0_constant_and_invalid_estimates(tmp_path: Path):
     assert info["n_invalid_tests"] > 0
     assert info["final_interpretation"] == "NO_VALID_HYDE_ESTIMATES"
     # Every Stage-2 row must be no_informative_sites and valid=False
-    rows = list(csv.DictReader((tmp_path / "out_const/hyde/hyde_stage2_results.tsv").open(), delimiter="\t"))
+    rows = list(csv.DictReader((tmp_path / "out_const/diagnostics/hyde_stage2_results.tsv").open(), delimiter="\t"))
     assert len(rows) > 0
     assert all(r["status"] == hp.STATUS_NO_INFORMATIVE_SITES and r["valid"] == "False" for r in rows)
     # Site patterns must have Delta == NA
-    prows = list(csv.DictReader((tmp_path / "out_const/hyde/hyde_stage2_site_patterns.tsv").open(), delimiter="\t"))
+    prows = list(csv.DictReader((tmp_path / "out_const/diagnostics/hyde_stage2_site_patterns.tsv").open(), delimiter="\t"))
     assert all(r["Delta"] == "NA" and r["pattern_status"] == hp.STATUS_NO_INFORMATIVE_SITES for r in prows)
 
 
@@ -430,9 +430,9 @@ def test_p2_prescreen_only_without_seq_list_and_plots(tmp_path: Path):
         "--output_dir", str(tmp_path / "out_noseq"),
     )
     assert p.returncode == 0, p.stderr
-    assert (tmp_path / "out_noseq/family_qc.tsv").exists()
-    assert (tmp_path / "out_noseq/copy_classification.tsv").exists()
-    assert (tmp_path / "out_noseq/threshold_sensitivity.tsv").exists()
+    assert (tmp_path / "out_noseq/diagnostics/family_qc.tsv").exists()
+    assert (tmp_path / "out_noseq/diagnostics/copy_classification.tsv").exists()
+    assert (tmp_path / "out_noseq/diagnostics/threshold_sensitivity.tsv").exists()
     assert (tmp_path / "out_noseq/figures/prescreen_topologies.png").exists()
     assert (tmp_path / "out_noseq/figures/prescreen_topologies.svg").exists()
     assert not (tmp_path / "out_noseq/figures/prescreen_topologies.pdf").exists()
@@ -501,10 +501,10 @@ def test_p1_stage2_gene_blocks_compare_outgroups_and_all_missing(tmp_path: Path)
     assert "eligible_2copy" in info["stage2_hyde"]
     assert info["stage2_hyde"]["eligible_2copy"]["n_resample_units"] == 9
     assert info["hyde_completed"] is True and info["n_valid_tests"] > 0
-    assert (tmp_path / "out_s2/hyde/stage2_batch_summary.tsv").exists()
-    assert (tmp_path / "out_s2/hyde/stage2_family_assignments.tsv").exists()
-    assert (tmp_path / "out_s2/hyde/site_pattern_bootstrap.tsv").exists()
-    assert (tmp_path / "out_s2/hyde/outgroup_sensitivity.tsv").exists()
+    assert (tmp_path / "out_s2/diagnostics/stage2_batch_summary.tsv").exists()
+    assert (tmp_path / "out_s2/diagnostics/stage2_family_assignments.tsv").exists()
+    assert (tmp_path / "out_s2/diagnostics/site_pattern_bootstrap.tsv").exists()
+    assert (tmp_path / "out_s2/diagnostics/outgroup_sensitivity.tsv").exists()
     assert (tmp_path / "out_s2/figures/stage2_site_patterns.png").exists()
     assert (tmp_path / "out_s2/figures/stage2_site_patterns.svg").exists()
     assert not (tmp_path / "out_s2/figures/stage2_site_patterns.pdf").exists()
@@ -526,4 +526,4 @@ def test_p1_stage2_gene_blocks_compare_outgroups_and_all_missing(tmp_path: Path)
     info_m = _strict_json_loads((tmp_path / "out_miss/hybrid_decision.json").read_text())
     assert info_m["final_interpretation"] == "NO_USABLE_ALIGNMENTS"
     assert info_m["hyde_attempted"] is True and info_m["hyde_completed"] is False
-    assert (tmp_path / "out_miss/hyde/alignment_qc.tsv").exists()
+    assert (tmp_path / "out_miss/diagnostics/alignment_qc.tsv").exists()

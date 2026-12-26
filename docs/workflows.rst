@@ -98,17 +98,18 @@ is zero. The detector classifies events using the relaxed rule.
      --input_imap "$ex/gene2sps.imap" \
      --input_sps_tree "$ex/sptree.nwk" \
      --gd_support 50 --subclade_support 50 --dup_species_num 2 --deepvar 1 \
-     --node_count_mode parsimony --output_dir study2/losses
+     --output_dir study2/losses
    head -n 3 study2/duplications/gd_type_relaxed.tsv
    head -n 3 study2/losses/gd_loss_node_summary.tsv
 
-**Read the result.** One duplication may generate many pair rows. Count
+**Read the result.** Open ``study2/figure/gd_visualizer.png`` or edit ``study2/figure/gd_visualizer.svg``.
+One duplication may generate many pair rows. Count
 unique combinations of family ID and duplication node within a run.
 Compare the two summaries on their numbered species trees. If you change
 species-tree child order, check the constituent species before comparing
 AXBB and AABX. A missing copy can represent biological loss, missing
 sequence or annotation failure. See :doc:`gd_loss_tracker` for unobserved
-species and the difference between transition counting rules.
+species and parsimony assignments.
 
 3. Reference discordance and recurrent topologies
 -------------------------------------------------
@@ -139,6 +140,8 @@ agreement is sensitive to sampling and the choice of reference. Use
 example, count identical observed topologies in ``absolute_topology.txt``.
 Incomplete trees can fit several relative groups. The greedy grouping in
 ``relative_topology.txt`` reports one assignment among those possibilities.
+With the tree rendering dependencies installed, the example writes ``merge_absolutely_top10``
+and ``merge_relative_top10`` in ``study3/topologies/``, each as PNG and SVG.
 
 4. Discover candidate parents and examine chromosomes
 -----------------------------------------------------
@@ -160,7 +163,8 @@ The five peanut families illustrate insufficient evidence at default thresholds.
      --input_Seq_GF_list "$ex/seq.txt" --outgroup_species O --split_groups 5 \
      --min_classified 5 --min_pair 5 --visualize --output_dir demo/15-hyde
 
-Read ``hybrid_results.tsv`` first. A zero means no candidate in this sample. The two-parent case can enter HyDe. Use the target direction in the primary pooled arm. Inspect family counts and warnings before interpreting it.
+The ``--visualize`` option writes PNG and SVG pairs in ``demo/15-hyde/figures/``.
+Read ``hybrid_summary.txt``, ``hybrid_results.tsv`` and ``Polyploid_type.txt`` first, then inspect ``topo_summary.tsv``, ``sister_pair_matrix.tsv``, ``per_unit_topologies.tsv`` and ``gd.gene_pairs.txt`` (keep ``numed_sptree.nwk`` and ``lineage_ids.json`` together for cross-run clade matching). A zero call (``NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY``) means no extant sampled candidate parent and cannot distinguish autopolyploidy from allopolyploidy with unsampled/extinct parents. The two-parent case can enter HyDe, writing native 22-column ``hyde_out.txt`` and ``hyde_out.filtered.txt`` at the root while placing detailed Stage-2 and sensitivity tables in ``diagnostics/``. Use the target direction in the primary pooled arm and inspect family counts and warnings before interpreting it.
 
 Project gene relationships onto chromosomes
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

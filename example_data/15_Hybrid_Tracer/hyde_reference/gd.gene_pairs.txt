@@ -1,0 +1,6 @@
+tree_ID	gd_id	TopologyID	targetGene1	Gene1_sister	sister1_support	targetGene2	Gene2_sister	sister2_support
+F0	u_cff8172d3bdf	T1	b0	A	95.0	d0	C	95.0
+F1	u_69bb549039a6	T1	b1	A	95.0	d1	C	95.0
+F2	u_bb1d2f2b34c1	T1	b2	A	95.0	d2	C	95.0
+F3	u_437fa0529036	T1	b3	A	95.0	d3	C	95.0
+F4	u_fa8477a4ecdb	T1	b4	A	95.0	d4	C	95.0

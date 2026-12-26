@@ -49,24 +49,25 @@ def test_output_dir_holds_the_figure_and_run_info(tmp_path, command):
 
 @needs_qt
 @pytest.mark.parametrize("command", sorted(COMMANDS))
-def test_deprecated_output_still_writes_that_file_and_warns(tmp_path, command):
+@pytest.mark.parametrize("filename", ["figure", "figure.png", "figure.pdf"])
+def test_deprecated_output_writes_pair_and_warns(tmp_path, command, filename):
     folder, _, args = COMMANDS[command]
     (tmp_path / "old").mkdir()
-    p = cli(tmp_path, command, *args, "--output", "old/figure.pdf")
+    p = cli(tmp_path, command, *args, "--output", f"old/{filename}")
     assert p.returncode == 0, p.stderr[-1500:]
     assert "--output is deprecated" in p.stderr and "--output_dir" in p.stderr
     figure_text(tmp_path / "old" / "figure")
-    # side file next to the figure, as before; no default output folder; no .pdf written
-    assert sorted(x.name for x in (tmp_path / "old").iterdir()) == [
-        "figure.pdf.run_info.json", "figure.png", "figure.svg",
-    ]
+    # The run record keeps the supplied path while both figures use the stem.
+    assert {x.name for x in (tmp_path / "old").iterdir()} == {
+        f"{filename}.run_info.json", "figure.png", "figure.svg",
+    }
     assert not (tmp_path / folder).exists()
 
 
 @pytest.mark.parametrize("command", sorted(COMMANDS))
 def test_output_and_output_dir_together_are_refused(tmp_path, command):
     _, _, args = COMMANDS[command]
-    p = cli(tmp_path, command, *args, "--output", "f.pdf", "--output_dir", "d")
+    p = cli(tmp_path, command, *args, "--output", "figure", "--output_dir", "d")
     assert p.returncode == 2
     assert "not both" in p.stderr
     assert list(tmp_path.iterdir()) == []
@@ -77,8 +78,8 @@ def test_abbreviations_cannot_turn_one_option_into_the_other(command):
     from phylotracer.Phylo_Tracer import _parser
 
     _, _, args = COMMANDS[command]
-    parsed = _parser.parse_args([command, *args, "--output", "f.pdf"])
-    assert (parsed.output, parsed.output_dir) == ("f.pdf", None)
+    parsed = _parser.parse_args([command, *args, "--output", "figure"])
+    assert (parsed.output, parsed.output_dir) == ("figure", None)
     parsed = _parser.parse_args([command, *args, "--output_dir", "d"])
     assert (parsed.output, parsed.output_dir) == (None, "d")
     # a shortened option name that fits both is an error, never one of them
@@ -108,3 +109,37 @@ def test_legacy_manifest_preserves_neighbors_and_refuses_existing_sidecar(tmp_pa
     p = cli(tmp_path, command, *args, "--output", "other.pdf")
     assert p.returncode == 2 and manifest.read_text() == "reserved"
     assert not (tmp_path / "other.pdf").exists()
+
+
+@pytest.mark.parametrize("command", sorted(COMMANDS))
+@pytest.mark.parametrize("existing_name, output_arg, broken_symlink", [
+    ("prior.png", "prior.pdf", False),
+    ("prior.svg", "prior.pdf", False),
+    ("prior.png", "prior.PDF", False),
+    ("prior.svg", "prior.PDF", True),
+    ("prior.png", "prior.pdf", True),
+    ("prior.pdf.run_info.json", "prior.pdf", True),
+])
+def test_legacy_output_preflights_real_targets_broken_symlinks_and_sidecar(
+    tmp_path, command, existing_name, output_arg, broken_symlink
+):
+    _, _, args = COMMANDS[command]
+    target = tmp_path / existing_name
+    if broken_symlink:
+        target.symlink_to(tmp_path / "does_not_exist_target")
+    else:
+        target.write_text("preserve-me")
+    p = cli(tmp_path, command, *args, "--output", output_arg)
+    assert p.returncode == 2
+    assert "already exists" in p.stderr
+    if broken_symlink:
+        assert target.is_symlink()
+    else:
+        assert target.read_text() == "preserve-me"
+    # No sidecar or companion figure created when refused.
+    sidecar = tmp_path / f"{output_arg}.run_info.json"
+    if existing_name != sidecar.name:
+        assert not sidecar.exists() and not sidecar.is_symlink()
+    other_ext = "prior.svg" if existing_name == "prior.png" else "prior.png"
+    if existing_name in ("prior.png", "prior.svg"):
+        assert not (tmp_path / other_ext).exists() and not (tmp_path / other_ext).is_symlink()

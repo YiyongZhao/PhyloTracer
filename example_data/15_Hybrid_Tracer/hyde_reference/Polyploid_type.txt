@@ -1,0 +1,26 @@
+polyploid_type	ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS
+target	B
+mrca_node	S1
+parent_count	2
+P1	A
+P2	C
+call	two
+usable_families	5
+external_families	5
+direct_sister_families	0
+ambiguous_families	0
+reason	recurrent_distinct_sister_pair
+hyde_status	EXPLORATORY_REPLICATED_TARGET_H_SIGNAL
+evidence_level	exploratory_uncalibrated_sister_topology
+summary	Allopolyploidy candidate with two extant parental lineages (A and C) within sampled taxa
+cautions	Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls. | Candidate call applies within sampled taxa only. No extant parent detected != autopolyploidy; ploidy and historical origin require independent evidence. | THRESHOLD_SENSITIVE | Candidate count or identity changes in diagnostics/threshold_sensitivity.tsv. | HyDe reuses parental and outgroup sites. Swapped directions test other hybrids.
+sampling_scope	within_sampled_taxa_only
+formal_origin_model	pending_confirmation
+formal_origin_model_note	Formal origin model not yet specified (pending_confirmation); zero/one/two-parent comparison is a deterministic, recountable rule-based summary within sampled taxa, not a calibrated likelihood or statistical probability.
+zero_parent_note	No extant parent detected != autopolyploidy; allopolyploidy with both parents unsampled/extinct/missing or autopolyploidy are both possible within sampled taxa.
+thresholds	min_classified=5; min_pair=5; min_single_parent=50; ext_ratio_cutoff=0.1
+hypothesis_two_extant_parents	status=selected_candidate; label=ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS; parents=A,C; top_pair=5/5 (share_of_pairs=1, share_of_external=5/5=1); external=5/5(1); counter(competing_pairs=0,single=0,direct=0,ambiguous=0); unmet=none
+hypothesis_one_extant_parent	status=not_selected; label=ALLOPOLYPLOIDY_ONE_EXTANT_PARENT; parents=NA; top_single=0/5 (share_of_external=0); top_lineage_support=5/5 (1); observable_lineages=2; external=5/5(1); counter(pairs=5,competing_single=none,direct=0,ambiguous=0); unmet=recurrent_pair_present(top_pair_families=5>=min_pair=5),top_single_families=0<min_single_parent=50,top_single_not_strict_majority_of_external(0/5)
+hypothesis_zero_extant_parents	status=not_selected; label=NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY; parents=NA; direct_sisters=0/5 (0); external=5/5(1); counter(external=5,top_pair=5,max_single=0,ambiguous=0); unmet=external_fraction=1>=ext_ratio_cutoff=0.1,recurrent_pair_signal(top_pair_families=5>=min_pair=5); note=No extant parent detected != autopolyploidy; allopolyploidy with both parents unsampled/extinct/missing or autopolyploidy are both possible within sampled taxa.
+hyde_primary_direction	state=significant; hyde_status=EXPLORATORY_REPLICATED_TARGET_H_SIGNAL; arm=eligible_2copy; role=target_H; triple=A,C->B; valid=True; Z=7.49906; P_tail=3.24185e-14; log_p_tail=-31.06; Gamma=0.5; replicated_across_batches=True
+hyde_sensitivity_diagnostics	diagnostics_dir=diagnostics; direction_swap=swap_P1_as_H:invalid_estimate,swap_P2_as_H:invalid_estimate; batch_replication=5/5(p_adj=0.00361075); outgroup_sensitivity=not_run; threshold_sensitivity=sensitive=True(diagnostics/threshold_sensitivity.tsv)

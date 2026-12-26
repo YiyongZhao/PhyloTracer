@@ -88,14 +88,14 @@ def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
     assert run(tmp_path, "one", "--visualize", "--split_groups", "5") == 0
     assert run(tmp_path, "two", "--threads", "2", "--split_groups", "5") == 0
     path = tmp_path/"one"
-    for f in ("hybrid_results.tsv", "hyde/stage2_family_assignments.tsv", "hyde/hyde_stage2_results.tsv"):
+    for f in ("hybrid_results.tsv", "diagnostics/stage2_family_assignments.tsv", "diagnostics/hyde_stage2_results.tsv"):
         assert (path/f).read_bytes() == (tmp_path/"two"/f).read_bytes()
     for ext in ("png", "svg"):
         for kind in ("prescreen_topologies", "stage2_site_patterns", "sister_pair_counts"):
             assert (path/"figures"/f"{kind}.{ext}").stat().st_size > 500
     assert not (tmp_path/"two"/"figures").exists()
     assert run(tmp_path,"one") == 2
-    rows = read(path/"hyde/hyde_stage2_results.tsv")
+    rows = read(path/"diagnostics/hyde_stage2_results.tsv")
     raw = [r for r in rows if r["arm"]=="eligible_2copy" and r["scope"]!="pooled"]
     assert len(raw)==15
     phy, imap = tmp_path/"direct.phy", tmp_path/"direct.imap"
@@ -110,7 +110,7 @@ def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
             else:
                 assert r[field] == "NA"
     from phylotracer.Hybrid_Visualizer import parse_hyde_out
-    assert len(parse_hyde_out(path/"hyde/hyde_stage2_results.tsv")) == sum(
+    assert len(parse_hyde_out(path/"diagnostics/hyde_stage2_results.tsv")) == sum(
         r['valid']=='True' and r['scope']=='pooled' and r['arm']=='eligible_2copy' for r in rows)
 
 
@@ -118,7 +118,7 @@ def test_missing_family_audited(tmp_path):
     fixture_files(tmp_path, 2)
     (tmp_path/"seqs").write_text("f0\tf0.fa\n")
     assert run(tmp_path, "out") == 0
-    qc=read(tmp_path/"out/hyde/alignment_qc.tsv")
+    qc=read(tmp_path/"out/diagnostics/alignment_qc.tsv")
     assert len(qc)==2 and qc[1]['reason']=='og_not_in_seq_list'
 
 
@@ -128,10 +128,10 @@ def test_linked_cli_and_lineage_metadata(tmp_path,monkeypatch):
     (tmp_path/"map").write_text("A\tX\nB\tY\nC\tZ\n")
     (tmp_path/"blocks").write_text("a0\tblk\na1\tblk\n")
     assert run(tmp_path,"linked","--lineage_map","map","--gene_blocks","blocks","--split_groups","3")==0
-    groups=read(tmp_path/"linked/hyde/stage2_family_assignments.tsv")[:5]
+    groups=read(tmp_path/"linked/diagnostics/stage2_family_assignments.tsv")[:5]
     assert len({r['resample_unit'] for r in groups})==4 and groups[0]['batch']==groups[1]['batch']
     assert "--lineage_map" in (tmp_path/"linked/run_info.json").read_text()
-    assert read(tmp_path/"linked/hybrid_results.tsv")[0]['parents']=='X,Z'
+    assert read(tmp_path/"linked/hybrid_results.tsv")[0]['parents']=='A,C'
 
 
 def test_outgroup_ties_preserve_callable_copy(tmp_path):
@@ -148,9 +148,9 @@ def test_outgroup_ties_preserve_callable_copy(tmp_path):
         p = tmp_path/f"f{i}.nwk"
         p.write_text(p.read_text().replace(f"(x{i},o{i})", f"(o{i},x{i})"))
     assert run(tmp_path, "two", "--threads", "2") == 0
-    for name in ("hybrid_results.tsv", "hyde/stage2_family_assignments.tsv"):
+    for name in ("hybrid_results.tsv", "diagnostics/stage2_family_assignments.tsv"):
         assert (tmp_path/"one"/name).read_bytes() == (tmp_path/"two"/name).read_bytes()
-    assert {r["O_gene"] for r in read(tmp_path/"one/hyde/stage2_family_assignments.tsv")} == {f"o{i}" for i in range(5)}
+    assert {r["O_gene"] for r in read(tmp_path/"one/diagnostics/stage2_family_assignments.tsv")} == {f"o{i}" for i in range(5)}
 
 
 def test_tail_and_target_audit(tmp_path):

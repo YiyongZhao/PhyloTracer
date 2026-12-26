@@ -8,6 +8,7 @@ import csv
 import json
 import logging
 import math
+import shutil
 
 from phylotracer import read_phylo_tree
 from phylotracer.input_checks import (
@@ -19,16 +20,66 @@ from phylotracer.input_checks import (
     skip_if_unrooted,
 )
 from phylotracer import hybrid_prescreen as hp
+from phylotracer.hybrid_public_tables import (
+    EXCLUDED_LT2_STATUSES,
+    FORMAL_ORIGIN_MODEL_NOTE,
+    FORMAL_ORIGIN_MODEL_PENDING,
+    GD_GENE_PAIRS_FIELDS,
+    PER_UNIT_TOPOLOGIES_FIELDS,
+    POLYPLOID_NONE_DETERMINED,
+    POLYPLOID_ONE_PARENT,
+    POLYPLOID_TWO_PARENTS,
+    POLYPLOID_ZERO_PARENTS,
+    PublicTablesBundle,
+    SAMPLING_SCOPE_WITHIN_SAMPLED,
+    SISTER_PAIR_MATRIX_FIELDS,
+    TOPO_SUMMARY_FIELDS,
+    ZERO_PARENT_INTERPRETATION_NOTE,
+    _STATUS_ONLY_TOKENS,
+    build_and_validate_public_tables,
+    build_gd_gene_pairs_rows,
+    build_hyde_evidence,
+    build_hypothesis_comparison,
+    build_per_unit_topologies_rows,
+    build_polyploid_type_lines,
+    build_sister_pair_matrix_rows,
+    build_topo_summary_rows,
+    determine_polyploid_type,
+    ensure_numbered_species_tree,
+    resolve_species_clade_id,
+    valid_species_tree_ids,
+    validate_species_clade_id,
+    validate_table_species_columns,
+    write_gd_gene_pairs,
+    write_per_unit_topologies,
+    write_polyploid_type,
+    write_public_tables,
+    write_sister_pair_matrix,
+    write_topo_summary,
+    write_tsv as table,
+)
 
 log = logging.getLogger(__name__)
 
-
-def table(path, fields, rows):
-    with Path(path).open("x", encoding="utf-8", newline="") as out:
-        w = csv.DictWriter(out, fieldnames=fields.split(), delimiter="\t", extrasaction="ignore", lineterminator="\n")
-        w.writeheader()
-        for row in rows:
-            w.writerow({k: "NA" if v is None else v for k, v in row.items()})
+_TOPOLOGY_DIAGNOSTIC_FILES = (
+    "family_qc.tsv",
+    "parent_candidates.tsv",
+    "parent_pairs.tsv",
+    "copy_classification.tsv",
+    "threshold_sensitivity.tsv",
+)
+_HYDE_DIAGNOSTIC_FILES = (
+    "unit_selection.tsv",
+    "hyde_candidate_families.tsv",
+    "alignment_qc.tsv",
+    "hyde_stage2_results.tsv",
+    "hyde_stage2_site_patterns.tsv",
+    "site_pattern_bootstrap.tsv",
+    "stage2_family_assignments.tsv",
+    "stage2_batch_summary.tsv",
+    "paired_outgroup_genes.tsv",
+    "outgroup_sensitivity.tsv",
+)
 
 
 def parse_list(value, option):
@@ -41,6 +92,7 @@ def parse_list(value, option):
 
 
 def design(args, tree, mapping):
+    ensure_numbered_species_tree(tree)
     leaves = set(tree.get_leaf_names())
     if len(args.mrca_node) != 1:
         raise InputError("Provide exactly one --mrca_node SP1,SP2")
@@ -53,6 +105,7 @@ def design(args, tree, mapping):
     if not target or not target < scope or not target <= set(mapping.values()):
         raise InputError("--target_species must be mapped and strictly inside the focal MRCA")
     hp._check_monophyletic(node, target, "--target_species")
+    target_id = resolve_species_clade_id(tree, target)
     if len(target) > 1 and args.copy_mode != "two_clades":
         raise InputError("A multi-species --target_species requires --copy_mode two_clades")
     out = args.outgroup_species
@@ -61,8 +114,8 @@ def design(args, tree, mapping):
         raise InputError("--outgroup_species must be outside the MRCA and distinct from comparison outgroups")
     if set(others) - (leaves - scope):
         raise InputError("--compare_outgroups must be outside the MRCA")
-    if args.hyde and "+".join(sorted(target)) in {out, *others}:
-        raise InputError("The composite target label collides with an outgroup. Rename the species labels.")
+    if args.hyde and target_id in {out, *others}:
+        raise InputError("The target clade ID collides with an outgroup. Rename the species labels.")
     if args.hyde and not set([out, *others]) <= set(mapping.values()):
         raise InputError("Every --outgroup_species and --compare_outgroups species must occur in --input_imap")
     if args.hyde and not out:
@@ -74,21 +127,27 @@ def design(args, tree, mapping):
     )
     if set(labels) - leaves:
         raise InputError("--lineage_map contains species absent from the species tree")
-    groups = defaultdict(set)
+    raw_groups = defaultdict(set)
     for sp in sorted(scope - target):
         name = labels.get(sp, sp)
         if (
             name in target
             or name == "+".join(sorted(target))
-            or name in {out, "H", "none", "outer", "mixed", "NA"}
+            or name == target_id
+            or name in {out, "H", "none", "outer", "mixed", "unresolved", "polytomy", "NA"}
             or name in others
             or any(c in name for c in ",|\t\n ")
         ):
             raise InputError(f"Ambiguous or reserved lineage name {name!r}. Use unique labels in --lineage_map.")
-        groups[name].add(sp)
-    for members in groups.values():
+        raw_groups[name].add(sp)
+    groups = {}
+    for members in raw_groups.values():
         hp._check_monophyletic(node, members, "--lineage_map")
-    return node, scope, target, dict(groups), others
+        clade_id = resolve_species_clade_id(tree, members)
+        if clade_id == target_id or clade_id in {out, *others}:
+            raise InputError(f"Species-tree clade ID {clade_id!r} collides with target or outgroup.")
+        groups[clade_id] = members
+    return node, scope, target, groups, others
 
 
 def vote_summary(rows, names, min_n, min_pair, min_single, cutoff):
@@ -172,7 +231,26 @@ def read_trees(families, threads):
             yield from pool.map(load, batch)
 
 
-def discover(args, families, mapping, scope, target, groups, extra, labels):
+def _resolve_sister_node_id(sister_id, sps, tree):
+    """Resolve a sister species set to a real species-tree leaf or LCA internal node ID.
+
+    Returns ``None`` (so ``build_gd_gene_pairs_rows`` fails closed instead of writing ``NA``)
+    when the species set is empty, when ``tree`` is missing for multi-species sets, or when
+    the species-tree LCA internal node is unnumbered.
+    """
+    if sister_id is not None:
+        return sister_id
+    if not sps:
+        return None
+    if len(sps) == 1:
+        return next(iter(sps))
+    if tree is None:
+        return None
+    mrca = tree.get_common_ancestor(*sorted(sps))
+    return mrca.name or None
+
+
+def discover(args, families, mapping, scope, target, groups, extra, labels, tree=None, excluded_lt2_records=None):
     by_sp = {sp: name for name, sps in groups.items() for sp in sps}
     stats = Counter()
     complexity = Counter()
@@ -202,6 +280,46 @@ def discover(args, families, mapping, scope, target, groups, extra, labels):
             hs = [leaves[g] for g in genes if mapping[g] in target]
             if len(hs) < 2:
                 complexity[f"{len(hs)}_target_genes"] += 1
+                if excluded_lt2_records is not None:
+                    lt2_status = "zero_target_genes" if len(hs) == 0 else "single_target_gene"
+                    lt2_topo = "Excluded_zero_target_genes" if len(hs) == 0 else "Excluded_single_target_gene"
+                    excluded_lt2_records.append(
+                        dict(
+                            og_id=og,
+                            unit_id=hp._node_stable_id(u),
+                            unit_idx=idx,
+                            family_vote=False,
+                            status=lt2_status,
+                            relation="excluded",
+                            topo_class=lt2_topo,
+                            topology_note=f"excluded_{lt2_status}",
+                            observed_topology_newick=hp._canonical_observed_newick(u) + ";",
+                            copy1_genes=hs[0].name if len(hs) == 1 else None,
+                            copy2_genes=None,
+                            copy1_support=None,
+                            copy2_support=None,
+                            sister1=None,
+                            sister2=None,
+                            sister1_status="unresolved",
+                            sister2_status="unresolved",
+                            sister1_genes=None,
+                            sister2_genes=None,
+                            lca_support=None,
+                            sister1_support=None,
+                            sister2_support=None,
+                            nested_mid_support=None,
+                            parent_clade_support=None,
+                            raw_target_gene_count=len(hs),
+                            target_clade_count=len(hs),
+                            copy_complexity=f"{len(hs)}_target_genes",
+                            unit_species=",".join(sorted(sp)),
+                            support_source=source,
+                            n_outgroup_genes=len(og_out),
+                            tandem_status="unknown",
+                            subgenome_status="unknown",
+                            unit_genes=genes,
+                        )
+                    )
                 continue
             pure = hp.maximal_pure_clades(u, target, mapping, allow_root=True)
             cp = hs if args.copy_mode == "strict_2_genes" else pure
@@ -248,8 +366,24 @@ def discover(args, families, mapping, scope, target, groups, extra, labels):
                 out_genes=og_out,
                 n_outgroup_genes=len(og_out),
                 relation=relation,
+                topology_note="",
                 observed_topology_newick=hp._canonical_observed_newick(u) + ";",
                 status=reason or "usable",
+                lca_support=None,
+                nested_mid_support=None,
+                parent_clade_support=None,
+                copy1_genes=None,
+                copy2_genes=None,
+                copy1_support=None,
+                copy2_support=None,
+                sister1=None,
+                sister2=None,
+                sister1_status="unresolved",
+                sister2_status="unresolved",
+                sister1_genes=None,
+                sister2_genes=None,
+                sister1_support=None,
+                sister2_support=None,
                 tandem_status="unknown",
                 subgenome_status="unknown",
                 family_genes=tuple(leaves),
@@ -280,16 +414,46 @@ def discover(args, families, mapping, scope, target, groups, extra, labels):
                     reason = reason or "low_sister_support"
                 if sps <= target:
                     label = "H"
+                    if len(sps) == 1:
+                        sister_id = next(iter(sps))
+                        sister_status = "direct_target"
+                    elif tree is not None:
+                        mrca_sps = tree.get_common_ancestor(*sorted(sps))
+                        if set(mrca_sps.get_leaf_names()) == sps and mrca_sps.name:
+                            sister_id = mrca_sps.name
+                            sister_status = "direct_target"
+                        else:
+                            sister_id = None
+                            sister_status = "unresolved"
+                    else:
+                        sister_id = None
+                        sister_status = "unresolved"
                 elif target & sps:
                     label = "outer"
+                    sister_id = None
+                    sister_status = "outer"
                 else:
                     tags = {by_sp[x] for x in sps}
-                    label = next(iter(tags)) if len(tags) == 1 else "mixed"
+                    if len(tags) == 1:
+                        label = next(iter(tags))
+                        sister_id = label
+                        sister_status = "resolved"
+                    else:
+                        label = "mixed"
+                        sister_id = None
+                        sister_status = "mixed"
+                if len(siblings) != 1:
+                    sister_id = None
+                    sister_status = "unresolved"
+                sister_node_id = _resolve_sister_node_id(sister_id, sps, tree)
                 sides.append(
                     dict(
                         genes=sorted(c.get_leaf_names()),
                         copy_support=cv,
                         sister=label,
+                        sister_id=sister_id,
+                        sister_node_id=sister_node_id,
+                        sister_status=sister_status,
                         sister_genes=sib,
                         sister_support=sv,
                     )
@@ -328,7 +492,7 @@ def discover(args, families, mapping, scope, target, groups, extra, labels):
 def choose(rows):
     pool = defaultdict(list)
     for r in rows:
-        if r["status"] == "usable" and r["present"]:
+        if r["status"] == "usable" and r.get("status") not in EXCLUDED_LT2_STATUSES and r["present"]:
             pool[r["og_id"]].append(r)
     for og in sorted(pool):
         yield min(pool[og], key=lambda r: (-r["n_unit_species"], -r["n_unit_leaves"], r["unit_id"]))
@@ -370,14 +534,23 @@ def describe(result):
     parents = result["parents"]
     call = result["call"]
     if call == "two":
-        return f"有两个现存杂交亲本为{parents[0]}和{parents[1]}的异源多倍化事件（拓扑候选）"
+        return (
+            f"Allopolyploidy candidate with two extant parental lineages "
+            f"({parents[0]} and {parents[1]}) within sampled taxa"
+        )
     if call == "one":
-        return f"有一个现存杂交亲本为{parents[0]}的多倍化事件（拓扑候选）"
+        return (
+            f"Polyploidy candidate with one extant parental lineage "
+            f"({parents[0]}) within sampled taxa"
+        )
     if call == "zero":
-        return "没有现存杂交亲本的多倍化事件（在当前取样中未检出可信亲本）"
+        return (
+            "No confident extant parental lineage detected within sampled taxa "
+            "(either allopolyploidy with unsampled/extinct parents or autopolyploidy)"
+        )
     if call == "insufficient":
-        return "证据不足，不能判断现存亲本数量"
-    return "亲本证据存在冲突或支持不足，需复核"
+        return "Insufficient evidence within sampled taxa to determine the number of extant parental lineages"
+    return "Conflicting or insufficient parental evidence within sampled taxa; manual review required"
 
 
 def annotate(rows, args, mapping, target, groups, result, outgroups):
@@ -438,7 +611,8 @@ def annotate(rows, args, mapping, target, groups, result, outgroups):
         for i, side in enumerate(sides, 1):
             r[f"copy{i}_genes"] = ",".join(side["genes"])
             r[f"copy{i}_support"] = side["copy_support"]
-            r[f"sister{i}"] = side["sister"]
+            r[f"sister{i}"] = side["sister_id"]
+            r[f"sister{i}_status"] = side["sister_status"]
             r[f"sister{i}_genes"] = ",".join(side["sister_genes"])
             r[f"sister{i}_support"] = side["sister_support"]
         # Primary arm eligibility uses the two-copy QC above, not the inferred
@@ -481,7 +655,31 @@ def annotate(rows, args, mapping, target, groups, result, outgroups):
     return counts, ogcounts, candidates, alt
 
 
+def write_hyde_outputs(out_path, filtered_path, hyde_rows, leaf_ids):
+    """Write ``hyde_out.txt`` and ``hyde_out.filtered.txt`` after validating real species-tree leaf IDs."""
+    _, filtered = hp.write_hyde_public_tables(out_path, filtered_path, hyde_rows, leaf_ids)
+    return filtered
+
+
+def mirror_legacy_diagnostics(diag_dir: Path, *, hyde_attempted: bool = False) -> None:
+    """Expose legacy diagnostic paths in output root and ``hyde/`` when ``--keep_diagnostics`` is set."""
+    for name in _TOPOLOGY_DIAGNOSTIC_FILES:
+        src = diag_dir / name
+        if src.exists():
+            shutil.copy2(src, Path(name))
+    if hyde_attempted:
+        hyde_dir = Path("hyde")
+        hyde_dir.mkdir(exist_ok=True)
+        for name in _HYDE_DIAGNOSTIC_FILES:
+            src = diag_dir / name
+            if src.exists():
+                shutil.copy2(src, hyde_dir / name)
+
+
 def run(args, tree, families):
+    ensure_numbered_species_tree(tree)
+    valid_ids = valid_species_tree_ids(tree)
+    leaf_ids = set(tree.get_leaf_names())
     mapping = read_gene_to_species(args.input_imap, warn_repeats=False)
     node, scope, target, groups, others = design(args, tree, mapping)
 
@@ -501,7 +699,19 @@ def run(args, tree, families):
         raise InputError(
             "HyDe uses the first FASTA token. Use unique whitespace-free gene IDs in --input_imap and FASTA."
         )
-    rows, stats, complexity = discover(args, families, mapping, scope, target, groups, others, labels)
+    excluded_lt2_rows = []
+    rows, stats, complexity = discover(
+        args,
+        families,
+        mapping,
+        scope,
+        target,
+        groups,
+        others,
+        labels,
+        tree=tree,
+        excluded_lt2_records=excluded_lt2_rows,
+    )
     voters = list(choose(rows))
     keys = {(r["og_id"], r["unit_id"]) for r in voters}
     for r in rows:
@@ -514,16 +724,28 @@ def run(args, tree, families):
     )
     result = vote_summary(voters, groups, **params)
     parents = result["parents"]
-    h = "+".join(sorted(target))
+    h = resolve_species_clade_id(tree, target)
+    validate_species_clade_id(h, valid_ids, "target", allow_na=False)
+    validate_species_clade_id(node.name, valid_ids, "mrca_node", allow_na=False)
+    validate_species_clade_id(args.outgroup_species, valid_ids, "outgroup", allow_na=True)
+    for idx, parent_id in enumerate(parents, 1):
+        validate_species_clade_id(parent_id, valid_ids, f"P{idx}", allow_na=False)
+
     counts, ogcounts, candidates, alt = annotate(rows, args, mapping, target, groups, result, others)
     stats["no_comparator_units"] = sum(r["status"] == "usable" and not r["present"] for r in rows)
     stats["families_without_vote"] = len(families) - len(voters)
     stats["unlabelled_votes"] = sum(r["support_source"] == "unlabeled_tree_default" for r in voters)
     if stats["unlabelled_votes"]:
         log.warning("%s votes from completely unlabeled trees. Node support unknown.", stats["unlabelled_votes"])
-    table("family_qc.tsv", "metric count", [dict(metric=k, count=v) for k, v in sorted(stats.items())])
+
+    keep_diagnostics = bool(getattr(args, "keep_diagnostics", False))
+    diag_dir = Path("diagnostics")
+
+    polyploid_type, polyploid_reasons = determine_polyploid_type(result, params)
+    hypothesis_comparison = build_hypothesis_comparison(result, params)
     summary = dict(
         algorithm_version=hp.ALGORITHM_VERSION,
+        target_id=h,
         target_species=sorted(target),
         mrca_node=node.name,
         scope=sorted(scope),
@@ -538,80 +760,108 @@ def run(args, tree, families):
         P1=parents[0] if parents else None,
         P2=parents[1] if len(parents) > 1 else None,
         **result,
+        polyploid_type=polyploid_type,
+        polyploid_reasons=polyploid_reasons,
+        sampling_scope=SAMPLING_SCOPE_WITHIN_SAMPLED,
+        formal_origin_model=FORMAL_ORIGIN_MODEL_PENDING,
+        formal_origin_model_note=FORMAL_ORIGIN_MODEL_NOTE,
+        zero_parent_note=ZERO_PARENT_INTERPRETATION_NOTE,
+        hypothesis_comparison=hypothesis_comparison,
         evidence_level="exploratory_uncalibrated_sister_topology",
         message=describe(result),
         hyde_requested=args.hyde,
         hyde_attempted=False,
         hyde_completed=False,
         hyde_status="NOT_REQUESTED" if not args.hyde else "SKIPPED_" + result["call"].upper(),
+        hyde_evidence=None,
         stage2_hyde=None,
         counts=dict(stats),
         copy_complexity=dict(complexity),
         seed=args.seed,
         split_groups=args.split_groups,
         n_boot=args.n_boot,
+        keep_diagnostics=keep_diagnostics,
+        diagnostics_dir="diagnostics",
+        hyde_out=None,
+        hyde_filtered_out=None,
     )
     log.info("%s. %s", summary["message"], result["reason"])
-    table(
-        "parent_candidates.tsv",
-        "lineage members observable_ogs supporting_ogs single_ogs support_per_observable selected",
-        [
-            dict(
-                lineage=l,
-                members=",".join(sorted(groups[l])),
-                observable_ogs=(n := result["observable"].get(l, 0)),
-                supporting_ogs=(a := result["support"].get(l, 0)),
-                single_ogs=result["single"].get(l, 0),
-                support_per_observable=a / n if n else None,
-                selected=l in parents,
-            )
-            for l in sorted(groups, key=lambda name: (-result["support"].get(name, 0), name))
-        ],
-    )
-    table("parent_pairs.tsv", "parent1 parent2 families", result["pairs"])
-    table(
-        "per_unit_topologies.tsv",
-        "og_id unit_id unit_idx family_vote status relation topo_class topology_note observed_topology_newick copy1_genes copy2_genes copy1_support copy2_support sister1 sister2 sister1_genes sister2_genes lca_support sister1_support sister2_support nested_mid_support parent_clade_support raw_target_gene_count target_clade_count copy_complexity unit_species support_source n_outgroup_genes tandem_status subgenome_status",
-        rows,
-    )
-    templates = hp.topology_descriptions(h, summary["P1"] or "P1", summary["P2"])
-    table(
-        "topo_summary.tsv",
-        "topology count representative_ogs template biological_interpretation alternative_explanations evidence_level",
-        [
-            dict(topology=t, count=counts[t], representative_ogs=ogcounts[t], **templates.get(t, {}))
-            for t in dict.fromkeys([*hp._TOPO_ORDER, *sorted(counts)])
-        ],
-    )
-    matrix = Counter(tuple(sorted((r["sister1"], r["sister2"]))) for r in voters)
-    table(
-        "sister_pair_matrix.tsv",
-        "sister_a sister_b count",
-        [dict(sister_a=a, sister_b=b, count=n) for (a, b), n in sorted(matrix.items(), key=lambda x: (-x[1], x[0]))],
-    )
-    table(
-        "copy_classification.tsv",
-        "class_name units",
-        [dict(class_name=k, units=v) for k, v in sorted(complexity.items())],
-    )
+
+    candidate_diag_rows = [
+        dict(
+            lineage=l,
+            members=",".join(sorted(groups[l])),
+            observable_ogs=(n := result["observable"].get(l, 0)),
+            supporting_ogs=(a := result["support"].get(l, 0)),
+            single_ogs=result["single"].get(l, 0),
+            support_per_observable=a / n if n else None,
+            selected=l in parents,
+        )
+        for l in sorted(groups, key=lambda name: (-result["support"].get(name, 0), name))
+    ]
     grid = []
     for floor in sorted({max(1, args.min_pair // 2), args.min_pair, args.min_pair * 2}):
         for frac in sorted({args.ext_ratio_cutoff / 2, args.ext_ratio_cutoff, min(1, args.ext_ratio_cutoff * 2)}):
             par = {**params, "min_pair": floor, "cutoff": frac}
             d = vote_summary(voters, groups, **par)
             grid.append(dict(**par, call=d["call"], parents=",".join(d["parents"]), reason=d["reason"]))
-    table("threshold_sensitivity.tsv", "min_n min_pair min_single cutoff call parents reason", grid)
     summary["threshold_sensitive"] = any(
         (x["call"], x["parents"]) != (result["call"], ",".join(parents)) for x in grid
     )
     summary["cautions"] = [
         "Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.",
-        "Parent counts apply only to sampled relatives. Ploidy and historical origin require independent evidence.",
+        "Candidate call applies within sampled taxa only. No extant parent detected != autopolyploidy; ploidy and historical origin require independent evidence.",
     ]
     if summary["threshold_sensitive"]:
-        summary["cautions"].append("THRESHOLD_SENSITIVE | Candidate count or identity changes in threshold_sensitivity.tsv.")
+        summary["cautions"].append("THRESHOLD_SENSITIVE | Candidate count or identity changes in diagnostics/threshold_sensitivity.tsv.")
     if stats["unlabelled_votes"]:
         summary["cautions"].append(f"UNKNOWN_SUPPORT | {stats['unlabelled_votes']} votes have no measured node supports.")
+    summary["hyde_evidence"] = build_hyde_evidence(summary)
+
+    hybrid_result_row = [{**summary, "target": h, "parents": ",".join(parents)}]
+
+    # Build and validate all public tables + species-ID diagnostic tables in memory before writing any file.
+    public_bundle = build_and_validate_public_tables(
+        rows=rows,
+        voters=voters,
+        counts=counts,
+        ogcounts=ogcounts,
+        groups=groups,
+        result=result,
+        summary=summary,
+        params=params,
+        target_id=h,
+        valid_ids=valid_ids,
+        per_unit_extra_rows=excluded_lt2_rows,
+        extra_validations=(
+            (candidate_diag_rows, [("lineage", False)], "parent_candidates.tsv"),
+            (result["pairs"], [("parent1", False), ("parent2", False)], "parent_pairs.tsv"),
+            (hybrid_result_row, [("target", False)], "hybrid_results.tsv"),
+        ),
+    )
+
+    if args.hyde and len(parents) == 2:
+        hp.validate_hyde_species_ids(
+            [{"Outgroup": args.outgroup_species, "P1": parents[0], "Hybrid": h, "P2": parents[1]}],
+            leaf_ids,
+            "hyde_out.txt",
+        )
+
+    diag_dir.mkdir(exist_ok=True)
+    table(diag_dir / "family_qc.tsv", "metric count", [dict(metric=k, count=v) for k, v in sorted(stats.items())])
+    table(
+        diag_dir / "parent_candidates.tsv",
+        "lineage members observable_ogs supporting_ogs single_ogs support_per_observable selected",
+        candidate_diag_rows,
+    )
+    table(diag_dir / "parent_pairs.tsv", "parent1 parent2 families", result["pairs"])
+    table(
+        diag_dir / "copy_classification.tsv",
+        "class_name units",
+        [dict(class_name=k, units=v) for k, v in sorted(complexity.items())],
+    )
+    table(diag_dir / "threshold_sensitivity.tsv", "min_n min_pair min_single cutoff call parents reason", grid)
+
     if args.hyde and len(parents) == 2:
         summary["cautions"].append("HyDe reuses parental and outgroup sites. Swapped directions test other hybrids.")
         summary["hyde_attempted"] = True
@@ -622,15 +872,13 @@ def run(args, tree, families):
             )
         }
         selected, selection = hp._select_representative_units(candidates)
-        folder = Path("hyde")
-        folder.mkdir()
         table(
-            folder / "unit_selection.tsv",
+            diag_dir / "unit_selection.tsv",
             "og_id unit_id unit_idx topo_class n_unit_species n_unit_leaves rank_within_og selected_for_stage2 selection_rule exclusion_reason",
             selection,
         )
         table(
-            folder / "hyde_candidate_families.tsv",
+            diag_dir / "hyde_candidate_families.tsv",
             "og_id unit_id topo_class selected_for_stage2 c1_genes c2_genes p1_genes p2_genes out_genes",
             [
                 {**r, **{k: ",".join(r[k]) for k in ("c1_genes", "c2_genes", "p1_genes", "p2_genes", "out_genes")}}
@@ -645,7 +893,7 @@ def run(args, tree, families):
                 parents[0],
                 h,
                 parents[1],
-                folder,
+                diag_dir,
                 split_groups=args.split_groups,
                 seed=args.seed,
                 n_boot=args.n_boot,
@@ -655,14 +903,24 @@ def run(args, tree, families):
             )
         except InputError as exc:
             raise RunError(str(exc)) from exc
+        filtered_hyde = write_hyde_outputs(
+            Path("hyde_out.txt"),
+            Path("hyde_out.filtered.txt"),
+            stage["hyde_rows"],
+            leaf_ids,
+        )
         summary.update(
             stage2_hyde=stage["arms"],
             hyde_status=interpret(stage, args.split_groups),
             n_valid_tests=stage["n_valid_tests"],
             n_invalid_tests=stage["n_invalid_tests"],
             hyde_completed=stage["arms"]["eligible_2copy"]["status"] == "valid",
+            hyde_filtered_hits=len(filtered_hyde),
+            hyde_out="hyde_out.txt",
+            hyde_filtered_out="hyde_out.filtered.txt",
             outgroup_sensitivity=stage["outgroup_sensitivity"],
         )
+
     summary["final_interpretation"] = summary["hyde_status"]
     if summary["stage2_hyde"]:
         arm = summary["stage2_hyde"]["eligible_2copy"]
@@ -679,21 +937,38 @@ def run(args, tree, families):
         )
         summary["site_pattern_distortion_warning"] = arm["site_pattern_distortion_warning"]
 
+    summary["hyde_evidence"] = build_hyde_evidence(summary)
+    if summary["hyde_attempted"]:
+        _, _, public_bundle.polyploid_type_lines = build_polyploid_type_lines(
+            summary, result, params, h, valid_ids
+        )
+
+    write_public_tables(Path("."), public_bundle)
+
+    if keep_diagnostics:
+        mirror_legacy_diagnostics(diag_dir, hyde_attempted=summary["hyde_attempted"])
+
     summary = hp._sanitize_json(summary)
     Path("hybrid_decision.json").write_text(
         json.dumps(summary, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    hybrid_result_row = [{**summary, "target": h, "parents": ",".join(parents)}]
+    validate_table_species_columns(hybrid_result_row, valid_ids, [("target", False)], "hybrid_results.tsv")
     table(
         "hybrid_results.tsv",
-        "target call parent_count parents threshold_sensitive usable_families direct_sister_families ambiguous_families external_families external_fraction reason hyde_requested hyde_attempted hyde_completed hyde_status evidence_level message",
-        [{**summary, "target": h, "parents": ",".join(parents)}],
+        "target call parent_count parents threshold_sensitive usable_families direct_sister_families ambiguous_families external_families external_fraction reason hyde_requested hyde_attempted hyde_completed hyde_status evidence_level message hyde_out hyde_filtered_out diagnostics_dir",
+        hybrid_result_row,
     )
+    hyde_primary = summary["hyde_evidence"]["primary_direction"]
     text = [
         f"{h} | {summary['message']}",
+        f"Polyploid_type | {summary['polyploid_type']} | {'; '.join(summary['polyploid_reasons'])}",
+        f"Sampling_scope | {summary['sampling_scope']} | Formal_origin_model | {summary['formal_origin_model']}",
         *summary["cautions"],
         f"MRCA {node.name} | {', '.join(sorted(scope))}",
         f"Voting families {result['usable_families']} | direct copies {result['direct_sister_families']} | external {result['external_families']} | {result['reason']}",
-        "HyDe " + summary["hyde_status"],
+        f"HyDe {summary['hyde_status']} | primary_direction={hyde_primary['state']}",
+        "Sensitivity diagnostics | see diagnostics/ (threshold_sensitivity.tsv, direction swap, batch summary, outgroup sensitivity)",
     ]
     for name, arm in (summary["stage2_hyde"] or {}).items():
         text.append(f"{name} | {arm['n_families']} families | target {arm['status']}")
@@ -702,9 +977,11 @@ def run(args, tree, families):
                 "  SITE_PATTERN_DISTORTION_WARNING | Y > max(X, Zp). Check outgroup, paralogy and rate heterogeneity."
             )
         if args.split_groups > 1:
-            for test in arm['batch_summary']:
-                if test['Hybrid'] == h:
-                    text.append(f"  Target replication | {test['nominal_groups']}/{test['groups']} nominal groups | adjusted P={hp._fmt_opt_float(test['p_adjusted'])}")
+            for test in arm["batch_summary"]:
+                if test["Hybrid"] == h:
+                    text.append(
+                        f"  Target replication | {test['nominal_groups']}/{test['groups']} nominal groups | adjusted P={hp._fmt_opt_float(test['p_adjusted'])}"
+                    )
         for row in arm["pooled"]:
             msg = f"  {row['P1']} x {row['P2']} -> {row['Hybrid']} | {row['status']}"
             if row["valid"]:

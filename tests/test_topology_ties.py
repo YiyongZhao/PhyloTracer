@@ -37,7 +37,7 @@ class _Stop(Exception):
 
 
 @pytest.mark.parametrize("order", [("t1", "t2", "t3", "t4"), ("t2", "t1", "t4", "t3")])
-def test_pdf_panels_are_numbered_like_the_txt_table(tmp_path, monkeypatch, order):
+def test_figure_panels_are_numbered_like_the_txt_table(tmp_path, monkeypatch, order):
     """The first rendered panel (Topology 0) must be the topology with Topology_ID 0."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))

@@ -75,8 +75,54 @@ def test_mulrf_mode2_accepts_species_tree_with_internal_labels(tmp_path):
 
 
 def test_gd_loss_visualizer_fallback_counts_2_0_as_2_0(tmp_path):
-    from ete3 import PhyloTree
     from phylotracer import GD_Loss_Visualizer as V
-    src = open(V.__file__).read()
-    assert "parsimony_counts[node_name]['2_0'] += 1" in src
-    assert "parsimony_counts[node_name]['1_0'] += 1\n            parsimony_counts[node_name]['total'] += 1\n            try:\n                covered_by_two" not in src
+
+    sptree = Tree("((A,B)S1,(C,D)S2)S0;", format=1)
+
+    # 1. Species-loss fallback: 2_0 -> 2_0, 2_1 -> 2_1, legacy 1_0 ignored and never fabricated as 2_2.
+    fallback_csv = tmp_path / "gd_loss_fallback.csv"
+    fallback_csv.write_text(
+        "Tree ID,GD ID,GD burst node,Species,Species final loss type\n"
+        "T1,GD1,S0,A,2_0\n"
+        "T1,GD1,S0,B,2_0\n"
+        "T1,GD1,S0,C,2_1\n"
+        "T1,GD1,S0,D,1_0\n",
+        encoding="utf-8",
+    )
+    fallback_counts = V.get_fallback_parsimony_counts(str(fallback_csv), sptree)
+    assert set(fallback_counts) == {"S1", "C"}
+    assert fallback_counts["S1"] == {"2_2": 0, "2_1": 0, "2_0": 1, "total": 1, "state_total": 1}
+    assert fallback_counts["C"] == {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1}
+    assert "D" not in fallback_counts
+    assert all("1_0" not in slot and slot["2_2"] == 0 for slot in fallback_counts.values())
+
+    # 2. Node-event fallback: deduplicates per (Tree ID, GD ID, node, type) and ignores legacy 1_0.
+    events_csv = tmp_path / "gd_loss_events.csv"
+    events_csv.write_text(
+        "Tree ID,GD ID,Node loss events\n"
+        "T1,GD1,S1:2_0;C:2_1;D:1_0\n"
+        "T1,GD1,S1:2_0;C:2_1;D:1_0\n",
+        encoding="utf-8",
+    )
+    event_counts, used = V.get_node_event_counts(str(events_csv), "parsimony")
+    assert used is True
+    assert set(event_counts) == {"S1", "C"}
+    assert event_counts["S1"] == {"2_2": 0, "2_1": 0, "2_0": 1, "total": 1, "state_total": 1}
+    assert event_counts["C"] == {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1}
+    assert "D" not in event_counts
+    assert all("1_0" not in slot and slot["2_2"] == 0 for slot in event_counts.values())
+
+    # 3. Path-level fallback: counts 2->0 as 2_0 and 2->1 as 2_1; ignores 1->0 without fabricating 2_2.
+    paths_csv = tmp_path / "gd_loss_paths.csv"
+    paths_csv.write_text(
+        "Tree ID,GD ID,GD loss path\n"
+        "T1,GD1,S0(2)->S1(0)\n"
+        "T1,GD1,S0(2)->S2(1)->D(0)\n",
+        encoding="utf-8",
+    )
+    path_counts = V.get_cumulative_counts_from_paths(str(paths_csv))
+    assert set(path_counts) == {"S1", "S2"}
+    assert path_counts["S1"] == {"2_2": 0, "2_1": 0, "2_0": 1, "total": 1, "state_total": 1}
+    assert path_counts["S2"] == {"2_2": 0, "2_1": 1, "2_0": 0, "total": 1, "state_total": 1}
+    assert "D" not in path_counts
+    assert all("1_0" not in slot and slot["2_2"] == 0 for slot in path_counts.values())

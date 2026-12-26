@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+from phylotracer import _figure_compat
 from phylotracer.GD_Detector import normalize_model
 from phylotracer.input_checks import InputError
 import os
@@ -131,8 +132,9 @@ def mark_sptree(
     sptree: object,
     count_dic: dict,
     taxa: dict,
-    output_pdf: str = "phylotracer_gd_visualizer",
-) -> object:
+    output_stem: str | None = None,
+    **legacy_options,
+) -> tuple[str, str] | None:
     """
     Annotate a species tree with duplication summaries and taxa labels.
 
@@ -144,16 +146,19 @@ def mark_sptree(
         Duplication counts by species-tree node and GD type.
     taxa : dict
         Mapping from leaf names to taxa labels.
+    output_stem : str, optional
+        Figure stem or path. The default stem is ``phylotracer_gd_visualizer``.
 
     Returns
     -------
-    object
-        Rendered output from ``Tree.render``.
+    tuple of str or None
+        Paths to the PNG and SVG, or None when tree rendering is unavailable.
 
     Assumptions
     -----------
     Species tree node names match those used in duplication summaries.
     """
+    output_stem = _figure_compat.resolve_output_stem(output_stem, **legacy_options)
     try:
         from ete3 import TreeStyle, NodeStyle, TextFace, CircleFace, PieChartFace
     except ImportError:
@@ -262,7 +267,7 @@ def mark_sptree(
 
     from phylotracer.figure_io import render_ete_tree
 
-    return render_ete_tree(sptree, output_pdf, w=210, units="mm", tree_style=ts)
+    return render_ete_tree(sptree, output_stem, w=210, units="mm", tree_style=ts)
 
 
 # ======================================================
@@ -334,8 +339,7 @@ def gd_visualizer_main(sptree, gd_result, taxa, output_file=None):
     count_dic = get_count_dic(gds)
     check_levels_in_species_tree(sptree, count_dic, gd_result)
     gd_base = os.path.splitext(os.path.basename(gd_result))[0]
-    output_pdf = output_file if output_file else gd_base
-    mark_sptree(sptree, count_dic, taxa, output_pdf=output_pdf)
+    mark_sptree(sptree, count_dic, taxa, output_stem=output_file or gd_base)
 
 
 # ======================================================

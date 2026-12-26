@@ -212,7 +212,7 @@ def test_run_info_hashes_outgroup_file(tmp_path):
 
 # TreeTopology_Summarizer without PyQt5
 
-def test_topology_summarizer_without_pyqt5_writes_tables_and_says_the_pdfs_are_missing(tmp_path):
+def test_topology_summarizer_without_pyqt5_writes_tables_and_says_the_figures_are_missing(tmp_path):
     import subprocess
     import sys
 
@@ -227,7 +227,7 @@ def test_topology_summarizer_without_pyqt5_writes_tables_and_says_the_pdfs_are_m
                        cwd=tmp_path, env=dict(os.environ, PYTHONPATH=REPO), timeout=300)
     assert p.returncode == 0, p.stderr[-1500:]       # README: only the tree-drawing commands stop
     out = tmp_path / "out"
-    assert list(out.glob("*.txt")) and not list(out.glob("*.pdf"))
+    assert list(out.glob("*.txt")) and not any(p.suffix.lower() in {".pdf", ".png", ".svg"} for p in out.iterdir())
     # was: "ete3 visualization components ... not available; skipping tree visualization."
     assert p.stderr.count("was NOT written") == 2, p.stderr[-1500:]
     assert 'pip install ".[viz]"' in p.stderr
@@ -254,7 +254,7 @@ def test_hybrid_not_in_species_tree_is_an_input_error(tmp_path):
     p = cli(tmp_path, "Hybrid_Visualizer", "--hyde_out", "hyde.txt", "--input_sps_tree", "sp.nwk", "--output_dir", "out")
     # was exit 0 with a figure for X in which nothing is marked
     assert p.returncode == 2 and "hybrid(s) X are not leaves of the species tree" in p.stderr, p.stderr[-1500:]
-    assert not list(tmp_path.glob("out/*.pdf")) and not list(tmp_path.glob("out/*.png"))
+    assert not list(tmp_path.glob("out/*.pdf")) and not list(tmp_path.glob("out/*.png")) and not list(tmp_path.glob("out/*.svg"))
 
 
 # --gdtype_mode dispatch

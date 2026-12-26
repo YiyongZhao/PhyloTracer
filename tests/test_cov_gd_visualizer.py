@@ -11,7 +11,7 @@ from phylotracer.GD_Visualizer import (
 
 import pytest
 
-from _cov_helpers import example, figure_text, needs_qt, pdf_has_label, pie_fraction, run, svg_items
+from _cov_helpers import example, figure_text, needs_qt, figure_has_label, pie_fraction, run, svg_items
 
 TYPE_COLOURS = {"#1f77b4": "AABB", "#ff7f0e": "AXBB", "#2ca02c": "AABX", "#d62728": "Complex"}
 
@@ -70,18 +70,18 @@ def test_species_tree_is_drawn_with_node_totals_and_present_types_only(tmp_path)
     taxa = {"A": "Alpha", "B": "Beta"}
     out = tmp_path / "gd"
     counts = {"S1": {"AABB": 1, "AXBB": 2}, "S0": {"Complex": 4}}
-    mark_sptree(sptree, counts, taxa, output_pdf=str(out))
+    mark_sptree(sptree, counts, taxa, output_stem=str(out))
     text = figure_text(out)
     # leaves are labelled with the taxa names; C has no taxa name and keeps its own
     for label in ("Alpha", "Beta", "C", "S0", "S1"):
-        assert pdf_has_label(text, label)
+        assert figure_has_label(text, label)
     # totals per node (red numbers): 3 at S1, 4 at S0
     tokens = text.split()
     assert "3" in tokens and "4" in tokens
     # the legend lists only the GD types that occur
     for gd_type in ("AABB", "AXBB", "Complex"):
-        assert pdf_has_label(text, gd_type)
-    assert not pdf_has_label(text, "AABX")
+        assert figure_has_label(text, gd_type)
+    assert not figure_has_label(text, "AABX")
     # the input tree keeps its leaf names
     assert sorted(sptree.get_leaf_names()) == ["A", "B", "C"]
 
@@ -92,23 +92,23 @@ def test_default_output_is_named_after_the_gd_table(tmp_path, monkeypatch):
     table = _gd_table(tmp_path)
     gd_visualizer_main(Tree("((A:1,B:1)S1:1,C:1)S0;", format=1), str(table), {})
     text = figure_text(tmp_path / "gd_result_test")
-    assert pdf_has_label(text, "AXBB") and pdf_has_label(text, "Complex")
+    assert figure_has_label(text, "AXBB") and figure_has_label(text, "Complex")
 
 
 @needs_qt
 def test_command_draws_the_example_tables(tmp_path, monkeypatch):
     for mode in ("relaxed", "strict"):
-        out = tmp_path / f"{mode}.pdf"
+        out = tmp_path / mode
         code = run(
             monkeypatch, tmp_path, "GD_Visualizer",
             "--input_sps_tree", example("11_GD_Visualizer", "numed_sptree.nwk"),
             "--gd_result", example("11_GD_Visualizer", f"gd_result_{mode}.txt"),
             "--input_imap", example("11_GD_Visualizer", "gene2sps.imap"),
-            "--output", out,
+            "--output_dir", out,
         )
         assert code == 0
-        text = figure_text(tmp_path / mode)
-        assert pdf_has_label(text, "GD") and pdf_has_label(text, "S28") and pdf_has_label(text, "ARH")
+        text = figure_text(out / "gd_visualizer")
+        assert figure_has_label(text, "GD") and figure_has_label(text, "S28") and figure_has_label(text, "ARH")
 
 
 def test_command_with_a_missing_gd_table_stops_with_an_input_error(tmp_path, monkeypatch):
@@ -117,10 +117,10 @@ def test_command_with_a_missing_gd_table_stops_with_an_input_error(tmp_path, mon
         "--input_sps_tree", example("11_GD_Visualizer", "numed_sptree.nwk"),
         "--gd_result", tmp_path / "missing.txt",
         "--input_imap", example("11_GD_Visualizer", "gene2sps.imap"),
-        "--output", tmp_path / "x.pdf",
+        "--output_dir", tmp_path / "x",
     )
     assert code != 0
-    assert not (tmp_path / "x.pdf").exists()
+    assert not (tmp_path / "x").exists()
 
 
 # ---------------------------------------------------------------- drawn content (SVG)
@@ -152,7 +152,7 @@ def node_marks(svg):
 def test_node_totals_and_pie_shares_match_the_table(tmp_path):
     sptree = Tree("(((A:1,B:1)S2:1,C:1)S1:1,D:1)S0;", format=1)
     counts = {"S1": {"AABB": 1, "AXBB": 2}, "S0": {"Complex": 4}, "S2": {"AABX": 1, "AABB": 3}}
-    mark_sptree(sptree, counts, {}, output_pdf=str(tmp_path / "gd"))
+    mark_sptree(sptree, counts, {}, output_stem=str(tmp_path / "gd"))
     figure_text(tmp_path / "gd")
     marks = node_marks(tmp_path / "gd.svg")
     assert set(marks) == {"S0", "S1", "S2"}
@@ -186,8 +186,9 @@ def test_gd_detector_output_is_drawn_at_the_three_gd_nodes(tmp_path, monkeypatch
     expected = {node_of[frozenset("ABCD")], node_of[frozenset("AB")], node_of[frozenset("CD")]}
     assert run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", tmp_path / "gd" / "numed_sptree.nwk",
                "--gd_result", tmp_path / "gd" / "gd_result_relaxed.txt", "--input_imap", "imap",
-               "--output", tmp_path / "gd.pdf") == 0
-    marks = node_marks(tmp_path / "gd.svg")
+               "--output_dir", tmp_path / "figures") == 0
+    figure_text(tmp_path / "figures" / "gd_visualizer")
+    marks = node_marks(tmp_path / "figures" / "gd_visualizer.svg")
     drawn = {node: total for node, (total, _) in marks.items() if total}
     assert drawn == {node: 1 for node in expected}
     for node in expected:
@@ -199,7 +200,7 @@ def test_gd_levels_missing_from_the_species_tree_are_reported(tmp_path, monkeypa
     (tmp_path / "sp.nwk").write_text("((A,B),C);\n")  # not numbered: no S0/S1 nodes
     (tmp_path / "imap").write_text("A_1\tA\n")
     code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
-               "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
+               "--input_imap", "imap", "--output_dir", tmp_path / "figures")
     assert code != 0 or ("S1" in caplog.text and "S0" in caplog.text)
 
 
@@ -208,12 +209,12 @@ def test_unnumbered_species_tree_stops_with_an_input_error_naming_the_levels(tmp
     (tmp_path / "sp.nwk").write_text("((A,B),C);\n")
     (tmp_path / "imap").write_text("A_1\tA\n")
     code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
-               "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
+               "--input_imap", "imap", "--output_dir", tmp_path / "figures")
     assert code == 2
     # 4 events: GD 1, 2, 3 at S1 and GD 4 at S0
     assert "4 GD events at 2 levels are not nodes of --input_sps_tree (S0, S1)" in caplog.text
     assert "numed_sptree.nwk" in caplog.text
-    assert not (tmp_path / "gd.pdf").exists()
+    assert not (tmp_path / "figures").exists()
 
 
 def test_numbered_tree_missing_one_level_stops_and_names_only_that_level(tmp_path, monkeypatch, caplog):
@@ -221,10 +222,10 @@ def test_numbered_tree_missing_one_level_stops_and_names_only_that_level(tmp_pat
     (tmp_path / "sp.nwk").write_text("((A:1,B:1)S1:1,C:1)Sx;\n")   # S0 is not a node name
     (tmp_path / "imap").write_text("A_1\tA\n")
     code = run(monkeypatch, tmp_path, "GD_Visualizer", "--input_sps_tree", "sp.nwk", "--gd_result", table,
-               "--input_imap", "imap", "--output", tmp_path / "gd.pdf")
+               "--input_imap", "imap", "--output_dir", tmp_path / "figures")
     assert code == 2
     assert "1 GD events at 1 levels are not nodes of --input_sps_tree (S0)" in caplog.text
-    assert not (tmp_path / "gd.pdf").exists()
+    assert not (tmp_path / "figures").exists()
 
 
 def test_level_check_passes_when_every_level_is_a_node():
@@ -233,13 +234,13 @@ def test_level_check_passes_when_every_level_is_a_node():
     check_levels_in_species_tree(tree, {"S0": {"AABB": 1}, "S1": {"Complex": 2}, "A": {"AABB": 1}})
 
 
-def test_pdf_label_boundaries():
-    assert pdf_has_label("S 1\nC o m p l e x", "S1")
-    assert pdf_has_label("Topology\t0\tG ene\ttrees:\t2", "Topology 0 Gene trees: 2")
-    assert pdf_has_label("T opology\t2", "Topology 2")
+def test_figure_label_boundaries():
+    assert figure_has_label("S 1\nC o m p l e x", "S1")
+    assert figure_has_label("Topology\t0\tG ene\ttrees:\t2", "Topology 0 Gene trees: 2")
+    assert figure_has_label("T opology\t2", "Topology 2")
     for other in ("S10", "S 1 0", "S\n1", "XS1", "S2"):
-        assert not pdf_has_label(other, "S1")
-    assert not pdf_has_label("C o m p l x", "Complex")
-    assert not pdf_has_label("AABB AXBB", "Complex")
-    assert not pdf_has_label("Topology 0 Gene trees: 23", "Topology 0 Gene trees: 2")
-    assert not pdf_has_label("Topology 0 Gene trees: 3", "Topology 0 Gene trees: 2")
+        assert not figure_has_label(other, "S1")
+    assert not figure_has_label("C o m p l x", "Complex")
+    assert not figure_has_label("AABB AXBB", "Complex")
+    assert not figure_has_label("Topology 0 Gene trees: 23", "Topology 0 Gene trees: 2")
+    assert not figure_has_label("Topology 0 Gene trees: 3", "Topology 0 Gene trees: 2")
