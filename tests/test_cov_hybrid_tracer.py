@@ -330,11 +330,51 @@ def _assignments(path):
     return list(csv.DictReader(open(path), delimiter="\t"))
 
 
+def _same_compatible_table(actual_text, ref_text):
+    """Compare all legacy reference columns against the updated P0-2 table schema."""
+    act_rows = list(csv.DictReader(actual_text.splitlines(), delimiter="\t"))
+    ref_rows = list(csv.DictReader(ref_text.splitlines(), delimiter="\t"))
+    if len(act_rows) != len(ref_rows):
+        return False
+    status_tokens = {"mixed", "outer", "unresolved", "none", "polytomy"}
+    for act, ref in zip(act_rows, ref_rows):
+        for col, ref_val in ref.items():
+            if col not in act:
+                return False
+            act_val = act[col]
+            if act_val == ref_val:
+                continue
+            if col in ("sister1", "sister2") and ref_val in status_tokens:
+                if act_val == "NA" and act.get(f"{col}_status") == ref_val:
+                    continue
+            if col in ("sister1", "sister2") and ref_val == "H":
+                if act.get(f"{col}_status") == "direct_target" and act_val not in status_tokens and act_val != "NA":
+                    continue
+            if ref_val == "" and act_val == "NA":
+                continue
+            if col == "message" and ref_val and ref_val in act_val:
+                continue
+            try:
+                if math.isclose(float(act_val), float(ref_val), rel_tol=1e-9, abs_tol=0.0):
+                    continue
+            except ValueError:
+                pass
+            return False
+    return True
+
+
 def test_target_reference_tables(example_inputs,tmp_path,monkeypatch):
     out=tmp_path/'out'
     assert _hybrid(monkeypatch,example_inputs,out,'--mrca_node','arh,ard')==0
-    for name in ('parent_candidates.tsv','parent_pairs.tsv','hybrid_results.tsv','per_unit_topologies.tsv'):
-        assert _same_table((out/name).read_text(),open(example(EX,'topology_reference/'+name)).read())
+    for name in ('parent_candidates.tsv','parent_pairs.tsv'):
+        assert _same_table((out/'diagnostics'/name).read_text(),open(example(EX,'topology_reference/diagnostics/'+name)).read())
+    assert _same_compatible_table((out/'hybrid_results.tsv').read_text(),open(example(EX,'topology_reference/hybrid_results.tsv')).read())
+    # R2-B: per_unit_topologies.tsv records 0/1-target-gene units with family_vote=False (excluded from voting/topo_summary).
+    pu_text = (out/'per_unit_topologies.tsv').read_text()
+    pu_reader = list(csv.DictReader(pu_text.splitlines(), delimiter='\t'))
+    lt2_rows = [r for r in pu_reader if int(r['raw_target_gene_count']) < 2]
+    assert lt2_rows and all(r['family_vote'] == 'False' for r in lt2_rows)
+    assert _same_compatible_table(pu_text, open(example(EX,'topology_reference/per_unit_topologies.tsv')).read())
     assert (out/'numed_sptree.nwk').exists() and not (out/'hyde').exists()
 
 

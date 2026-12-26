@@ -17,14 +17,16 @@ or 0 indicates how many of those child lineages are represented along the mapped
 path. Each child contributes at most one, even if it contains multiple genes of
 the same species. These states are not observed gene copy totals.
 
-**Branch transitions** compare adjacent numeric path nodes:
+**Formal edge states** in ``gd_loss_node_summary.tsv`` classify each directed
+species-tree edge and unique ``(Tree ID, GD ID)`` event into three outcomes:
 
-* ``2_1`` (2→1): two represented GD child lineages decrease to one.
-* ``1_0`` (1→0): the remaining represented lineage decreases to zero.
-* ``2_0`` (2→0): two decrease directly to zero on one mapped path step, without
+* ``P2_2`` (2→2): both represented GD child lineages are retained on the child edge.
+* ``P2_1`` (2→1): two represented GD child lineages decrease to one.
+* ``P2_0`` (2→0): two decrease directly to zero on one mapped path step, without
   an intervening state of 1. This does not prove simultaneous biological losses.
-* ``2_2``, ``1_1`` and ``0_0`` describe unchanged states and are not loss
-  transitions in the native node-loss summary.
+* Legacy ``1_0`` transitions are not emitted in formal ``gd_loss_node_summary.tsv``
+  or ``gd_loss_events.tsv`` outputs; when legacy tables are read by
+  ``GD_Loss_Visualizer``, ``P1_0``/``C1_0`` is warned about and never mapped to ``P2_2``.
 
 Each decrease is one transition record. In particular, ``2_0`` contributes one
 record rather than two lost-gene counts. For the illustrative path
@@ -169,21 +171,22 @@ Outputs and cumulative histories
       ``S6:2_1[A]``; internal nodes only, like ``GD loss pattern``.
 
 ``gd_loss_events.tsv``
-    One row per copy-resolved loss event (``Tree ID + GD ID + Loss node + Loss
+    One row per copy-resolved ``2_1`` or ``2_0`` loss event (``Tree ID + GD ID + Loss node + Loss
     type + Lost copy``), taken from the same assignments as the
     node summary and including terminal-species events. Columns: ``Count mode``,
     ``Loss node``, ``Loss type``, ``Lost copy``, ``Retained copy`` (``-`` for
-    ``2_0``/``1_0``), ``N affected species``, ``Affected species``,
+    ``2_0``), ``N affected species``, ``Affected species``,
     ``Affected species absent from family`` (the subset missing from the family)
     and ``Retained copy genes`` (genes of the retained copy in affected species
     for ``2_1``). The number of rows per node and type equals the corresponding
-    count in ``P2_0/P2_1/P1_0``.
+    count in ``P2_1`` and ``P2_0``.
 
 ``gd_loss_node_summary.tsv``
-    Includes ``Node``, ``Mode``, ``GD event count`` (distinct Tree/GD origins at
-    that node), ``Node loss count`` and ``P2_0/P2_1/P1_0``.
-    Loss total is the sum of the three type columns. It does
-    not include ``2_2`` retention or a complete inherited-state distribution.
+    Strict seven-column header: ``Node``, ``Mode``, ``GD event count`` (distinct
+    Tree/GD origins born at that node), ``Node loss count`` (``P2_1 + P2_0``),
+    ``P2_2``, ``P2_1``, ``P2_0``. The root has no incoming edge
+    (``P2_2 = P2_1 = P2_0 = 0``). ``GD_Loss_Visualizer`` reads this table first
+    to render per-node ``P2_2``/``P2_1``/``P2_0`` pie charts and legends.
 
 ``numed_sptree.nwk``
     The numbered species tree used to interpret the output labels. Generated
@@ -240,11 +243,12 @@ the visualizer reads the adjacent table for node counts.
 每个 GD 有两个子谱系。路径中的 0/1/2 表示映射后有几个子谱系被表示，
 不是实际基因条数；同一子谱系即使含多个同物种基因，也最多贡献 1。
 
-* ``2_1``：相邻路径节点由 2 变为 1，即两个子谱系减少到一个。
-* ``1_0``：相邻路径节点由 1 变为 0，即剩余的一个子谱系不再被表示。
-* ``2_0``：相邻路径节点由 2 直接变为 0，中间没有状态 1。这是映射路径的
+* ``P2_2`` （2→2 保留）：两个子谱系在当前子边上均被保留。
+* ``P2_1`` （2→1 丢失）：两个子谱系减少到一个。
+* ``P2_0`` （2→0 丢失）：两个子谱系直接变为 0，中间没有状态 1。这是映射路径的
   一步下降，不证明两个生物学丢失同时发生。
-* ``2_2``、``1_1``、``0_0`` 为状态不变，不计入原生节点丢失汇总。
+* 旧版 ``1_0`` 不再出现在正式 ``gd_loss_node_summary.tsv`` 和 ``gd_loss_events.tsv`` 中；
+  ``GD_Loss_Visualizer`` 兼容读取旧表时会发出警告，且绝不将 ``P1_0``/``C1_0`` 映射为 ``P2_2``。
 
 每次下降计一条转换记录，``2_0`` 不按丢失两份基因加 2。
 示例 ``S20(2)->S19(1)->S18(1)->S17(0)`` 在 S19 有 ``2_1``、
@@ -321,11 +325,12 @@ A 为输入有根树中 GD 节点的第一个子支；A/B 只在同一个 GD 内
 跨 GD 比较请用基因 ID）：``Lost copy``（none/A/B/AB/NA）、
 ``Retained copy path``（如 ``S17(AB)->S6(B)->ARA(B)``，``-`` 表示两拷贝均无）、
 ``GD loss pattern by copy``（如 ``S6:2_1[A]``，仅内部节点）。
-``gd_loss_events.tsv`` 每行一个按拷贝区分的丢失事件（含终端物种），列出
+``gd_loss_events.tsv`` 每行一个按拷贝区分的 ``2_1`` 或 ``2_0`` 丢失事件（含终端物种），列出
 丢失节点、类型、丢失拷贝、保留拷贝、受影响物种、其中整个家族缺失的物种
-及保留拷贝的基因。每个节点、类型的行数等于对应的 ``P2_0/P2_1/P1_0``。
-``gd_loss_node_summary.tsv`` 保存起源 GD 数、丢失转换总数及
-``P2_0/P2_1/P1_0``，不含 ``2_2`` 保留数。
+及保留拷贝的基因。每个节点、类型的行数等于对应的 ``P2_1`` 和 ``P2_0``。
+``gd_loss_node_summary.tsv`` 严格包含 7 列：``Node``、``Mode``、``GD event count``、
+``Node loss count``（等于 ``P2_1 + P2_0``）、``P2_2``、``P2_1``、``P2_0``（根节点无入边，三项均为 0）。
+``GD_Loss_Visualizer`` 优先读取该表绘制 ``P2_2/P2_1/P2_0`` 节点饼图与图例。
 ``numed_sptree.nwk`` 保存对应节点编号，不同输入树的编号不保证可互换。
 
 固定事件集在各节点的“累计历史”需要下游额外汇总。先固定事件集，

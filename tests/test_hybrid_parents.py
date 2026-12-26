@@ -173,3 +173,129 @@ def test_branch_filters(tmp_path,nwk,mode,cut,expected):
     rows,_,_=discover(args,{'f':str(tree)},dict(a='A',b='B',h1='H',h2='H',h3='H',r='R',o='O'),
                       {'A','B','H'},{'H'},{'A':{'A'},'B':{'B'}},[],{})
     assert rows[0]['status']==expected
+
+
+def test_hyde_evidence_separates_primary_not_run_and_diagnostics_sensitivity():
+    from phylotracer.hybrid_public_tables import build_hyde_evidence
+
+    # 1. Not run: skipped because topology call is zero
+    ev_skip = build_hyde_evidence(
+        {
+            "call": "zero",
+            "target_id": "H",
+            "hyde_requested": True,
+            "hyde_attempted": False,
+            "hyde_status": "SKIPPED_ZERO",
+            "diagnostics_dir": "diagnostics",
+            "threshold_sensitive": False,
+        }
+    )
+    assert ev_skip["primary_direction"]["state"] == "not_run"
+    assert ev_skip["primary_direction"]["not_run_reason"] == "skipped_for_topology_call_zero"
+    assert ev_skip["sensitivity_diagnostics"]["direction_swap"]["file"] is None
+    assert ev_skip["sensitivity_diagnostics"]["threshold_sensitivity"]["file"] == "diagnostics/threshold_sensitivity.tsv"
+
+    # 2. Primary significant + direction swap / batch / outgroup sensitivity in diagnostics/
+    ev_sig = build_hyde_evidence(
+        {
+            "call": "two",
+            "target_id": "H",
+            "P1": "A",
+            "P2": "B",
+            "hyde_requested": True,
+            "hyde_attempted": True,
+            "hyde_status": "EXPLORATORY_REPLICATED_TARGET_H_SIGNAL",
+            "split_groups": 5,
+            "diagnostics_dir": "diagnostics",
+            "threshold_sensitive": True,
+            "outgroup_sensitivity": [{"comparison": "O_vs_R", "arm": "eligible_2copy"}],
+            "stage2_hyde": {
+                "eligible_2copy": {
+                    "n_families": 10,
+                    "status": "valid",
+                    "pooled": [
+                        {
+                            "direction_role": "target_H",
+                            "P1": "A",
+                            "P2": "B",
+                            "Hybrid": "H",
+                            "status": "valid",
+                            "valid": True,
+                            "Zscore": 7.5,
+                            "P_tail": 1e-13,
+                            "log_p_tail": -30.0,
+                            "Gamma": 0.5,
+                        },
+                        {
+                            "direction_role": "swap_P1_as_H",
+                            "P1": "H",
+                            "P2": "B",
+                            "Hybrid": "A",
+                            "status": "invalid_estimate",
+                            "valid": False,
+                            "Zscore": None,
+                            "P_tail": None,
+                            "Gamma": None,
+                        },
+                        {
+                            "direction_role": "swap_P2_as_H",
+                            "P1": "A",
+                            "P2": "H",
+                            "Hybrid": "B",
+                            "status": "invalid_estimate",
+                            "valid": False,
+                            "Zscore": None,
+                            "P_tail": None,
+                            "Gamma": None,
+                        },
+                    ],
+                    "batch_summary": [
+                        {"Hybrid": "H", "groups": 5, "nominal_groups": 5, "p_adjusted": 0.004},
+                    ],
+                }
+            },
+        }
+    )
+    assert ev_sig["primary_direction"]["state"] == "significant"
+    assert ev_sig["primary_direction"]["replicated_across_batches"] is True
+    assert ev_sig["primary_direction"]["Zscore"] == 7.5
+    sens = ev_sig["sensitivity_diagnostics"]
+    assert sens["direction_swap"]["file"] == "diagnostics/hyde_stage2_results.tsv"
+    assert [r["direction_role"] for r in sens["direction_swap"]["results"]] == ["swap_P1_as_H", "swap_P2_as_H"]
+    assert sens["batch_replication"]["file"] == "diagnostics/stage2_batch_summary.tsv"
+    assert sens["outgroup_sensitivity"]["file"] == "diagnostics/outgroup_sensitivity.tsv"
+    assert sens["outgroup_sensitivity"]["n_comparisons"] == 1
+    assert sens["threshold_sensitivity"]["threshold_sensitive"] is True
+
+    # 3. Primary valid but not significant
+    ev_ns = build_hyde_evidence(
+        {
+            "call": "two",
+            "target_id": "H",
+            "hyde_requested": True,
+            "hyde_attempted": True,
+            "hyde_status": "TARGET_H_VALID_NOT_SIGNIFICANT",
+            "diagnostics_dir": "diagnostics",
+            "stage2_hyde": {
+                "eligible_2copy": {
+                    "pooled": [
+                        {
+                            "direction_role": "target_H",
+                            "P1": "A",
+                            "P2": "B",
+                            "Hybrid": "H",
+                            "status": "valid",
+                            "valid": True,
+                            "Zscore": 0.5,
+                            "P_tail": 0.31,
+                            "log_p_tail": -1.17,
+                            "Gamma": 0.5,
+                        }
+                    ],
+                    "batch_summary": [],
+                }
+            },
+        }
+    )
+    assert ev_ns["primary_direction"]["state"] == "not_significant"
+    assert ev_ns["primary_direction"]["replicated_across_batches"] is None

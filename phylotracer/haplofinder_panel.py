@@ -27,14 +27,23 @@ NA = "."
 
 
 CUTOFF = {"bootstrap": 70, "ufboot": 95, "posterior": 95, "fasttree": 95}
+SUPPORT_SCALES = ("auto", "unit", "percent")
+
+
+def _parse_float(label):
+    text = (label or "").strip()
+    if not text or "/" in text:
+        return None
+    try:
+        v = float(text)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
 
 
 def _number(label):
-    try:
-        v = float(label)
-    except (TypeError, ValueError):
-        return None
-    return v if math.isfinite(v) and 0 <= v <= 100 else None
+    v = _parse_float(label)
+    return v if v is not None and 0 <= v <= 100 else None
 
 
 @dataclass
@@ -80,6 +89,7 @@ class Family:
     raw: dict
     tips: dict
     label_counts: tuple = ()
+    scale_cue: str = "none"
 
     def induced(self, names):
         """Internal clades defined by selected leaves. Ignore unary paths in the induced tree."""
@@ -96,14 +106,18 @@ class Family:
         return result
 
 
-def extract(tree, species, target, refs, pair_cut=50, gd_cut=50, kind="unknown"):
+def extract(tree, species, target, refs, pair_cut=50, gd_cut=50, kind="unknown", support_scale="auto"):
     """Extract original S/D relationships from one postorder pass, without resolving multifurcations."""
+    if support_scale not in SUPPORT_SCALES:
+        raise InputError(
+            f"Invalid --panel_support_scale {support_scale!r}; expected one of: {', '.join(SUPPORT_SCALES)}"
+        )
     leaves = [n.name for n in tree]
     if len(leaves) != len(set(leaves)):
         raise InputError("Repeated gene ID within a panel tree")
-    missing = {g for g in leaves if g not in species}
-    if missing:
-        raise InputError(f"Unmapped tip in panel tree: {min(missing)}")
+    missing_tips = {g for g in leaves if g not in species}
+    if missing_tips:
+        raise InputError(f"Unmapped tip in panel tree: {min(missing_tips)}")
     wanted = set(refs) | {target}
     tips = defaultdict(list)
     for gene in leaves:
@@ -111,11 +125,62 @@ def extract(tree, species, target, refs, pair_cut=50, gd_cut=50, kind="unknown")
             tips[species[gene]].append(gene)
     nodes = list(tree.traverse("postorder"))
     internal = {n: i for i, n in enumerate(nodes) if not n.is_leaf()}
-    labels = {n: _number(n.name) for n in internal if not n.is_root()}
+    non_root = [n for n in internal if not n.is_root()]
+    labels = {}
+    missing = compound = invalid = 0
+    unit_out_of_range = []
+    for n in non_root:
+        text = (n.name or "").strip()
+        if not text:
+            missing += 1
+            labels[n] = None
+        elif "/" in text:
+            compound += 1
+            labels[n] = None
+        else:
+            v = _parse_float(text)
+            if v is None:
+                invalid += 1
+                labels[n] = None
+            elif support_scale == "unit" and not (0 <= v <= 1):
+                unit_out_of_range.append(v)
+                labels[n] = None
+            elif not (0 <= v <= 100):
+                invalid += 1
+                labels[n] = None
+            else:
+                labels[n] = v
+    if unit_out_of_range:
+        sample = ", ".join(f"{v:g}" for v in sorted(set(unit_out_of_range))[:5])
+        raise InputError(
+            f"--panel_support_scale unit requires non-root internal branch supports in [0, 1], "
+            f"but found value(s) outside [0, 1]: {sample}. "
+            f"Verify branch support labels and specify --panel_support_scale percent or auto."
+        )
     values = {v for v in labels.values() if v is not None}
-    scale = 1 if any(v > 1 for v in values) else 100
-    ambiguous = kind in ("unknown", "bootstrap", "ufboot") and values <= {0, 1}
-    scores = {n: (v * scale if v is not None and not ambiguous else None) for n, v in labels.items()}
+    if not values:
+        scale_cue = "none"
+    elif any(v > 1 for v in values):
+        scale_cue = "percent"
+    elif values <= {0, 1}:
+        scale_cue = "only_01"
+    else:
+        scale_cue = "unit_fraction"
+
+    if support_scale == "unit":
+        scale = 100
+        ambiguous = False
+    elif support_scale == "percent":
+        scale = 1
+        ambiguous = False
+    else:
+        scale = 1 if scale_cue == "percent" else 100
+        ambiguous = kind in ("unknown", "bootstrap", "ufboot") and scale_cue == "only_01"
+
+    def _scaled(v):
+        return round(v * 100, 12) if scale == 100 else float(v)
+
+    scores = {n: (_scaled(v) if v is not None and not ambiguous else None) for n, v in labels.items()}
     paths, raw, groups, used = {}, {}, {}, {}
 
     def good(n, cutoff):
@@ -159,42 +224,129 @@ def extract(tree, species, target, refs, pair_cut=50, gd_cut=50, kind="unknown")
         for child in children:
             del groups[child]
         groups[node], used[node] = group, covered
-    missing = sum(not n.name for n in labels)
-    compound = sum("/" in (n.name or "") for n in labels)
     numeric = sum(v is not None for v in labels.values())
     valid = sum(v is not None for v in scores.values())
-    quality = (valid, numeric-valid, missing, compound, len(labels)-missing-compound-numeric)
-    return Family(paths, {internal[n]: v for n, v in scores.items()}, raw, dict(tips), quality)
+    quality = (valid, numeric - valid, missing, compound, invalid)
+    return Family(paths, {internal[n]: v for n, v in scores.items()}, raw, dict(tips), quality, scale_cue)
 
 
-def load_families(entries, species, target, refs, **settings):
+def load_families(entries, species, target, refs, support_scale="auto", **settings):
+    if support_scale not in SUPPORT_SCALES:
+        raise InputError(
+            f"Invalid --panel_support_scale {support_scale!r}; expected one of: {', '.join(SUPPORT_SCALES)}"
+        )
+    entry_list = []
+    seen_fids = set()
+    for fid, path in entries:
+        if fid in seen_fids:
+            raise InputError(f"Duplicate family: {fid}")
+        seen_fids.add(fid)
+        entry_list.append((fid, path))
+    entry_list.sort(key=lambda item: item[0])
+
     families = {}
     seen = set()
-    for fid, path in entries:
-        if fid in families:
-            raise InputError(f"Duplicate family: {fid}")
+    n_eligible = 0
+    for fid, path in entry_list:
         try:
             tree = Tree(str(path), format=1)
         except (NewickError, OSError) as exc:
             raise InputError(f"Cannot read {fid}: {exc}") from exc
         if not eligible_haplo_tree(tree, fid, str(path)):
             continue
-        f = extract(tree, species, target, refs, **settings)
+        n_eligible += 1
+        try:
+            f = extract(tree, species, target, refs, support_scale=support_scale, **settings)
+        except InputError as exc:
+            if support_scale == "unit" and "--panel_support_scale unit" in str(exc):
+                raise InputError(f"{fid}: {exc}") from exc
+            raise
         overlap = seen.intersection(f.paths)
         if overlap:
             raise InputError(f"Panel requires globally unique gene IDs: {min(overlap)}")
         seen.update(f.paths)
         if target in f.tips:
             families[fid] = f
-    if families:
-        counts = [f.label_counts for f in families.values()]
-        valid, ambiguous, missing, compound, invalid = map(sum, zip(*counts))
-        LOG.info("Panel support: %d/%d target families have usable internal labels. "
-                 "Non-root branches: usable=%d, ambiguous 0/1=%d, missing=%d, compound=%d, invalid=%d.",
-                 sum(row[0] > 0 for row in counts), len(counts), valid, ambiguous, missing, compound, invalid)
-        if not valid and (settings.get("gd_cut", 50) > 0 or settings.get("pair_cut", 50) > 0):
-            LOG.warning("No usable non-root branch support for the panel. Check labels and --evidence_support. "
-                        "An unresolved result cannot exclude exchange.")
+
+    pair_cut = settings.get("pair_cut", 50)
+    gd_cut = settings.get("gd_cut", 50)
+    kind = settings.get("kind", "unknown")
+    n_listed = len(entry_list)
+    if not families:
+        LOG.info(
+            "Panel families: listed=%d, eligible=%d, target=0 (scale=%s, evidence=%s).",
+            n_listed, n_eligible, support_scale, kind,
+        )
+        return families
+
+    counts = [f.label_counts for f in families.values()]
+    valid, ambiguous, missing, compound, invalid = map(sum, zip(*counts))
+    n_target = len(families)
+    usable_families = sum(row[0] > 0 for row in counts)
+    ambiguous_families = sum(row[1] > 0 for row in counts)
+    cue_counts = Counter(f.scale_cue for f in families.values())
+    percent_trees = cue_counts["percent"]
+    unit_fraction_trees = cue_counts["unit_fraction"]
+    only_01_trees = cue_counts["only_01"]
+    no_numeric_trees = cue_counts["none"]
+    raw_pairs = sum(len(f.raw) for f in families.values())
+    supported_raw_pairs = sum(
+        len(f.raw) for f in families.values() if f.label_counts[0] > 0 and f.label_counts[1] == 0
+    )
+
+    LOG.info(
+        "Panel families: listed=%d, eligible=%d, target=%d, usable_support=%d, ambiguous_01=%d "
+        "(scale=%s, evidence=%s; cues: >1=%d, 0-1_decimal=%d, only_01=%d, no_numeric=%d). "
+        "Non-root branches: usable=%d, ambiguous_01=%d, missing=%d, compound=%d, invalid=%d. "
+        "Raw pairs=%d (supported_raw_pairs=%d).",
+        n_listed, n_eligible, n_target, usable_families, ambiguous_families,
+        support_scale, kind,
+        percent_trees, unit_fraction_trees, only_01_trees, no_numeric_trees,
+        valid, ambiguous, missing, compound, invalid, raw_pairs, supported_raw_pairs,
+    )
+
+    if support_scale == "auto":
+        if sum(c > 0 for c in (percent_trees, unit_fraction_trees, only_01_trees)) >= 2:
+            LOG.warning(
+                "Panel support: mixed numeric scale cues across %d target families "
+                "(>1=%d, 0-1_decimal=%d, only_01=%d, no_numeric=%d). "
+                "Mixed cues alone do not imply different tree-building methods; "
+                "inspect branch support labels and specify --panel_support_scale unit or percent if one scale applies.",
+                n_target, percent_trees, unit_fraction_trees, only_01_trees, no_numeric_trees,
+            )
+        if ambiguous > 0:
+            LOG.warning(
+                "Panel support: %d/%d target families (%d non-root branches) had only 0/1 labels "
+                "and were conservatively marked ambiguous under --panel_support_scale auto with "
+                "--evidence_support %s. Verify labels and specify --panel_support_scale unit or percent if known.",
+                ambiguous_families, n_target, ambiguous, kind,
+            )
+
+    has_positive_cutoff = gd_cut > 0 or pair_cut > 0
+    if has_positive_cutoff:
+        if valid == 0:
+            raise InputError(
+                f"No usable non-root branch support across {n_target} target families "
+                f"(scale={support_scale}, evidence={kind}; "
+                f"non-root branches: usable={valid}, ambiguous_01={ambiguous}, "
+                f"missing={missing}, compound={compound}, invalid={invalid}; "
+                f"raw_pairs={raw_pairs}, supported_raw_pairs={supported_raw_pairs}) "
+                f"with positive thresholds (gd_support={gd_cut:g}, pair_support={pair_cut:g}). "
+                f"Inspect branch support labels and specify --panel_support_scale unit or "
+                f"--panel_support_scale percent after verifying the scale (or set both thresholds to 0)."
+            )
+        if ambiguous > 0 and supported_raw_pairs == 0:
+            raise InputError(
+                f"Ambiguous 0/1 branch support blocked {ambiguous_families}/{n_target} target families "
+                f"({ambiguous} non-root branches) and yielded 0 supported raw pairs "
+                f"(scale={support_scale}, evidence={kind}; "
+                f"non-root branches: usable={valid}, ambiguous_01={ambiguous}, "
+                f"missing={missing}, compound={compound}, invalid={invalid}; "
+                f"raw_pairs={raw_pairs}, supported_raw_pairs={supported_raw_pairs}) "
+                f"with positive thresholds (gd_support={gd_cut:g}, pair_support={pair_cut:g}). "
+                f"Inspect branch support labels and specify --panel_support_scale unit or "
+                f"--panel_support_scale percent after verifying the scale."
+            )
     return families
 
 
@@ -502,10 +654,10 @@ def plot(rows, raw, genomes, target, output, size=None):
                     s=size or 1.8,
                     alpha=0.72,
                     lw=0,
-                    rasterized=True,
                 )
-        ax.set_yticks([v for v, c in labels], [c for v, c in labels], fontsize=8)
-        ax.set_ylabel(ref, weight="bold")
+        y_fontsize = max(5.5, min(8.5, 115.0 / max(len(labels), 1)))
+        ax.set_yticks([v for v, c in labels], [c for v, c in labels], fontsize=y_fontsize)
+        ax.set_ylabel(ref, weight="bold", fontsize=10, labelpad=8)
         ax.set_ylim(edges[-1], 0)
         ax.set_xlim(0, boundaries[-1])
         ax.tick_params(length=0, pad=6)
@@ -516,6 +668,7 @@ def plot(rows, raw, genomes, target, output, size=None):
             track.axvspan(start, end, color="#eef3f6", lw=0)
     lanes = ["Undirected", "Replacement", "Crossed", "Singleton", "Hint"]
     for i, label in enumerate(lanes):
+        track.axhline(i, color="#e6ecf0", lw=0.5, zorder=0)
         xs = [x[r["Gene"]] for r in rows if r.get("Pattern") == label and r["Gene"] in x]
         track.scatter(
             xs,
@@ -523,23 +676,58 @@ def plot(rows, raw, genomes, target, output, size=None):
             marker="|",
             color=["#7a8592", "#007461", "#7739a1", "#334561", "#a0a0a0"][i],
             s=64,
+            zorder=2,
         )
     track.set_yticks(range(len(lanes)), lanes, fontsize=8)
     track.set_ylim(-0.6, len(lanes) - 0.4)
-    track.set_xticks([v for v, c in ticks], [c for v, c in ticks], rotation=60, fontsize=8)
+    x_fontsize = max(6.5, min(8.5, 190.0 / max(len(ticks), 1)))
+    track.set_xticks(
+        [v for v, c in ticks],
+        [c for v, c in ticks],
+        rotation=60,
+        ha="right",
+        rotation_mode="anchor",
+        fontsize=x_fontsize,
+    )
     track.tick_params(length=0, pad=6)
     track.spines[["top", "right", "left", "bottom"]].set_visible(False)
-    track.set_xlabel(f"{target}    /    target gene order", labelpad=7)
+    track.set_xlabel(f"{target}    /    target gene order", labelpad=8)
     handles = [
-        Line2D([], [], ls="", marker="o", color=ink, label=lab)
+        Line2D([], [], ls="", marker="o", markersize=6, color=ink, label=lab)
         for ink, lab in zip(palette.values(), ("Speciation", "Duplication"))
     ]
-    fig.legend(handles=handles, ncol=5, frameon=False, loc="upper center", fontsize=9)
-    fig.tight_layout(rect=(0, 0.02, 1, 0.955), h_pad=1.5)
+    fig.legend(
+        handles=handles,
+        ncol=len(handles),
+        frameon=False,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.995),
+        fontsize=9.5,
+    )
+    fig.tight_layout(rect=(0, 0.02, 1, 0.945), h_pad=1.4)
     from phylotracer.figure_io import save_matplotlib_figure
 
-    save_matplotlib_figure(fig, output, dpi=300)
+    save_matplotlib_figure(fig, output, dpi=300, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
+
+
+def _count_projected_pairs(raw, roles, genomes, target):
+    mapped = 0
+    projected = 0
+    ambiguous_proj = 0
+    gb = genomes[target].genes
+    for ref, pairs in raw.items():
+        mapped += len(pairs)
+        ga = genomes[ref].genes
+        ref_roles = roles[ref]
+        for key in pairs:
+            a, b = key.split(":", 1)
+            role = ref_roles.get((ga[a][0], gb[b][0]))
+            if role in ("primary", "homeologous"):
+                projected += 1
+            elif role == "ambiguous":
+                ambiguous_proj += 1
+    return mapped, projected, ambiguous_proj
 
 
 def run_panel(args, entries, links=()):
@@ -565,8 +753,15 @@ def run_panel(args, entries, links=()):
             raise InputError(f"Check unique gene IDs and species mapping for {p}")
         seen.update(genome.genes)
     settings = dict(pair_cut=args.pair_support, gd_cut=args.gd_support, kind=args.evidence_support)
-    families = load_families(entries, species, target, refs, **settings)
+    support_scale = getattr(args, "panel_support_scale", "auto")
+    families = load_families(entries, species, target, refs, support_scale=support_scale, **settings)
     roles, raw = projections(families, genomes, target, args.min_shared_pairs)
+    raw_tree_pairs = sum(len(f.raw) for f in families.values())
+    mapped_pairs, projected_pairs, ambiguous_proj_pairs = _count_projected_pairs(raw, roles, genomes, target)
+    LOG.info(
+        "Panel pairs: raw_in_trees=%d, gff_mapped=%d, projected=%d (ambiguous_projection=%d).",
+        raw_tree_pairs, mapped_pairs, projected_pairs, ambiguous_proj_pairs,
+    )
 
     from phylotracer.haplofinder_patterns import classify
 
@@ -584,6 +779,47 @@ def run_panel(args, entries, links=()):
         alignments=args.panel_alignments,
         **settings,
     )
+    event_ids = defaultdict(set)
+    for r in rows:
+        eid = r.get("Event_ID", NA)
+        pat = r.get("Pattern", NA)
+        if eid != NA and pat != NA:
+            event_ids[pat].add(eid)
+    event_summary = {pat: len(eids) for pat, eids in sorted(event_ids.items())}
+    total_events = sum(event_summary.values())
+    if not families:
+        LOG.info("Panel outcome: 0 eligible target families contain %s; all target genes are No_tree.", target)
+    elif raw_tree_pairs == 0:
+        if args.gd_support > 0 or args.pair_support > 0:
+            LOG.info(
+                "Panel outcome: 0 raw pairs met support thresholds (gd_support=%g, pair_support=%g) "
+                "despite usable support labels (valid low support or no qualifying reference-target splits).",
+                args.gd_support, args.pair_support,
+            )
+        else:
+            LOG.info(
+                "Panel outcome: 0 qualifying reference-target raw pairs were extracted with both support thresholds at 0."
+            )
+    elif mapped_pairs == 0:
+        LOG.info(
+            "Panel outcome: %d raw pairs in trees, but 0 mapped to genes in the reference/target GFF files "
+            "(no projectable genes).",
+            raw_tree_pairs,
+        )
+    elif projected_pairs == 0:
+        LOG.info(
+            "Panel outcome: %d GFF-mapped pairs found, but 0 fell on confident primary/homeologous chromosome "
+            "projections (ambiguous_projection=%d; check --min_shared_pairs and lens/GFF chromosomes).",
+            mapped_pairs, ambiguous_proj_pairs,
+        )
+    elif total_events == 0:
+        LOG.info(
+            "Panel outcome: %d projected pairs across %d target families yielded 0 called events "
+            "(genuine zero-event result).",
+            projected_pairs, len(families),
+        )
+    else:
+        LOG.info("Panel events (distinct Event_ID by Pattern): total=%d, %s.", total_events, event_summary)
     out = Path(args.output_dir or ".")
     out.mkdir(parents=True, exist_ok=True)
     write_table(rows, out / "haplofinder_output.tsv")

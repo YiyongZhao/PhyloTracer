@@ -263,10 +263,11 @@ def test_node_summary_uses_p_columns_for_parsimony(tmp_path):
     ]
     write_gd_loss_node_summary_tsv(records, str(output), node_count_mode="parsimony")
     df = pd.read_csv(output, sep="\t")
-    assert {"P2_0", "P2_1", "P1_0"} <= set(df.columns)
-    assert not {"C2_0", "C2_1", "C1_0"} & set(df.columns)
+    assert {"P2_2", "P2_1", "P2_0"} <= set(df.columns)
+    assert not {"C2_0", "C2_1", "C1_0", "P1_0"} & set(df.columns)
     s18 = df[df["Node"] == "S18"].iloc[0]
     assert s18["P2_1"] == 1
+    assert s18["P2_2"] == 0
     assert s18["Node loss count"] == 1
 
 

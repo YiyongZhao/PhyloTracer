@@ -57,6 +57,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
 
 from phylotracer import (
+    SpeciesTreeLookup,
     annotate_gene_tree,
     gene_id_transfer,
     get_species_set,
@@ -66,6 +67,7 @@ from phylotracer import (
 )
 from phylotracer.HaploFinder import (
     CONV_MAX_GAP_GENES,
+    _build_tree_species_cache,
     _gene_ranks,
     _supported,
     collect_duplication_nodes_legacy,
@@ -153,13 +155,14 @@ def genes_in_region(table: dict, chrom: str, start: int, end: int) -> List[str]:
     return [gene for _, _, gene in rows]
 
 
-def check_region(option: str, text: str, gff_path: str, species: str) -> Tuple[str, int, int]:
+def check_region(option: str, text: str, gff_path: str, species: str,
+                 _dict_gff: Optional[dict] = None) -> Tuple[str, int, int]:
     """Parse a region option and check that its chromosome is in the gene table."""
     try:
         chrom, start, end = parse_region(text)
     except ValueError as exc:
         raise InputError(f"{option} {exc}") from None
-    _, dict_gff = read_gff(gff_path)
+    dict_gff = _dict_gff if _dict_gff is not None else read_gff(gff_path)[1]
     chromosomes = {info[0] for info in dict_gff.values() if info}
     if chrom not in chromosomes:
         shown = ", ".join(sorted(chromosomes)[:10])
@@ -181,11 +184,23 @@ def species_in_imap(imap_path: str) -> set:
     return names
 
 
-def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: float, clade=None) -> list:
+def qualifying_gd_nodes(tree, parent_code: str, hybrid_code: str, gd_support: float, clade=None,
+                        _tree_cache: Optional[dict] = None, _scale: Optional[float] = None) -> list:
     """Supported duplication nodes holding the parent whose two children both contain the hybrid and,
     with ``clade`` (set of species codes), whose species all lie in that species-tree clade."""
+    dups = collect_duplication_nodes_legacy(
+        tree, parent_code, hybrid_code, support_value=gd_support,
+        _tree_cache=_tree_cache, _scale=_scale,
+    )
+    if _tree_cache is not None:
+        prefix_sp = _tree_cache["prefix_sp"]
+        return [
+            node for node in dups
+            if all(hybrid_code in prefix_sp[child] for child in node.children)
+            and (clade is None or prefix_sp[node] <= clade)
+        ]
     return [
-        node for node in collect_duplication_nodes_legacy(tree, parent_code, hybrid_code, support_value=gd_support)
+        node for node in dups
         if all(hybrid_code in get_species_set(child) for child in node.get_children())
         and (clade is None or get_species_set(node) <= clade)
     ]
@@ -200,11 +215,20 @@ def classify_gd_pairs(tree, parent_code: str, hybrid_code: str, gd_support: floa
     different children.
     """
     scale = infer_support_scale(tree)
-    qualifying = {id(node) for node in qualifying_gd_nodes(tree, parent_code, hybrid_code, gd_support, clade)}
-    duplications = set()
-    for event in tree.get_descendant_evol_events():
-        if event.etype == "D":
-            duplications.add(id(tree.get_common_ancestor(list(set(event.in_seqs) | set(event.out_seqs)))))
+    tree_cache = _build_tree_species_cache(tree, parent_code, hybrid_code)
+    qualifying = {
+        id(node) for node in qualifying_gd_nodes(
+            tree, parent_code, hybrid_code, gd_support, clade,
+            _tree_cache=tree_cache, _scale=scale,
+        )
+    }
+    if tree_cache is not None:
+        duplications = {id(node) for node, is_dup in tree_cache["events_bfs"] if is_dup}
+    else:
+        duplications = set()
+        for event in tree.get_descendant_evol_events():
+            if event.etype == "D":
+                duplications.add(id(tree.get_common_ancestor(list(set(event.in_seqs) | set(event.out_seqs)))))
     below_gd = {}
     for node in tree.traverse("preorder"):
         below_gd[id(node)] = not node.is_root() and (below_gd[id(node.up)] or id(node.up) in qualifying)
@@ -253,6 +277,7 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
     gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
     parent_code, hybrid_code = taxa2voucher[parent], taxa2voucher[hybrid]
     renamed_sptree = rename_input_tre(read_phylo_tree(sptree), taxa2voucher)
+    sp_lookup = SpeciesTreeLookup(renamed_sptree)
     codes = [taxa2voucher[s] for s in [hybrid] + list(target_parents or [parent])]
     clade = set(renamed_sptree.get_common_ancestor(codes).get_leaf_names())
     wanted = set(hybrid_genes) if hybrid_genes is not None else None
@@ -272,7 +297,7 @@ def gd_link_pairs(gf: str, imap: str, sptree: str, parent: str, hybrid: str, gd_
         tree = rename_input_tre(tree, gene2new)
         if not {parent_code, hybrid_code} <= get_species_set(tree):
             continue
-        annotate_gene_tree(tree, renamed_sptree)
+        annotate_gene_tree(tree, renamed_sptree, lookup=sp_lookup)
         for (p, h), colour in classify_gd_pairs(tree, parent_code, hybrid_code, gd_support, pair_support,
                                                       clade).items():
             key = (new2gene[p], new2gene[h])
@@ -567,21 +592,29 @@ def build_figure(tracks: List[dict], links: List[dict], scale: str = "bp") -> Fi
     return fig
 
 
-def precheck(region: str, hybrid: str, hybrid_gff: str, parents: List[dict]):
+def precheck(region: str, hybrid: str, hybrid_gff: str, parents: List[dict],
+             _gff_cache: Optional[dict] = None):
     """Check the region options before the gene trees are read.
 
     Returns (chromosome, start, end, hybrid gene dict, genes in the region). Raises InputError
     for a malformed region, a chromosome not in the gene table or a region without genes.
     """
-    chrom, start, end = check_region("--micro_region", region, hybrid_gff, hybrid)
-    _, hybrid_dict = read_gff(hybrid_gff)
+    cache = _gff_cache if _gff_cache is not None else {}
+
+    def _get_gff(path: str) -> dict:
+        if path not in cache:
+            cache[path] = read_gff(path)[1]
+        return cache[path]
+
+    hybrid_dict = _get_gff(hybrid_gff)
+    chrom, start, end = check_region("--micro_region", region, hybrid_gff, hybrid, _dict_gff=hybrid_dict)
     region_genes = genes_in_region(_gene_table(hybrid_dict), chrom, start, end)
     if not region_genes:
         raise InputError(f"--micro_region {region}: no {hybrid} gene lies entirely inside the region")
     for k, parent in enumerate(parents):
         if parent.get("region"):
             option = "--micro_parent_region" if k == 0 else "--micro_parent2_region"
-            check_region(option, parent["region"], parent["gff"], parent["name"])
+            check_region(option, parent["region"], parent["gff"], parent["name"], _dict_gff=_get_gff(parent["gff"]))
     return chrom, start, end, hybrid_dict, region_genes
 
 
@@ -610,7 +643,10 @@ def microsynteny_main(
     None = no file given (no grey links, regions from GD pairs). ``scale``: ``bp`` or ``gene``
     (``gene_extents``).
     """
-    chrom, start, end, hybrid_dict, region_genes = precheck(region, hybrid, hybrid_gff, parents)
+    gff_cache: dict = {}
+    chrom, start, end, hybrid_dict, region_genes = precheck(
+        region, hybrid, hybrid_gff, parents, _gff_cache=gff_cache
+    )
     hybrid_table = _gene_table(hybrid_dict)
     region_set = set(region_genes)
     if synteny is None:
@@ -620,12 +656,17 @@ def microsynteny_main(
     parent_tracks, parent_links, summaries = [], [], []
     for k, parent in enumerate(parents):
         option = "--micro_parent_region" if k == 0 else "--micro_parent2_region"
-        _, parent_dict = read_gff(parent["gff"])
+        parent_dict = gff_cache.get(parent["gff"])
+        if parent_dict is None:
+            parent_dict = read_gff(parent["gff"])[1]
+            gff_cache[parent["gff"]] = parent_dict
         parent_table = _gene_table(parent_dict)
         gd = {key: c for key, c in parent["gd_pairs"].items() if key[0] in parent_table and key[1] in hybrid_table}
         syn = synteny_link_pairs(synteny or set(), parent_table, hybrid_table)
         if parent.get("region"):
-            p_chrom, p_start, p_end = check_region(option, parent["region"], parent["gff"], parent["name"])
+            p_chrom, p_start, p_end = check_region(
+                option, parent["region"], parent["gff"], parent["name"], _dict_gff=parent_dict
+            )
             how = "user"
         else:
             syn_region = {key: c for key, c in syn.items() if key[1] in region_set}
@@ -726,12 +767,12 @@ def write_jcvi(stem: str, tracks: List[dict], links: List[dict]) -> None:
     """Write ``<stem>.blocks``, ``.bed`` and ``.layout`` for ``python -m jcvi.graphics.synteny``.
 
     Columns of ``.blocks``: the hybrid (track 1) first, then the parents (tracks 0, 2); JCVI orients
-    every track against the first column, so the hybrid runs left to right as in the PDF. One row per
+    every track against the first column, so the hybrid runs left to right as in the figure. One row per
     link (the links of track 0 first, each parent's rows in hybrid gene order), ``.`` for the other
     parent; red / blue rows carry the link colour as JCVI highlight prefix (``#rrggbb*``), grey rows
     none (JCVI draws them light grey underneath). ``.bed``: every drawn gene, chromosome named
     ``<species>_<chromosome>`` so that tracks of different species never share a sequence name,
-    0-based start, strand. ``.layout``: one line per column at the PDF's track heights, then the edges.
+    0-based start, strand. ``.layout``: one line per column at the figure's track heights, then the edges.
     """
     columns = [1, 0] + list(range(2, len(tracks)))
     col_of = {t: c for c, t in enumerate(columns)}

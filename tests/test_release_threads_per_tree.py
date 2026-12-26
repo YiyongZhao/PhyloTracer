@@ -157,25 +157,15 @@ def test_a_tree_that_fails_in_a_worker_is_skipped_like_in_one_process(tmp_path, 
 # ----------------------------------------------------------------------
 # figures: Tree_Visualizer and OrthoFilter_* --visual
 # ----------------------------------------------------------------------
-# Qt writes a creation time and orders font objects differently from run to
-# run, so a PDF differs in bytes even between two runs with one process. The
-# drawn page (the decoded content stream) must be the same; every other
-# output file must be byte-identical.
-
 from _cov_helpers import needs_qt  # noqa: E402
-
-
-def _drawn_pages(path):
-    from pypdf import PdfReader
-
-    return [page.get_contents().get_data() for page in PdfReader(str(path)).pages]
 
 
 def _compare_with_figures(one, three):
     assert sorted(one) == sorted(three)
     pngs = [name for name in one if name.endswith(".png")]
     svgs = [name for name in one if name.endswith(".svg")]
-    assert pngs and svgs and not any(name.endswith(".pdf") for name in one)
+    assert pngs and {p[:-4] for p in pngs} == {p[:-4] for p in svgs}
+    assert not any(name.lower().endswith(".pdf") for name in one)
     for name in one:
         assert one[name].read_bytes() == three[name].read_bytes(), name
 

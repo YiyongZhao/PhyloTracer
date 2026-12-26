@@ -32,7 +32,7 @@ from phylotracer.Hybrid_Visualizer import (
     parse_hyde_out,
 )
 
-from _cov_helpers import example, needs_qt, png_shape, run, svg_also, svg_texts
+from _cov_helpers import example, figure_text, needs_qt, png_shape, run
 
 SPTREE = "(((A:1,B:1):1,C:1):1,(D:1,E:1):1);"
 HEADER = "Outgroup\tP1\tHybrid\tP2\tZscore\tPvalue\tGamma\n"
@@ -161,12 +161,15 @@ def test_leaf_mode_draws_one_figure_per_hybrid(tmp_path, monkeypatch):
                "--output_dir", "out") == 0
     out = tmp_path / "out"
     assert sorted(p.name for p in out.glob("*.png")) == ["B.png", "C.png", "D.png", "E.png"]
+    assert sorted(p.name for p in out.glob("*.svg")) == ["B.svg", "C.svg", "D.svg", "E.svg"]
     for name in "BCDE":
-        png_shape(out / f"{name}.png")
+        figure_text(out / name)
+        svg_raw = (out / f"{name}.svg").read_text(encoding="utf-8")
+        assert "<image" not in svg_raw and "base64" not in svg_raw
     # E's parents are not in the species tree: its panel is a placeholder
     assert messages == ["No valid HyDe summaries for hybrid E"]
     # intermediate images are removed
-    assert not list(out.glob("*_hotmap.png")) and not list(out.glob("*_img_faces.png"))
+    assert not list(out.glob("*_hotmap.*")) and not list(out.glob("*_img_faces.*"))
 
 
 @needs_qt
@@ -181,8 +184,11 @@ def test_node_mode_draws_one_figure_per_internal_node(tmp_path, monkeypatch):
     assert names == ["N0", "N1", "N2", "N3"]
     out = tmp_path / "out"
     assert sorted(p.name for p in out.glob("*.png")) == ["N0.png", "N1.png", "N2.png"]
+    assert sorted(p.name for p in out.glob("*.svg")) == ["N0.svg", "N1.svg", "N2.svg"]
     for name in ("N0", "N1", "N2"):
-        png_shape(out / f"{name}.png")
+        figure_text(out / name)
+        svg_raw = (out / f"{name}.svg").read_text(encoding="utf-8")
+        assert "<image" not in svg_raw and "base64" not in svg_raw
     # N0 (A,B) and N1 (A,B,C): every pair of their hybrids has the parent A inside the clade;
     # N2 (D,E): hybrid D with parents A and B, both outside -> a real heat map
     assert sorted(messages) == ["No parent pairs outside node N0", "No parent pairs outside node N1"]
@@ -269,10 +275,31 @@ def _heatmap_spy(monkeypatch):
 LEAF = {name: i for i, name in enumerate("ABCDE")}
 
 
+def _svg_group_texts(svg_path, group_id):
+    """Return ``[(text, fill_lower)]`` for every ``<text>`` inside ``<g id=group_id>``."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(str(svg_path)).getroot()
+    target = next((el for el in root.iter() if el.get("id") == group_id), None)
+    assert target is not None, f"missing SVG group {group_id!r} in {svg_path}"
+    items = []
+
+    def walk(elem, inherited_fill):
+        fill = elem.get("fill") or inherited_fill
+        if elem.tag.endswith("text"):
+            text = "".join(elem.itertext())
+            if text.strip():
+                items.append((text.strip(), (fill or "").lower()))
+        for child in elem:
+            walk(child, fill)
+
+    walk(target, None)
+    return items
+
+
 @needs_qt
 def test_leaf_heat_maps_show_the_pooled_count_and_mean_gamma(tmp_path, monkeypatch):
     drawn = _heatmap_spy(monkeypatch)
-    svg_also(monkeypatch)
     (tmp_path / "sp.nwk").write_text(SPTREE + "\n")
     assert run(monkeypatch, tmp_path, "Hybrid_Visualizer", "--hyde_out", _hyde(tmp_path), "--input_sps_tree",
                "sp.nwk", "--output_dir", "out") == 0
@@ -282,16 +309,20 @@ def test_leaf_heat_maps_show_the_pooled_count_and_mean_gamma(tmp_path, monkeypat
     assert drawn["D"] == {(LEAF["A"], LEAF["B"]): ["1", "0.200"]}
     # E's parents are not in the species tree: the panel holds only the placeholder message
     assert [t for texts in drawn["E"].values() for t in texts] == ["No valid HyDe summaries for hybrid E"]
-    # the tree panel shows the hybrid in red, every other species in black
+    # the vector SVG tree panel shows the hybrid in red, every other species in black
     for hybrid in "BCD":
-        leaves = {t["text"].strip(): t["fill"] for t in svg_texts(tmp_path / "out" / f"{hybrid}_img_faces.svg")}
+        svg_path = tmp_path / "out" / f"{hybrid}.svg"
+        leaves = dict(_svg_group_texts(svg_path, "tree_left"))
         assert leaves == {name: ("#ff0000" if name == hybrid else "#000000") for name in "ABCDE"}
+        heatmap_texts = {t for t, _ in _svg_group_texts(svg_path, "heatmap")}
+        assert {"B": "0.350", "C": "0.500", "D": "0.200"}[hybrid] in heatmap_texts
+    placeholder_texts = [t for t, _ in _svg_group_texts(tmp_path / "out" / "E.svg", "heatmap")]
+    assert "No valid HyDe summaries for hybrid E" in " ".join(placeholder_texts)
 
 
 @needs_qt
 def test_node_heat_map_shows_pairs_outside_the_clade_with_the_row_parent_share(tmp_path, monkeypatch):
     drawn = _heatmap_spy(monkeypatch)
-    svg_also(monkeypatch)
     (tmp_path / "sp.nwk").write_text(SPTREE + "\n")
     assert run(monkeypatch, tmp_path, "Hybrid_Visualizer", "--hyde_out", _hyde(tmp_path), "--input_sps_tree",
                "sp.nwk", "--node", "--output_dir", "out") == 0
@@ -300,8 +331,10 @@ def test_node_heat_map_shows_pairs_outside_the_clade_with_the_row_parent_share(t
     cells = {key: [t for t in texts if t] for key, texts in drawn["N2"].items()}
     cells = {key: texts for key, texts in cells.items() if texts}
     assert cells == {(LEAF["B"], LEAF["A"]): ["1", "0.800"]}
-    # tree panel: the clade of N2 in red, its label in blue
-    texts = svg_texts(tmp_path / "out" / "N2_img_faces.svg")
-    leaves = {t["text"].strip(): t["fill"] for t in texts if t["text"].strip() in set("ABCDE")}
+    # vector SVG tree panel: the clade of N2 in red, its label in blue
+    svg_path = tmp_path / "out" / "N2.svg"
+    texts = _svg_group_texts(svg_path, "tree_left")
+    leaves = {text: fill for text, fill in texts if text in set("ABCDE")}
     assert leaves == {"A": "#000000", "B": "#000000", "C": "#000000", "D": "#ff0000", "E": "#ff0000"}
-    assert ("N2", "#0000ff") in {(t["text"], t["fill"]) for t in texts}
+    assert ("N2", "#0000ff") in set(texts)
+    assert "0.800" in {t for t, _ in _svg_group_texts(svg_path, "heatmap")}

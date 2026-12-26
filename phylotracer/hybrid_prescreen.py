@@ -81,6 +81,252 @@ STATUS_NOT_RUN = "not_run"
 
 MIN_SITES_FOR_HYDE = 100
 
+HYDE_SITE_PATTERN_FIELDS = (
+    "AAAA",
+    "AAAB",
+    "AABA",
+    "AABB",
+    "AABC",
+    "ABAA",
+    "ABAB",
+    "ABAC",
+    "ABBA",
+    "BAAA",
+    "ABBC",
+    "CABC",
+    "BACA",
+    "BCAA",
+    "ABCD",
+)
+
+HYDE_NATIVE_FIELDS = (
+    "Outgroup",
+    "P1",
+    "Hybrid",
+    "P2",
+    "Zscore",
+    "Pvalue",
+    "Gamma",
+    *HYDE_SITE_PATTERN_FIELDS,
+)
+
+HYDE_RESULT_FIELDS = (
+    "arm",
+    "scope",
+    "n_families",
+    "unique_original_positions",
+    "shared_original_positions",
+    "Outgroup",
+    "P1",
+    "Hybrid",
+    "P2",
+    "direction_role",
+    "sites",
+    "variable_sites",
+    "informative_22_sites",
+    "status",
+    "valid",
+    "Zscore",
+    "Pvalue",
+    "Gamma",
+    "P_tail",
+    "log_p_tail",
+    *HYDE_SITE_PATTERN_FIELDS,
+)
+
+
+def topology_status(topo_class: str) -> str:
+    """Map a topology class name to a concise public summary status label."""
+    if topo_class in _CLASSIFIED_TOPOS:
+        return "classified"
+    if topo_class == "Multi_gene_H_clade":
+        return "complex_copy_structure"
+    if topo_class.startswith("Filtered_"):
+        return "filtered"
+    if topo_class == "Excluded_copy_structure":
+        return "excluded"
+    if topo_class.startswith("Other_polytomy_") or topo_class == "Other_complex":
+        return "unresolved"
+    if topo_class.startswith("Other_"):
+        return "other"
+    return "unresolved"
+
+
+HYDE_SPECIES_COLUMNS = ("Outgroup", "P1", "Hybrid", "P2")
+
+
+def _extract_hyde_site_patterns(res: Optional[dict]) -> Dict[str, Optional[float]]:
+    """Extract the 15 real 4-taxon site-pattern counts from a phyde result dict.
+
+    Missing or non-finite values stay ``None`` (serialized as ``NA``) so
+    uncomputed counts are never fabricated as zero.
+    """
+    patterns: Dict[str, Optional[float]] = {col: None for col in HYDE_SITE_PATTERN_FIELDS}
+    if not isinstance(res, dict):
+        return patterns
+    for col in HYDE_SITE_PATTERN_FIELDS:
+        val = res.get(col)
+        if val is None or isinstance(val, bool):
+            continue
+        try:
+            fval = float(val)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(fval):
+            patterns[col] = fval
+    return patterns
+
+
+def _resolve_native_hyde_pvalue(row: dict) -> Optional[float]:
+    """Return high-precision P-value for native HyDe tables, recovering rounded zeros via P_tail."""
+    p_raw = row.get("Pvalue")
+    p_tail = row.get("P_tail")
+    p_val: Optional[float] = None
+    if p_raw is not None and not isinstance(p_raw, bool):
+        try:
+            cand = float(p_raw)
+            if math.isfinite(cand):
+                p_val = cand
+        except (TypeError, ValueError, OverflowError):
+            p_val = None
+    tail_val: Optional[float] = None
+    if p_tail is not None and not isinstance(p_tail, bool):
+        try:
+            cand = float(p_tail)
+            if math.isfinite(cand) and cand >= 0.0:
+                tail_val = cand
+        except (TypeError, ValueError, OverflowError):
+            tail_val = None
+    if tail_val is not None and (p_val is None or p_val == 0.0):
+        return tail_val
+    return p_val
+
+
+def format_hyde_result_row(row: dict) -> dict:
+    """Format one Stage-2 diagnostic HyDe row with consistent numeric precision."""
+    out_r = {k: row.get(k) for k in HYDE_RESULT_FIELDS}
+    for col in ("Zscore", "Pvalue", "Gamma", "P_tail", "log_p_tail", *HYDE_SITE_PATTERN_FIELDS):
+        out_r[col] = _fmt_opt_float(out_r[col], ".10g")
+    return out_r
+
+
+def format_hyde_native_row(row: dict) -> dict:
+    """Format one native 22-column HyDe row compatible with Hybrid_Visualizer."""
+    out_r: Dict[str, Any] = {
+        "Outgroup": row.get("Outgroup"),
+        "P1": row.get("P1"),
+        "Hybrid": row.get("Hybrid"),
+        "P2": row.get("P2"),
+        "Zscore": _fmt_opt_float(row.get("Zscore"), ".10g"),
+        "Pvalue": _fmt_opt_float(_resolve_native_hyde_pvalue(row), ".10g"),
+        "Gamma": _fmt_opt_float(row.get("Gamma"), ".10g"),
+    }
+    for col in HYDE_SITE_PATTERN_FIELDS:
+        out_r[col] = _fmt_opt_float(row.get(col), ".10g")
+    return out_r
+
+
+def validate_hyde_species_ids(
+    hyde_rows: Sequence[dict],
+    leaf_ids: Set[str],
+    table_name: str = "hyde_out.txt",
+) -> None:
+    """Validate that Outgroup, P1, Hybrid, and P2 are real leaf IDs of the input species tree.
+
+    Raises ``InputError`` on missing or non-leaf IDs so callers can fail cleanly
+    before writing any HyDe output files.
+    """
+    allowed = {str(x) for x in leaf_ids if x}
+    for idx, row in enumerate(hyde_rows, 1):
+        for col in HYDE_SPECIES_COLUMNS:
+            val = row.get(col)
+            if val is None or isinstance(val, bool) or str(val).strip() == "" or str(val) == "NA":
+                raise InputError(
+                    f"Missing required species leaf ID in {table_name}[row {idx}].{col}; "
+                    "must be a real leaf ID of the input species tree."
+                )
+            text = str(val)
+            if text not in allowed:
+                raise InputError(
+                    f"Invalid species leaf ID {text!r} in {table_name}[row {idx}].{col}; "
+                    "must be a real leaf ID of the input species tree."
+                )
+
+
+def is_primary_hyde_row(row: dict) -> bool:
+    """Return True iff ``row`` belongs to the primary pooled eligible_2copy target_H test."""
+    return (
+        row.get("arm") == "eligible_2copy"
+        and row.get("scope") == "pooled"
+        and row.get("direction_role") == "target_H"
+    )
+
+
+def select_primary_hyde_rows(hyde_rows: Sequence[dict]) -> List[dict]:
+    """Select only primary pooled eligible_2copy target_H rows for ``hyde_out.txt``."""
+    return [row for row in hyde_rows if is_primary_hyde_row(row)]
+
+
+def is_primary_significant_hyde_row(row: dict) -> bool:
+    """Return True iff ``row`` passes the strict primary pooled eligible_2copy target_H filter."""
+    if not is_primary_hyde_row(row):
+        return False
+    valid_flag = row.get("valid")
+    if isinstance(valid_flag, str):
+        if valid_flag != "True":
+            return False
+    elif valid_flag is not True:
+        return False
+    try:
+        z = float(row["Zscore"])
+        g = float(row["Gamma"])
+        p_tail = float(row["P_tail"])
+    except (TypeError, ValueError, KeyError):
+        return False
+    if not (math.isfinite(z) and math.isfinite(g) and math.isfinite(p_tail)):
+        return False
+    if abs(z) == 99999.9:
+        return False
+    return z > 0.0 and 0.0 < g < 1.0 and 0.0 <= p_tail < 0.05
+
+
+def filter_primary_hyde_rows(hyde_rows: Sequence[dict]) -> List[dict]:
+    """Filter HyDe rows to valid primary pooled eligible_2copy target_H signals."""
+    return [row for row in hyde_rows if is_primary_significant_hyde_row(row)]
+
+
+def write_hyde_results_table(path: Path, hyde_rows: Sequence[dict]) -> None:
+    """Write a Stage-2 diagnostic HyDe table (header always written even when empty)."""
+    with Path(path).open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(HYDE_RESULT_FIELDS), delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        for row in hyde_rows:
+            w.writerow(format_hyde_result_row(row))
+
+
+def write_hyde_native_table(path: Path, hyde_rows: Sequence[dict]) -> None:
+    """Write a native 22-column HyDe table (header always written even when empty)."""
+    with Path(path).open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(HYDE_NATIVE_FIELDS), delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        for row in hyde_rows:
+            w.writerow(format_hyde_native_row(row))
+
+
+def write_hyde_public_tables(
+    out_path: Path,
+    filtered_path: Path,
+    hyde_rows: Sequence[dict],
+    leaf_ids: Set[str],
+) -> Tuple[List[dict], List[dict]]:
+    """Validate leaf IDs first, then write native 22-column ``hyde_out.txt`` and ``hyde_out.filtered.txt``."""
+    primary_rows = select_primary_hyde_rows(hyde_rows)
+    validate_hyde_species_ids(hyde_rows, leaf_ids, Path(out_path).name)
+    filtered_rows = filter_primary_hyde_rows(primary_rows)
+    write_hyde_native_table(out_path, primary_rows)
+    write_hyde_native_table(filtered_path, filtered_rows)
+    return primary_rows, filtered_rows
+
 
 @dataclass(frozen=True)
 class CopyInfo:
@@ -508,69 +754,76 @@ def classify_two_copy_unit(
     return finalize("Other_complex", ca, cb)
 
 
-def topology_descriptions(h_label: str, p1_label: str, p2_label: Optional[str]) -> Dict[str, dict]:
+def topology_descriptions(h_label: str, p1_label: Optional[str], p2_label: Optional[str]) -> Dict[str, dict]:
     """Return structured metadata per topology class: template, biological interpretation,
     alternative explanations, and evidence level.
+
+    Uses real species-tree IDs plus ``(copy 1)`` / ``(copy 2)`` for target copies and
+    descriptive text for undetermined parents (never concatenating copy numbers onto IDs
+    or fabricating placeholder ``P1``/``P2`` taxa).
     """
-    p2 = p2_label or "P2"
+    p1_txt = p1_label if p1_label else "undetermined first parent"
+    p2_txt = p2_label if p2_label else "undetermined second parent"
+    h_c1 = f"{h_label} (copy 1)"
+    h_c2 = f"{h_label} (copy 2)"
     return {
         "T1": {
-            "template": f"(({p1_label},{h_label}1),({p2},{h_label}2))",
-            "biological_interpretation": f"two_parent_allopolyploid_compatible ({p1_label} sister to {h_label}1 and {p2} sister to {h_label}2)",
+            "template": f"(({p1_txt}, {h_c1}), ({p2_txt}, {h_c2}))",
+            "biological_interpretation": f"two_parent_allopolyploid_compatible ({p1_txt} sister to {h_c1} and {p2_txt} sister to {h_c2})",
             "alternative_explanations": "ILS; ancient WGD + differential loss; gene tree error; paralogy",
             "evidence_level": "exploratory_topology_clue",
         },
         "T2": {
-            "template": f"(({p1_label},{h_label}1),{h_label}2)",
-            "biological_interpretation": f"single_parent_P1_sister ({p1_label} sister to inner {h_label}1; outer {h_label}2 outside)",
-            "alternative_explanations": "unsampled/extinct second parent; loss of P2 in family; ILS; duplication before H-P1 split",
+            "template": f"(({p1_txt}, {h_c1}), {h_c2})",
+            "biological_interpretation": f"single_parent_sister ({p1_txt} sister to inner {h_c1}; outer {h_c2} outside)",
+            "alternative_explanations": f"unsampled/extinct second parent; loss of {p2_txt} in family; ILS; duplication before {h_label}-{p1_txt} split",
             "evidence_level": "exploratory_topology_clue",
         },
         "T3": {
-            "template": f"(({p2},{h_label}1),{h_label}2)",
-            "biological_interpretation": f"single_parent_P2_sister ({p2} sister to inner {h_label}1; outer {h_label}2 outside)",
-            "alternative_explanations": "unsampled/extinct first parent; loss of P1 in family; ILS; gene tree error",
+            "template": f"(({p2_txt}, {h_c1}), {h_c2})",
+            "biological_interpretation": f"single_parent_sister ({p2_txt} sister to inner {h_c1}; outer {h_c2} outside)",
+            "alternative_explanations": f"unsampled/extinct first parent; loss of {p1_txt} in family; ILS; gene tree error",
             "evidence_level": "exploratory_topology_clue",
         },
         "T4": {
-            "template": f"({h_label}1,{h_label}2)",
-            "biological_interpretation": f"direct_sister_copies ({h_label} sister genes or replicated target clades)",
+            "template": f"({h_c1}, {h_c2})",
+            "biological_interpretation": f"direct_sister_copies ({h_c1} and {h_c2} are direct sisters or replicated target clades)",
             "alternative_explanations": "autopolyploidy; tandem/local duplication; gene conversion; copy loss of parents",
             "evidence_level": "exploratory_topology_clue",
         },
         "T5a": {
-            "template": f"((({p1_label},{h_label}1),{p2}),{h_label}2)",
-            "biological_interpretation": f"nested_P1_then_P2 ({p1_label} sister to {h_label}1, nested with {p2}; {h_label}2 outside)",
-            "alternative_explanations": "ancestral duplication predating (P1,H,P2); ILS; asymmetric loss",
+            "template": f"((({p1_txt}, {h_c1}), {p2_txt}), {h_c2})",
+            "biological_interpretation": f"nested_parent_topology ({p1_txt} sister to {h_c1}, nested with {p2_txt}; {h_c2} outside)",
+            "alternative_explanations": f"ancestral duplication predating ({p1_txt}, {h_label}, {p2_txt}); ILS; asymmetric loss",
             "evidence_level": "exploratory_topology_clue",
         },
         "T5b": {
-            "template": f"((({p2},{h_label}1),{p1_label}),{h_label}2)",
-            "biological_interpretation": f"nested_P2_then_P1 ({p2} sister to {h_label}1, nested with {p1_label}; {h_label}2 outside)",
-            "alternative_explanations": "ancestral duplication predating (P1,H,P2); ILS; gene tree error",
+            "template": f"((({p2_txt}, {h_c1}), {p1_txt}), {h_c2})",
+            "biological_interpretation": f"nested_parent_topology ({p2_txt} sister to {h_c1}, nested with {p1_txt}; {h_c2} outside)",
+            "alternative_explanations": f"ancestral duplication predating ({p1_txt}, {h_label}, {p2_txt}); ILS; gene tree error",
             "evidence_level": "exploratory_topology_clue",
         },
         "T6": {
-            "template": f"((({p1_label},{p2}),{h_label}1),{h_label}2)",
-            "biological_interpretation": f"nested_P1P2_clade (({p1_label},{p2}) clade sister to {h_label}1; {h_label}2 outside)",
+            "template": f"((({p1_txt}, {p2_txt}), {h_c1}), {h_c2})",
+            "biological_interpretation": f"nested_parent_clade (({p1_txt}, {p2_txt}) clade sister to {h_c1}; {h_c2} outside)",
             "alternative_explanations": "parent-clade sisterhood; ILS; deep coalescence; rooting/tree error",
             "evidence_level": "exploratory_topology_clue",
         },
         "Multi_gene_H_clade": {
-            "template": f"({h_label}_clade_gt2)",
-            "biological_interpretation": f"single pure-{h_label} clade with >=3 target genes (not collapsed into strict 2-gene T4)",
+            "template": f"({h_label} clade >=3 genes)",
+            "biological_interpretation": f"single pure {h_label} clade with >=3 target genes (not collapsed into strict 2-gene T4)",
             "alternative_explanations": "tandem array; nested lineage-specific duplications; annotation splitting",
             "evidence_level": "complex_copy_structure",
         },
         "Other_both_P1": {
-            "template": f"(({p1_label},{h_label}1),({p1_label},{h_label}2))",
-            "biological_interpretation": f"both_copies_sister_to_P1 (duplication predating {p1_label}-{h_label} split)",
+            "template": f"(({p1_txt}, {h_c1}), ({p1_txt}, {h_c2}))",
+            "biological_interpretation": f"both_copies_sister_to_same_parent (both {h_c1} and {h_c2} sister to {p1_txt}; duplication predating {p1_txt}-{h_label} split)",
             "alternative_explanations": "shared ancestral WGD; paralogy",
             "evidence_level": "exploratory_topology_clue",
         },
         "Other_both_P2": {
-            "template": f"(({p2},{h_label}1),({p2},{h_label}2))",
-            "biological_interpretation": f"both_copies_sister_to_P2 (duplication predating {p2}-{h_label} split)",
+            "template": f"(({p2_txt}, {h_c1}), ({p2_txt}, {h_c2}))",
+            "biological_interpretation": f"both_copies_sister_to_same_parent (both {h_c1} and {h_c2} sister to {p2_txt}; duplication predating {p2_txt}-{h_label} split)",
             "alternative_explanations": "shared ancestral WGD; paralogy",
             "evidence_level": "exploratory_topology_clue",
         },
@@ -898,6 +1151,8 @@ def _run_phyde_arrays(
         (p1_name, p2_name, h_name, "swap_P2_as_H"),
     )
 
+    missing_site_patterns = {col: None for col in HYDE_SITE_PATTERN_FIELDS}
+
     if nsites < min_sites:
         return [
             {
@@ -914,7 +1169,9 @@ def _run_phyde_arrays(
                 "Zscore": None,
                 "Pvalue": None,
                 "Gamma": None,
-                "P_tail": None, "log_p_tail": None,
+                "P_tail": None,
+                "log_p_tail": None,
+                **missing_site_patterns,
             }
             for a, hyb, b, role in triples
         ]
@@ -935,7 +1192,9 @@ def _run_phyde_arrays(
                 "Zscore": None,
                 "Pvalue": None,
                 "Gamma": None,
-                "P_tail": None, "log_p_tail": None,
+                "P_tail": None,
+                "log_p_tail": None,
+                **missing_site_patterns,
             }
             for a, hyb, b, role in triples
         ]
@@ -965,6 +1224,7 @@ def _run_phyde_arrays(
         for a, hyb, b, role in triples:
             res = dat.test_triple(labels[a], labels[hyb], labels[b])
             status, is_valid, z_out, p_out, g_out, p_tail = _evaluate_hyde_triple(res)
+            site_patterns = _extract_hyde_site_patterns(res)
             out.append({
                 "Outgroup": o_name,
                 "P1": a,
@@ -981,6 +1241,7 @@ def _run_phyde_arrays(
                 "Gamma": g_out,
                 "P_tail": p_tail,
                 "log_p_tail": (float(log_ndtr(-z_out)) if p_tail == 0.0 else math.log(p_tail)) if is_valid else None,
+                **site_patterns,
             })
         return out
 
@@ -1468,15 +1729,7 @@ def _run_stage2_hyde(
         }
 
     # Write Stage-2 tables
-    if hyde_rows:
-        with (prescreen_dir / "hyde_stage2_results.tsv").open("w", encoding="utf-8", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(hyde_rows[0].keys()), delimiter="\t")
-            w.writeheader()
-            for row in hyde_rows:
-                out_r = dict(row)
-                for col in ("Zscore", "Pvalue", "Gamma", "P_tail", "log_p_tail"):
-                    out_r[col] = _fmt_opt_float(out_r[col], ".10g")
-                w.writerow(out_r)
+    write_hyde_results_table(prescreen_dir / "hyde_stage2_results.tsv", hyde_rows)
     if pattern_rows:
         with (prescreen_dir / "hyde_stage2_site_patterns.tsv").open("w", encoding="utf-8", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(pattern_rows[0].keys()), delimiter="\t")
@@ -1586,6 +1839,7 @@ def _run_stage2_hyde(
 
     return {
         "arms": stage2_arms,
+        "hyde_rows": hyde_rows,
         "n_valid_tests": n_valid_total,
         "n_invalid_tests": n_invalid_total,
         "n_candidate_ogs_attempted": len(selected_candidates),

@@ -165,7 +165,9 @@ Why does `OG001` yield two gene pairs but only one duplication? Follow the grey 
 
 ## Shared command options
 
-- `--output_dir DIR` writes files directly into DIR. Without it, each command uses its own default folder under the current directory. Use a new or empty directory for every run. A nonempty folder, an output symlink or an existing destination PDF is refused. Send shell logs to a separate path such as `demo/01.log`.
+Each analysis figure comes in two files with the same stem. Open the PNG for a quick view or the SVG to edit labels and shapes. Family IDs are preserved in full. For example, `family.v2` produces `family.v2.png` and `family.v2.svg`.
+
+- `--output_dir DIR` writes files directly into DIR. Without it, each command uses its own default folder under the current directory. Use a new or empty directory for every run. A nonempty folder, an output symlink or an existing destination figure is refused. Send shell logs to a separate path such as `demo/01.log`.
 - `--threads N` sets the worker count where supported. The default is 1. Keep related families together in a rooting run so that the model sees the same training data.
 - `--skip_trees_with_unmapped_genes` excludes the entire affected tree in commands that read a family list and gene map. Without it, unmapped genes stop the run before analysis.
 - Give `--skip_trees_with_errors` only if you intend to accept unexpected per-tree errors with exit code 0. Review every error before using partial results. The option exists for the commands `PhyloTree_CollapseExpand`, `PhyloSupport_Scaler`, `BranchLength_NumericConverter`, `Phylo_Rooter`, `Tree_Comparator`, `OrthoFilter_LB`, `OrthoFilter_Mono`, `GD_Detector` and `GD_Loss_Tracker`.
@@ -403,7 +405,7 @@ PhyloTracer OrthoFilter_LB \
 - `--rrbr_cutoff` · Excess distance relative to the tree mean. Default 5.
 - `--srbr_cutoff` · Excess distance relative to the sister group. Default 2.5.
 - `--lb_mode` · Require either criterion with `or` (default) or both with `and`.
-- `--visual` · Write before-and-after tree PDFs. Requires the visualization dependencies.
+- `--visual` · Show the original and pruned trees side by side in `visual/<family_ID>.png` and `visual/<family_ID>.svg`. Requires the visualization dependencies.
 - `--threads` · Worker processes. Default 1.
 - `--output_dir` · Default `orthofilter_lb/`. The example writes directly to `demo/06/`.
 
@@ -471,7 +473,7 @@ PhyloTracer OrthoFilter_Mono \
 - `--remove_clusters` · Also remove qualifying nested groups of two or more genes. By default they are reported only.
 - `--purity_cutoff` · Target proportion of the dominant lineage in purity mode. Default 0.95.
 - `--max_remove_fraction` · Removal cap in purity mode, per lineage and across the tree. Default 0.5, with a minimum allowance of one tip.
-- `--visual` · Write before-and-after tree PDFs. Requires the visualization dependencies.
+- `--visual` · Show the original and pruned trees side by side in `visual/<family_ID>.png` and `visual/<family_ID>.svg`. Requires the visualization dependencies.
 - `--threads` · Worker processes. Default 1.
 - `--output_dir` · Default `orthofilter_mono/`. The example writes directly to `demo/07/`.
 
@@ -603,7 +605,7 @@ PhyloTracer Tree_Visualizer \
   --output_dir demo/09
 ```
 
-**Output.** Open one of the 20 family PDFs in `demo/09/`. Read the family and order columns from left to right, then inspect the sample values.
+**Output.** The example writes 20 family trees in `demo/09/`, each as `<family_ID>.png` and `<family_ID>.svg`. Read the family and order columns from left to right, then inspect the sample values. To also generate `genefamily_map2_sptree.png` and `genefamily_map2_sptree.svg`, add `--input_sps_tree "$ex/sptree.nwk"` to the command above and use a fresh output directory.
 
 **Check.** A missing annotation can indicate an ID mismatch. Compare one labelled and one unlabelled gene with the source files. The plotting routine resolves polytomies for display. Treat any resulting extra splits as unresolved in the original tree.
 
@@ -726,7 +728,7 @@ Group the event records by their mapped species-tree node and draw the type comp
 
 **From rows to a plotted count.** The detector example produces 11,556 pair rows representing 234 duplications. The first two rows share family `OG0000622_254`, event `1` and level `S1`. One row pairs BRA genes and the other ORY genes. They contribute a single `AABB` event to S1.
 
-In the PDF, red numbers give event counts and blue numbers identify reference nodes. At S1, all 36 detected events have the same type. The composition of the chart therefore differs from the fraction of mapped clades with a duplication, 28/162. To reproduce a panel, retain the detector run, classification mode and matching numbered tree together. Independent runs can reuse event IDs.
+In the figure, red numbers give event counts and blue numbers identify reference nodes. At S1, all 36 detected events have the same type. The composition of the chart therefore differs from the fraction of mapped clades with a duplication, 28/162. To reproduce a panel, retain the detector run, classification mode and matching numbered tree together. Independent runs can reuse event IDs.
 
 **Before running** · Run GD_Detector above to create `demo/10/`.
 
@@ -751,7 +753,7 @@ PhyloTracer GD_Visualizer \
 **Options and defaults**
 
 - `--output_dir` · Default `gd_visualizer/`. The example writes directly to `demo/11/`.
-- `--output` · Write to a specific PDF path. This option issues a deprecation warning. Prefer `--output_dir` and do not combine the two.
+- `--output` · Deprecated. Use `--output_dir` for new runs. The legacy option `--output plot` writes `plot.png`, `plot.svg` and `plot.run_info.json`. The two options are mutually exclusive.
 
 ---
 
@@ -763,13 +765,13 @@ PhyloTracer GD_Visualizer \
 
 **What the states count.** For each species below an accepted duplication, inspect the two gene-tree daughters. Three genes from daughter 1 and one from daughter 2 give state 2. Four genes from daughter 1 alone give state 1. At each internal node, count a daughter once if any descendant species retains it. Labels A and B identify the two daughters within a single duplication. Use gene IDs to compare events.
 
-| Path states | Recorded decreases | Terminal class |
+| Path states | Formal summary / events outcome | Terminal class |
 |---|---|---|
-| 2 → 2 → 1 | `2_1` | `2_1` |
-| 2 → 1 → 0 | `2_1` and `1_0` | `2_0` |
-| 2 → 0 → 0 | `2_0` | `2_0` |
+| 2 → 2 → 2 | `P2_2` (retained) | `2_2` |
+| 2 → 2 → 1 | `P2_1` (`2_1` loss event) | `2_1` |
+| 2 → 0 → 0 | `P2_0` (`2_0` loss event) | `2_0` |
 
-A direct `2_0` contributes one transition record. Its resolution does not establish that the two biological losses happened simultaneously.
+A direct `2_0` contributes one loss record. Its resolution does not establish that the two biological losses happened simultaneously. `gd_loss_node_summary.tsv` reports `Node`, `Mode`, `GD event count`, `Node loss count` (`P2_1 + P2_0`), `P2_2`, `P2_1`, and `P2_0`; `gd_loss_events.tsv` lists `2_1` and `2_0` loss events.
 
 **Where a loss is counted.** For each duplication, group species by the transition and the daughter lost. Parsimony assigns one loss to the largest clade in which every descendant shares that change. An internal clade below the support threshold is skipped without splitting it into terminal losses.
 
@@ -786,7 +788,7 @@ PhyloTracer GD_Loss_Tracker \
   --output_dir demo/12
 ```
 
-**Output.** `gd_loss.csv` records species states and paths. `gd_loss_events.tsv` locates inferred transitions. `gd_loss_node_summary.tsv` counts them by node. Keep all three files with `numed_sptree.nwk`.
+**Output.** `gd_loss.csv` records species states and paths. `gd_loss_events.tsv` locates inferred `2_1` and `2_0` loss events. `gd_loss_node_summary.tsv` summarizes per-edge `P2_2`, `P2_1`, and `P2_0` counts alongside `GD event count` and `Node loss count` (`P2_1 + P2_0`). Keep all three files with `numed_sptree.nwk`.
 
 **Read one shared loss.** In `gd_loss_events.tsv`, find family `OG0000629_253`, GD 12. At S10, GLY and PHA both lack daughter A and retain B. Parsimony assigns one `2_1` event to S10 with `N affected species` equal to 2. If the two species had lost opposite daughters, they would not share this assignment.
 
@@ -830,9 +832,9 @@ PhyloTracer GD_Loss_Tracker \
 
 **13 · Which branches carry the inferred decreases?**
 
-Draw the tracker counts on its numbered reference tree. The visualizer first looks for the node summary beside `gd_loss.csv` and can reconstruct counts from the event table if the summary is absent.
+Draw the tracker `P2_2` (2→2 retained), `P2_1` (2→1), and `P2_0` (2→0) node pie charts and counts on its numbered reference tree. The visualizer first looks for `gd_loss_node_summary.tsv` beside `gd_loss.csv`, then falls back to `gd_loss_events.tsv` (`2_1`/`2_0` only, with `P2_2 = 0` and a warning) or `gd_loss.csv` with a warning.
 
-**Reconstruct one plotted total.** In `gd_loss_node_summary.tsv`, `Node loss count` is the sum of `P2_0`, `P2_1` and `P1_0`. The ACT row of the example contains 0, 18 and 0, respectively. Its 18 assigned decreases can coexist with zero duplications originating at ACT because the duplications occurred deeper in the tree. A loss count divided by the number of duplications originating at the same node would therefore have the wrong denominator.
+**Reconstruct one plotted total.** In `gd_loss_node_summary.tsv`, `Node loss count` is the sum of `P2_1` and `P2_0`, while `P2_2` counts retained two-copy states on the incoming edge. Each non-root node with counts displays a three-category pie chart (`P2_2`, `P2_1`, `P2_0`), `P=<Node loss count>`, and `P22/21/20=<P2_2>/<P2_1>/<P2_0>`. Assigned losses at a node can coexist with zero duplications originating at that node because the duplications occurred deeper in the tree. A loss count divided by the number of duplications originating at the same node would therefore have the wrong denominator.
 
 **Before running** · Run GD_Loss_Tracker above to create `demo/12/`.
 
@@ -855,7 +857,7 @@ PhyloTracer GD_Loss_Visualizer \
 **Options and defaults**
 
 - `--output_dir` · Default `gd_loss_visualizer/`. The example writes directly to `demo/13/`.
-- `--output` · Write to a specific PDF path. This option issues a deprecation warning. Prefer `--output_dir` and do not combine the two.
+- `--output` · Deprecated. Use `--output_dir` for new runs. The legacy option `--output plot` writes `plot.png`, `plot.svg` and `plot.run_info.json`. The two options are mutually exclusive.
 
 ---
 
@@ -871,13 +873,32 @@ Start with rooted gene trees containing the original copies. Select the target a
 
 Within each family, find maximal subtrees restricted to the MRCA. A unit needs two resolved target copies and at least one sampled comparison lineage to vote. Select one by decreasing species count, decreasing leaf count and stable unit ID. A pure clade of three or more genes of a single target species is flagged as complex. A tree with no numeric internal labels contributes with unknown support and a warning. In partly labelled trees unknown internal support fails a positive cutoff. Values strictly between 0 and 1 for either cutoff denote fractions. Zero disables the filter.
 
-Read `hybrid_summary.txt` and `hybrid_results.tsv` first. `hybrid_decision.json` records thresholds, counts and the HyDe status. `parent_candidates.tsv` separates observed and supporting families. `parent_pairs.tsv` counts joint matches. `per_unit_topologies.tsv` records the actual subtree and sister genes. Match `og_id` and `unit_id` across runs. `family_qc.tsv`, `copy_classification.tsv` and `sister_pair_matrix.tsv` describe exclusions and sampling. `topo_summary.tsv` describes T1 through T6 relative to selected parents. The `template` column is schematic. A mixed sister can leave a topology unresolved. T4 denotes direct sisters and cannot distinguish local duplication from polyploidy.
+Read `hybrid_summary.txt`, `hybrid_results.tsv` and `Polyploid_type.txt` first. The default output directory contains nine core public files plus run metadata (`hybrid_decision.json`, `run_info.json`, `skipped_trees.tsv`):
 
-The denominator for the external fraction is all voting families. External votes include mixed and same-lineage sisters. Below the cutoff a recurrent pair or single signal gives `ambiguous`, otherwise the call is `zero`. A pair must meet both thresholds and hold a strict majority of distinct pair votes. A single candidate needs a strict majority of external votes with a single resolved sister, an observable alternative and no strong competing signal. `insufficient` and `ambiguous` have no parent count. A zero means no credible candidate in this sample. `threshold_sensitivity.tsv` varies the pair and fraction cutoffs. These exploratory rules have no calibrated false-positive rate.
+1. `hybrid_summary.txt` — human-readable summary with cautions and exploratory HyDe status.
+2. `hybrid_results.tsv` — tabular call, counts, thresholds and HyDe status.
+3. `Polyploid_type.txt` — key-value candidate classification (`sampling_scope=within_sampled_taxa_only`, `formal_origin_model=pending_confirmation`, recountable zero/one/two-parent `hypothesis_*` comparisons, and primary-direction HyDe vs. `diagnostics/` sensitivity separation).
+4. `topo_summary.tsv` — T1–T6 and unresolved/filtered counts using real species-tree IDs and `(copy 1)` / `(copy 2)` labels (no schematic `template` column).
+5. `sister_pair_matrix.tsv` — unified 20-column table combining resolved sister-pair rows (`row_kind=pair`) and candidate lineage rows (`row_kind=candidate`), including topology-breakdown and representative-OG columns (`paired_representative_ogs + unpaired_representative_ogs = total_representative_ogs`) that cross-check `topo_summary.tsv` with zero discrepancy.
+6. `per_unit_topologies.tsv` — per-unit topology, sister genes, and `unit_genes`; match `og_id` and `unit_id` across runs. Units with 0 or 1 target gene (`zero_target_genes`, `single_target_gene`) are recorded here with `family_vote=False` for traceability and never enter voting, `topo_summary.tsv` denominators, `gd.gene_pairs.txt`, HyDe, or heatmaps.
+7. `gd.gene_pairs.txt` — 9-column table of usable two-copy units with real species-tree sister IDs.
+8. `numed_sptree.nwk` — numbered species tree for this run's `S#` internal clade labels.
+9. `lineage_ids.json` — maps each local `S#` label to its descendant species set (`clade_key` and `sides`). Because `S#` numbering can change across runs or different species trees, never merge `Hybrid_Tracer` runs by raw `S#` labels; align them via `numed_sptree.nwk` and `clade_key` in `lineage_ids.json`.
 
-Only `--hyde` requests a sequence analysis. Check `hyde/alignment_qc.tsv` and `hyde/stage2_family_assignments.tsv` for both callable copies, genes, sites and linked blocks. `hyde/hyde_stage2_results.tsv` separates the primary eligible set, the external-sister subset and the T1 diagnostic subset. These sets overlap. The latter two depend on topology. Read the pooled `target_H` row in `eligible_2copy` first. A swap tests a different hybrid. A valid positive Z and one-sided tail below 0.05 give a nominal signal. A rounded zero retains its log tail. With multiple groups, `hyde/stage2_batch_summary.tsv` tests a strict majority by partial conjunction and applies Holm across three directions within each arm. One resampling unit cannot establish replication.
+When `--hyde` enters Stage-2, the root directory also receives native 22-column `hyde_out.txt` (primary pooled `target_H` direction) and `hyde_out.filtered.txt` (passing `valid=True`, `Zscore > 0`, `0 < Gamma < 1`, `P_tail < 0.05`; header-only if none pass). Detailed diagnostic tables live in `diagnostics/` (`family_qc.tsv`, `copy_classification.tsv`, `parent_candidates.tsv`, `parent_pairs.tsv`, `threshold_sensitivity.tsv`, and for `--hyde`: `alignment_qc.tsv`, `hyde_candidate_families.tsv`, `hyde_stage2_results.tsv` [35 columns], `hyde_stage2_site_patterns.tsv`, `site_pattern_bootstrap.tsv`, `stage2_batch_summary.tsv`, `stage2_family_assignments.tsv`, `unit_selection.tsv`, `paired_outgroup_genes.tsv`, `outgroup_sensitivity.tsv`). Pass `--keep_diagnostics` only if you also want legacy copies mirrored in the output root and `hyde/`.
 
-For `hyde/hyde_stage2_site_patterns.tsv`, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. `SITE_PATTERN_DISTORTION_WARNING` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
+**Candidate polyploid labels (`Polyploid_type.txt`).** All calls apply within sampled taxa only and are exploratory:
+
+- `ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS` — two sampled candidate parents meet thresholds.
+- `ALLOPOLYPLOIDY_ONE_EXTANT_PARENT` — one sampled candidate parent meets thresholds; a second parent may be unsampled or extinct.
+- `NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY` — no extant sampled parent is supported; both autopolyploidy and allopolyploidy with unsampled/extinct parents remain possible (no extant parent detected does not prove autopolyploidy).
+- `NONE_DETERMINED` — insufficient usable families or conflicting/weak signals (`reason` specifies the failing rule).
+
+**Denominators and cross-checks.** In `topo_summary.tsv`, `unit_count / total_units` counts evaluated ≥2-target-gene units, `og_count / total_ogs` counts OGs containing at least one such unit, and `representative_ogs / total_representative_ogs` counts voting families (at most one vote per OG); 0/1-target-gene units are excluded from all three denominators. The denominator for `external_fraction` is all voting families (`usable_families`), where external votes include mixed and same-lineage sisters. Below `--ext_ratio_cutoff`, a recurrent pair or single signal gives `ambiguous` (`NONE_DETERMINED`), otherwise `zero` (`NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY`). A pair must meet both thresholds and hold a strict majority of distinct pair votes; a single candidate needs a strict majority of external votes with a single resolved sister, an observable alternative and no strong competing signal. `diagnostics/threshold_sensitivity.tsv` varies the pair and fraction cutoffs. These exploratory rules have no calibrated false-positive rate. A mixed sister can leave a topology unresolved, and T4 denotes direct sisters without distinguishing local duplication from polyploidy.
+
+Only `--hyde` requests a sequence analysis. Public `hyde_out.txt` and `hyde_out.filtered.txt` use the native 22-column HyDe schema (`Outgroup`, `P1`, `Hybrid`, `P2`, `Zscore`, `Pvalue`, `Gamma`, `AAAA`..`ABCD`) with real `phyde` site-pattern counts (`NA` when uncomputed; underflowed `Pvalue` backfilled from high-precision `P_tail`). Check `diagnostics/alignment_qc.tsv` and `diagnostics/stage2_family_assignments.tsv` for callable copies, genes, sites and linked blocks. The full 35-column `diagnostics/hyde_stage2_results.tsv` separates the primary eligible set (`eligible_2copy`), the external-sister subset and the T1 diagnostic subset; these sets overlap and the latter two depend on topology. Read the pooled `target_H` row in `eligible_2copy` first (`hyde_primary_direction`); swapped directions and alternative arms/outgroups are sensitivity diagnostics (`hyde_sensitivity_diagnostics`). A valid positive Z and one-sided tail below 0.05 give a nominal signal. With multiple groups, `diagnostics/stage2_batch_summary.tsv` tests a strict majority by partial conjunction and applies Holm across three directions within each arm. One resampling unit cannot establish replication.
+
+For `diagnostics/hyde_stage2_site_patterns.tsv`, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. `SITE_PATTERN_DISTORTION_WARNING` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
 
 **Correction scope.** For comparison, the legacy GD-based Python filter applies Benjamini-Hochberg across all tests of the run. The target-first CLI instead reports an exploratory pooled test and, for multiple groups, Holm-adjusted replication within each arm. The candidate search and overlapping arms receive no joint correction.
 
@@ -927,7 +948,8 @@ PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.tx
 - `--threads` · Concurrent tree readers. Family order stays fixed. Default `1`.
 - `--seed` · Seed for partition ties and resampling. Default `1`.
 - `--n_boot` · Family or block bootstrap draws for the 2-by-2 site pattern contrast. Default `500`.
-- `--visualize` · Write PNG and SVG plots in figures/. Default `off`.
+- `--visualize` · Write each evidence plot as PNG and SVG in `figures/`. Default `off`.
+- `--keep_diagnostics` · Also write legacy diagnostic tables in the output root and `hyde/` in addition to `diagnostics/`. Default `off` (diagnostics stay in `diagnostics/`).
 - `--output_dir` · New or empty destination. When omitted the command uses hybrid_tracer/.
 
 The shared `--skip_trees_with_unmapped_genes` option excludes and records families with missing mappings.
@@ -957,13 +979,13 @@ PhyloTracer Hybrid_Visualizer \
 
 **Read the output**
 
-Inspect `demo/16/` for a heatmap per eligible hybrid. Rows can be valid without being significant.
+The example writes `ard.png`, `ard.svg`, `ari.png` and `ari.svg` in `demo/16/`. Each pair shows one hybrid. The SVG keeps the trees, heatmap, labels and legend editable. With `--node`, each non-root internal node gets a pair such as `N0.png` and `N0.svg`. A placeholder explains when no eligible parent pair is available.
 
 **Check** · The plot can show configurations that failed the significance filter. A blank cell can reflect an untested combination or an unusable estimate. The node view summarizes species-level tests. It does not test a clade for hybrid origin.
 
 **Required inputs**
 
-- `--hyde_out` · Use `hyde/hyde_stage2_results.tsv` or a legacy HyDe table.
+- `--hyde_out` · Use `hyde_out.filtered.txt`, `hyde_out.txt`, `diagnostics/hyde_stage2_results.tsv`, or a legacy HyDe table (`hyde_filtered_out.txt` is also resolved automatically).
 - `--input_sps_tree` · Reference species tree in Newick format.
 
 **Options and defaults**
@@ -1046,7 +1068,8 @@ Choose either one reference (all three `--species_a` arguments) or a multi-refer
 - `--species_a_gff` · Six-column position file for species A.
 - `--species_a_lens` · Chromosome names and gene counts for species A.
 - `--reference_panel` · Experimental panel file in place of the three species A arguments.
-- `--evidence_support` · Panel support type. Default `unknown`. Choose `bootstrap`, `ufboot`, `fasttree` or `posterior` to grade unclustered genes.
+- `--evidence_support` · Panel support statistic type. Default `unknown`. Choose `bootstrap`, `ufboot`, `fasttree` or `posterior` to grade unclustered genes; does not guess a statistic or elevate `unknown` evidence to high-confidence singletons.
+- `--panel_support_scale` · Numeric scale of non-root internal branch supports in panel mode only: `auto` (default, infer per tree), `unit` (0–1; rejects numeric values outside 0–1) or `percent` (0–100; `1` means 1%). Controls numeric scale only, not `--evidence_support`.
 - `--synteny` · Optional files of position links for the panel. Use `--micro_synteny` for a single-reference regional plot.
 - `--panel_alignments` · Optional two-column file of family IDs and aligned DNA FASTA paths, tab-separated. Adds descriptive site counts for genes with directional evidence.
 - `--visual_chr_a` · File listing the A chromosomes to display, one per line.
@@ -1076,7 +1099,7 @@ Choose either one reference (all three `--species_a` arguments) or a multi-refer
 
 **Why the regional view can differ from the dot plot.** Microsynteny requires a supported duplication with B in both daughters and with its species inside the reference clade defined by B and the specified parents. A pair whose common ancestor is that duplication is blue. A supported speciation below a qualifying duplication can give a red link. A speciation outside all such duplications gets no red link here. Conflicting tree votes use the majority colour. Ties remain uncoloured.
 
-**Regional output** · Add `--micro_region chr05:100919436-101009464` for a region in matching coordinates. Choose a window covered by your gene list. The regional files share the prefix `microsynteny_<chr>_<start>_<end>` and include a PDF, a link table and JCVI input files. Grey links represent separately supplied synteny evidence. A tree excluded from the main analysis contributes no gene-tree votes to either parent.
+**Regional output** · Add `--micro_region chr05:100919436-101009464` for a region in matching coordinates. Choose a window covered by your gene list. The regional files share the prefix `microsynteny_<chr>_<start>_<end>` and include PNG and SVG figures, a link table and JCVI input files. Grey links represent separately supplied synteny evidence. A tree excluded from the main analysis contributes no gene-tree votes to either parent.
 
 **Multi-reference analysis · experimental**
 
@@ -1096,11 +1119,11 @@ PhyloTracer HaploFinder \
   --reference_panel refs.tsv --evidence_support ufboot --output_dir peanut_panel
 ```
 
-Use unique gene IDs without colons. Supply a single numeric support label per branch. Split compound labels such as `80/95` before analysis and select the statistic that matches `--evidence_support`. The panel treats missing and compound labels as unavailable. For unknown support, bootstrap and ultrafast bootstrap, labels consisting entirely of zeros and ones are ambiguous. Declare posterior probabilities only if the tree contains that statistic. The log counts usable families and branches. Missing support can prevent chromosome projection and leave genes unresolved. Specify cutoffs on a 0–100 scale. Use the single-reference command for microsynteny plots, chromosome display filters and FASTA partitioning.
+Use unique gene IDs without colons. Supply a single numeric support label per branch. Split compound labels such as `80/95` before analysis and select the statistic that matches `--evidence_support`. `--panel_support_scale` (`auto|unit|percent`, panel only) controls only the numeric scale of non-root internal branch labels (leaf and root labels are excluded) and never overrides `--evidence_support` or promotes `unknown` evidence to high-confidence singletons. Under `auto`, each tree is interpreted individually: trees whose non-root numeric labels are only `0`/`1` are conservatively marked ambiguous for `unknown`, `bootstrap` and `ufboot`, while keeping the 0–1 conversion for `posterior` and `fasttree`; trees with 0–1 values that include decimals are scaled to 0–100. Explicit `unit` scales 0–1 values to 0–100 and refuses non-root numeric values outside 0–1 (exit code 2); explicit `percent` keeps values on 0–100 (`1` means 1%). Missing, compound (`80/95`), invalid, ambiguous and mixed-cue labels are summarized across the batch without assuming mixed cues come from different tree-building methods. With a positive `--gd_support` or `--pair_support`, the run stops with exit code 2 (without writing empty tables or plots) if target families have no usable non-root support or if ambiguous 0/1 labels block branches and yield zero raw pairs; inspect the labels and specify `--panel_support_scale` (or set both thresholds to 0 to disable this refusal). Valid low support, unprojectable genes and genuine zero-event runs still finish normally with auditable counts of families, label classes, raw pairs and projected pairs. Specify cutoffs on a 0–100 scale. Use the single-reference command for microsynteny plots, chromosome display filters and FASTA partitioning.
 
 **How the panel tests a pair.** For references A and B and target genes a and b, the expected pairs are Aa and Bb. The crossed pairs are Ab and Ba. Both target positions must select one another and the same reference copies. Each match needs at least three other families as local anchors, with a lead of two when copies compete. Both defining branches must reach `max(--gd_support, --pair_support)`. The scan follows gene order in either orientation, with gaps of at most 50 ranks on both axes. A supported normal pair interrupts a crossed run. Five distinct families are required by default.
 
-**Read the panel output.** `haplofinder_output.tsv` has one row per target gene. Start with `Pattern` and group rows by `Event_ID`. The PDF shows raw red and blue gene pairs above a separate pattern track.
+**Read the panel output.** `haplofinder_output.tsv` has one row per target gene. Start with `Pattern` and group rows by `Event_ID`. The figure (PNG and SVG) shows raw red and blue gene pairs above a separate pattern track.
 
 | Pattern | Interpretation |
 |---|---|
@@ -1159,7 +1182,7 @@ head -n 6 demo/01/skipped_trees.tsv
 
 **Why does a distance show NA?** Inspect shared taxon counts and the maximum distance. A comparison with no informative clusters has no normalized distance.
 
-**Why is there no hybridization test?** Check `hyde_status` in `hybrid_results.tsv`. The default is `NOT_REQUESTED`. With `--hyde`, only a two-candidate result can enter the sequence step. Review the outgroup, both target copies and `hyde/alignment_qc.tsv` if the test lacks usable sites.
+**Why is there no hybridization test?** Check `hyde_status` in `hybrid_results.tsv`. The default is `NOT_REQUESTED`. With `--hyde`, only a two-candidate result can enter the sequence step. Review the outgroup, both target copies and `diagnostics/alignment_qc.tsv` if the test lacks usable sites.
 
 **How stable are the candidates?** `THRESHOLD_SENSITIVE` indicates a changed call or identity on the supplied threshold grid. Stability across that grid cannot rule out ILS or shared ancient duplication.
 

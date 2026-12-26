@@ -24,12 +24,15 @@ from typing import Dict, List, Optional, Tuple
 
 import matplotlib
 import matplotlib.patches as mpatches
+from matplotlib.collections import EllipseCollection
+from matplotlib.lines import Line2D
 import numpy as np
 from ete3 import PhyloTree
 from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from phylotracer import (
+    SpeciesTreeLookup,
     _NodeIndex,
     annotate_gene_tree,
     gene_id_transfer,
@@ -92,27 +95,48 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
             if not stripped or stripped.startswith("#"):
                 continue
             parts = stripped.split("\t")
-            where = f"{option}: {fn}, line {line_no}"
-            if len(parts) < 6 or not all(p.strip() for p in parts[:6]):
+            if len(parts) < 6 or not (
+                parts[0].strip()
+                and parts[1].strip()
+                and parts[2].strip()
+                and parts[3].strip()
+                and parts[4].strip()
+                and parts[5].strip()
+            ):
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(
                     f"{where}: expected six non-empty tab-separated columns (chromosome, gene ID, "
                     f"start, end, strand, order), found {stripped[:80]!r}"
                 )
-            if not (_is_number(parts[2], integer=True) and _is_number(parts[3], integer=True)):
-                raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}")
-            if int(parts[3]) < int(parts[2]):
+            try:
+                start_val = int(parts[2])
+                end_val = int(parts[3])
+            except ValueError:
+                where = f"{option}: {fn}, line {line_no}"
+                raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}") from None
+            if end_val < start_val:
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(f"{where}: gene '{parts[1]}' ends ({parts[3]}) before it starts ({parts[2]})")
-            if not _is_number(parts[5]):
+            try:
+                order_val = float(parts[5])
+            except ValueError:
+                where = f"{option}: {fn}, line {line_no}"
+                raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}") from None
+            if not math.isfinite(order_val):
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}")
             gene_id = parts[1]
             gene_info = [parts[0], parts[2], parts[3], parts[4], parts[5]]
-            if gene_id in data_dict and data_dict[gene_id] != gene_info:
-                raise InputError(
-                    f"{option}: {fn}: gene '{gene_id}' has other positions on line {first_line[gene_id]} "
-                    f"and on line {line_no}"
-                )
-            first_line.setdefault(gene_id, line_no)
-            data_dict[gene_id] = gene_info
+            existing = data_dict.get(gene_id)
+            if existing is not None:
+                if existing != gene_info:
+                    raise InputError(
+                        f"{option}: {fn}: gene '{gene_id}' has other positions on line {first_line[gene_id]} "
+                        f"and on line {line_no}"
+                    )
+            else:
+                first_line[gene_id] = line_no
+                data_dict[gene_id] = gene_info
             data.append(parts)
     if not data:
         raise InputError(f"{option}: {fn} lists no genes")
@@ -179,6 +203,21 @@ def check_orders_within_lens(gff: list, lens: list, gff_option: str, lens_option
 # ======================================================
 
 
+_PREFERRED_FONT_FAMILY: Optional[str] = None
+
+
+def _preferred_sans_font() -> str:
+    global _PREFERRED_FONT_FAMILY
+    if _PREFERRED_FONT_FAMILY is None:
+        from matplotlib import font_manager
+        fonts = {face.name for face in font_manager.fontManager.ttflist}
+        _PREFERRED_FONT_FAMILY = next(
+            (name for name in ("Arial", "Liberation Sans") if name in fonts),
+            "DejaVu Sans",
+        )
+    return _PREFERRED_FONT_FAMILY
+
+
 def _plot_chromosome_axis(lens, gl, gl2, mark, name, is_vertical=False):
     """Unified chromosome axis plotting for both orientations.
 
@@ -187,53 +226,93 @@ def _plot_chromosome_axis(lens, gl, gl2, mark, name, is_vertical=False):
     is_vertical : bool
         If True, plot vertical axis (chr2 style), else horizontal (chr1 style)
     """
-    total_lens = sum([float(k[1]) for k in lens])
+    total_lens = sum(float(k[1]) for k in lens)
     if total_lens == 0:
         return 0
     step = gl / float(total_lens)
 
-    from matplotlib import font_manager
-    fonts = {face.name for face in font_manager.fontManager.ttflist}
-    family = next((name for name in ("Arial", "Liberation Sans") if name in fonts), "DejaVu Sans")
-    align = dict(
-        family=family, style="normal",
-        horizontalalignment="center", verticalalignment="center",
-    )
+    family = _preferred_sans_font()
+    n_chrs = len(lens)
+    labels = [str(mark) + str(k[0]) for k in lens]
+    max_label_len = max((len(lbl) for lbl in labels), default=1)
+    min_band = min(float(k[1]) * step for k in lens)
 
     if is_vertical:
-        # Vertical axis (chr2)
+        # Vertical axis (chr2, top)
         gl_start, n, start_x = 0.05, 0, 0.95
-        mark_y = 0.96
-        for k in lens:
+        rotate_top = n_chrs > 10 or min_band < 0.011 * max_label_len
+        if rotate_top:
+            chr_fontsize = max(6.5, min(10.0, 200.0 / max(n_chrs, 1)))
+            label_kwargs = dict(
+                family=family, style="normal", fontsize=chr_fontsize,
+                rotation=45, rotation_mode="anchor",
+                horizontalalignment="left", verticalalignment="bottom",
+                weight="normal",
+            )
+            mark_y = 0.958
+            title_y = 1.018 + min(0.025, 0.0025 * max_label_len)
+        else:
+            chr_fontsize = max(7.0, min(11.0, min_band * 110.0 / max(max_label_len * 0.55, 1.0)))
+            label_kwargs = dict(
+                family=family, style="normal", fontsize=chr_fontsize,
+                rotation=0,
+                horizontalalignment="center", verticalalignment="bottom",
+                weight="normal",
+            )
+            mark_y = 0.958
+            title_y = 1.005
+
+        for idx, (k, mark_new) in enumerate(zip(lens, labels)):
             n += float(k[1])
-            mark_new = str(mark) + str(k[0])
             x = gl_start + float(n) * step
             mark_x = x - 0.5 * float(k[1]) * step
-            plt.plot([x, x], [start_x, start_x - gl2],
-                     linestyle="-", color="black", linewidth=0.5)
-            plt.text(mark_x, mark_y, mark_new, color="black", fontsize=12,
-                     rotation=0, weight="semibold", **align)
+            is_outer = idx == n_chrs - 1
+            plt.plot(
+                [x, x], [start_x, start_x - gl2],
+                linestyle="-",
+                color="#222222" if is_outer else "#8c96a0",
+                linewidth=0.9 if is_outer else 0.45,
+            )
+            plt.text(mark_x, mark_y, mark_new, color="#1a1a1a", **label_kwargs)
         plt.plot([gl_start, gl_start], [start_x, start_x - gl2],
-                 linestyle="-", color="black", linewidth=1)
-        plt.text(0.5 * (2 * gl_start + gl), mark_y + 0.02, name,
-                 color="black", fontsize=18, rotation=0, weight="semibold", **align)
+                 linestyle="-", color="#222222", linewidth=0.9)
+        plt.text(
+            0.5 * (2 * gl_start + gl), title_y, name,
+            color="#111111", family=family, style="normal",
+            fontsize=15, rotation=0, weight="bold",
+            horizontalalignment="center", verticalalignment="bottom",
+        )
     else:
-        # Horizontal axis (chr1)
+        # Horizontal axis (chr1, left)
         gl_start, n, start_x = 0.95, 0, 0.05
-        mark_y = 0.04
-        for k in lens:
+        chr_fontsize = max(6.5, min(10.5, 210.0 / max(n_chrs, 1)))
+        mark_x_pos = 0.042
+        for idx, (k, mark_new) in enumerate(zip(lens, labels)):
             n += float(k[1])
-            mark_new = str(mark) + str(k[0])
             x = gl_start - float(n) * step
-            mark_x = x + 0.5 * float(k[1]) * step
-            plt.plot([start_x, start_x + gl2], [x, x],
-                     linestyle="-", color="black", linewidth=0.5)
-            plt.text(mark_y, mark_x, mark_new, color="black", fontsize=12,
-                     rotation=90, weight="semibold", **align)
+            mark_y_pos = x + 0.5 * float(k[1]) * step
+            is_outer = idx == n_chrs - 1
+            plt.plot(
+                [start_x, start_x + gl2], [x, x],
+                linestyle="-",
+                color="#222222" if is_outer else "#8c96a0",
+                linewidth=0.9 if is_outer else 0.45,
+            )
+            plt.text(
+                mark_x_pos, mark_y_pos, mark_new,
+                color="#1a1a1a", family=family, style="normal",
+                fontsize=chr_fontsize, rotation=0, weight="normal",
+                horizontalalignment="right", verticalalignment="center",
+            )
         plt.plot([start_x, start_x + gl2], [gl_start, gl_start],
-                 linestyle="-", color="black", linewidth=1)
-        plt.text(mark_y - 0.02, 0.5 * (2 * gl_start - gl), name,
-                 color="black", fontsize=18, rotation=90, weight="semibold", **align)
+                 linestyle="-", color="#222222", linewidth=0.9)
+        title_x = -0.015 - 0.0055 * min(max_label_len, 12)
+        plt.text(
+            title_x, 0.5 * (2 * gl_start - gl), name,
+            color="#111111", family=family, style="normal",
+            fontsize=15, rotation=90, weight="bold",
+            horizontalalignment="center", verticalalignment="center",
+        )
 
     return step
 
@@ -630,6 +709,9 @@ def DrawCircle(ax, loc, radius, color, alpha):
     ax.add_patch(circle)
 
 
+_DEFAULT_DRAW_CIRCLE = DrawCircle
+
+
 def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=None, mode="auto",
              chrs_per_subgenome=10, homolog_pairs=None, projection_map=None):
     gl_start1, gl_start2 = 0.95, 0.05
@@ -687,18 +769,62 @@ def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=No
     if dict_gff1 and dict_gff2:
         chr_pair_groups = defaultdict(lambda: defaultdict(list))
         for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":")
+            gene1, gene2 = pair.split(":", 1)
             if gene1 not in loc1 or gene2 not in loc2:
                 continue
             chr_a = dict_gff1.get(gene1, ["."])[0]
             chr_b = dict_gff2.get(gene2, ["."])[0]
             chr_pair_groups[(chr_a, chr_b)][color].append((gene1, gene2))
     else:
-        chr_pair_groups = {("." , "."): defaultdict(list)}
+        chr_pair_groups = {(".", "."): defaultdict(list)}
         for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":")
+            gene1, gene2 = pair.split(":", 1)
             if gene1 in loc1 and gene2 in loc2:
                 chr_pair_groups[(".", ".")][color].append((gene1, gene2))
+
+    use_fast_collection = DrawCircle is _DEFAULT_DRAW_CIRCLE
+    if use_fast_collection:
+        # Pure-vector batched rendering: disjoint (chr_a, chr_b) cells cannot overlap,
+        # so batching by (draw_layer, color, alpha) preserves exact per-cell z-order.
+        batches: Dict[Tuple[int, str, float], list] = defaultdict(list)
+        for (chr_a, chr_b), groups in chr_pair_groups.items():
+            draw_order = _draw_order_for_chr_pair(chr_a, chr_b)
+            is_homolog_pair = (chr_a, chr_b) in homolog_pair_set
+            is_ambiguous = projection_map.get((chr_a, chr_b)) == "ambiguous"
+            bg_color, sig_color = draw_order[-2], draw_order[-1]
+            for layer_idx, pass_color in enumerate(draw_order):
+                pairs_in_pass = groups.get(pass_color)
+                if not pairs_in_pass:
+                    continue
+                c, a = color_map[pass_color]
+                if pass_color in ("red", "blue"):
+                    if is_ambiguous:
+                        a = 0.12
+                    elif is_homolog_pair and pass_color == sig_color:
+                        a = 0.85
+                    elif is_homolog_pair and pass_color == bg_color:
+                        a = 0.65
+                    elif not is_homolog_pair:
+                        a = 0.16
+                batch = batches[(layer_idx, c, a)]
+                for gene1, gene2 in pairs_in_pass:
+                    batch.append((gl_start2 + loc2[gene2], gl_start1 - loc1[gene1]))
+        diameter = 2.0 * size
+        for (layer_idx, c, a), coords in sorted(batches.items(), key=lambda item: item[0][0]):
+            coll = EllipseCollection(
+                widths=diameter,
+                heights=diameter,
+                angles=0.0,
+                units="xy",
+                offsets=coords,
+                transOffset=root.transData,
+                facecolors=c,
+                edgecolors="none",
+                alpha=a,
+                zorder=2 + layer_idx * 0.1,
+            )
+            root.add_collection(coll)
+        return
 
     for (chr_a, chr_b), groups in chr_pair_groups.items():
         draw_order = _draw_order_for_chr_pair(chr_a, chr_b)
@@ -807,11 +933,16 @@ def write_unified_output(
 
     # Sort by species_a chromosome → chromosome start (genomic order)
     # Use natural sort for chromosome names (chr1 < chr2 < chr10, not chr1 < chr10 < chr2)
+    chr_key_cache: Dict[str, list] = {}
+
     def _natural_sort_key(chr_name: str):
         """Natural sort key: extract numeric parts for proper ordering."""
-        import re
-        parts = re.split(r'(\d+)', chr_name)
-        return [int(p) if p.isdigit() else p for p in parts]
+        cached = chr_key_cache.get(chr_name)
+        if cached is None:
+            parts = re.split(r'(\d+)', chr_name)
+            cached = [int(p) if p.isdigit() else p for p in parts]
+            chr_key_cache[chr_name] = cached
+        return cached
 
     def _sort_key(line: str):
         parts = line.strip().split("\t")
@@ -1145,6 +1276,7 @@ def generate_dotplot(
         )
 
     # ── Highlight conversion zones with rectangles (zoom mode) ──
+    has_zoom_zones = False
     if chr_a_filter and chr_b_filter and zone_records:
         # Collect zone spans grouped by zone_id
         from collections import defaultdict as _dd
@@ -1172,18 +1304,47 @@ def generate_dotplot(
                 rect = mpatches.Rectangle(
                     (xmin, ymin), xmax - xmin, ymax - ymin,
                     linewidth=1.5, edgecolor="orange", facecolor="none",
-                    linestyle="--", alpha=0.8,
+                    linestyle="--", alpha=0.8, zorder=4,
                 )
                 root.add_patch(rect)
+                has_zoom_zones = True
 
-    root.set_xlim(0, 1)
-    root.set_ylim(0, 1)
+    root.set_xlim(-0.07, 1.01)
+    root.set_ylim(-0.04, 1.08)
     root.set_axis_off()
+    fig = plt.gcf()
+    legend_handles = [
+        Line2D([], [], ls="", marker="o", markersize=6, color="red", alpha=0.85,
+               label="Primary / Speciation (ortholog)"),
+        Line2D([], [], ls="", marker="o", markersize=6, color="blue", alpha=0.85,
+               label="Homeologous / Duplication (paralog)"),
+    ]
+    if has_zoom_zones:
+        legend_handles.append(
+            mpatches.Patch(
+                edgecolor="orange", facecolor="none", linestyle="--", linewidth=1.5,
+                label="Candidate exchange zone",
+            )
+        )
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.52, 0.0),
+        ncol=len(legend_handles),
+        frameon=False,
+        prop={"family": _preferred_sans_font(), "size": 10},
+    )
     out_prefix = os.path.join(output_dir, os.path.basename(file_name))
     from phylotracer.figure_io import save_matplotlib_figure
 
-    save_matplotlib_figure(plt.gcf(), out_prefix + "_dotplot", dpi=500)
-    plt.close()  # Free memory after saving
+    save_matplotlib_figure(
+        fig,
+        out_prefix + "_dotplot",
+        dpi=500,
+        bbox_inches="tight",
+        pad_inches=0.15,
+    )
+    plt.close(fig)  # Free memory after saving
     logger.info("%s dotplot finished in %.1fs", file_name, time.time() - t1)
 
 
@@ -1297,6 +1458,65 @@ def _ancestor_finder(tree):
     return common_ancestor
 
 
+def _build_tree_species_cache(Phylo_t, sp1: str, sp2: str) -> Optional[dict]:
+    """Single-pass postorder + BFS event cache matching ete3.get_descendant_evol_events().
+
+    Returns None if the tree is non-binary or contains duplicate leaf names so callers
+    can fall back to the legacy ete3 path with identical behavior.
+    """
+    root_children = Phylo_t.children
+    if len(root_children) != 2:
+        return None
+
+    ete_sp: Dict[object, set] = {}
+    prefix_sp: Dict[object, set] = {}
+    sp1_leaves: Dict[object, List[str]] = {}
+    sp2_leaves: Dict[object, List[str]] = {}
+    leaf_count: Dict[object, int] = {}
+    seen_leaf_names = set()
+
+    for node in Phylo_t.traverse("postorder"):
+        children = node.children
+        if not children:
+            name = node.name
+            if name in seen_leaf_names:
+                return None
+            seen_leaf_names.add(name)
+            ete_sp[node] = {node.species}
+            pref = name.split("_")[0]
+            prefix_sp[node] = {pref}
+            sp1_leaves[node] = [name] if pref == sp1 else []
+            sp2_leaves[node] = [name] if pref == sp2 else []
+            leaf_count[node] = 1
+        elif len(children) == 2:
+            c0, c1 = children
+            ete_sp[node] = ete_sp[c0] | ete_sp[c1]
+            prefix_sp[node] = prefix_sp[c0] | prefix_sp[c1]
+            sp1_leaves[node] = sp1_leaves[c0] + sp1_leaves[c1]
+            sp2_leaves[node] = sp2_leaves[c0] + sp2_leaves[c1]
+            leaf_count[node] = leaf_count[c0] + leaf_count[c1]
+        else:
+            return None
+
+    # Exact BFS order of ete3.phylo.spoverlap.get_evol_events_from_root
+    events_bfs = []
+    for node in Phylo_t.traverse("levelorder"):
+        children = node.children
+        if len(children) == 2:
+            c0, c1 = children
+            is_dup = not ete_sp[c0].isdisjoint(ete_sp[c1])
+            events_bfs.append((node, is_dup))
+
+    return {
+        "ete_sp": ete_sp,
+        "prefix_sp": prefix_sp,
+        "sp1_leaves": sp1_leaves,
+        "sp2_leaves": sp2_leaves,
+        "leaf_count": leaf_count,
+        "events_bfs": events_bfs,
+    }
+
+
 def collect_speciation_pairs(
     Phylo_t,
     sp1: str,
@@ -1305,6 +1525,8 @@ def collect_speciation_pairs(
     processed_lines: list,
     written_results: set,
     pair_support: float = 50,
+    _tree_cache: Optional[dict] = None,
+    _scale: Optional[float] = None,
 ) -> None:
     """Collect speciation-based ortholog pairs from phylogenetic tree.
 
@@ -1323,7 +1545,35 @@ def collect_speciation_pairs(
     pair_support : float
         Minimum support value for pair nodes
     """
-    scale = infer_support_scale(Phylo_t)
+    scale = infer_support_scale(Phylo_t) if _scale is None else _scale
+    cache = _tree_cache if _tree_cache is not None else _build_tree_species_cache(Phylo_t, sp1, sp2)
+    if cache is not None:
+        prefix_sp = cache["prefix_sp"]
+        sp1_leaves = cache["sp1_leaves"]
+        sp2_leaves = cache["sp2_leaves"]
+        for spec_node, is_dup in cache["events_bfs"]:
+            if is_dup:
+                continue
+            sp_set = prefix_sp[spec_node]
+            if len(sp_set) != 2 or sp1 not in sp_set or sp2 not in sp_set:
+                continue
+            # For every cross-child pair of spec_node, its LCA is spec_node itself.
+            if not _supported(spec_node, pair_support, scale):
+                continue
+            c0, c1 = spec_node.children
+            pairs = (
+                generate_combinations(sp1_leaves[c0], sp2_leaves[c1])
+                + generate_combinations(sp1_leaves[c1], sp2_leaves[c0])
+            )
+            for gene1, gene2 in pairs:
+                token = f"S:{gene1}-{gene2}"
+                if token not in written_results:
+                    gene_a = new_named_gene2gene_dic[gene1]
+                    gene_b = new_named_gene2gene_dic[gene2]
+                    processed_lines.append(f"{gene_a}\t{gene_b}\tred\n")
+                    written_results.add(token)
+        return
+
     events = Phylo_t.get_descendant_evol_events()
     common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
@@ -1352,7 +1602,9 @@ def collect_duplication_nodes_legacy(
     Phylo_t,
     sp1: str,
     sp2: str,
-    support_value: float = 50
+    support_value: float = 50,
+    _tree_cache: Optional[dict] = None,
+    _scale: Optional[float] = None,
 ) -> list:
     """Collect duplication nodes from phylogenetic tree.
 
@@ -1371,7 +1623,26 @@ def collect_duplication_nodes_legacy(
         List of duplication nodes meeting criteria
     """
     dup_node_list = []
-    scale = infer_support_scale(Phylo_t)
+    scale = infer_support_scale(Phylo_t) if _scale is None else _scale
+    cache = _tree_cache if _tree_cache is not None else _build_tree_species_cache(Phylo_t, sp1, sp2)
+    if cache is not None:
+        prefix_sp = cache["prefix_sp"]
+        for dup_node, is_dup in cache["events_bfs"]:
+            if not is_dup:
+                continue
+            if not _supported(dup_node, support_value, scale):
+                continue
+            child1, child2 = dup_node.children
+            if not (
+                _supported(child1, support_value, scale)
+                and _supported(child2, support_value, scale)
+            ):
+                continue
+            sp_set = prefix_sp[dup_node]
+            if sp1 in sp_set and sp2 in sp_set:
+                dup_node_list.append(dup_node)
+        return dup_node_list
+
     events = Phylo_t.get_descendant_evol_events()
     common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
@@ -1405,14 +1676,22 @@ def find_independent_dup_nodes(dup_node_list: list) -> list:
     versions kept only the nodes with the minimum leaf count of the whole tree,
     dropping larger independent duplications.)
     """
+    if not dup_node_list:
+        return []
+    prepared = []
+    for node in dup_node_list:
+        leaf_names = node.get_leaf_names()
+        prepared.append((len(leaf_names), sorted(leaf_names), set(leaf_names), node))
+    prepared.sort(key=lambda item: (item[0], item[1]))
     kept = []
-    for node in sorted(dup_node_list, key=lambda x: (len(x), sorted(x.get_leaf_names()))):
-        if len(get_species_set(node)) == 1:
+    kept_leaves = set()
+    for _, _, leaves, node in prepared:
+        if len({ln.split("_")[0] for ln in leaves}) == 1:
             continue
-        leaves = set(node.get_leaf_names())
-        if any(leaves & set(k.get_leaf_names()) for k in kept):
+        if not leaves.isdisjoint(kept_leaves):
             continue
         kept.append(node)
+        kept_leaves.update(leaves)
     return kept
 
 
@@ -1620,34 +1899,28 @@ def find_gene_conversion(
         (``--min_conv_pairs``).
     """
     # dict_gd holds each pair under both "a:b" and "b:a" (read_haplofinder_pairs);
-    # count every gene pair once.
+    # count every gene pair once and group by chromosome pair in one pass.
     seen_pairs = set()
     n_blue = 0
-    for pair_key, color in dict_gd.items():
-        if color not in ("red", "blue"):
-            continue
-        key = frozenset(pair_key.split(":", 1))
-        if key in seen_pairs:
-            continue
-        seen_pairs.add(key)
-        n_blue += color == "blue"
-    total_global = len(seen_pairs)
-    bg_blue_rate = n_blue / total_global if total_global > 0 else 0.0
-    logger.info(
-        "Genome-wide blue rate: %.3f  (total pairs=%d)", bg_blue_rate, total_global
-    )
-
-    # Pre-build chromosome lookup for faster filtering
     chr_pairs_lookup: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = defaultdict(list)
     for pair_key, color in dict_gd.items():
         if color not in ("red", "blue"):
             continue
         gene_a, gene_b = pair_key.split(":", 1)
+        canon = (gene_a, gene_b) if gene_a <= gene_b else (gene_b, gene_a)
+        if canon not in seen_pairs:
+            seen_pairs.add(canon)
+            if color == "blue":
+                n_blue += 1
         gff_a = dict_gff1.get(gene_a)
         gff_b = dict_gff2.get(gene_b)
         if gff_a and gff_b:
-            chr_a, chr_b = gff_a[0], gff_b[0]
-            chr_pairs_lookup[(chr_a, chr_b)].append((gene_a, gene_b, color))
+            chr_pairs_lookup[(gff_a[0], gff_b[0])].append((gene_a, gene_b, color))
+    total_global = len(seen_pairs)
+    bg_blue_rate = n_blue / total_global if total_global > 0 else 0.0
+    logger.info(
+        "Genome-wide blue rate: %.3f  (total pairs=%d)", bg_blue_rate, total_global
+    )
 
     block_list = []
     for chr_a, chr_b in homolog_pairs:
@@ -2021,6 +2294,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     renamed_sptree = rename_input_tre(
         read_phylo_tree(input_sps_tree), taxa2voucher_dic
     )
+    sp_lookup = SpeciesTreeLookup(renamed_sptree)
     # --- subgenome assignment setup ---
     do_subgenome = bool(parental_sps and hyb_sps)
     arh_subgenome_dict: dict = {}
@@ -2030,6 +2304,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         subgenome_label = {tag: chr(ord("A") + i)
                            for i, tag in enumerate(sorted(parental_renamed))}
     parental_tags = {taxa2voucher_dic[s] for s in parental_sps} if parental_sps else set()
+    target_pair_tags = {rename_sp1, rename_sp2}
     processed_lines: list = []
     pair_source_dict: dict = {}
     written_results: set = set()
@@ -2048,73 +2323,90 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
 
-        sps_tol = get_species_set(Phylo_t1)
+        all_leaves = Phylo_t1.get_leaves()
+        sps_tol = {leaf.name.split("_")[0] for leaf in all_leaves}
         if len(sps_tol) == 1:
             skipped_trees += 1
             continue
-        if len(sps_tol) == 2 and not {rename_sp1, rename_sp2}.issubset(sps_tol):
+        if len(sps_tol) == 2 and not target_pair_tags.issubset(sps_tol):
             skipped_trees += 1
             continue
 
-        annotate_gene_tree(Phylo_t1, renamed_sptree)
-        dup_node_list = collect_duplication_nodes_legacy(
-            Phylo_t1, rename_sp1, rename_sp2, support_value=support
-        )
-        # Filter nested duplication nodes to avoid duplicate classification
-        dup_node_list = find_independent_dup_nodes(dup_node_list)
-        collect_speciation_pairs(
-            Phylo_t1, rename_sp1, rename_sp2,
-            new_named_gene2gene_dic, processed_lines, written_results, pair_support,
-        )
-        # Mark speciation pairs with source "S"
-        for i, line in enumerate(processed_lines):
-            parts = line.strip().split("\t")
-            if len(parts) == 3:
-                key = (parts[0], parts[1], parts[2])
-                if key not in pair_source_dict:
-                    pair_source_dict[key] = "S"
-            elif len(parts) == 4 and parts[3] == ".":
-                # already has placeholder from speciation, mark source
-                key = (parts[0], parts[1], parts[2])
-                if key not in pair_source_dict:
-                    pair_source_dict[key] = "S"
-
-        for dup_node in dup_node_list:
-            n_leaves = len(dup_node.get_leaf_names())
-            if n_leaves < 3:
-                continue  # degenerate node; skip silently
-
-            gd_clade1, gd_clade2 = dup_node.get_children()
-            sp_set1 = get_species_set(gd_clade1)
-            sp_set2 = get_species_set(gd_clade2)
-
-            # Both clades must contain at least one of the two target species
-            if not (
-                (rename_sp1 in sp_set1 or rename_sp2 in sp_set1)
-                and (rename_sp1 in sp_set2 or rename_sp2 in sp_set2)
-            ):
-                logger.debug(
-                    "Tree %s dup node (n=%d): species not split across clades, skipping",
-                    tre_ID, n_leaves,
-                )
-                continue
-
-            gene_pairs = get_ortholog_pairs_by_species(
-                dup_node, rename_sp1, rename_sp2
+        if target_pair_tags.issubset(sps_tol):
+            annotate_gene_tree(Phylo_t1, renamed_sptree, lookup=sp_lookup)
+            tree_cache = _build_tree_species_cache(Phylo_t1, rename_sp1, rename_sp2)
+            tree_scale = infer_support_scale(Phylo_t1)
+            dup_node_list = collect_duplication_nodes_legacy(
+                Phylo_t1, rename_sp1, rename_sp2, support_value=support,
+                _tree_cache=tree_cache, _scale=tree_scale,
             )
-            # get_ortholog_pairs_by_species pairs genes across the two GD
-            # children only, so every duplication pair is a cross-copy (blue)
-            # pair; a same-copy (red) duplication pair cannot occur here.
-            for gene1, gene2 in gene_pairs:
-                gene_a = new_named_gene2gene_dic[gene1]
-                gene_b = new_named_gene2gene_dic[gene2]
-                token = f"D:{gene1}-{gene2}"
-                if token not in written_results:
-                    processed_lines.append(f"{gene_a}\t{gene_b}\tblue\t.\n")
-                    pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
-                    written_results.add(token)
+            # Filter nested duplication nodes to avoid duplicate classification
+            dup_node_list = find_independent_dup_nodes(dup_node_list)
+            collect_speciation_pairs(
+                Phylo_t1, rename_sp1, rename_sp2,
+                new_named_gene2gene_dic, processed_lines, written_results, pair_support,
+                _tree_cache=tree_cache, _scale=tree_scale,
+            )
+            # Mark speciation pairs added by this tree with source "S"
+            for line in processed_lines[n_lines_before:]:
+                parts = line.strip().split("\t")
+                if len(parts) == 3 or (len(parts) == 4 and parts[3] == "."):
+                    key = (parts[0], parts[1], parts[2])
+                    if key not in pair_source_dict:
+                        pair_source_dict[key] = "S"
 
-        tree_tags = {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
+            for dup_node in dup_node_list:
+                n_leaves = (
+                    tree_cache["leaf_count"][dup_node]
+                    if tree_cache is not None
+                    else len(dup_node.get_leaf_names())
+                )
+                if n_leaves < 3:
+                    continue  # degenerate node; skip silently
+
+                gd_clade1, gd_clade2 = dup_node.children
+                if tree_cache is not None:
+                    sp_set1 = tree_cache["prefix_sp"][gd_clade1]
+                    sp_set2 = tree_cache["prefix_sp"][gd_clade2]
+                else:
+                    sp_set1 = get_species_set(gd_clade1)
+                    sp_set2 = get_species_set(gd_clade2)
+
+                # Both clades must contain at least one of the two target species
+                if not (
+                    (rename_sp1 in sp_set1 or rename_sp2 in sp_set1)
+                    and (rename_sp1 in sp_set2 or rename_sp2 in sp_set2)
+                ):
+                    logger.debug(
+                        "Tree %s dup node (n=%d): species not split across clades, skipping",
+                        tre_ID, n_leaves,
+                    )
+                    continue
+
+                if tree_cache is not None:
+                    sp1_l = tree_cache["sp1_leaves"]
+                    sp2_l = tree_cache["sp2_leaves"]
+                    gene_pairs = (
+                        generate_combinations(sp1_l[gd_clade1], sp2_l[gd_clade2])
+                        + generate_combinations(sp1_l[gd_clade2], sp2_l[gd_clade1])
+                    )
+                else:
+                    gene_pairs = get_ortholog_pairs_by_species(
+                        dup_node, rename_sp1, rename_sp2
+                    )
+                # get_ortholog_pairs_by_species pairs genes across the two GD
+                # children only, so every duplication pair is a cross-copy (blue)
+                # pair; a same-copy (red) duplication pair cannot occur here.
+                for gene1, gene2 in gene_pairs:
+                    gene_a = new_named_gene2gene_dic[gene1]
+                    gene_b = new_named_gene2gene_dic[gene2]
+                    token = f"D:{gene1}-{gene2}"
+                    if token not in written_results:
+                        processed_lines.append(f"{gene_a}\t{gene_b}\tblue\t.\n")
+                        pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
+                        written_results.add(token)
+
+        tree_tags = sps_tol
         if not parental_tags.issubset(tree_tags) and len(processed_lines) > n_lines_before:
             # a parent is missing: the pairs are written and drawn, not scanned
             n_trees_without_parent += 1
@@ -2124,7 +2416,18 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
         # --- inline subgenome assignment (S-node sister-clade logic) ---
         if do_subgenome and parental_renamed.issubset(tree_tags):
-            for leaf in Phylo_t1.get_leaves():
+            unique_leaf_names = len({lf.name for lf in all_leaves}) == len(all_leaves)
+            sp_counts: Dict[object, Counter] = {}
+            if unique_leaf_names:
+                for n in Phylo_t1.traverse("postorder"):
+                    if not n.children:
+                        sp_counts[n] = Counter((n.name.split("_")[0],))
+                    else:
+                        cnt = Counter()
+                        for ch in n.children:
+                            cnt.update(sp_counts[ch])
+                        sp_counts[n] = cnt
+            for leaf in all_leaves:
                 leaf_name = leaf.name
                 if not leaf_name.startswith(hyb_renamed):
                     continue
@@ -2143,17 +2446,29 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 best_parent = None
                 while node is not None:
                     if getattr(node, "pt_inserted", False):
-                        node = node.up; continue
-                    child_leaves = set(child.get_leaf_names())
-                    lineage_tags = {ln.split("_")[0] for ln in child_leaves}
-                    other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
+                        node = node.up
+                        continue
+                    if unique_leaf_names:
+                        c_cnt = sp_counts[child]
+                        n_cnt = sp_counts[node]
+                        lineage_tags = c_cnt.keys()
+                        other_tags = {sp for sp, total in n_cnt.items() if total > c_cnt.get(sp, 0)}
+                    else:
+                        child_leaves = set(child.get_leaf_names())
+                        lineage_tags = {ln.split("_")[0] for ln in child_leaves}
+                        other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
                     if lineage_tags & other_tags:      # duplication for this lineage
-                        child = node; node = node.up; continue
+                        child = node
+                        node = node.up
+                        continue
                     sister_tags = other_tags & parental_renamed
                     if len(sister_tags) == 1:
-                        best_parent = next(iter(sister_tags)); break
-                    if len(sister_tags) > 1: break
-                    child = node; node = node.up
+                        best_parent = next(iter(sister_tags))
+                        break
+                    if len(sister_tags) > 1:
+                        break
+                    child = node
+                    node = node.up
                 if best_parent is not None:
                     label = subgenome_label[best_parent]
                     og = new_named_gene2gene_dic[leaf_name]

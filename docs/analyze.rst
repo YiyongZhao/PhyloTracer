@@ -876,8 +876,9 @@ Also accepts ``--output_dir`` (default ``tree_topology_summarizer/``) and
 
 **Outputs.** ``absolute_topology.txt`` and ``relative_topology.txt`` with ``Topology_ID``,
 ``Topology_num`` (number of trees), ``Topology`` (species Newick) and ``Tree_IDs``;
-``merge_absolutely_top<N>.png/.svg`` and ``merge_relative_top<N>.png/.svg`` (PNG and vector SVG, one panel per
-topology).
+with PyQt5, ``merge_absolutely_top<N>`` and ``merge_relative_top<N>`` are each saved as
+PNG and vector SVG, with one panel per topology. Without PyQt5 the tables are still written
+and a warning names the missing figures.
 
 **Interpretation.** Absolute topologies are identical rooted species topologies. Relative
 groups are an assignment, not topology frequencies: trees are taken in a fixed order (more
@@ -1103,8 +1104,9 @@ GD_Loss_Tracker
 
 Follows the two copies of each duplication down the species tree and reports, per species, how
 many of the two copy lineages it kept, and where along the tree they were lost. Detects
-duplications itself with the GD_Detector rule. The full description of states, counting modes
-and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
+duplications itself with the GD_Detector rule. The tracker uses parsimony to assign each loss
+once per duplication, node and loss type. See :doc:`gd_loss_tracker` for the assignment rules,
+output columns and Chinese translation.
 
 .. code-block:: bash
 
@@ -1142,10 +1144,10 @@ and output columns, with a Chinese translation, is in :doc:`gd_loss_tracker`.
      - Classify species absent from the whole family by GD-child presence (marked
        ``Species in family`` = ``no``). The ``--no-`` form gives them ``NA`` (use it with
        incomplete genomes or transcriptomes).
-   * - ``--node_count_mode {parsimony,accumulate}``
-     - ``parsimony``
-     - ``parsimony``: assign each loss type to fully affected clades and count it once per
-       GD, node and type. ``accumulate``: count every descendant-species path transition.
+   * - ``--ils_check``
+     - off
+     - Add ``Loss check`` and ``Check note`` to the species and event tables. These flags
+       highlight topology conflicts for review. Loss assignments, counts and plots stay unchanged.
    * - ``--parsimony_min_support_species INT``
      - 2
      - Minimum affected species at an internal node in parsimony mode; terminal assignments are
@@ -1160,8 +1162,8 @@ Also accepts ``--threads``, ``--output_dir`` (default ``gd_loss_tracker/``),
 
 **Outputs.** ``gd_loss.csv`` (one row per GD and species: A/B gene lists and counts,
 ``Species final loss type`` 2_2 / 2_1 / 2_0, ``Lost copy``, numeric paths),
-``gd_loss_events.tsv`` (one row per copy-resolved loss event), ``gd_loss_node_summary.tsv``
-(loss transitions per species-tree node: ``P2_0/P2_1/P1_0`` or ``C2_0/C2_1/C1_0``),
+``gd_loss_events.tsv`` (one row per copy-resolved ``2_1`` or ``2_0`` loss event), ``gd_loss_node_summary.tsv``
+(per-edge states in ``Node``, ``Mode``, ``GD event count``, ``Node loss count``, ``P2_2``, ``P2_1``, ``P2_0``),
 ``numed_sptree.nwk``. Join with GD_Detector on ``Tree ID`` + ``GD node``, not on ``GD ID``.
 
 **Tested limits.** On simulated WGDs with incomplete lineage sorting, the per-species loss call
@@ -1184,13 +1186,27 @@ Start with rooted gene trees containing the original copies. Select the target a
 
 Within each family, find maximal subtrees restricted to the MRCA. A unit needs two resolved target copies and at least one sampled comparison lineage to vote. Select one by decreasing species count, decreasing leaf count and stable unit ID. A pure clade of three or more genes of a single target species is flagged as complex. A tree with no numeric internal labels contributes with unknown support and a warning. In partly labelled trees unknown internal support fails a positive cutoff. Values strictly between 0 and 1 for either cutoff denote fractions. Zero disables the filter.
 
-Read ``hybrid_summary.txt`` and ``hybrid_results.tsv`` first. ``hybrid_decision.json`` records thresholds, counts and the HyDe status. ``parent_candidates.tsv`` separates observed and supporting families. ``parent_pairs.tsv`` counts joint matches. ``per_unit_topologies.tsv`` records the actual subtree and sister genes. Match ``og_id`` and ``unit_id`` across runs. ``family_qc.tsv``, ``copy_classification.tsv`` and ``sister_pair_matrix.tsv`` describe exclusions and sampling. ``topo_summary.tsv`` describes T1 through T6 relative to selected parents. The ``template`` column is schematic. A mixed sister can leave a topology unresolved. T4 denotes direct sisters and cannot distinguish local duplication from polyploidy.
+Read ``hybrid_summary.txt``, ``hybrid_results.tsv`` and ``Polyploid_type.txt`` first. The default output directory writes nine core public files alongside run metadata (``hybrid_decision.json``, ``run_info.json``, ``skipped_trees.tsv``):
 
-The denominator for the external fraction is all voting families. External votes include mixed and same-lineage sisters. Below the cutoff a recurrent pair or single signal gives ``ambiguous``, otherwise the call is ``zero``. A pair must meet both thresholds and hold a strict majority of distinct pair votes. A single candidate needs a strict majority of external votes with a single resolved sister, an observable alternative and no strong competing signal. ``insufficient`` and ``ambiguous`` have no parent count. A zero means no credible candidate in this sample. ``threshold_sensitivity.tsv`` varies the pair and fraction cutoffs. These exploratory rules have no calibrated false-positive rate.
+1. ``hybrid_summary.txt`` — human-readable summary with cautions and exploratory HyDe status.
+2. ``hybrid_results.tsv`` — tabular call, counts, thresholds and HyDe status.
+3. ``Polyploid_type.txt`` — key-value candidate classification recording ``sampling_scope=within_sampled_taxa_only``, ``formal_origin_model=pending_confirmation``, recountable zero/one/two-parent ``hypothesis_*`` comparisons, and primary-direction HyDe vs. ``diagnostics/`` sensitivity separation.
+4. ``topo_summary.tsv`` — T1–T6 and unresolved/filtered counts using real species-tree IDs and ``(copy 1)`` / ``(copy 2)`` labels (no schematic ``template`` column).
+5. ``sister_pair_matrix.tsv`` — unified 20-column table combining resolved sister-pair rows (``row_kind=pair``) and candidate lineage rows (``row_kind=candidate``), including topology-breakdown counts and representative-OG totals (``paired_representative_ogs + unpaired_representative_ogs = total_representative_ogs``) that cross-check ``topo_summary.tsv`` exactly.
+6. ``per_unit_topologies.tsv`` — per-unit topology, sister genes and ``unit_genes``. Match ``og_id`` and ``unit_id`` across runs. Units with 0 or 1 target gene (``zero_target_genes``, ``single_target_gene``) are recorded with ``family_vote=False`` and excluded from voting, ``topo_summary.tsv`` denominators, ``gd.gene_pairs.txt``, HyDe and heatmaps.
+7. ``gd.gene_pairs.txt`` — 9-column table of usable two-copy units with real species-tree sister IDs.
+8. ``numed_sptree.nwk`` — numbered species tree defining this run's ``S#`` internal clade IDs.
+9. ``lineage_ids.json`` — maps each local ``S#`` ID to its descendant species set (``clade_key`` and ``sides``). Never merge ``Hybrid_Tracer`` runs by raw ``S#`` numbers; align internal clades across runs using ``numed_sptree.nwk`` and ``clade_key`` in ``lineage_ids.json``.
 
-Only ``--hyde`` requests a sequence analysis. Check ``hyde/alignment_qc.tsv`` and ``hyde/stage2_family_assignments.tsv`` for both callable copies, genes, sites and linked blocks. ``hyde/hyde_stage2_results.tsv`` separates the primary eligible set, the external-sister subset and the T1 diagnostic subset. These sets overlap. The primary arm retains mixed sisters and nested unresolved classes if both direct copy relationships pass QC. The latter two arms require specific topology classes. Read the pooled ``target_H`` row in ``eligible_2copy`` first. A swap tests a different hybrid. A valid positive Z and one-sided tail below 0.05 give a nominal signal. A rounded zero retains its log tail. With multiple groups, ``hyde/stage2_batch_summary.tsv`` tests a strict majority by partial conjunction and applies Holm across three directions within each arm. One resampling unit cannot establish replication.
+When ``--hyde`` enters Stage-2, the root directory also receives native 22-column ``hyde_out.txt`` (primary pooled ``target_H`` direction) and ``hyde_out.filtered.txt`` (passing ``valid=True``, ``Zscore > 0``, ``0 < Gamma < 1``, ``P_tail < 0.05``; header-only if none pass). Detailed diagnostic tables are written to ``diagnostics/`` (``family_qc.tsv``, ``copy_classification.tsv``, ``parent_candidates.tsv``, ``parent_pairs.tsv``, ``threshold_sensitivity.tsv``, and for ``--hyde``: ``alignment_qc.tsv``, ``hyde_candidate_families.tsv``, ``hyde_stage2_results.tsv`` [35 columns], ``hyde_stage2_site_patterns.tsv``, ``site_pattern_bootstrap.tsv``, ``stage2_batch_summary.tsv``, ``stage2_family_assignments.tsv``, ``unit_selection.tsv``, ``paired_outgroup_genes.tsv``, ``outgroup_sensitivity.tsv``). Pass ``--keep_diagnostics`` only if legacy copies in the output root and ``hyde/`` are also needed.
 
-For ``hyde/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. ``SITE_PATTERN_DISTORTION_WARNING`` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
+**Candidate polyploid labels.** ``Polyploid_type.txt`` emits one of four exploratory labels within sampled taxa only: ``ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS`` (two supported sampled parents), ``ALLOPOLYPLOIDY_ONE_EXTANT_PARENT`` (one supported sampled parent; a second parent may be unsampled or extinct), ``NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY`` (no extant sampled parent supported; both autopolyploidy and allopolyploidy with unsampled/extinct parents remain possible), or ``NONE_DETERMINED`` (insufficient usable families or conflicting/weak signals, with ``reason``).
+
+**Denominators and cross-checks.** In ``topo_summary.tsv``, ``unit_count / total_units`` counts evaluated ≥2-target-gene units, ``og_count / total_ogs`` counts OGs with at least one such unit, and ``representative_ogs / total_representative_ogs`` counts voting families (at most one vote per OG); 0/1-target-gene units never enter these denominators. The denominator for ``external_fraction`` is all voting families (``usable_families``). External votes include mixed and same-lineage sisters. Below ``--ext_ratio_cutoff``, a recurrent pair or single signal gives ``ambiguous`` (``NONE_DETERMINED``), otherwise ``zero`` (``NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY``). A pair must meet both thresholds and hold a strict majority of distinct pair votes. A single candidate needs a strict majority of external votes with a single resolved sister, an observable alternative and no strong competing signal. ``diagnostics/threshold_sensitivity.tsv`` varies the pair and fraction cutoffs. These exploratory rules have no calibrated false-positive rate. A mixed sister can leave a topology unresolved, and T4 denotes direct sisters without distinguishing local duplication from polyploidy.
+
+Only ``--hyde`` requests a sequence analysis. Public ``hyde_out.txt`` and ``hyde_out.filtered.txt`` use the native 22-column HyDe schema (``Outgroup``, ``P1``, ``Hybrid``, ``P2``, ``Zscore``, ``Pvalue``, ``Gamma``, ``AAAA``..``ABCD``) with real ``phyde`` site-pattern counts (``NA`` when uncomputed; underflowed ``Pvalue`` backfilled from high-precision ``P_tail``). Check ``diagnostics/alignment_qc.tsv`` and ``diagnostics/stage2_family_assignments.tsv`` for both callable copies, genes, sites and linked blocks. The 35-column ``diagnostics/hyde_stage2_results.tsv`` separates the primary eligible set (``eligible_2copy``), the external-sister subset and the T1 diagnostic subset. These sets overlap. The primary arm retains mixed sisters and nested unresolved classes if both direct copy relationships pass QC. The latter two arms require specific topology classes. Read the pooled ``target_H`` row in ``eligible_2copy`` first (``hyde_primary_direction``); swapped directions and alternative arms/outgroups are sensitivity diagnostics (``hyde_sensitivity_diagnostics``). A valid positive Z and one-sided tail below 0.05 give a nominal signal. With multiple groups, ``diagnostics/stage2_batch_summary.tsv`` tests a strict majority by partial conjunction and applies Holm across three directions within each arm. One resampling unit cannot establish replication.
+
+For ``diagnostics/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. ``SITE_PATTERN_DISTORTION_WARNING`` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
 
 **Correction scope.** For comparison, the legacy GD-based Python filter applies Benjamini-Hochberg across all tests of the run. The target-first CLI instead reports an exploratory pooled test and, for multiple groups, Holm-adjusted replication within each arm. The candidate search and overlapping arms receive no joint correction.
 
@@ -1281,6 +1297,10 @@ For ``hyde/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic 
    * - ``--visualize``
      - off
      - Write PNG and SVG plots in figures/.
+   * - ``--keep_diagnostics``
+     - off
+     - Also write legacy diagnostic tables in the output root and ``hyde/`` in addition to
+       ``diagnostics/``. By default, diagnostic tables stay in ``diagnostics/``.
    * - ``--output_dir``
      - none
      - New or empty destination. When omitted the command uses hybrid_tracer/.
@@ -1375,8 +1395,21 @@ is removed when the tree is read, as in every command (before, such a tree stopp
        to the panel file. See the HaploFinder section of the README for interpretation.
    * - ``--evidence_support TYPE``
      - unknown
-     - Panel support type for singleton grading. Use one numeric label per branch.
+     - Panel support statistic type for singleton grading. Use one numeric label per branch.
        Choices are ``unknown``, ``bootstrap``, ``ufboot``, ``fasttree`` and ``posterior``.
+       Does not guess a statistic or elevate ``unknown`` evidence to high-confidence singletons.
+   * - ``--panel_support_scale SCALE``
+     - auto
+     - Panel only: numeric scale of non-root internal branch support labels (leaf and root labels
+       excluded). Choices are ``auto`` (infer per tree; trees with only ``0``/``1`` are marked
+       ambiguous for ``unknown``, ``bootstrap`` and ``ufboot``, and scaled as 0-1 for
+       ``posterior`` and ``fasttree``; trees with 0-1 decimals are scaled to 0-100), ``unit``
+       (0-1; refuses non-root numeric values outside 0-1 with exit code 2) and ``percent``
+       (0-100; ``1`` means 1%). Controls numeric scale only, not ``--evidence_support``. With a
+       positive ``--gd_support`` or ``--pair_support``, target batches with no usable non-root
+       support, or with ambiguous 0/1 blocking and zero raw pairs, exit with code 2 without
+       writing empty tables or plots; both thresholds at 0 disable this refusal, and valid low
+       support, unprojectable genes or genuine zero-event runs finish with auditable counts.
    * - ``--synteny FILE [FILE ...]``
      - none
      - Additional position links for the panel.
@@ -1528,8 +1561,8 @@ The JCVI files re-draw the plot with ``python -m jcvi.graphics.synteny <stem>.bl
 columns species B, species A and the second parent (``.`` where a row has no gene); red and blue
 rows carry their colour as JCVI highlight prefix (``#d7191c*``, ``#2c7bb6*``), grey rows none.
 ``.bed`` lists every drawn gene (sequence name ``<species>_<chromosome>``, 0-based start, strand);
-``.layout`` places the tracks as in the PDF. JCVI draws each track from its first to its last linked
-gene and orients it against species B by itself, so its figure can be shorter than the PDF.
+``.layout`` places the tracks as in the figure. JCVI draws each track from its first to its last linked
+gene and orients it against species B by itself, so its figure can be shorter than the PhyloTracer figure.
 
 .. code-block:: bash
 
@@ -1690,7 +1723,7 @@ that duplicated at each node.
      - 50, 0, 0, 2, 1
      - GD rule of GD_Detector, used by ``--visual_gd`` and the species-tree figure.
 
-Also accepts ``--threads`` (each tree is drawn into its own file), ``--output_dir`` (default
+Also accepts ``--threads`` (each rendered tree has its own PNG and SVG), ``--output_dir`` (default
 ``tree_visualizer/``) and ``--skip_trees_with_unmapped_genes``.
 
 **Outputs.** ``<family_ID>.png`` and ``.svg`` per gene tree; ``genefamily_map2_sptree.png`` and ``.svg`` with
@@ -1730,13 +1763,13 @@ Draws the GD counts and types of a GD_Detector run on the species tree.
      - Gene-to-species map.
    * - ``--output_dir DIR``
      - ``gd_visualizer/``
-     - The figures are ``gd_visualizer.png`` and ``gd_visualizer.svg``. ``--output PATH`` is a deprecated alias.
+     - The figures are ``gd_visualizer.png`` and ``gd_visualizer.svg``. The deprecated ``--output PATH`` accepts a figure stem. Use only one output option.
 
 GD_Loss_Visualizer
 ~~~~~~~~~~~~~~~~~~
 
-Draws the per-node copy states (2-2 / 2-1 / 2-0) and loss counts of a GD_Loss_Tracker run on
-the species tree.
+Draws the per-node ``P2_2`` (2→2 retained), ``P2_1`` (2→1), and ``P2_0`` (2→0) pie charts,
+counts, and GD burst totals of a GD_Loss_Tracker run on the species tree as PNG and editable SVG.
 
 .. code-block:: bash
 
@@ -1753,26 +1786,29 @@ the species tree.
      - Meaning
    * - ``--gd_loss_result FILE``
      - required
-     - ``gd_loss.csv`` of GD_Loss_Tracker. Keep ``gd_loss_node_summary.tsv`` of the same run next
-       to it: node-loss counts are read from it.
+     - ``gd_loss.csv`` of GD_Loss_Tracker. Keep ``gd_loss_node_summary.tsv`` (``P2_2/P2_1/P2_0``)
+       of the same run next to it: node pie charts and counts are read from it first.
    * - ``--input_sps_tree FILE``
      - required
      - The ``numed_sptree.nwk`` of the same GD_Loss_Tracker run.
    * - ``--output_dir DIR``
      - ``gd_loss_visualizer/``
-     - The figures are ``gd_loss_visualizer.png`` and ``gd_loss_visualizer.svg``. ``--output PATH`` is a deprecated alias.
+     - The figures are ``gd_loss_visualizer.png`` and ``gd_loss_visualizer.svg``. The deprecated ``--output PATH`` accepts a figure stem and writes PNG and SVG only. Use only one output option.
 
-Without ``gd_loss_node_summary.tsv`` the counts are rebuilt from ``gd_loss_events.tsv`` of the
-same run; without both, parsimony counts come from the ``GD loss pattern`` column, which lists
-internal nodes only (a warning is logged). Loss counts are written next to internal nodes only.
+Without ``gd_loss_node_summary.tsv`` the ``2_1`` and ``2_0`` counts are rebuilt from
+``gd_loss_events.tsv`` of the same run (``P2_2`` is shown as 0 with a warning); without both,
+parsimony counts fall back to ``gd_loss.csv`` with a warning. Legacy tables containing ``P1_0``,
+``C1_0``, or ``accumulate`` trigger a compatibility warning and ``P1_0``/``C1_0`` is never mapped
+to ``P2_2``. Per-node ``P=<Node loss count>``, ``P22/21/20=<P2_2>/<P2_1>/<P2_0>``, and a
+three-category pie chart are drawn on both internal and terminal nodes with counts.
 Rows whose ``Species`` is not a leaf of ``--input_sps_tree`` cannot be drawn; one warning gives
 their number and up to five names.
 
 Hybrid_Visualizer
 ~~~~~~~~~~~~~~~~~
 
-Draws HyDe results on the species tree as heat maps of gamma, one figure per tested hybrid
-species (or, with ``--node``, per internal node).
+Draws a gamma heatmap beside the species tree for each eligible hybrid species.
+With ``--node``, each non-root internal node gets a pooled heatmap.
 
 .. code-block:: bash
 
@@ -1789,23 +1825,25 @@ species (or, with ``--node``, per internal node).
      - Meaning
    * - ``--hyde_out FILE``
      - required
-     - ``hyde/hyde_stage2_results.tsv`` (valid primary pooled rows) or a legacy HyDe table.
+     - ``hyde_out.filtered.txt``, ``hyde_out.txt``, ``diagnostics/hyde_stage2_results.tsv``, or a legacy HyDe table (``hyde_filtered_out.txt`` is resolved automatically).
    * - ``--input_sps_tree FILE``
      - required
      - Species tree.
    * - ``--node``
      - off
-     - One figure per internal node (heat maps of its clade stacked) instead of one per hybrid
-       species.
+     - Pool records for hybrids in each clade. Each cell shows the record count and mean
+       gamma for a pair of parents outside the clade.
 
 Also accepts ``--output_dir`` (default ``hybrid_visualizer/``). A hybrid of the table that is not a
-leaf of the species tree stops the run (names must match exactly); a table without data rows gives a
-warning and no figure.
+leaf of the species tree stops a species-level run. Names must match exactly. With no usable
+rows, species mode warns and draws nothing. Node mode writes a placeholder pair for each
+non-root internal node with no eligible parent pairs.
 
-**Outputs.** ``<species>.png`` per tested hybrid species (``<node>.png`` with ``--node``). Legend:
-red = focal hybrid or clade, blue = target internal node label (``--node``), yellow = gamma
-values, white = tested HyDe combinations. Figures of ``hyde_out.txt`` show every test, not only
-the significant ones; they inherit the limits of Hybrid_Tracer. Rows whose ``P1``, ``Hybrid`` or
+**Outputs.** Each hybrid gets ``<species>.png`` and ``<species>.svg``. With ``--node`` the
+names are ``<node>.png`` and ``<node>.svg``. The SVG contains separate editable groups for
+the trees, heatmap and annotations. Red marks the focal hybrid or clade. Blue marks the focal
+node label. Yellow numbers show gamma and white numbers show record counts. Eligible rows
+can include nonsignificant tests. Rows whose ``P1``, ``Hybrid`` or
 ``P2`` is not a leaf of ``--input_sps_tree`` cannot be drawn, and rows whose ``Gamma`` or ``Pvalue``
 is not a number are skipped; one warning each gives their number (a table in which no row has
 numeric values is an input error). Rows removed by the documented filter (gamma outside 0-1, the

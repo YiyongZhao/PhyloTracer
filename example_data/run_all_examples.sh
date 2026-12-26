@@ -6,8 +6,8 @@ set -u
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
 # named in PHYLOTRACER_EXAMPLE_OUT (it must not exist yet). The last line
-# printed is "OUTPUT_DIR: <directory>". Compare the text outputs with the
-# bundled reference outputs with:
+# printed is "OUTPUT_DIR: <directory>". Check the reference tables and
+# validate the expected PNG and SVG pairs with the following command.
 #   python example_data/compare_example_outputs.py <directory>
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

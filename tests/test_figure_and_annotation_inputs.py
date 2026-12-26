@@ -13,8 +13,6 @@ import pytest
 from _cli_comparison_helpers import EXAMPLES, build_case, run_cli, text_outputs
 from test_cli_malformed_inputs import CASES as MALFORMED, CLEAN, expectation, write_clean
 
-needs_pdftoppm = pytest.mark.skipif(shutil.which("pdftoppm") is None, reason="pdftoppm not installed")
-
 
 # --- figures as pixels ------------------------------------------------------------------
 
@@ -43,6 +41,26 @@ def _figures_equal(lhs, rhs):
         return False
     # Exact SVG match already guards every vector label/coordinate/colour; allow tiny Qt subpixel AA jitter on 300-dpi PNGs.
     return float(np.abs(lhs - rhs).mean()) < 0.01
+
+
+def outputs_equal(lhs, rhs):
+    """Exact comparison for output dicts whose values may be strings or numpy arrays."""
+    import numpy as np
+
+    if set(lhs) != set(rhs):
+        return False
+    for key in lhs:
+        a, b = lhs[key], rhs[key]
+        if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+            if not (isinstance(a, np.ndarray) and isinstance(b, np.ndarray)):
+                return False
+            if a.shape != b.shape or a.dtype != b.dtype:
+                return False
+            if not np.array_equal(a, b):
+                return False
+        elif a != b:
+            return False
+    return True
 
 
 def _all_outputs(directory):
@@ -126,7 +144,6 @@ VISUALIZERS = {"Tree_Visualizer": (_tree_visualizer, ("rerun", "gf_order", "imap
 KNOWN_G2 = {}
 
 
-@needs_pdftoppm
 @pytest.mark.parametrize("command, variant", [
     pytest.param(c, v, id=f"{c}-{v}", marks=[pytest.mark.xfail(strict=True, reason=KNOWN_G2[(c, v)])]
                  if (c, v) in KNOWN_G2 else [])
@@ -195,10 +212,10 @@ def _classify(clean, work, proc):
             os.path.exists(skipped) and len(open(skipped).read().splitlines()) > 1):
         return "warned"
     a, b = _all_outputs(os.path.join(clean, "out")), _all_outputs(os.path.join(work, "out"))
-    if a == b:
+    if outputs_equal(a, b):
         return "same"
     strip = lambda o: {k: re.sub(r"\)[0-9.eE+-]+", ")", v) if isinstance(v, str) else v for k, v in o.items()}
-    return "same_without_supports" if strip(a) == strip(b) else "silent_change"
+    return "same_without_supports" if outputs_equal(strip(a), strip(b)) else "silent_change"
 
 
 _CLEAN_RUNS = {}
@@ -220,7 +237,6 @@ def _clean_run(command, root):
     return _CLEAN_RUNS[command]
 
 
-@needs_pdftoppm
 @pytest.mark.parametrize("command, case", [
     pytest.param(c, k, id=f"{c}-{k}", marks=[pytest.mark.xfail(strict=True, reason=KNOWN_G3[(c, k)])]
                  if (c, k) in KNOWN_G3 else [])
@@ -241,7 +257,7 @@ def test_more_commands_are_not_silent_on_malformed_input(command, case, tmp_path
         key = 'per_unit_topologies.tsv'
         assert '\tlabeled_percent\t' in ref[key] and '\tlabeled_fraction\t' in actual[key]
         actual[key] = actual[key].replace('\tlabeled_fraction\t', '\tlabeled_percent\t')
-        assert actual == ref
+        assert outputs_equal(actual, ref)
         return
     allowed = {"strict": ("error", "warned", "same"),
                "equivalent": ("error", "warned", "same", "same_without_supports"),
@@ -304,7 +320,6 @@ VALID_TABLE = {"header_only"}  # no rows = nothing to draw; an empty figure is a
 KNOWN_TABLES = {}
 
 
-@needs_pdftoppm
 @pytest.mark.parametrize("command, case", [
     pytest.param(c, k, id=f"{c}-{k}", marks=[pytest.mark.xfail(strict=True, reason=KNOWN_TABLES[(c, k)])]
                  if (c, k) in KNOWN_TABLES else [])
@@ -326,7 +341,7 @@ def test_visualizer_tables_are_not_silent(command, case, tmp_path):
         outcome = "error"
     elif sum("WARNING" in l for l in proc.stderr.splitlines()) > sum("WARNING" in l for l in clean.stderr.splitlines()):
         outcome = "warned"
-    elif rendered(str(tmp_path / "clean" / "out")) == rendered(str(work / "out")):
+    elif outputs_equal(rendered(str(tmp_path / "clean" / "out")), rendered(str(work / "out"))):
         outcome = "same"
     else:
         outcome = "silent_change"

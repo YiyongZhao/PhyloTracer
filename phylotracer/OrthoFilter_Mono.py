@@ -15,8 +15,12 @@ removing ranked alien tips (species-tree distance, coverage, insertion depth).
 Long-branch filtering is intentionally excluded and handled in a separate module.
 """
 
+from __future__ import annotations
+
 import logging
+import multiprocessing
 import os
+import tempfile
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -26,13 +30,9 @@ except ImportError:
     NodeStyle = None
     TextFace = None
     TreeStyle = None
-try:
-    from pypdf import PdfReader, PdfWriter
-except ImportError:
-    PdfReader = None
-    PdfWriter = None
 from tqdm import tqdm
 
+from phylotracer import _figure_compat
 from phylotracer.input_checks import extend_skipped_trees, skip_if_unrooted
 from phylotracer.parallel import map_ordered, run_one_tree, set_worker_context, worker_context
 from phylotracer import (
@@ -887,13 +887,15 @@ def set_style(
     return Phylo_t
 
 
-def generate_pdf(tre_ID: str, Phylo_t: object, tag: str) -> None:
-    """Render a tree snapshot as a PDF file.
+def generate_tree_figure(tre_ID: str, Phylo_t: object, tag: str, *, output_stem: str | None = None) -> None:
+    """Render a tree snapshot as PNG and SVG files.
 
     Args:
         tre_ID (str): Tree identifier for output naming.
         Phylo_t (object): Tree to render.
-        tag (str): Tag appended to the output filename.
+        tag (str): Tag appended to the title and default output filename.
+        output_stem (str | None): Explicit literal stem path for isolated
+            intermediate rendering.
 
     Returns:
         None
@@ -906,14 +908,24 @@ def generate_pdf(tre_ID: str, Phylo_t: object, tag: str) -> None:
     ts = TreeStyle()
     ts.show_leaf_name = False
     ts.title.add_face(TextFace(f"{tre_ID}_{tag}", fsize=10), 0)
-    render_ete_tree(Phylo_t, f"{tre_ID}_{tag}", tree_style=ts)
+    target = output_stem if output_stem is not None else f"{tre_ID}_{tag}"
+    render_ete_tree(Phylo_t, target, tree_style=ts, strip_extension=False)
 
 
-def merge_pdfs_side_by_side(f1: str, f2: str, out: str) -> None:
+def merge_tree_figures(
+    f1: str,
+    f2: str,
+    out: str,
+    *,
+    strip_extension: bool = True,
+) -> None:
     """Merge two single-panel tree figures (PNG and SVG) horizontally."""
     from phylotracer.figure_io import merge_side_by_side_png_svg
 
-    merge_side_by_side_png_svg(f1, f2, out)
+    merge_side_by_side_png_svg(f1, f2, out, strip_extension=strip_extension)
+
+
+globals().update(_figure_compat.monophyly_aliases(generate_tree_figure, merge_tree_figures))
 
 
 # --------------------------
@@ -945,7 +957,7 @@ def prune_main_Mono(
         max_remove_fraction (float): Maximum fraction of tips removable per lineage.
         new_named_gene2gene_dic (dict): Mapping from renamed identifiers to original gene names.
         gene2new_named_gene_dic (dict): Mapping from original gene names to renamed identifiers.
-        visual (bool, optional): Whether to generate before/after PDF visualizations.
+        visual (bool, optional): Whether to generate before/after PNG and SVG visualizations.
         method (str): "nested" (per-gene nesting rule) or "purity" (dominant-lineage purity).
         support_cutoff (float): nested rule only; minimum support (0-100) of the split that nests a gene.
         remove_clusters (bool): nested rule only; also remove nested clades of two or more genes.
@@ -1009,6 +1021,7 @@ def prune_main_Mono(
         threads=threads,
         initializer=set_worker_context,
         initargs=(__name__, context),
+        mp_context=multiprocessing.get_context("spawn") if visual else None,
     )
     n_without_supports = 0
     for tre_ID, rows, without_supports in results:
@@ -1028,7 +1041,7 @@ def prune_main_Mono(
 
 
 def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
-    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF.
+    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PNG/SVG figures.
 
     Returns True if the tree file has no support value (``--support_cutoff`` cannot be applied).
     """
@@ -1062,24 +1075,20 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
                 "alien_deepvar\tremoval_rank\tremoved_flag\tremoved_tips_original\n"
             )
 
-        if visual:
-            set_style(t, context["color_dic"], new_named_gene2gene_dic, taxa_dic)
-            generate_pdf(tre_ID, t, "before")
-
-        if method == "nested":
-            t1 = prune_nested_genes(
-                Phylo_t=t,
-                taxa_dic=taxa_dic,
-                new_named_gene2gene_dic=new_named_gene2gene_dic,
-                support_cutoff=context["support_cutoff"],
-                remove_clusters=context["remove_clusters"],
-                expected_pairs=context["expected_pairs"],
-                log_handle=log,
-                tre_ID=tre_ID,
-            )
-        else:
-            t1 = prune_all_clades(
-                Phylo_t=t,
+        def _prune_tree(tree_obj):
+            if method == "nested":
+                return prune_nested_genes(
+                    Phylo_t=tree_obj,
+                    taxa_dic=taxa_dic,
+                    new_named_gene2gene_dic=new_named_gene2gene_dic,
+                    support_cutoff=context["support_cutoff"],
+                    remove_clusters=context["remove_clusters"],
+                    expected_pairs=context["expected_pairs"],
+                    log_handle=log,
+                    tre_ID=tre_ID,
+                )
+            return prune_all_clades(
+                Phylo_t=tree_obj,
                 species_tree=context["species_tree"],
                 taxa_dic=taxa_dic,
                 new_named_gene2gene_dic=new_named_gene2gene_dic,
@@ -1092,20 +1101,21 @@ def prune_one_tree_Mono(tre_ID: str, tre_path: str, context: dict) -> bool:
             )
 
         if visual:
-            generate_pdf(tre_ID, t1, "after")
-            merge_pdfs_side_by_side(
-                f"{tre_ID}_before",
-                f"{tre_ID}_after",
-                os.path.join(context["out_visual_dir"], tre_ID),
-            )
-            for _tmp_fig in (
-                f"{tre_ID}_before.png",
-                f"{tre_ID}_before.svg",
-                f"{tre_ID}_after.png",
-                f"{tre_ID}_after.svg",
-            ):
-                if os.path.exists(_tmp_fig):
-                    os.remove(_tmp_fig)
+            with tempfile.TemporaryDirectory(prefix=".orthofilter_mono_vis_", dir=context["out_visual_dir"]) as vis_tmp:
+                before_stem = os.path.join(vis_tmp, "before")
+                after_stem = os.path.join(vis_tmp, "after")
+                set_style(t, context["color_dic"], new_named_gene2gene_dic, taxa_dic)
+                generate_tree_figure(tre_ID, t, "before", output_stem=before_stem)
+                t1 = _prune_tree(t)
+                generate_tree_figure(tre_ID, t1, "after", output_stem=after_stem)
+                merge_tree_figures(
+                    before_stem,
+                    after_stem,
+                    os.path.join(context["out_visual_dir"], tre_ID),
+                    strip_extension=False,
+                )
+        else:
+            t1 = _prune_tree(t)
 
         t2 = rename_output_tre(t1, new_named_gene2gene_dic)
         tree_str = serialize_tree_by_input_branch_length_style(
@@ -1127,10 +1137,6 @@ def _mono_tree_task(item):
         cleanup=(
             os.path.join(context["out_delete_gene_dir"], f"{tre_ID}.delete_gene.tsv"),
             os.path.join(context["out_tree_dir"], f"{tre_ID}.nwk"),
-            f"{tre_ID}_before.png",
-            f"{tre_ID}_before.svg",
-            f"{tre_ID}_after.png",
-            f"{tre_ID}_after.svg",
         ),
     )
     return tre_ID, rows, without_supports
