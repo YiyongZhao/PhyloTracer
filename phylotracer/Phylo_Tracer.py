@@ -436,7 +436,7 @@ hybrid.add_argument('--hyde', action='store_true', help='Run exploratory HyDe on
 hybrid.add_argument('--input_Seq_GF_list', help='Aligned DNA list for HyDe. Ignored without --hyde.')
 hybrid.add_argument('--outgroup_species', help='Outgroup outside the MRCA for HyDe')
 hybrid.add_argument('--compare_outgroups', help='Additional comma-separated outgroups for paired HyDe')
-hybrid.add_argument('--split_groups', type=bounded_int(1), default=1, help='Number of HyDe matrices (default 1)')
+hybrid.add_argument('--split_groups', type=bounded_int(1), default=1, help='HyDe partitions per arm (default 1). Save one FASTA per nonempty primary group in alignments/')
 hybrid.add_argument('--gene_blocks', help='Gene ID to linkage block for grouping and resampling')
 hybrid.add_argument('--threads', type=bounded_int(1), default=1, help='Concurrent tree readers (default 1)')
 hybrid.add_argument('--seed', type=bounded_int(0), default=1, help='Batch and bootstrap seed (default 1)')

@@ -894,6 +894,7 @@ def run(args, tree, families):
                 h,
                 parents[1],
                 diag_dir,
+                alignment_dir=Path("alignments"),
                 split_groups=args.split_groups,
                 seed=args.seed,
                 n_boot=args.n_boot,

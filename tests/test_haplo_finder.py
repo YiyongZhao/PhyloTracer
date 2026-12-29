@@ -182,6 +182,13 @@ class TestReadLens:
         assert len(data) == 1
         assert data[0] == ["chr1", "12345"]
 
+    def test_reads_wgdi_three_column_lens_using_gene_count(self, tmp_path):
+        content = "Chr01\t56582756\t5037\nChr02\t50202994\t3867\n"
+        fpath = tmp_path / "wgdi.lens"
+        fpath.write_text(content)
+        data = read_lens(str(fpath))
+        assert data == [["Chr01", "5037"], ["Chr02", "3867"]]
+
 
     @pytest.mark.parametrize("line, message", [
         ("chr2\n", "expected two non-empty tab-separated columns"),
@@ -459,3 +466,49 @@ def test_unknown_parental_or_hybrid_species_is_input_error(tmp_path, extra, name
     assert p.returncode == 2, (p.returncode, p.stderr[-800:])
     assert no_traceback(p) and "species not in --input_imap" in p.stderr and named in p.stderr
     assert not (tmp_path / "out").exists()
+
+
+def test_projection_rejects_predominantly_blue_primary_pairs():
+    """Putative primary chromosome pairs with <25% red anchors must remain ambiguous."""
+    donors = ["Chr1", "Chr2"]
+    targets = ["Chr1", "Chr2", "Chr3", "Chr4"]
+    raw, gff_a, gff_b, lens_a, lens_b = {}, {}, {}, [[c, "200"] for c in donors], [[c, "200"] for c in targets]
+    # Primary offset has 10% red / 90% blue; secondary offset has 5% red / 95% blue
+    # (score ratio 2.0 >= 1.15, but red fraction is only 10% < 25%).
+    k = 0
+    for ca, cb_p, cb_h in (("Chr1", "Chr1", "Chr3"), ("Chr2", "Chr2", "Chr4")):
+        for i in range(100):
+            k += 1
+            ga, gb = f"a{k}", f"bp{k}"
+            gff_a[ga], gff_b[gb] = [ca, str(i + 1), str(i + 1), "+", str(i + 1)], [cb_p, str(i + 1), str(i + 1), "+", str(i + 1)]
+            raw[f"{ga}:{gb}"] = "red" if i < 10 else "blue"
+            gb2 = f"bh{k}"
+            gff_b[gb2] = [cb_h, str(i + 1), str(i + 1), "+", str(i + 1)]
+            raw[f"{ga}:{gb2}"] = "red" if i < 5 else "blue"
+    interpreted, projection = infer_projection_color_map(raw, gff_a, gff_b, lens_a, lens_b, min_shared_pairs=5)
+    assert set(projection.values()) == {"ambiguous"}
+    assert interpreted == raw
+
+def test_projection_rejects_when_homeologous_subgenome_is_also_predominantly_red():
+    """Outgroup comparison where both subgenomes are ~75% red (differing only in retention count)
+    must remain ambiguous rather than forcing a primary/homeologous split."""
+    donors = ["Chr1", "Chr2"]
+    targets = ["Chr1", "Chr2", "Chr3", "Chr4"]
+    raw, gff_a, gff_b, lens_a, lens_b = {}, {}, {}, [[c, "200"] for c in donors], [[c, "200"] for c in targets]
+    k = 0
+    for ca, cb_p, cb_h in (("Chr1", "Chr1", "Chr3"), ("Chr2", "Chr2", "Chr4")):
+        # Primary has 100 pairs (75% red); homeologous has 60 pairs (75% red).
+        # Red-count score ratio is 100/60 = 1.67 >= 1.15, yet both subgenomes are equally red.
+        for i in range(100):
+            k += 1
+            ga, gb = f"a{k}", f"bp{k}"
+            gff_a[ga], gff_b[gb] = [ca, str(i + 1), str(i + 1), "+", str(i + 1)], [cb_p, str(i + 1), str(i + 1), "+", str(i + 1)]
+            raw[f"{ga}:{gb}"] = "red" if i < 75 else "blue"
+        for i in range(60):
+            k += 1
+            ga, gb = f"ah{k}", f"bh{k}"
+            gff_a[ga], gff_b[gb] = [ca, str(i + 1), str(i + 1), "+", str(i + 1)], [cb_h, str(i + 1), str(i + 1), "+", str(i + 1)]
+            raw[f"{ga}:{gb}"] = "red" if i < 45 else "blue"
+    interpreted, projection = infer_projection_color_map(raw, gff_a, gff_b, lens_a, lens_b, min_shared_pairs=5)
+    assert set(projection.values()) == {"ambiguous"}
+    assert interpreted == raw

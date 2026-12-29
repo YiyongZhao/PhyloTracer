@@ -887,6 +887,10 @@ Read `hybrid_summary.txt`, `hybrid_results.tsv` and `Polyploid_type.txt` first. 
 
 When `--hyde` enters Stage-2, the root directory also receives native 22-column `hyde_out.txt` (primary pooled `target_H` direction) and `hyde_out.filtered.txt` (passing `valid=True`, `Zscore > 0`, `0 < Gamma < 1`, `P_tail < 0.05`; header-only if none pass). Detailed diagnostic tables live in `diagnostics/` (`family_qc.tsv`, `copy_classification.tsv`, `parent_candidates.tsv`, `parent_pairs.tsv`, `threshold_sensitivity.tsv`, and for `--hyde`: `alignment_qc.tsv`, `hyde_candidate_families.tsv`, `hyde_stage2_results.tsv` [35 columns], `hyde_stage2_site_patterns.tsv`, `site_pattern_bootstrap.tsv`, `stage2_batch_summary.tsv`, `stage2_family_assignments.tsv`, `unit_selection.tsv`, `paired_outgroup_genes.tsv`, `outgroup_sensitivity.tsv`). Pass `--keep_diagnostics` only if you also want legacy copies mirrored in the output root and `hyde/`.
 
+**Concatenated alignments.** `--hyde` saves the primary four-taxon DNA matrices in `alignments/`. The default writes `group_001.fasta` for the pooled analysis. With `--split_groups 10`, ten nonempty groups produce `group_001.fasta` through `group_010.fasta`, with no extra pooled or diagnostic FASTAs. Linked families stay together, so fewer groups may be populated. No usable matrix means no FASTA.
+
+`alignments/alignment_manifest.tsv` records one row per contributing family, including group, file SHA-256, original species IDs and 1-based inclusive column ranges. The FASTA order is outgroup, P1, hybrid, P2. Within each family the hybrid row joins the two separately filtered copies. Parental and outgroup sites can appear twice. This is the matrix used for the quartet test, not a full species-tree alignment.
+
 **Candidate polyploid labels (`Polyploid_type.txt`).** All calls apply within sampled taxa only and are exploratory:
 
 - `ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS` — two sampled candidate parents meet thresholds.
@@ -943,7 +947,7 @@ PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.tx
 - `--input_Seq_GF_list` · Family IDs and aligned DNA FASTA paths for HyDe. Ignored in topology-only runs.
 - `--outgroup_species` · Species outside the MRCA. Optional for discovery. Required for HyDe.
 - `--compare_outgroups` · Comma-separated alternatives outside the MRCA for paired HyDe comparisons on shared columns.
-- `--split_groups` · HyDe partitions per arm. Use more than one to check replication. Default `1`.
+- `--split_groups` · HyDe partitions per arm. Each nonempty primary partition produces one FASTA. Default `1`.
 - `--gene_blocks` · Gene-to-block pairs for linked HyDe partitioning and bootstrap.
 - `--threads` · Concurrent tree readers. Family order stays fixed. Default `1`.
 - `--seed` · Seed for partition ties and resampling. Default `1`.
@@ -1003,7 +1007,7 @@ The example writes `ard.png`, `ard.svg`, `ari.png` and `ari.svg` in `demo/16/`. 
 
 **2 · Establish chromosome correspondence.** The program checks explicit compatible chromosome suffixes, then numerical offsets for regularly numbered chromosome sets, and otherwise uses normalized anchor coverage with one-to-one matching. Suffix and offset rules check support across donor chromosomes. In the matching fallback a primary match is red. An unmatched B chromosome is assigned a blue homeologous link only to its strongest A partner when support reaches at least 1.15 times the runner-up. Ambiguous pairs keep their raw colour.
 
-**3 · Compare raw and projected relationships.** Read `Raw_pair_color` and `Pair_color` independently. The former comes from the gene tree and the latter is used in the dot plot. These are the four combinations in the bundled output.
+**3 · Compare raw and projected relationships.** Read `Raw_pair_color` and `Pair_color` independently. `Raw_pair_color` comes from the gene tree and is used directly for the dot plot so local discordance and candidate exchange tracts remain visible; `Pair_color` records the chromosome-level projection interpretation (`red` on confident `primary`, `blue` on confident `homeologous`, unchanged `Raw_pair_color` on `ambiguous` pairs). These are the four combinations in the bundled output.
 
 | Raw classification | Projected red | Projected blue | Total |
 |---|---:|---:|---:|
@@ -1024,7 +1028,7 @@ chr01	A_1	20298	26071	+	1
 chr01	A_2	32210	34009	-	2
 ```
 
-The matching lens file gives the chromosome and its gene count. For a chromosome with only these two genes the line is as follows.
+The matching lens file uses either a 2-column format (`chromosome<TAB>gene_count`) or a strict 3-column WGDI format (`chromosome<TAB>bp_length<TAB>gene_count`, where `gene_count` is a positive integer `< bp_length` and column 3 is used for gene-order coordinates). For a chromosome with only these two genes the 2-column line is as follows.
 
 ```text
 chr01	2
@@ -1047,7 +1051,7 @@ PhyloTracer HaploFinder \
   --output_dir demo/17
 ```
 
-**Output.** Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pair_color` records the gene-tree classification. `Pair_color` gives the plotted colour after chromosome projection. The dot plot is available as `haplofinder_pairs_dotplot.png` and `haplofinder_pairs_dotplot.svg`.
+**Output.** Start with `haplofinder_output.tsv`. The bundled run reports 501 pairs. `Raw_pair_color` records the gene-tree classification and is drawn directly in `haplofinder_pairs_dotplot.png` and `haplofinder_pairs_dotplot.svg` (with a raw-color legend when no confident projection is present). `Pair_color` records the chromosome-level projection interpretation, and `Gene_conversion_zone` / `Homeologous_exchange_direction` are populated only for confident `primary` / `homeologous` projections.
 
 **Check.** A red raw pair has a supported speciation relationship. A blue raw pair has a duplication relationship. Inspect `Projection_type` and `Gene_conversion_zone` before interpreting a run. Several pairs can come from one family. Confirm proposed exchange regions with independent evidence.
 

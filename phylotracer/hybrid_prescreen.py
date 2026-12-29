@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from urllib.parse import quote
 
 import numpy as np
 from scipy.special import log_ndtr
@@ -1287,6 +1288,35 @@ def _select_representative_units(
     return selected, audit_rows
 
 
+def _write_primary_alignment(directory, batch, ogs, blocks, labels, arrays):
+    """Save the actual quartet matrix and map its columns back to representative units."""
+    directory.mkdir(exist_ok=True)
+    path = directory / f"group_{batch:03d}.fasta"
+    digest = hashlib.sha256()
+    with path.open("xb") as stream:
+        for label, sequence in zip(labels, arrays, strict=True):
+            # A FASTA reader often stops at the first space in a species ID.
+            header = f">{quote(label, safe='')}\n".encode("ascii")
+            for chunk in (header, memoryview(sequence), b"\n"):
+                stream.write(chunk)
+                digest.update(chunk)
+
+    start = 1
+    checksum = digest.hexdigest()
+    for order, og in enumerate(ogs, 1):
+        block = blocks[og]
+        end = start + block["concat_cols"] - 1
+        yield {
+            "batch": batch, "file": path.name, "format": "FASTA", "sha256": checksum,
+            "sites": arrays[0].size, "n_families": len(ogs),
+            **dict(zip(HYDE_SPECIES_COLUMNS, labels, strict=True)),
+            "order": order, "og_id": og, "unit_id": block["rec"]["unit_id"],
+            "start": start, "end": end, "copy1_cols": block["copy1_cols"],
+            "copy2_cols": block["copy2_cols"],
+        }
+        start = end + 1
+
+
 def _run_stage2_hyde(
     selected_candidates: List[dict],
     seq_path_dic: Dict[str, str],
@@ -1295,6 +1325,7 @@ def _run_stage2_hyde(
     h_label: str,
     p2_label: str,
     prescreen_dir: Path,
+    alignment_dir: Path,
     split_groups: int = 5,
     seed: int = 1,
     n_boot: int = 500,
@@ -1310,6 +1341,8 @@ def _run_stage2_hyde(
     og_blocks: Dict[str, dict] = {}
     aln_qc_rows: List[dict] = []
     fam_assign_rows: List[dict] = []
+    alignment_rows: List[dict] = []
+    labels = (outgroup_label, p1_label, h_label, p2_label)
 
     for rec in selected_candidates:
         og = rec["og_id"]
@@ -1624,7 +1657,12 @@ def _run_stage2_hyde(
                 pats["delta"] if pats["delta"] is not None else 0.0,
             )
 
-        pooled = _run_phyde_arrays(so, sp1, sh, sp2, outgroup_label, p1_label, h_label, p2_label)
+        pooled_arrays = (so, sp1, sh, sp2)
+        pooled = _run_phyde_arrays(*pooled_arrays, *labels)
+        if arm_name == "eligible_2copy" and k_batches == 1:
+            alignment_rows.extend(_write_primary_alignment(
+                alignment_dir, 1, ogs, og_blocks, labels, pooled_arrays
+            ))
         for item in pooled:
             if item["valid"]:
                 n_valid_total += 1
@@ -1662,7 +1700,12 @@ def _run_stage2_hyde(
             b_sp2 = np.concatenate([og_blocks[og]["arrays"][3] for og in b_ogs])
             b_unique = sum(og_blocks[og]["unique_pos"] for og in b_ogs)
             b_shared = sum(og_blocks[og]["shared_pos"] for og in b_ogs)
-            b_items = _run_phyde_arrays(b_so, b_sp1, b_sh, b_sp2, outgroup_label, p1_label, h_label, p2_label)
+            batch_arrays = (b_so, b_sp1, b_sh, b_sp2)
+            b_items = _run_phyde_arrays(*batch_arrays, *labels)
+            if arm_name == "eligible_2copy":
+                alignment_rows.extend(_write_primary_alignment(
+                    alignment_dir, b, b_ogs, og_blocks, labels, batch_arrays
+                ))
             for item in b_items:
                 if item["valid"]:
                     n_valid_total += 1
@@ -1729,6 +1772,11 @@ def _run_stage2_hyde(
         }
 
     # Write Stage-2 tables
+    if alignment_rows:
+        with (alignment_dir / "alignment_manifest.tsv").open("x", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(alignment_rows[0]), delimiter="\t", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(alignment_rows)
     write_hyde_results_table(prescreen_dir / "hyde_stage2_results.tsv", hyde_rows)
     if pattern_rows:
         with (prescreen_dir / "hyde_stage2_site_patterns.tsv").open("w", encoding="utf-8", newline="") as fh:

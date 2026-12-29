@@ -25,7 +25,10 @@ REPO = Path(__file__).resolve().parent.parent
 EXAMPLE_DIR = REPO / "example_data" / "17_Haplofinder"
 
 
-def _legacy_collect_for_tree(tree, sp1, sp2, new2gene, support, pair_support, processed_lines, written_results):
+def _legacy_collect_for_tree(
+    tree, sp1, sp2, new2gene, support, pair_support, processed_lines, written_results,
+    allowed_sides=None,
+):
     """Reference implementation using ete3.get_descendant_evol_events directly."""
     scale = infer_support_scale(tree)
     common_ancestor = hf._ancestor_finder(tree)
@@ -56,20 +59,33 @@ def _legacy_collect_for_tree(tree, sp1, sp2, new2gene, support, pair_support, pr
             continue
         kept.append(node)
 
+    sp1_side, sp2_side = allowed_sides if allowed_sides is not None else (None, None)
     for event in events:
         if event.etype != "S":
             continue
         spec_node = common_ancestor(set(event.in_seqs) | set(event.out_seqs))
-        sp_set = get_species_set(spec_node)
-        if len(sp_set) != 2 or sp1 not in sp_set or sp2 not in sp_set:
+        children = spec_node.get_children()
+        if len(children) < 2:
             continue
-        for g1, g2 in hf.get_ortholog_pairs_by_species(spec_node, sp1, sp2):
-            pair_node = common_ancestor([g1, g2])
-            if hf._supported(pair_node, pair_support, scale):
-                token = f"S:{g1}-{g2}"
-                if token not in written_results:
-                    processed_lines.append(f"{new2gene[g1]}\t{new2gene[g2]}\tred\n")
-                    written_results.add(token)
+        for i, ci in enumerate(children):
+            sp_i = get_species_set(ci)
+            if sp1 not in sp_i or (allowed_sides is not None and not (sp_i <= sp1_side)):
+                continue
+            g1_list = [l for l in ci.get_leaf_names() if l.split("_")[0] == sp1]
+            for j, cj in enumerate(children):
+                if i == j:
+                    continue
+                sp_j = get_species_set(cj)
+                if sp2 not in sp_j or (allowed_sides is not None and not (sp_j <= sp2_side)):
+                    continue
+                g2_list = [l for l in cj.get_leaf_names() if l.split("_")[0] == sp2]
+                for g1, g2 in hf.generate_combinations(g1_list, g2_list):
+                    pair_node = common_ancestor([g1, g2])
+                    if hf._supported(pair_node, pair_support, scale):
+                        token = f"S:{g1}-{g2}"
+                        if token not in written_results:
+                            processed_lines.append(f"{new2gene[g1]}\t{new2gene[g2]}\tred\n")
+                            written_results.add(token)
 
     return kept
 
@@ -95,6 +111,7 @@ def test_single_pass_tree_cache_matches_legacy_on_example_subset(tmp_path):
     gene2new, new2gene, _, taxa2voucher = gene_id_transfer(imap)
     sp1, sp2 = taxa2voucher["ard"], taxa2voucher["arh"]
     renamed_sp = rename_input_tre(read_phylo_tree(sptree), taxa2voucher)
+    allowed_sides = hf._speciation_lca_sides(renamed_sp, sp1, sp2)
     ref_lines, ref_src, written = [], {}, set()
     for tid, tpath in read_and_return_dict(str(subset_gf)).items():
         t0 = read_phylo_tree(tpath)
@@ -107,7 +124,9 @@ def test_single_pass_tree_cache_matches_legacy_on_example_subset(tmp_path):
         if len(sps) == 1 or (len(sps) == 2 and not {sp1, sp2}.issubset(sps)):
             continue
         annotate_gene_tree(t1, renamed_sp)
-        kept = _legacy_collect_for_tree(t1, sp1, sp2, new2gene, 50, 50, ref_lines, written)
+        kept = _legacy_collect_for_tree(
+            t1, sp1, sp2, new2gene, 50, 50, ref_lines, written, allowed_sides=allowed_sides
+        )
         for line in ref_lines:
             parts = line.strip().split("\t")
             key = (parts[0], parts[1], parts[2])

@@ -1208,6 +1208,32 @@ Only ``--hyde`` requests a sequence analysis. Public ``hyde_out.txt`` and ``hyde
 
 For ``diagnostics/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the biallelic splits O+P1, O+H and O+P2 respectively. Delta equals (Y − max(X, Zp)) / (X + Y + Zp). A zero denominator yields NA. ``SITE_PATTERN_DISTORTION_WARNING`` flags a strictly positive Delta. This ordering can reflect a distant outgroup, paralogy or rate differences. The two quartets can reuse the same original columns. Treat inferred candidates and nominal P values as exploratory. A sister match is not evidence of hybrid origin on its own.
 
+**Concatenated DNA alignments.** With ``--hyde``, the command saves one FASTA per
+nonempty group of the primary ``eligible_2copy`` analysis. The default writes the
+pooled matrix to ``alignments/group_001.fasta``. With ``--split_groups 10``,
+ten populated batches yield exactly ten files numbered 001 through 010. The
+pooled test still runs. It produces no additional FASTA in grouped mode.
+Diagnostic subsets, swapped directions and alternative outgroups do not add files.
+Linkage blocks or QC exclusions can leave groups empty. If no matrix is built,
+there is no ``alignments/`` directory. A matrix with insufficient informative
+sites is still exported. Check its test status in ``diagnostics/hyde_stage2_results.tsv``.
+
+The four sequences are ordered as outgroup, P1, hybrid and P2. FASTA IDs use
+percent encoding for spaces and other reserved characters. Within each family,
+copy 1 precedes copy 2. Each copy retains only columns with A/C/G/T in all four
+sequences. The hybrid sequence therefore combines two copies, and the same
+parental and outgroup positions may occur twice. This quartet alignment does
+not represent all sampled species or a single hybrid haplotype.
+
+``alignments/alignment_manifest.tsv`` contains one row per retained family.
+``file`` is relative to the manifest. ``sha256``, ``sites``, ``n_families`` and
+the four original species IDs describe the whole group. ``batch`` and ``order``
+give its group number and the family's position within it. ``start`` and ``end``
+are 1-based inclusive coordinates in the exported matrix. ``copy1_cols`` and
+``copy2_cols`` partition that interval. Match ``og_id`` and ``unit_id`` to
+``diagnostics/stage2_family_assignments.tsv`` with ``arm=eligible_2copy``
+to recover individual gene IDs and linkage blocks.
+
 **Correction scope.** For comparison, the legacy GD-based Python filter applies Benjamini-Hochberg across all tests of the run. The target-first CLI instead reports an exploratory pooled test and, for multiple groups, Holm-adjusted replication within each arm. The candidate search and overlapping arms receive no joint correction.
 
 **Historical comparator.** See ``benchmarks/accuracy/README.md`` for earlier GD-based pre-registered simulation summaries. Those legacy screen rates do not calibrate this target-first workflow.
@@ -1281,7 +1307,7 @@ For ``diagnostics/hyde_stage2_site_patterns.tsv``, let X, Y and Zp count the bia
      - Comma-separated alternatives outside the MRCA for paired HyDe comparisons on shared columns.
    * - ``--split_groups``
      - 1
-     - HyDe partitions per arm. Use more than one to check replication.
+     - HyDe partitions per arm. Each nonempty primary partition produces one FASTA.
    * - ``--gene_blocks``
      - none
      - Gene-to-block pairs for linked HyDe partitioning and bootstrap.
@@ -1320,9 +1346,13 @@ microsynteny plot of one region, and assigns the polyploid's genes to subgenomes
 **Pairs and colours.** Red pairs come from speciation nodes (support ≥ ``--pair_support``);
 blue pairs are genes of A and B in opposite child clades of a duplication node (node and both
 children with support ≥ ``--gd_support``; of nested duplication nodes the independent
-innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour. ``Pair_color`` is the
-colour after chromosome projection, used by the dotplot: each chromosome pair is labelled
-``primary`` (red) or ``homeologous`` (blue) from the whole-genome pattern. Projection uses, in
+innermost ones are used). ``Raw_pair_color`` keeps this gene-tree colour and is drawn directly
+on the dotplot so local discordance and candidate exchange tracts remain visible. ``Pair_color``
+records the chromosome-level projection interpretation (``red`` on confident ``primary``,
+``blue`` on confident ``homeologous``, and unchanged ``Raw_pair_color`` on ``ambiguous`` or
+unprojected chromosome pairs): each chromosome pair is validated locally per chromosome pair,
+donor and target so uncertain pairs stay ``ambiguous`` without clearing other well-supported
+pairs. Projection uses, in
 order, explicit A/B/D chromosome suffixes shared by both genomes (speciation anchors on the
 same-suffix chromosome for at least 60 % of donor chromosomes, and no other suffix group with at least
 1.15 times the same-suffix anchor density, the margin a density-based mapping needs over its
@@ -1483,8 +1513,9 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   single pairs and pairs without a projection), ``Gene_conversion_zone`` (zone ID), ``Gene_conversion_chr_pair``,
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
-- ``haplofinder_pairs_dotplot.png`` and ``haplofinder_pairs_dotplot.svg``: the dotplot coloured
-  by ``Pair_color``.
+- ``haplofinder_pairs_dotplot.png`` and ``haplofinder_pairs_dotplot.svg``: the dotplot drawn in
+  ``Raw_pair_color`` (with local alpha and a raw gene-tree legend when no confident projection is
+  present in the plotted chromosomes).
 - With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.png``, ``.svg`` and ``.tsv``, and the same
   plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).
 - With ``--input_fasta``: ``split_assignment.tsv`` (``gene_id``, ``subgenome``, ``chromosome`` for
