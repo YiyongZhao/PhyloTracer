@@ -264,6 +264,9 @@ def test_single_ref_polyploid_dotplot_pure_vector_and_no_image_tag(tmp_path, mon
     assert "TTUR" in svg_content and "TAES" in svg_content
     assert any(isinstance(c, EllipseCollection) for c in captured["collections"])
     assert len(captured["legends"]) == 1
+    red, blue = captured["legends"][0].get_lines()
+    assert red.get_markersize() / blue.get_markersize() == pytest.approx(1.25)
+    assert (blue.get_alpha(), red.get_alpha()) == (0.65, 0.85)
 
 
 def test_panel_plot_pure_vector_no_image_and_anchored_ticks(tmp_path, monkeypatch):
@@ -291,7 +294,7 @@ def test_panel_plot_pure_vector_no_image_and_anchored_ticks(tmp_path, monkeypatc
 
     raw = {
         sp: {
-            f"{sp}_c{c}_g{g}:HYB_c{c}_g{g}": ("red" if sp == "REF_A" else "blue")
+            f"{sp}_c{c}_g{g}:HYB_c{c}_g{g}": ("red" if g % 4 == 1 else "blue")
             for c in range(1, n_chr + 1)
             for g in range(1, n_genes + 1, 2)
         }
@@ -309,6 +312,7 @@ def test_panel_plot_pure_vector_no_image_and_anchored_ticks(tmp_path, monkeypatc
     def _capture_save(self, name, *args, **kwargs):
         if str(name).endswith(".svg"):
             track = self.axes[-1]
+            captured["dots"] = [list(ax.collections) for ax in self.axes[:-1]]
             captured["xticklabels"] = track.get_xticklabels()
             captured["legends"] = list(self.legends)
         return orig_save(self, name, *args, **kwargs)
@@ -325,6 +329,12 @@ def test_panel_plot_pure_vector_no_image_and_anchored_ticks(tmp_path, monkeypatc
     assert "<svg" in svg_content
     assert "<image" not in svg_content
     assert "HYB" in svg_content and "REF_A" in svg_content
+    assert len(captured["dots"]) == len(refs)
+    for blue, red in captured["dots"]:
+        assert blue.get_facecolors()[0, 2] == 1 and red.get_facecolors()[0, 0] == 1
+        assert blue.get_zorder() < red.get_zorder()
+        assert red.get_sizes()[0] / blue.get_sizes()[0] == pytest.approx(1.25 ** 2)
+        assert (blue.get_alpha(), red.get_alpha()) == (0.65, 0.85)
     assert len(captured["legends"]) == 1
     assert captured["xticklabels"]
     assert all(lbl.get_ha() == "right" and lbl.get_rotation_mode() == "anchor" for lbl in captured["xticklabels"])

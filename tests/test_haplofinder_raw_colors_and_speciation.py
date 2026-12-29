@@ -258,7 +258,7 @@ def test_local_ambiguous_alpha_and_ellipse_vs_drawcircle_parity(monkeypatch):
     """Ambiguous alpha is scoped per (chr_a, chr_b), and EllipseCollection matches DrawCircle."""
     # Chr1 has confident projections (Chr1->Chr1 primary, Chr1->Chr3 homeologous)
     # and an off-diagonal ambiguous cell (Chr1->Chr2).
-    # Chr2 has NO confident projections anywhere -> its ambiguous cell (Chr2->Chr4) must use 0.70!
+    # Chr2 and Chr4 have no confident projections elsewhere, so their dots stay visible.
     gff1 = {
         "a1": ["Chr1", "10", "20", "+", "1"],
         "a2": ["Chr1", "30", "40", "+", "2"],
@@ -276,8 +276,9 @@ def test_local_ambiguous_alpha_and_ellipse_vs_drawcircle_parity(monkeypatch):
     dict_gd = {
         "a1:b1": "red",   # (Chr1, Chr1) primary
         "a1:b3": "blue",  # (Chr1, Chr3) homeologous
-        "a2:b2": "red",   # (Chr1, Chr2) ambiguous off-diagonal (Chr1 has confident projection -> 0.12)
-        "a3:b4": "red",   # (Chr2, Chr4) ambiguous unprojected chr (neither Chr2 nor Chr4 has confident -> 0.70)
+        "a2:b2": "red",   # faint off-diagonal context
+        "a1:b2": "blue",
+        "a3:b4": "red",   # ambiguous pair with no other confident projection
         "a4:b4": "blue",  # coincident with a3:b4 (exact red/blue tie -> blue before red)
     }
     homolog_pairs = [("Chr1", "Chr1"), ("Chr1", "Chr3")]
@@ -316,17 +317,70 @@ def test_local_ambiguous_alpha_and_ellipse_vs_drawcircle_parity(monkeypatch):
     plt.close(fig_slow)
 
     # Exact parity on coordinates, colors, alphas, and coincident tie ordering
-    assert sorted(fast_draws) == sorted(circle_draws)
+    assert fast_draws == circle_draws
+    assert [(color, alpha) for _, _, color, alpha in fast_draws] == [
+        ("blue", 0.12), ("red", 0.18),
+        ("blue", 0.65), ("blue", 0.65),
+        ("red", 0.85), ("red", 0.85),
+    ]
 
-    # Verify local alpha scoping:
-    # (Chr1, Chr2) off-diagonal ambiguous -> alpha 0.12
-    off_diag = [d for d in circle_draws if d[0] == round(0.05 + 0.3, 9)]
-    assert off_diag == [(round(0.05 + 0.3, 9), round(0.95 - 0.2, 9), "red", 0.12)]
+    # Verify local alpha scoping and the fixed red-over-blue emphasis:
+    # (Chr1, Chr2) off-diagonal ambiguous -> red alpha 0.18
+    off_diag = [d for d in circle_draws if d[0] == round(0.05 + 0.3, 9) and d[2] == "red"]
+    assert off_diag == [(round(0.05 + 0.3, 9), round(0.95 - 0.2, 9), "red", 0.18)]
 
-    # (Chr2, Chr4) unprojected chromosome ambiguous -> alpha 0.70, and tie draws blue before red
+    # (Chr2, Chr4) unprojected chromosome ambiguous -> blue before red with
+    # lower blue opacity and higher red opacity.
     unproj = [d for d in circle_draws if d[0] == round(0.05 + 0.8, 9)]
-    assert [d[3] for d in unproj] == [0.7, 0.7]
+    assert [d[3] for d in unproj] == [0.65, 0.85]
     assert [d[2] for d in unproj] == ["blue", "red"]
+
+
+@pytest.mark.parametrize("projection", ["primary", "homeologous", "ambiguous"])
+@pytest.mark.parametrize("fallback", [False, True])
+def test_fixed_red_over_blue_layer_and_size_ratio(monkeypatch, projection, fallback):
+    """Blue is drawn first, red last, and red's diameter is 1.25 times blue."""
+    gff1 = {
+        "a": ["Chr1", "10", "20", "+", "1"],
+        "b": ["Chr1", "30", "40", "+", "2"],
+    }
+    gff2 = {
+        "x": ["Chr1", "10", "20", "+", "1"],
+        "y": ["Chr1", "30", "40", "+", "2"],
+    }
+    fig, ax = plt.subplots()
+    if fallback:
+        monkeypatch.setattr(hf, "DrawCircle", lambda *args: hf._DEFAULT_DRAW_CIRCLE(*args))
+    hf.plot_dot(
+        ax,
+        {"a": 0.45, "b": 0.45},
+        {"x": 0.45, "y": 0.45},
+        {"b:y": "red", "a:x": "blue", "a:y": "blue"},
+        size=0.01,
+        dict_gff1=gff1,
+        dict_gff2=gff2,
+        homolog_pairs=[] if projection == "ambiguous" else [("Chr1", "Chr1")],
+        projection_map={("Chr1", "Chr1"): projection},
+    )
+    if fallback:
+        blue, blue2, red = ax.patches
+        assert blue.get_zorder() == blue2.get_zorder()
+        assert (blue.radius, red.radius) == pytest.approx((0.01, 0.0125))
+    else:
+        blue, red = ax.collections
+        assert len(blue.get_offsets()) == 2 and len(red.get_offsets()) == 1
+        assert (blue.get_widths()[0], red.get_widths()[0]) == pytest.approx((0.02, 0.025))
+        assert red.get_heights()[0] / blue.get_heights()[0] == pytest.approx(1.25)
+    assert blue.get_zorder() < red.get_zorder() < 3
+    assert (red.get_alpha(), blue.get_alpha()) == (0.85, 0.65)
+    # Check the actual overlapping pixel, including when blue outnumbers red.
+    ax.set(xlim=(0.45, 0.55), ylim=(0.45, 0.55))
+    fig.canvas.draw()
+    x, y = map(round, ax.transData.transform((0.5, 0.5)))
+    pixels = fig.canvas.buffer_rgba()
+    assert pixels[pixels.shape[0] - 1 - y, x, 0] > 200
+    assert pixels[pixels.shape[0] - 1 - y, x, 2] < 60
+    plt.close(fig)
 
 
 def test_zoom_mode_ellipse_vs_drawcircle_parity(tmp_path, monkeypatch):
@@ -348,7 +402,7 @@ def test_zoom_mode_ellipse_vs_drawcircle_parity(tmp_path, monkeypatch):
     lens_a.write_text("Chr1\t20\n", encoding="utf-8")
     lens_b.write_text("Chr1\t20\nChr2\t20\n", encoding="utf-8")
     pair_lines = (
-        [f"A_{i}\tB1_{i}\tred\n" for i in range(1, 21)]
+        [f"A_{i}\tB1_{i}\t{'blue' if i == 10 else 'red'}\n" for i in range(1, 21)]
         + [f"A_{i}\tB2_{i}\tblue\n" for i in range(1, 21)]
     )
 
@@ -388,7 +442,8 @@ def test_zoom_mode_ellipse_vs_drawcircle_parity(tmp_path, monkeypatch):
     )
 
     assert len(fast_captured) == 20
-    assert sorted(fast_captured) == sorted(slow_captured)
+    assert fast_captured == slow_captured
+    assert [d[2] for d in fast_captured] == ["blue"] + ["red"] * 19
 
 
 # ---------------------------------------------------------------------------

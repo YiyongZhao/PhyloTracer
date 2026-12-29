@@ -138,8 +138,13 @@ def test_dotplot_draws_one_dot_per_pair_at_its_genes_in_its_pair_colour(sim, mon
         cb, ob = _order(r["ARH_gene"])
         x = 0.05 + (20 * cb + ob) * STEP_B
         y = 0.95 - (20 * ca + oa) * STEP_A
-        # dots are drawn in their raw gene-tree color (opaque when matching projection, 0.65 when discordant)
-        alpha = 0.85 if r["Raw_pair_color"] == r["Pair_color"] else 0.65
+        # Red is the top layer and blue is the background layer. Off-diagonal
+        # cells are intentionally fainter, while retaining the raw color.
+        confident = r["Projection_type"] in {"primary", "homeologous"}
+        if r["Raw_pair_color"] == "red":
+            alpha = 0.85 if confident else 0.18
+        else:
+            alpha = 0.65 if confident else 0.12
         expected.append((round(x, 9), round(y, 9), r["Raw_pair_color"], alpha))
     assert sorted(dots) == sorted(expected)
     # axis labels: the chromosomes of both lens files and the two species
@@ -310,6 +315,7 @@ def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
             for ax in self.axes:
                 for patch in ax.patches:
                     if isinstance(patch, hf.mpatches.Rectangle):
+                        assert patch.get_zorder() > max(c.get_zorder() for c in ax.collections)
                         x, y = patch.get_xy()
                         rects.append((x, y, x + patch.get_width(), y + patch.get_height()))
         return original_save(self, name, *args, **kwargs)

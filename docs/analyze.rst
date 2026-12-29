@@ -1460,7 +1460,7 @@ is removed when the tree is read, as in every command (before, such a tree stopp
        given alone.
    * - ``--size FLOAT``
      - 0.0005
-     - Dot size in the dotplot.
+     - Base dot size for blue pairs. Red dots have 1.25 times the blue diameter.
    * - ``--min_shared_pairs INT``
      - 5
      - Minimum pairs between two chromosomes to infer their projection.
@@ -1514,8 +1514,11 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   ``Gene_conversion_signal_run`` (zone length in genes), ``<B>_subgenome`` (``.`` without
   subgenome assignment). ``<A>``/``<B>`` are the species names.
 - ``haplofinder_pairs_dotplot.png`` and ``haplofinder_pairs_dotplot.svg``: the dotplot drawn in
-  ``Raw_pair_color`` (with local alpha and a raw gene-tree legend when no confident projection is
-  present in the plotted chromosomes).
+  ``Raw_pair_color``. Faint background pairs (12% blue and 18% red opacity) are drawn
+  first. Blue dots (65% opacity) are drawn below red dots (85% opacity), with labels
+  and candidate-zone outlines on top. Single-reference, zoom and reference-panel
+  dot plots share the same red-to-blue diameter ratio and foreground styles.
+  These display settings do not change pair classification or candidate calls.
 - With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.png``, ``.svg`` and ``.tsv``, and the same
   plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).
 - With ``--input_fasta``: ``split_assignment.tsv`` (``gene_id``, ``subgenome``, ``chromosome`` for

@@ -11,6 +11,8 @@ from ete3 import Tree
 from ete3.parser.newick import NewickError
 
 from phylotracer.HaploFinder import (
+    DOT_STYLES,
+    dot_legend_handle,
     _gene_ranks,
     _chromosome_last_rank,
     eligible_haplo_tree,
@@ -612,7 +614,6 @@ Event_direction Source N_votes Winner Sequence Donor_sites Resident_sites Max_do
 def plot(rows, raw, genomes, target, output, size=None):
     """One panel per reference. Every coloured marker comes from a raw pair."""
     import matplotlib.pyplot as plt
-    from matplotlib.lines import Line2D
 
     def layout(genome):
         centres, ends, coords = [], [0], {}
@@ -636,23 +637,24 @@ def plot(rows, raw, genomes, target, output, size=None):
         gridspec_kw={"height_ratios": [1] * len(raw) + [0.32]},
     )
     track = axes[-1]
-    palette = {"red": "#D55E00", "blue": "#0072B2"}
     for ax, ref in zip(axes[:-1], sorted(raw)):
         y, labels, edges = layout(genomes[ref])
         for c in boundaries:
             ax.axvline(c, lw=0.4, color="#d7e0e6")
         for c in edges:
             ax.axhline(c, lw=0.4, color="#d7e0e6")
-        for colour, ink in reversed(list(palette.items())):
+        for colour, style in DOT_STYLES.items():
             pairs = [k.split(":", 1) for k, v in raw[ref].items() if v == colour]
             pairs = [(a, b) for a, b in pairs if a in y and b in x]
             if pairs:
                 ax.scatter(
                     [x[b] for a, b in pairs],
                     [y[a] for a, b in pairs],
-                    c=ink,
-                    s=size or 1.8,
-                    alpha=0.72,
+                    c=colour,
+                    # scatter uses area in points squared.
+                    s=(size or 1.8) * style.diameter_scale ** 2,
+                    alpha=style.alpha,
+                    zorder=style.zorder,
                     lw=0,
                 )
         y_fontsize = max(5.5, min(8.5, 115.0 / max(len(labels), 1)))
@@ -693,8 +695,8 @@ def plot(rows, raw, genomes, target, output, size=None):
     track.spines[["top", "right", "left", "bottom"]].set_visible(False)
     track.set_xlabel(f"{target}    /    target gene order", labelpad=8)
     handles = [
-        Line2D([], [], ls="", marker="o", markersize=6, color=ink, label=lab)
-        for ink, lab in zip(palette.values(), ("Speciation", "Duplication"))
+        dot_legend_handle("red", "Speciation"),
+        dot_legend_handle("blue", "Duplication"),
     ]
     fig.legend(
         handles=handles,

@@ -20,7 +20,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 import matplotlib
 import matplotlib.patches as mpatches
@@ -264,7 +264,7 @@ def check_orders_within_lens(gff: list, lens: list, gff_option: str, lens_option
 
 
 # ======================================================
-# Section 2: Dotplot Rendering Helpers  (unchanged)
+# Section 2: Dotplot Rendering Helpers
 # ======================================================
 
 
@@ -964,191 +964,78 @@ def DrawCircle(ax, loc, radius, color, alpha):
     circle = mpatches.Circle(
         loc, radius, edgecolor="none", facecolor=color, alpha=alpha
     )
-    ax.add_patch(circle)
+    return ax.add_patch(circle)
 
 
 _DEFAULT_DRAW_CIRCLE = DrawCircle
 
 
+class _DotStyle(NamedTuple):
+    zorder: float
+    diameter_scale: float
+    alpha: float
+
+
+# Grid lines use 2, text uses 3 and candidate-zone outlines use 4.
+DOT_STYLES = {
+    "blue": _DotStyle(2.6, 1.0, 0.65),
+    "red": _DotStyle(2.7, 1.25, 0.85),
+}
+_BACKGROUND_STYLES = {
+    "gray": _DotStyle(2.1, 1.0, 0.6),
+    "green": _DotStyle(2.2, 1.0, 0.6),
+    "purple": _DotStyle(2.3, 1.0, 0.6),
+    "blue": DOT_STYLES["blue"]._replace(zorder=2.4, alpha=0.12),
+    "red": DOT_STYLES["red"]._replace(zorder=2.5, alpha=0.18),
+}
+
+
+def dot_legend_handle(color, label):
+    style = DOT_STYLES[color]
+    return Line2D([], [], ls="", marker="o", markersize=6 * style.diameter_scale,
+                  markeredgewidth=0, color=color, alpha=style.alpha, label=label)
+
+
 def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=None, mode="auto",
              chrs_per_subgenome=10, homolog_pairs=None, projection_map=None):
-    gl_start1, gl_start2 = 0.95, 0.05
-    color_map = {
-        "NONE": ("gray", 0.6),
-        "red": ("red", 0.6),
-        "green": ("green", 0.6),
-        "purple": ("purple", 0.6),
-        "blue": ("blue", 0.6),
-    }
-    all_colors = ["NONE", "red", "green", "purple", "blue"]
+    """Draw faint context first, then blue and red, independent of projection direction."""
     homolog_pair_set = set(homolog_pairs or [])
     projection_map = projection_map or {}
+    confident_a = {a for a, _ in homolog_pair_set}
+    confident_b = {b for _, b in homolog_pair_set}
+    batches = defaultdict(list)
+    for pair, color in dict_gd.items():
+        gene1, gene2 = pair.split(":", 1)
+        if gene1 not in loc1 or gene2 not in loc2:
+            continue
+        if color == "NONE":
+            color = "gray"
+        if color not in _BACKGROUND_STYLES:
+            continue
+        cell = (".", ".")
+        if dict_gff1 and dict_gff2:
+            cell = (dict_gff1.get(gene1, (".",))[0], dict_gff2.get(gene2, (".",))[0])
+        # Keep an ambiguous cell visible if neither chromosome projects elsewhere.
+        foreground = cell in homolog_pair_set or (
+            projection_map.get(cell) == "ambiguous"
+            and cell[0] not in confident_a and cell[1] not in confident_b
+        )
+        style = DOT_STYLES[color] if foreground and color in DOT_STYLES else _BACKGROUND_STYLES[color]
+        batches[style, color].append((0.05 + loc2[gene2], 0.95 - loc1[gene1]))
 
-    # Determine per-chromosome-pair draw order: the projection signal is drawn last.
-    # Primary donor-like projections are emphasized in red; homeologous
-    # projections are emphasized in blue.
-    def _draw_order_for_chr_pair(chr_a, chr_b):
-        projection = projection_map.get((chr_a, chr_b))
-        if projection == "primary":
-            bg, sig = "blue", "red"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if projection == "homeologous":
-            bg, sig = "red", "blue"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if (chr_a, chr_b) in homolog_pair_set:
-            bg, sig = "blue", "red"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if mode == "inter":
-            # All pairs cross-subgenome (different species): blue bg, red signal
-            bg, sig = "blue", "red"
-        elif mode == "intra":
-            # Polyploid: use chrs_per_subgenome to classify same/cross subgenome
-            sub_a = get_chromosome_subgenome(chr_a, chrs_per_subgenome)
-            sub_b = get_chromosome_subgenome(chr_b, chrs_per_subgenome)
-            if sub_a and sub_b and sub_a == sub_b:
-                bg, sig = "red", "blue"   # same-subgenome
-            else:
-                bg, sig = "blue", "red"   # cross-subgenome or unknown
+    for (style, color), coords in sorted(batches.items()):
+        radius = size * style.diameter_scale
+        if DrawCircle is _DEFAULT_DRAW_CIRCLE:
+            root.add_collection(EllipseCollection(
+                widths=2 * radius, heights=2 * radius, angles=0.0, units="xy",
+                offsets=coords, transOffset=root.transData, facecolors=color,
+                edgecolors="none", alpha=style.alpha, zorder=style.zorder,
+            ))
         else:
-            # auto: detect polyploid pattern (chr_b has chr 1..2N, N=chrs_per_subgenome)
-            chr_b_num = _normalize_chr_num(chr_b)
-            if chr_b_num is not None and 1 <= chr_b_num <= 2 * chrs_per_subgenome:
-                sub_a = get_chromosome_subgenome(chr_a, chrs_per_subgenome)
-                sub_b = get_chromosome_subgenome(chr_b, chrs_per_subgenome)
-                if sub_a and sub_b and sub_a == sub_b:
-                    bg, sig = "red", "blue"
-                else:
-                    bg, sig = "blue", "red"
-            else:
-                bg, sig = "blue", "red"   # inter-like default
-        return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-
-    # Group pairs by (chr_a, chr_b) for per-chr-pair rendering
-    if dict_gff1 and dict_gff2:
-        chr_pair_groups = defaultdict(lambda: defaultdict(list))
-        for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":", 1)
-            if gene1 not in loc1 or gene2 not in loc2:
-                continue
-            chr_a = dict_gff1.get(gene1, ["."])[0]
-            chr_b = dict_gff2.get(gene2, ["."])[0]
-            chr_pair_groups[(chr_a, chr_b)][color].append((gene1, gene2))
-    else:
-        chr_pair_groups = {(".", "."): defaultdict(list)}
-        for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":", 1)
-            if gene1 in loc1 and gene2 in loc2:
-                chr_pair_groups[(".", ".")][color].append((gene1, gene2))
-
-    def _iter_ordered_cell_draws():
-        """Shared per-cell ordered point sequence used by both EllipseCollection and DrawCircle.
-
-        Yields tuples ``(z_key, x, y, color_name, alpha, is_ambig_rb)`` where:
-        - non-ambiguous passes use ``z_key = layer_idx`` (0..4)
-        - ambiguous red/blue points are interleaved in a single pass (``z_key = 5``)
-          sorted by ``(round(x, 12), round(y, 12), color_priority)`` where the
-          minority color is drawn before the majority color on coincident
-          coordinates (deterministic ``blue`` before ``red`` on exact ties).
-        - ambiguous alpha is scoped locally to ``(chr_a, chr_b)``: ``0.70`` if
-          this cell is a homolog pair or neither chromosome has any confident
-          projection; ``0.12`` if it is an unprojected off-diagonal cell for
-          chromosomes that already have confident projections elsewhere.
-        """
-        confident_chrs_a = {p[0] for p in homolog_pair_set}
-        confident_chrs_b = {p[1] for p in homolog_pair_set}
-        for (chr_a, chr_b), groups in chr_pair_groups.items():
-            draw_order = _draw_order_for_chr_pair(chr_a, chr_b)
-            is_homolog_pair = (chr_a, chr_b) in homolog_pair_set
-            is_ambiguous = projection_map.get((chr_a, chr_b)) == "ambiguous"
-            chr_has_confident = chr_a in confident_chrs_a or chr_b in confident_chrs_b
-            bg_color, sig_color = draw_order[-2], draw_order[-1]
-
-            for layer_idx, pass_color in enumerate(draw_order):
-                if is_ambiguous and pass_color in ("red", "blue"):
-                    continue
-                pairs_in_pass = groups.get(pass_color)
-                if not pairs_in_pass:
-                    continue
-                c, a = color_map[pass_color]
-                if pass_color in ("red", "blue"):
-                    if is_homolog_pair and pass_color == sig_color:
-                        a = 0.85
-                    elif is_homolog_pair and pass_color == bg_color:
-                        a = 0.65
-                    elif not is_homolog_pair:
-                        a = 0.16
-                for gene1, gene2 in pairs_in_pass:
-                    yield (layer_idx, gl_start2 + loc2[gene2], gl_start1 - loc1[gene1], c, a, False)
-
-            if is_ambiguous:
-                a_ambig = 0.70 if (is_homolog_pair or not chr_has_confident) else 0.12
-                red_pairs = groups.get("red", ())
-                blue_pairs = groups.get("blue", ())
-                if red_pairs or blue_pairs:
-                    if len(red_pairs) > len(blue_pairs):
-                        prio = {"blue": 0, "red": 1}
-                    elif len(blue_pairs) > len(red_pairs):
-                        prio = {"red": 0, "blue": 1}
-                    else:
-                        prio = {"blue": 0, "red": 1}
-                    rb_points = []
-                    for pass_color, p_list in (("blue", blue_pairs), ("red", red_pairs)):
-                        c_name = color_map[pass_color][0]
-                        c_prio = prio[pass_color]
-                        for gene1, gene2 in p_list:
-                            px = gl_start2 + loc2[gene2]
-                            py = gl_start1 - loc1[gene1]
-                            rb_points.append((round(px, 12), round(py, 12), c_prio, px, py, c_name))
-                    rb_points.sort(key=lambda item: (item[0], item[1], item[2]))
-                    for _, _, _, px, py, c_name in rb_points:
-                        yield (5, px, py, c_name, a_ambig, True)
-
-    ordered_draws = list(_iter_ordered_cell_draws())
-    use_fast_collection = DrawCircle is _DEFAULT_DRAW_CIRCLE
-    if use_fast_collection:
-        batches: Dict[Tuple[int, str, float], list] = defaultdict(list)
-        ambig_interleaved: Dict[float, list] = defaultdict(list)
-        for z_key, px, py, c_name, alpha, is_ambig_rb in ordered_draws:
-            if is_ambig_rb:
-                ambig_interleaved[alpha].append((px, py, c_name))
-            else:
-                batches[(z_key, c_name, alpha)].append((px, py))
-        diameter = 2.0 * size
-        for (layer_idx, c, a), coords in sorted(batches.items(), key=lambda item: item[0][0]):
-            coll = EllipseCollection(
-                widths=diameter,
-                heights=diameter,
-                angles=0.0,
-                units="xy",
-                offsets=coords,
-                transOffset=root.transData,
-                facecolors=c,
-                edgecolors="none",
-                alpha=a,
-                zorder=2 + layer_idx * 0.1,
-            )
-            root.add_collection(coll)
-        for a_ambig, rb_points in sorted(ambig_interleaved.items()):
-            if not rb_points:
-                continue
-            coll = EllipseCollection(
-                widths=diameter,
-                heights=diameter,
-                angles=0.0,
-                units="xy",
-                offsets=[(x, y) for x, y, _ in rb_points],
-                transOffset=root.transData,
-                facecolors=[c for _, _, c in rb_points],
-                edgecolors="none",
-                alpha=a_ambig,
-                zorder=2.5,
-            )
-            root.add_collection(coll)
-        return
-
-    ordered_draws.sort(key=lambda item: item[0])
-    for _, px, py, c_name, alpha, _ in ordered_draws:
-        DrawCircle(root, [px, py], size, c_name, alpha)
+            for x, y in coords:
+                circle = DrawCircle(root, [x, y], radius, color, style.alpha)
+                if circle is not None:
+                    circle.set_zorder(style.zorder)
 
 
 # ======================================================
@@ -1480,9 +1367,8 @@ def generate_dotplot(
             len(homolog_pairs),
         )
 
-    # Projection colors describe chromosome-level identity and are used for
-    # the dotplot. Local conversion-like interruptions must instead be scanned
-    # from the raw gene-tree colors, restricted to confident projections.
+    # The scan and dotplot use raw gene-tree colors. Only the scan excludes
+    # families without the required parents.
     scan_pair_colors = raw_pair_colors
     if unscanned_pairs:
         scan_pair_colors = {
@@ -1635,10 +1521,8 @@ def generate_dotplot(
         red_label = "Speciation / Ortholog (raw gene-tree color)"
         blue_label = "Duplication / Paralog (raw gene-tree color)"
     legend_handles = [
-        Line2D([], [], ls="", marker="o", markersize=6, color="red", alpha=0.85,
-               label=red_label),
-        Line2D([], [], ls="", marker="o", markersize=6, color="blue", alpha=0.85,
-               label=blue_label),
+        dot_legend_handle("red", red_label),
+        dot_legend_handle("blue", blue_label),
     ]
     if has_zoom_zones:
         legend_handles.append(
