@@ -878,7 +878,7 @@ Read `hybrid_summary.txt`, `hybrid_results.tsv` and `Polyploid_type.txt` first. 
 1. `hybrid_summary.txt` — human-readable summary with cautions and exploratory HyDe status.
 2. `hybrid_results.tsv` — tabular call, counts, thresholds and HyDe status.
 3. `Polyploid_type.txt` — key-value candidate classification (`sampling_scope=within_sampled_taxa_only`, `formal_origin_model=pending_confirmation`, recountable zero/one/two-parent `hypothesis_*` comparisons, and primary-direction HyDe vs. `diagnostics/` sensitivity separation).
-4. `topo_summary.tsv` — T1–T6 and unresolved/filtered counts using real species-tree IDs and `(copy 1)` / `(copy 2)` labels (no schematic `template` column).
+4. `topo_summary.tsv` — T1–T6 and unresolved/filtered counts using real species-tree IDs and `_copy1` / `_copy2` labels (no schematic `template` column).
 5. `sister_pair_matrix.tsv` — unified 20-column table combining resolved sister-pair rows (`row_kind=pair`) and candidate lineage rows (`row_kind=candidate`), including topology-breakdown and representative-OG columns (`paired_representative_ogs + unpaired_representative_ogs = total_representative_ogs`) that cross-check `topo_summary.tsv` with zero discrepancy.
 6. `per_unit_topologies.tsv` — per-unit topology, sister genes, and `unit_genes`; match `og_id` and `unit_id` across runs. Units with 0 or 1 target gene (`zero_target_genes`, `single_target_gene`) are recorded here with `family_vote=False` for traceability and never enter voting, `topo_summary.tsv` denominators, `gd.gene_pairs.txt`, HyDe, or heatmaps.
 7. `gd.gene_pairs.txt` — 9-column table of usable two-copy units with real species-tree sister IDs.
