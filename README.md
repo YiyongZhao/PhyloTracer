@@ -1080,7 +1080,7 @@ Choose either one reference (all three `--species_a` arguments) or a multi-refer
 - `--visual_chr_b` · File listing the B chromosomes to display, one per line.
 - `--gd_support` · Minimum support at the duplication node and both children. Default 50%.
 - `--pair_support` · Minimum support for a speciation pair. Default 50%.
-- `--size` · Base dot size for blue pairs. Default 0.0005. Red dots have 1.25 times the blue diameter. Dot plots draw faint background pairs first, then blue pairs (65% opacity), then red pairs (85% opacity), with annotations on top. Marker size and layering do not indicate statistical confidence.
+- `--size` · Dot size for both red and blue pairs. Default 0.0005. Dot plots draw faint background pairs first, then blue pairs (65% opacity), then red pairs (85% opacity), with annotations on top. Marker size and layering do not indicate statistical confidence.
 - `--hyb_sps` · Polyploid for subgenome assignment. Supply `--parental_sps` as well.
 - `--parental_sps` · Quoted list of parental species, e.g. `"ard ari"`. Subgenome letters follow the text sort order of the species names, not the order in which they are given in `--parental_sps`.
 - `--input_fasta` · FASTA of polyploid sequences to partition by subgenome assignment.

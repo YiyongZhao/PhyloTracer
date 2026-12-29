@@ -1460,7 +1460,7 @@ is removed when the tree is read, as in every command (before, such a tree stopp
        given alone.
    * - ``--size FLOAT``
      - 0.0005
-     - Base dot size for blue pairs. Red dots have 1.25 times the blue diameter.
+     - Dot size for both red and blue pairs.
    * - ``--min_shared_pairs INT``
      - 5
      - Minimum pairs between two chromosomes to infer their projection.
@@ -1517,7 +1517,7 @@ input error (exit code 2). Chromosomes missing from a lens file are left out of 
   ``Raw_pair_color``. Faint background pairs (12% blue and 18% red opacity) are drawn
   first. Blue dots (65% opacity) are drawn below red dots (85% opacity), with labels
   and candidate-zone outlines on top. Single-reference, zoom and reference-panel
-  dot plots share the same red-to-blue diameter ratio and foreground styles.
+  dot plots use equal diameters for red and blue dots and share the same foreground styles.
   These display settings do not change pair classification or candidate calls.
 - With ``--micro_region``: ``microsynteny_<chr>_<start>_<end>.png``, ``.svg`` and ``.tsv``, and the same
   plot as JCVI input files ``.blocks``, ``.bed`` and ``.layout`` (see below).

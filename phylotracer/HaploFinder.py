@@ -979,7 +979,7 @@ class _DotStyle(NamedTuple):
 # Grid lines use 2, text uses 3 and candidate-zone outlines use 4.
 DOT_STYLES = {
     "blue": _DotStyle(2.6, 1.0, 0.65),
-    "red": _DotStyle(2.7, 1.25, 0.85),
+    "red": _DotStyle(2.7, 1.0, 0.85),
 }
 _BACKGROUND_STYLES = {
     "gray": _DotStyle(2.1, 1.0, 0.6),
