@@ -998,7 +998,7 @@ def test_sister_pair_matrix_cross_recalc_with_topo_summary_and_members_validatio
 
 
 def test_explanation_text_uses_real_ids_and_copy_labels_no_fake_p1_p2_or_concat(tmp_path):
-    """topo_summary.tsv and hybrid_summary.txt must use real species-tree IDs + (copy 1)/(copy 2)
+    """topo_summary.tsv and hybrid_summary.txt must use real species-tree IDs + _copy1/_copy2
     and descriptive text for undetermined parents, never concatenating 1/2 onto IDs or fabricating P1/P2.
     """
     import re
@@ -1041,8 +1041,8 @@ def test_explanation_text_uses_real_ids_and_copy_labels_no_fake_p1_p2_or_concat(
     assert target_id.startswith("S")
     _, ts_rows = _read_tsv(out_insuff / "topo_summary.tsv")
     t1 = next(r for r in ts_rows if r["topology"] == "T1")
-    assert f"{target_id} (copy 1)" in t1["biological_meaning"]
-    assert f"{target_id} (copy 2)" in t1["biological_meaning"]
+    assert f"{target_id}_copy1" in t1["biological_meaning"]
+    assert f"{target_id}_copy2" in t1["biological_meaning"]
     assert "undetermined first parent" in t1["biological_meaning"]
     assert "undetermined second parent" in t1["biological_meaning"]
     for row in ts_rows:
@@ -1086,8 +1086,8 @@ def test_explanation_text_uses_real_ids_and_copy_labels_no_fake_p1_p2_or_concat(
     ) == 0
     _, ts_bisa = _read_tsv(out_bisa / "topo_summary.tsv")
     t1_bisa = next(r for r in ts_bisa if r["topology"] == "T1")
-    assert "BISA (copy 1)" in t1_bisa["biological_meaning"]
-    assert "BISA (copy 2)" in t1_bisa["biological_meaning"]
+    assert "BISA_copy1" in t1_bisa["biological_meaning"]
+    assert "BISA_copy2" in t1_bisa["biological_meaning"]
     assert "PLPL" in t1_bisa["biological_meaning"] and "ZEIN" in t1_bisa["biological_meaning"]
     for row in ts_bisa:
         for field in ("biological_meaning", "cautions"):

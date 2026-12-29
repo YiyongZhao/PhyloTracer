@@ -759,14 +759,14 @@ def topology_descriptions(h_label: str, p1_label: Optional[str], p2_label: Optio
     """Return structured metadata per topology class: template, biological interpretation,
     alternative explanations, and evidence level.
 
-    Uses real species-tree IDs plus ``(copy 1)`` / ``(copy 2)`` for target copies and
+    Uses real species-tree IDs plus ``_copy1`` / ``_copy2`` for target copies and
     descriptive text for undetermined parents (never concatenating copy numbers onto IDs
     or fabricating placeholder ``P1``/``P2`` taxa).
     """
     p1_txt = p1_label if p1_label else "undetermined first parent"
     p2_txt = p2_label if p2_label else "undetermined second parent"
-    h_c1 = f"{h_label} (copy 1)"
-    h_c2 = f"{h_label} (copy 2)"
+    h_c1 = f"{h_label}_copy1"
+    h_c2 = f"{h_label}_copy2"
     return {
         "T1": {
             "template": f"(({p1_txt}, {h_c1}), ({p2_txt}, {h_c2}))",
