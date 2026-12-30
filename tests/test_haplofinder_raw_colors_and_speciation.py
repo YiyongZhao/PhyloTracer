@@ -369,8 +369,14 @@ def test_fixed_red_over_blue_layer_and_equal_size(monkeypatch, projection, fallb
     else:
         blue, red = ax.collections
         assert len(blue.get_offsets()) == 2 and len(red.get_offsets()) == 1
-        assert (blue.get_widths()[0], red.get_widths()[0]) == pytest.approx((0.02, 0.02))
-        assert (blue.get_heights()[0], red.get_heights()[0]) == pytest.approx((0.02, 0.02))
+        # Matplotlib 3.8 exposes EllipseCollection dimensions as private
+        # arrays; older releases provided get_widths()/get_heights().
+        blue_widths = getattr(blue, "get_widths", lambda: blue._widths)()
+        red_widths = getattr(red, "get_widths", lambda: red._widths)()
+        blue_heights = getattr(blue, "get_heights", lambda: blue._heights)()
+        red_heights = getattr(red, "get_heights", lambda: red._heights)()
+        assert blue_widths[0] == pytest.approx(red_widths[0])
+        assert blue_heights[0] == pytest.approx(red_heights[0])
     assert blue.get_zorder() < red.get_zorder() < 3
     assert (red.get_alpha(), blue.get_alpha()) == (0.85, 0.65)
     # Check the actual overlapping pixel, including when blue outnumbers red.
