@@ -117,10 +117,11 @@ def test_numeric_paths_identical_in_current_and_archived(current_and_archived):
 def test_shared_drop_counts_once_in_parsimony_and_per_path_in_accumulate(current_and_archived):
     (_, pars), (_, acc) = current_and_archived
     # S0: F1 has one direct 2_0 shared by X and Y; F2 one 2_1 shared by X and Y
-    assert (pars.loc["S0", "P2_0"], pars.loc["S0", "P2_1"], pars.loc["S0", "P1_0"]) == ("1", "1", "0")
+    assert (pars.loc["S0", "P2_2"], pars.loc["S0", "P2_1"], pars.loc["S0", "P2_0"]) == ("0", "1", "1")
     assert (acc.loc["S0", "C2_0"], acc.loc["S0", "C2_1"], acc.loc["S0", "C1_0"]) == ("2", "2", "0")
-    # F2/Y: the second transition (1_0) is at Y, once in both modes
-    assert pars.loc["Y", "P1_0"] == acc.loc["Y", "C1_0"] == "1"
+    # F2/Y: 1_0 transition is preserved in archived accumulate output, excluded from formal P2_2/P2_1/P2_0 summary
+    assert acc.loc["Y", "C1_0"] == "1"
+    assert "Y" not in pars.index
     assert pars.loc["S3", "GD event count"] == "2" and pars.loc["S2", "GD event count"] == "1"
 
 
@@ -161,4 +162,5 @@ def test_parsimony_species_gate_skips_clade_without_reexpansion(tmp_path):
     _run(tmp_path, "g3", "--parsimony_min_support_species", "3")
     _, summ = _tables(tmp_path, "g3")
     assert "S0" not in summ.index
-    assert summ.loc["Y", "P1_0"] == "1"
+    assert "X" not in summ.index and "Y" not in summ.index
+    assert summ.loc["S1", "P2_2"] == "2"

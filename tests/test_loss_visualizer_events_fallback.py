@@ -1,60 +1,66 @@
-"""GD_Loss_Visualizer without gd_loss_node_summary.tsv.
-
-Without the node summary the visualizer fell back to 'GD loss pattern' in
-gd_loss.csv, which lists internal nodes only, so terminal-branch losses
-disappeared (with a warning). gd_loss_events.tsv from the same Tracker run holds
-the same assignments, terminal branches included; the visualizer now rebuilds
-the counts from it. Expected counts are the hand counts of
-test_loss_visualizer_counts plus a check against the bundled example.
-"""
+"""GD_Loss_Visualizer fallback to gd_loss_events.tsv when node summary is absent."""
 
 import logging
-import os
-import shutil
 
-import pytest
-from test_gd_loss_cases import _run, copy_legacy_results
-from test_loss_visualizer_counts import EXPECTED, _nonzero
+from test_gd_loss_cases import copy_legacy_results
+from test_loss_visualizer_counts import NUMBERED_TREE, _nonzero_states, _write_csv
 
 from phylotracer import GD_Loss_Visualizer as V
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-EXAMPLE = os.path.join(REPO_ROOT, "example_data", "12_GD_Loss_Tracker", "gd_loss_tracker")
+
+def _write_new_events(path):
+    path.write_text(
+        "\n".join([
+            "Tree ID\tGD ID\tGD node\tGD burst node\tCount mode\tLoss node\tLoss type\t"
+            "Lost copy\tRetained copy\tN affected species\tAffected species\t"
+            "Affected species absent from family\tRetained copy genes",
+            "F1\t1\tN1\tS3\tparsimony\tS0\t2_0\tAB\t-\t2\tX,Y\tNA\tNA",
+            "F2\t2\tN2\tS3\tparsimony\tS0\t2_1\tA\tB\t2\tX,Y\tNA\tFX_2",
+            "F2\t2\tN2\tS3\tparsimony\tY\t2_1\tB\t-\t1\tY\tNA\tNA",
+        ]) + "\n",
+        encoding="utf-8",
+    )
 
 
-@pytest.fixture(scope="module")
-def outputs(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("lossvis_ev")
-    _run(tmp, "parsimony", "--node_count_mode", "parsimony")
-    copy_legacy_results(tmp / "accumulate")
-    return tmp
+def test_new_events_table_rebuilds_2_1_and_2_0_with_zero_p2_2(tmp_path, caplog):
+    events = tmp_path / "gd_loss_events.tsv"
+    _write_new_events(events)
+    caplog.set_level(logging.WARNING)
+    counts, resolved, used = V.load_loss_events_counts(str(events))
+    assert used and resolved == "parsimony"
+    assert _nonzero_states(counts) == {
+        "S0": {"2_2": 0, "2_1": 1, "2_0": 1},
+        "Y": {"2_2": 0, "2_1": 1, "2_0": 0},
+    }
+    assert not caplog.records
 
 
-@pytest.mark.parametrize("mode", ["parsimony", "accumulate"])
-def test_events_table_gives_the_hand_counts(outputs, mode):
-    counts, resolved, used = V.load_loss_events_counts(str(outputs / mode / "gd_loss_events.tsv"), None)
-    assert used and resolved == mode
-    assert _nonzero(counts) == EXPECTED[mode]
+def test_legacy_events_table_warns_and_ignores_1_0(tmp_path, caplog):
+    legacy = tmp_path / "legacy"
+    copy_legacy_results(legacy)
+    caplog.set_level(logging.WARNING)
+    counts, resolved, used = V.load_loss_events_counts(str(legacy / "gd_loss_events.tsv"))
+    assert used and resolved == "parsimony"
+    assert "Y" not in counts
+    assert _nonzero_states(counts) == {"S0": {"2_2": 0, "2_1": 1, "2_0": 1}}
+    assert any("legacy" in r.getMessage().lower() and "1_0" in r.getMessage() for r in caplog.records)
 
 
-@pytest.mark.parametrize("mode", ["parsimony", "accumulate"])
-def test_events_table_equals_node_summary_on_example(mode, outputs):
-    directory = EXAMPLE if mode == "parsimony" else outputs
-    ev, m1, u1 = V.load_loss_events_counts(os.path.join(directory, mode, "gd_loss_events.tsv"), mode)
-    ns, m2, u2 = V.load_node_summary_counts(os.path.join(directory, mode, "gd_loss_node_summary.tsv"), mode)
-    assert u1 and u2 and m1 == m2 == mode
-    assert _nonzero(ev) == _nonzero(ns)
-
-
-def test_visualizer_uses_events_when_node_summary_is_missing(outputs, tmp_path, caplog):
+def test_visualizer_uses_events_when_node_summary_is_missing_and_warns_about_p2_2(tmp_path, caplog):
     lone = tmp_path / "lone"
     lone.mkdir()
-    for name in ("gd_loss.csv", "gd_loss_events.tsv"):
-        shutil.copy(outputs / "parsimony" / name, lone / name)
-    sptree = V.load_visualizer_species_tree(
-        str(lone / "gd_loss.csv"), str(outputs / "parsimony" / "numed_sptree.nwk"))
+    csv_path = lone / "gd_loss.csv"
+    tree_path = lone / "numed_sptree.nwk"
+    _write_csv(csv_path)
+    tree_path.write_text(NUMBERED_TREE, encoding="utf-8")
+    _write_new_events(lone / "gd_loss_events.tsv")
+
+    sptree = V.load_visualizer_species_tree(str(csv_path), str(tree_path))
     caplog.set_level(logging.INFO)
-    V.visualizer_sptree(str(lone / "gd_loss.csv"), sptree, output_file=str(tmp_path / "p.pdf"))
+    V.visualizer_sptree(str(csv_path), sptree, output_file=str(tmp_path / "p"))
+    assert all((tmp_path / f"p.{ext}").is_file() for ext in ("png", "svg"))
+    assert not (tmp_path / "p.pdf").exists()
     msgs = [r.getMessage() for r in caplog.records]
-    assert not any("terminal branches are not shown" in m for m in msgs)
+    assert not any("terminal branches" in m for m in msgs)
+    assert any("P2_2" in m and "gd_loss_events.tsv" in m for m in msgs)
     assert any("Node-loss source:" in m and "gd_loss_events.tsv [loss events]" in m for m in msgs)

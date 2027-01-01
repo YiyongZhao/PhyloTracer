@@ -1,6 +1,6 @@
 # Example Data
 
-This directory contains runnable inputs and expected results for the 17 commands. The full suite runs 23 steps. The five original families demonstrate insufficient evidence. A separate synthetic fixture exercises opt-in HyDe using reduced count thresholds.
+This directory contains runnable inputs and expected results for the 17 commands. The full suite runs 21 steps. The five original families demonstrate insufficient evidence. A separate synthetic fixture exercises opt-in HyDe using reduced count thresholds.
 Keep the whole example directory together. Several numbered examples share inputs.
 For guided runs with interpretation, see [Four worked examples](../docs/workflows.rst).
 
@@ -13,16 +13,18 @@ bash example_data/run_all_examples.sh
 ```
 
 The script writes timestamped outputs under `example_data/_example_runs/`. Those
-runtime outputs are local artifacts and are excluded from version control. Each step uses a fresh folder and writes its logs under `logs/<step>/`. Use `python example_data/compare_example_outputs.py RUN_DIR` to compare your run with the supplied reference tables.
+runtime outputs are local artifacts and are excluded from version control. Each step uses a fresh folder and writes its logs under `logs/<step>/`. Run `python example_data/compare_example_outputs.py RUN_DIR` with the directory printed at the end of the run.
+
+The comparison checks text results against the bundled references. It also verifies that each expected plot has a readable PNG and a vector SVG with the same stem. The comparison fails if either file is missing, both are missing, or a checked step produces a retired figure format. The check does not compare pixels or assess the scientific interpretation.
 
 Run these examples from this development checkout to keep commands and data in sync.
 
 ## Running Individual Examples
 
 Use paths relative to the repository root so the commands work on any machine.
-`12_GD_Loss_Tracker/gd_loss_tracker/` and `13_GD_Loss_Visualizer/` separate
-`parsimony/` and `accumulate/` outputs so the two node-counting modes can be
-compared directly.
+The bundled loss tables are in `12_GD_Loss_Tracker/gd_loss_tracker/parsimony/`.
+The corresponding PNG and SVG examples are in `13_GD_Loss_Visualizer/parsimony/`.
+New runs use parsimony and write directly to the chosen output directory.
 
 ### 01. `Phylo_Rooter`
 
@@ -80,6 +82,7 @@ canonical reference. It provides portable commands for:
 - `Ortho_Retriever`
   Supports default ortholog splitting, optional synteny refinement, and optional strict outgroup attachment via `--add_outgroup`. When enabled, the run also produces `ortholog_outgroup_report.tsv`.
 - `Hybrid_Tracer`
+  Bundled references live in `15_Hybrid_Tracer/topology_reference/` (five peanut families; `NONE_DETERMINED` at default thresholds) and `15_Hybrid_Tracer/hyde_reference/` (five synthetic families with `--hyde`; native 22-column `hyde_out.txt` / `hyde_out.filtered.txt` at the root and detailed tables under `diagnostics/`).
 - `Hybrid_Visualizer`
 - `HaploFinder`
 

@@ -57,9 +57,12 @@ def test_workflow_has_the_four_jobs_and_their_key_commands():
 
 def test_workflow_exercises_installed_commands_and_plotting():
     text = "\n".join(_workflow_lines())
-    for required in ("poppler-utils", "pdftoppm", "import yaml", "--junitxml",
-                     "sphinx -W", "test_release_viz_output_dir.py", "smoke_install.py"):
+    for required in ("import yaml", "--junitxml",
+                     "sphinx -W", "test_release_viz_output_dir.py", "smoke_install.py",
+                     "PNG and SVG", ".png", ".svg"):
         assert required in text
+    for removed in ("poppler-utils", "pdftoppm", 'find render -name "*.pdf"'):
+        assert removed not in text
 
 
 def test_workflow_is_valid_yaml():
@@ -177,3 +180,83 @@ def test_matrix_gene_ids_always_match_literally(tmp_path):
     for row in (b",1.0000000001", b"1.0000000002,"):
         run.write_bytes(b"group_6,group_7\n" + row + b"\n")
         assert module.compare_files(str(run), ref) == "content"
+
+
+def _write_valid_pair(directory, stem):
+    from PIL import Image
+
+    directory.mkdir(parents=True, exist_ok=True)
+    png_path = directory / f"{stem}.png"
+    svg_path = directory / f"{stem}.svg"
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (8, 8), "white").save(png_path, format="PNG")
+    svg_path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8">'
+        '<rect x="0" y="0" width="8" height="8" fill="white"/></svg>\n',
+        encoding="utf-8",
+    )
+
+
+def test_comparison_enforces_paired_valid_png_svg_and_rejects_pdfs(tmp_path):
+    module = _compare_module()
+    run, example = _make_run(tmp_path, "id\tvalue\nA\t-9.015040738995172\nB\t2\n")
+    run_path = tmp_path / "run"
+
+    # Valid plotting steps pass
+    _write_valid_pair(run_path / "m16", "ari")
+    _write_valid_pair(run_path / "m11_relaxed", "gd_visualizer")
+    _write_valid_pair(run_path / "m16", "ard")
+    report = _report(module, run, example)
+    assert report["different"] == [] and report["missing"] == []
+
+    # Removing both files must also fail, even when the remaining pair is valid.
+    for ext in ("png", "svg"):
+        (run_path / "m16" / f"ari.{ext}").unlink()
+    assert any(m[:2] == ("m16", "ari.png") for m in _report(module, run, example)["missing"])
+    _write_valid_pair(run_path / "m16", "ari")
+
+    # Reject the retired format in any step regardless of extension case.
+    for name in ("leak.PDF", "leak.PdF", "leak.pdf"):
+        leaked = run_path / "m03" / name
+        leaked.write_bytes(b"%PDF-1.4\n")
+        report = _report(module, run, example)
+        assert ("m03", name, "unexpected figure format (expected PNG and SVG)") in report["missing"]
+        leaked.unlink()
+
+    # Missing matching SVG is rejected
+    (run_path / "m16" / "ard.svg").unlink()
+    report = _report(module, run, example)
+    assert any(m[0] == "m16" and m[1] == "ard.svg" and "missing matching SVG" in m[2] for m in report["missing"])
+    _write_valid_pair(run_path / "m16", "ard")
+
+    # Wrong format (PDF disguised as PNG) is rejected
+    (run_path / "m11_relaxed" / "gd_visualizer.png").write_bytes(b"%PDF-1.4\nfake png")
+    report = _report(module, run, example)
+    assert any(m[0] == "m11_relaxed" and m[1] == "gd_visualizer.png" and "invalid PNG" in m[2] for m in report["missing"])
+    _write_valid_pair(run_path / "m11_relaxed", "gd_visualizer")
+
+    # Empty or malformed SVG is rejected
+    (run_path / "m11_relaxed" / "gd_visualizer.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+    report = _report(module, run, example)
+    assert any(m[0] == "m11_relaxed" and m[1] == "gd_visualizer.svg" and "empty SVG" in m[2] for m in report["missing"])
+
+    (run_path / "m11_relaxed" / "gd_visualizer.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect/><image href="data:image/png;base64,AA=="/></svg>'
+    )
+    assert any("embedded raster" in m[2] for m in _report(module, run, example)["missing"])
+
+    # m15_hyde requires PNG+SVG for all three plots (never PDF)
+    hyde_dir = run_path / "m15_hyde"
+    hyde_ref = tmp_path / "example_data" / "15_Hybrid_Tracer" / "hyde_reference"
+    hyde_dir.mkdir()
+    hyde_ref.mkdir(parents=True)
+    (hyde_dir / "hybrid_summary.txt").write_text("ok\n")
+    (hyde_ref / "hybrid_summary.txt").write_text("ok\n")
+    for stem in ("prescreen_topologies", "sister_pair_counts", "stage2_site_patterns"):
+        _write_valid_pair(hyde_dir / "figures", stem)
+    _write_valid_pair(run_path / "m11_relaxed", "gd_visualizer")
+    report = _report(module, run, example)
+    assert report["missing"] == []
+    (hyde_dir / "figures" / "stage2_site_patterns.png").unlink()
+    report = _report(module, run, example)
+    assert any(m[0] == "m15_hyde" and "stage2_site_patterns.png" in m[1] for m in report["missing"])

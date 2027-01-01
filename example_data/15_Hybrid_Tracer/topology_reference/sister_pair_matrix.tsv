@@ -1,4 +1,4 @@
-sister_a	sister_b	count
-ard	ari	3
-ard	outer	1
-ari	mixed	1
+row_kind	sister_a	sister_b	count	lineage	observable_ogs	supporting_ogs	support_fraction	selected	members	single_ogs	t1_count	t4_count	other_both_p1_count	other_both_p2_count	other_complex_count	other_topo_count	paired_representative_ogs	unpaired_representative_ogs	total_representative_ogs
+pair	ard	ari	3	NA	NA	NA	NA	NA	NA	NA	0	0	0	0	3	0	3	2	5
+candidate	NA	NA	NA	ard	5	4	0.8	False	ard	1	NA	NA	NA	NA	NA	NA	3	2	5
+candidate	NA	NA	NA	ari	5	4	0.8	False	ari	0	NA	NA	NA	NA	NA	NA	3	2	5

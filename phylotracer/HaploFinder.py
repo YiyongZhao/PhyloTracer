@@ -20,16 +20,19 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 import matplotlib
 import matplotlib.patches as mpatches
+from matplotlib.collections import EllipseCollection
+from matplotlib.lines import Line2D
 import numpy as np
 from ete3 import PhyloTree
 from scipy.optimize import linear_sum_assignment
 from tqdm import tqdm
 
 from phylotracer import (
+    SpeciesTreeLookup,
     _NodeIndex,
     annotate_gene_tree,
     gene_id_transfer,
@@ -92,27 +95,48 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
             if not stripped or stripped.startswith("#"):
                 continue
             parts = stripped.split("\t")
-            where = f"{option}: {fn}, line {line_no}"
-            if len(parts) < 6 or not all(p.strip() for p in parts[:6]):
+            if len(parts) < 6 or not (
+                parts[0].strip()
+                and parts[1].strip()
+                and parts[2].strip()
+                and parts[3].strip()
+                and parts[4].strip()
+                and parts[5].strip()
+            ):
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(
                     f"{where}: expected six non-empty tab-separated columns (chromosome, gene ID, "
                     f"start, end, strand, order), found {stripped[:80]!r}"
                 )
-            if not (_is_number(parts[2], integer=True) and _is_number(parts[3], integer=True)):
-                raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}")
-            if int(parts[3]) < int(parts[2]):
+            try:
+                start_val = int(parts[2])
+                end_val = int(parts[3])
+            except ValueError:
+                where = f"{option}: {fn}, line {line_no}"
+                raise InputError(f"{where}: start and end (columns 3 and 4) must be integers: {stripped[:80]!r}") from None
+            if end_val < start_val:
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(f"{where}: gene '{parts[1]}' ends ({parts[3]}) before it starts ({parts[2]})")
-            if not _is_number(parts[5]):
+            try:
+                order_val = float(parts[5])
+            except ValueError:
+                where = f"{option}: {fn}, line {line_no}"
+                raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}") from None
+            if not math.isfinite(order_val):
+                where = f"{option}: {fn}, line {line_no}"
                 raise InputError(f"{where}: the gene order (column 6) must be a number: {stripped[:80]!r}")
             gene_id = parts[1]
             gene_info = [parts[0], parts[2], parts[3], parts[4], parts[5]]
-            if gene_id in data_dict and data_dict[gene_id] != gene_info:
-                raise InputError(
-                    f"{option}: {fn}: gene '{gene_id}' has other positions on line {first_line[gene_id]} "
-                    f"and on line {line_no}"
-                )
-            first_line.setdefault(gene_id, line_no)
-            data_dict[gene_id] = gene_info
+            existing = data_dict.get(gene_id)
+            if existing is not None:
+                if existing != gene_info:
+                    raise InputError(
+                        f"{option}: {fn}: gene '{gene_id}' has other positions on line {first_line[gene_id]} "
+                        f"and on line {line_no}"
+                    )
+            else:
+                first_line[gene_id] = line_no
+                data_dict[gene_id] = gene_info
             data.append(parts)
     if not data:
         raise InputError(f"{option}: {fn} lists no genes")
@@ -121,20 +145,26 @@ def read_gff(fn: str, option: str = "GFF file") -> Tuple[list, dict]:
 
 def read_lens(fn: str, chrs: Optional[str] = None, option: str = "lens file",
               chrs_option: str = "chromosome list") -> list:
-    """Read chromosome lengths (chromosome, length [, ...]) with optional filtering.
+    """Read chromosome lengths in 2-column or strict 3-column WGDI format.
 
-    ``chrs`` is a file with one chromosome name per line; only those
-    chromosomes are returned. A line with fewer than two columns or an empty
-    one, a length that is not a positive number, a chromosome listed twice, a
-    file without chromosomes or an empty ``chrs`` list stops the run
-    (``InputError`` naming ``option`` / ``chrs_option``, file and line).
+    Accepted formats (must be consistent across all non-comment lines):
+    - 2 columns: ``chromosome<TAB>length`` (positive finite number).
+    - 3 columns (WGDI): ``chromosome<TAB>bp_length<TAB>gene_count`` where
+      ``bp_length`` is a positive finite number, ``gene_count`` is a positive
+      integer, and ``bp_length > gene_count``. Column 3 (``gene_count``) is
+      returned for gene-order dotplot coordinates.
+
+    Mixed 2/3-column files, >=4 columns, empty chromosomes, zero/negative or
+    non-numeric lengths, non-integer/non-positive column 3, duplicate
+    chromosomes, or empty files raise ``InputError``.
     """
-    data, first_line = [], {}
+    raw_rows, first_line = [], {}
+    col_counts = set()
     chrs_lst = set(read_name_list(chrs, chrs_option, "chromosome")) if chrs else None
     with open(fn, "r", encoding="utf-8-sig") as fp:
         for line_no, row in enumerate(fp, start=1):
-            stripped = row.strip()
-            if not stripped or stripped.startswith("#"):
+            stripped = row.rstrip("\r\n")
+            if not stripped.strip() or stripped.lstrip().startswith("#"):
                 continue
             parts = stripped.split("\t")
             where = f"{option}: {fn}, line {line_no}"
@@ -143,40 +173,114 @@ def read_lens(fn: str, chrs: Optional[str] = None, option: str = "lens file",
                     f"{where}: expected two non-empty tab-separated columns (chromosome, length), "
                     f"found {stripped[:80]!r}"
                 )
-            if not (_is_number(parts[1]) and float(parts[1]) > 0):
-                raise InputError(f"{where}: the length must be a positive number: {stripped[:80]!r}")
-            if parts[0] in first_line:
+            if len(parts) > 3:
                 raise InputError(
-                    f"{option}: {fn}: chromosome '{parts[0]}' is listed on line {first_line[parts[0]]} "
+                    f"{where}: expected 2 columns (chr, length) or 3 WGDI columns "
+                    f"(chr, bp_length, gene_count), found {len(parts)} columns: {stripped[:80]!r}"
+                )
+            chr_name = parts[0].strip()
+            col2 = parts[1].strip()
+            if not (_is_number(col2) and float(col2) > 0):
+                raise InputError(f"{where}: the length must be a positive number: {stripped[:80]!r}")
+            col3 = ""
+            if len(parts) == 3:
+                col3 = parts[2].strip()
+                if not col3 or not re.fullmatch(r"\d+", col3) or int(col3) <= 0:
+                    raise InputError(
+                        f"{where}: WGDI 3-column lens requires a positive integer gene_count "
+                        f"in column 3, found {parts[2]!r}"
+                    )
+                if float(col2) <= int(col3):
+                    raise InputError(
+                        f"{where}: WGDI 3-column lens requires bp_length (column 2, {col2}) > "
+                        f"gene_count (column 3, {col3})"
+                    )
+            if chr_name in first_line:
+                raise InputError(
+                    f"{option}: {fn}: chromosome '{chr_name}' is listed on line {first_line[chr_name]} "
                     f"and again on line {line_no}"
                 )
-            first_line[parts[0]] = line_no
-            if chrs_lst is None or parts[0] in chrs_lst:
-                data.append([parts[0], parts[1]])
+            first_line[chr_name] = line_no
+            col_counts.add(len(parts))
+            raw_rows.append((chr_name, col2, col3))
     if not first_line:
         raise InputError(f"{option}: {fn} lists no chromosomes")
+    if len(col_counts) > 1:
+        raise InputError(
+            f"{option}: {fn}: mixed 2-column and 3-column rows in lens file; "
+            f"use a consistent 2-column (chr, length) or 3-column WGDI (chr, bp_length, gene_count) format"
+        )
+
+    use_col3 = 3 in col_counts
+    if use_col3:
+        logger.info(
+            "%s: %s detected 3-column WGDI lens format (chr, bp_length, gene_count); "
+            "using column 3 (gene_count) for dotplot coordinates.",
+            option, fn,
+        )
+
+    data = []
+    for chr_name, col2, col3 in raw_rows:
+        if chrs_lst is None or chr_name in chrs_lst:
+            data.append([chr_name, col3 if use_col3 else col2])
     return data
 
 
 def check_orders_within_lens(gff: list, lens: list, gff_option: str, lens_option: str) -> None:
     """Stop (``InputError``) when a gene order (``read_gff`` column 6) exceeds its chromosome's
-    lens length (number of genes): the dotplot would draw that gene on the next chromosome."""
+    lens length (number of genes), and warn reliably when a 2-column lens appears to contain
+    bp lengths instead of gene counts."""
     lengths = {chr_name: float(length) for chr_name, length in lens}
-    max_order = {}
+    max_order: Dict[str, float] = {}
+    max_end: Dict[str, int] = {}
     for row in gff:
-        if row[0] in lengths:
-            max_order[row[0]] = max(max_order.get(row[0], float(row[5])), float(row[5]))
-    for chr_name, order in max_order.items():
-        if order > lengths[chr_name]:
+        chr_name = row[0]
+        if chr_name not in lengths:
+            continue
+        order = float(row[5])
+        if order > max_order.get(chr_name, float("-inf")):
+            max_order[chr_name] = order
+        end_pos = int(row[3])
+        if end_pos > max_end.get(chr_name, 0):
+            max_end[chr_name] = end_pos
+    for chr_name, order in sorted(max_order.items()):
+        lens_val = lengths[chr_name]
+        if order > lens_val:
             raise InputError(
                 f"{gff_option} / {lens_option}: chromosome '{chr_name}' has lens length "
-                f"{lengths[chr_name]:g} but gene order up to {order:g} (lens from another assembly?)"
+                f"{lens_val:g} but gene order up to {order:g} (lens from another assembly?)"
+            )
+        end_val = max_end.get(chr_name, 0)
+        looks_like_bp = (
+            (order > 0 and lens_val >= 10.0 * order and lens_val >= 1000.0)
+            or (end_val > 0 and order > 0 and end_val > 10.0 * order and lens_val >= 0.5 * end_val)
+        )
+        if looks_like_bp:
+            logger.warning(
+                "%s / %s: chromosome '%s' has lens length %g vs max gene order %g (max bp end %d); "
+                "HaploFinder expects gene counts (not bp lengths) in a 2-column lens file.",
+                gff_option, lens_option, chr_name, lens_val, order, end_val,
             )
 
 
 # ======================================================
-# Section 2: Dotplot Rendering Helpers  (unchanged)
+# Section 2: Dotplot Rendering Helpers
 # ======================================================
+
+
+_PREFERRED_FONT_FAMILY: Optional[str] = None
+
+
+def _preferred_sans_font() -> str:
+    global _PREFERRED_FONT_FAMILY
+    if _PREFERRED_FONT_FAMILY is None:
+        from matplotlib import font_manager
+        fonts = {face.name for face in font_manager.fontManager.ttflist}
+        _PREFERRED_FONT_FAMILY = next(
+            (name for name in ("Arial", "Liberation Sans") if name in fonts),
+            "DejaVu Sans",
+        )
+    return _PREFERRED_FONT_FAMILY
 
 
 def _plot_chromosome_axis(lens, gl, gl2, mark, name, is_vertical=False):
@@ -187,53 +291,93 @@ def _plot_chromosome_axis(lens, gl, gl2, mark, name, is_vertical=False):
     is_vertical : bool
         If True, plot vertical axis (chr2 style), else horizontal (chr1 style)
     """
-    total_lens = sum([float(k[1]) for k in lens])
+    total_lens = sum(float(k[1]) for k in lens)
     if total_lens == 0:
         return 0
     step = gl / float(total_lens)
 
-    from matplotlib import font_manager
-    fonts = {face.name for face in font_manager.fontManager.ttflist}
-    family = next((name for name in ("Arial", "Liberation Sans") if name in fonts), "DejaVu Sans")
-    align = dict(
-        family=family, style="normal",
-        horizontalalignment="center", verticalalignment="center",
-    )
+    family = _preferred_sans_font()
+    n_chrs = len(lens)
+    labels = [str(mark) + str(k[0]) for k in lens]
+    max_label_len = max((len(lbl) for lbl in labels), default=1)
+    min_band = min(float(k[1]) * step for k in lens)
 
     if is_vertical:
-        # Vertical axis (chr2)
+        # Vertical axis (chr2, top)
         gl_start, n, start_x = 0.05, 0, 0.95
-        mark_y = 0.96
-        for k in lens:
+        rotate_top = n_chrs > 10 or min_band < 0.011 * max_label_len
+        if rotate_top:
+            chr_fontsize = max(6.5, min(10.0, 200.0 / max(n_chrs, 1)))
+            label_kwargs = dict(
+                family=family, style="normal", fontsize=chr_fontsize,
+                rotation=45, rotation_mode="anchor",
+                horizontalalignment="left", verticalalignment="bottom",
+                weight="normal",
+            )
+            mark_y = 0.958
+            title_y = 1.018 + min(0.025, 0.0025 * max_label_len)
+        else:
+            chr_fontsize = max(7.0, min(11.0, min_band * 110.0 / max(max_label_len * 0.55, 1.0)))
+            label_kwargs = dict(
+                family=family, style="normal", fontsize=chr_fontsize,
+                rotation=0,
+                horizontalalignment="center", verticalalignment="bottom",
+                weight="normal",
+            )
+            mark_y = 0.958
+            title_y = 1.005
+
+        for idx, (k, mark_new) in enumerate(zip(lens, labels)):
             n += float(k[1])
-            mark_new = str(mark) + str(k[0])
             x = gl_start + float(n) * step
             mark_x = x - 0.5 * float(k[1]) * step
-            plt.plot([x, x], [start_x, start_x - gl2],
-                     linestyle="-", color="black", linewidth=0.5)
-            plt.text(mark_x, mark_y, mark_new, color="black", fontsize=12,
-                     rotation=0, weight="semibold", **align)
+            is_outer = idx == n_chrs - 1
+            plt.plot(
+                [x, x], [start_x, start_x - gl2],
+                linestyle="-",
+                color="#222222" if is_outer else "#8c96a0",
+                linewidth=0.9 if is_outer else 0.45,
+            )
+            plt.text(mark_x, mark_y, mark_new, color="#1a1a1a", **label_kwargs)
         plt.plot([gl_start, gl_start], [start_x, start_x - gl2],
-                 linestyle="-", color="black", linewidth=1)
-        plt.text(0.5 * (2 * gl_start + gl), mark_y + 0.02, name,
-                 color="black", fontsize=18, rotation=0, weight="semibold", **align)
+                 linestyle="-", color="#222222", linewidth=0.9)
+        plt.text(
+            0.5 * (2 * gl_start + gl), title_y, name,
+            color="#111111", family=family, style="normal",
+            fontsize=15, rotation=0, weight="bold",
+            horizontalalignment="center", verticalalignment="bottom",
+        )
     else:
-        # Horizontal axis (chr1)
+        # Horizontal axis (chr1, left)
         gl_start, n, start_x = 0.95, 0, 0.05
-        mark_y = 0.04
-        for k in lens:
+        chr_fontsize = max(6.5, min(10.5, 210.0 / max(n_chrs, 1)))
+        mark_x_pos = 0.042
+        for idx, (k, mark_new) in enumerate(zip(lens, labels)):
             n += float(k[1])
-            mark_new = str(mark) + str(k[0])
             x = gl_start - float(n) * step
-            mark_x = x + 0.5 * float(k[1]) * step
-            plt.plot([start_x, start_x + gl2], [x, x],
-                     linestyle="-", color="black", linewidth=0.5)
-            plt.text(mark_y, mark_x, mark_new, color="black", fontsize=12,
-                     rotation=90, weight="semibold", **align)
+            mark_y_pos = x + 0.5 * float(k[1]) * step
+            is_outer = idx == n_chrs - 1
+            plt.plot(
+                [start_x, start_x + gl2], [x, x],
+                linestyle="-",
+                color="#222222" if is_outer else "#8c96a0",
+                linewidth=0.9 if is_outer else 0.45,
+            )
+            plt.text(
+                mark_x_pos, mark_y_pos, mark_new,
+                color="#1a1a1a", family=family, style="normal",
+                fontsize=chr_fontsize, rotation=0, weight="normal",
+                horizontalalignment="right", verticalalignment="center",
+            )
         plt.plot([start_x, start_x + gl2], [gl_start, gl_start],
-                 linestyle="-", color="black", linewidth=1)
-        plt.text(mark_y - 0.02, 0.5 * (2 * gl_start - gl), name,
-                 color="black", fontsize=18, rotation=90, weight="semibold", **align)
+                 linestyle="-", color="#222222", linewidth=0.9)
+        title_x = -0.015 - 0.0055 * min(max_label_len, 12)
+        plt.text(
+            title_x, 0.5 * (2 * gl_start - gl), name,
+            color="#111111", family=family, style="normal",
+            fontsize=15, rotation=90, weight="bold",
+            horizontalalignment="center", verticalalignment="center",
+        )
 
     return step
 
@@ -321,6 +465,11 @@ def infer_projection_color_map(
     del min_secondary_fraction  # Retained only for API compatibility.
     min_score_ratio = 1.15
     min_donor_coverage = 0.60
+    min_pair_primary_red_fraction = 0.25
+    min_primary_red_anchors = max(2, min(min_shared_pairs, 3))
+    min_red_frac_margin = 0.15
+    min_red_frac_ratio = 1.50
+    min_homeologous_blue_fraction = 0.25
     chr_order_a = [row[0] for row in lens_1]
     chr_order_b = [row[0] for row in lens_2]
     chrs_1 = set(chr_order_a)
@@ -361,14 +510,13 @@ def infer_projection_color_map(
         chromosome_scale = (
             max(gene_count_a[chr_a], 1) * max(gene_count_b[chr_b], 1)
         ) ** 0.5
-        # Which target chromosome corresponds to a donor chromosome is decided
-        # by speciation (red, orthologous) anchors; duplication (blue) anchors
-        # connect the donor to both subgenomes alike and would make a clean
-        # allotetraploid look ambiguous. All anchors still count for support.
         red_support = min(len(pair_anchors["red_a"]), len(pair_anchors["red_b"]))
         candidates[chr_pair] = {
             "support": support,
+            "red_support": red_support,
+            "red_fraction": red_support / support,
             "score": red_support / chromosome_scale,
+            "all_score": support / chromosome_scale,
         }
 
     projection_map: Dict[Tuple[str, str], str] = {}
@@ -405,10 +553,185 @@ def infer_projection_color_map(
                 and coverage >= min_donor_coverage
             )
 
-        # Level 1: explicit genome suffixes, e.g. 1A/1B/1D. Used only when the
-        # donor and target share a suffix letter; disjoint suffix sets (e.g.
-        # 1S vs 1A/1B) say nothing about correspondence and fall through to
-        # the density-based paths below.
+        total_blue = sum(
+            d["support"] - d["red_support"] for d in candidates.values()
+        )
+
+        def _validate_layered_projections(method, putative_primary, putative_homeologous):
+            """Validate putative primary/homeologous pairs locally per chromosome pair,
+            donor, and target so uncertain pairs remain ambiguous without clearing other
+            well-supported chromosome pairs."""
+            primary_set = {p for p in putative_primary if p in candidates}
+            homeologous_set = {p for p in putative_homeologous if p in candidates}
+            assigned_to_donor = defaultdict(set)
+            for ca_a, cb_a in primary_set | homeologous_set:
+                assigned_to_donor[cb_a].add(ca_a)
+
+            hom_by_donor = defaultdict(list)
+            for ca, cb in homeologous_set:
+                hom_by_donor[ca].append(cb)
+
+            all_by_donor = defaultdict(list)
+            all_by_target = defaultdict(list)
+            for (ca, cb), cdata in candidates.items():
+                all_by_donor[ca].append((cb, cdata))
+                all_by_target[cb].append((ca, cdata))
+
+            validated_primary = {}
+            rejected_primary = []
+            for chr_pair in sorted(primary_set):
+                ca, cb = chr_pair
+                pdata = candidates[chr_pair]
+                p_sup = pdata["support"]
+                p_red = pdata["red_support"]
+                p_rf = pdata["red_fraction"]
+                p_score = pdata["score"]
+
+                # Layer 1 (chromosome-pair): minimum independent red anchors & red fraction
+                if p_red < min_primary_red_anchors or p_rf < min_pair_primary_red_fraction:
+                    rejected_primary.append((chr_pair, f"low_red({p_red}/{p_sup}={p_rf:.2f})"))
+                    continue
+
+                # Layer 2 (donor-level): must differentiate from competing targets of same donor.
+                # When this donor has candidate homeologous targets, exclude targets already
+                # assigned to a different donor (e.g., a small non-homeologous translocation
+                # onto another donor's chromosome). When no homeologous target was assigned
+                # to this donor (e.g., outgroup comparisons with fragmented synteny), check
+                # all substantial secondary targets (>= 20% of primary support) so equal-red
+                # outgroup pairs are not mistakenly promoted to primary.
+                if hom_by_donor[ca]:
+                    competing = [
+                        (other_cb, odata)
+                        for other_cb, odata in all_by_donor[ca]
+                        if other_cb != cb
+                        and (
+                            other_cb in hom_by_donor[ca]
+                            or (
+                                not (assigned_to_donor.get(other_cb, set()) - {ca})
+                                and odata["support"] >= max(min_shared_pairs, 0.50 * p_sup)
+                            )
+                        )
+                    ]
+                else:
+                    competing = [
+                        (other_cb, odata)
+                        for other_cb, odata in all_by_donor[ca]
+                        if other_cb != cb
+                        and odata["support"] >= max(min_shared_pairs, 0.20 * p_sup)
+                    ]
+                if competing:
+                    runner_rf = max(odata["red_fraction"] for _, odata in competing)
+                    runner_score = max(odata["score"] for _, odata in competing)
+                    rf_separated = (
+                        total_blue == 0
+                        or (p_rf - runner_rf) >= min_red_frac_margin
+                        or (runner_rf > 0 and p_rf >= min_red_frac_ratio * runner_rf)
+                    )
+                    score_separated = (
+                        runner_score == 0.0
+                        or p_score >= min_score_ratio * runner_score
+                    )
+                    both_predominantly_red = (
+                        total_blue > 0
+                        and runner_rf > 0.60
+                        and not rf_separated
+                    )
+                    if both_predominantly_red:
+                        donor_ok = False
+                    elif method in ("suffix", "numeric_offset"):
+                        # Global structural rule already passed _log_and_check;
+                        # keep local pair unless a competitor clearly has higher
+                        # speciation-anchor fraction and comparable/higher score.
+                        donor_ok = (
+                            rf_separated
+                            or score_separated
+                            or (runner_rf - p_rf) <= 0.05
+                        )
+                    else:
+                        donor_ok = score_separated and (
+                            rf_separated or p_score >= 1.5 * runner_score
+                        )
+                    if not donor_ok:
+                        rejected_primary.append(
+                            (
+                                chr_pair,
+                                f"weak_donor_contrast(primary_rf={p_rf:.2f},runner_rf={runner_rf:.2f},"
+                                f"score={p_score:.4f},runner_score={runner_score:.4f})",
+                            )
+                        )
+                        continue
+
+                validated_primary[ca] = (cb, pdata)
+
+            validated_homeologous = set()
+            rejected_homeologous = []
+            for chr_pair in sorted(homeologous_set):
+                ca, cb = chr_pair
+                hdata = candidates[chr_pair]
+                h_rf = hdata["red_fraction"]
+                h_blue_frac = 1.0 - h_rf
+
+                # Layer 2 (donor-level): donor must have a validated primary to contrast against
+                if ca not in validated_primary:
+                    rejected_homeologous.append((chr_pair, "no_validated_donor_primary"))
+                    continue
+                _, pdata = validated_primary[ca]
+                p_rf = pdata["red_fraction"]
+                p_score = pdata["score"]
+
+                # Layer 1 (chromosome-pair): when blue duplication pairs are present, a
+                # homeologous pair needs blue background and either clear red-fraction
+                # separation below its donor's primary or clear anchor-density separation
+                # with substantial blue background (does not reject globally).
+                if total_blue > 0:
+                    rf_separated = (
+                        (p_rf - h_rf) >= min_red_frac_margin
+                        or (h_rf > 0 and p_rf >= min_red_frac_ratio * h_rf)
+                    )
+                    density_separated = (
+                        h_blue_frac >= 0.40
+                        and (
+                            method in ("suffix", "numeric_offset")
+                            or hdata["score"] == 0.0
+                            or p_score >= min_score_ratio * hdata["score"]
+                        )
+                    )
+                    if h_blue_frac < min_homeologous_blue_fraction or not (
+                        rf_separated or density_separated
+                    ):
+                        rejected_homeologous.append(
+                            (chr_pair, f"high_red_or_no_contrast(hom_rf={h_rf:.2f},primary_rf={p_rf:.2f})")
+                        )
+                        continue
+
+                # Layer 3 (target-level): no other donor should tie or beat this donor on target cb
+                if method != "suffix":
+                    competing_donors = [
+                        odata["all_score"]
+                        for other_ca, odata in all_by_target[cb]
+                        if other_ca != ca
+                    ]
+                    runner_target = max(competing_donors, default=0.0)
+                    if runner_target > 0 and hdata["all_score"] < min_score_ratio * runner_target:
+                        rejected_homeologous.append(
+                            (chr_pair, f"ambiguous_target_donor(score={hdata['all_score']:.4f},runner={runner_target:.4f})")
+                        )
+                        continue
+
+                validated_homeologous.add(chr_pair)
+
+            if rejected_primary or rejected_homeologous:
+                logger.info(
+                    "Layered projection (%s): kept primary=%d homeologous=%d; "
+                    "marked local ambiguous primary=%d homeologous=%d",
+                    method, len(validated_primary), len(validated_homeologous),
+                    len(rejected_primary), len(rejected_homeologous),
+                )
+
+            final_primary = {(ca, cb) for ca, (cb, _) in validated_primary.items()}
+            return final_primary, validated_homeologous
+
+        # Level 1: explicit genome suffixes, e.g. 1A/1B/1D.
         suffixes_a = {_chr_genome_suffix(c) for c in chr_order_a} - {None}
         suffixes_b = {_chr_genome_suffix(c) for c in chr_order_b} - {None}
         used_method = None
@@ -431,9 +754,6 @@ def infer_projection_color_map(
                 ):
                     group = "same_suffix" if suffix_a == suffix_b else f"target_{suffix_b}"
                     scores[group] += data["score"]
-                    # a donor counts as matched only with speciation (red) anchors on
-                    # its same-suffix target (score > 0); blue anchors link it to
-                    # both subgenomes alike
                     if suffix_a == suffix_b and data["score"] > 0:
                         matched_donors.add(chr_a)
             used_method = "suffix"
@@ -442,10 +762,6 @@ def infer_projection_color_map(
             )
             suffix_coverage = len(matched_donors) / donor_total
             same_score = scores.get("same_suffix", 0.0)
-            # Suffixes decide only when the anchor density does not clearly say
-            # otherwise: another suffix group with at least min_score_ratio (1.15,
-            # the margin a density-based mapping needs) times the same-suffix score
-            # makes the projection ambiguous.
             contrary = sorted(
                 group for group, score in scores.items()
                 if group != "same_suffix" and score > 0 and score >= min_score_ratio * same_score
@@ -458,23 +774,40 @@ def infer_projection_color_map(
                     "no exchange-zone scan.",
                     same_score, ", ".join(f"{g}={scores[g]:.6f}" for g in contrary), min_score_ratio,
                 )
-            confident = same_score > 0 and suffix_coverage >= min_donor_coverage and not contrary
-            if confident and not density_agrees:
-                logger.info(
-                    "Explicit chromosome suffixes take precedence over pair-density "
-                    "ranking (same-suffix coverage=%.3f)",
-                    suffix_coverage,
+            same_suffix_pairs = [
+                chr_pair for chr_pair in candidates
+                if _chr_genome_suffix(chr_pair[0])
+                and _chr_genome_suffix(chr_pair[0]) == _chr_genome_suffix(chr_pair[1])
+                and _normalize_chr_num(chr_pair[0]) == _normalize_chr_num(chr_pair[1])
+            ]
+            diff_suffix_pairs = [
+                chr_pair for chr_pair in candidates
+                if _chr_genome_suffix(chr_pair[0])
+                and _chr_genome_suffix(chr_pair[1])
+                and _chr_genome_suffix(chr_pair[0]) != _chr_genome_suffix(chr_pair[1])
+                and _normalize_chr_num(chr_pair[0]) == _normalize_chr_num(chr_pair[1])
+            ]
+            suffix_ok = (
+                same_score > 0
+                and suffix_coverage >= min_donor_coverage
+                and not contrary
+            )
+            if suffix_ok:
+                final_primary, final_homeologous = _validate_layered_projections(
+                    used_method, same_suffix_pairs, diff_suffix_pairs
                 )
-            if confident:
+                confident = bool(final_primary)
+                if confident and not density_agrees:
+                    logger.info(
+                        "Explicit chromosome suffixes take precedence over pair-density "
+                        "ranking (same-suffix coverage=%.3f)",
+                        suffix_coverage,
+                    )
                 for chr_pair in candidates:
-                    chr_a, chr_b = chr_pair
-                    suffix_a = _chr_genome_suffix(chr_a)
-                    suffix_b = _chr_genome_suffix(chr_b)
-                    same_number = _normalize_chr_num(chr_a) == _normalize_chr_num(chr_b)
-                    if suffix_a and suffix_b and same_number:
-                        projection_map[chr_pair] = (
-                            "primary" if suffix_a == suffix_b else "homeologous"
-                        )
+                    if chr_pair in final_primary:
+                        projection_map[chr_pair] = "primary"
+                    elif chr_pair in final_homeologous:
+                        projection_map[chr_pair] = "homeologous"
                     else:
                         projection_map[chr_pair] = "ambiguous"
             else:
@@ -505,21 +838,31 @@ def infer_projection_color_map(
                     scores[offset] += data["score"]
                     supporting_donors[offset].add(chr_a)
             winner = max(scores, key=scores.get) if scores else None
-            confident = winner is not None and _log_and_check(
-                "numeric_offset", scores, winner, supporting_donors[winner]
+            winner_offset_pairs = [
+                chr_pair for chr_pair, off in pair_offsets.items() if off == winner
+            ] if winner is not None else []
+            other_offset_pairs = [
+                chr_pair for chr_pair, off in pair_offsets.items() if off != winner
+            ] if winner is not None else []
+            offset_ok = (
+                winner is not None
+                and _log_and_check("numeric_offset", scores, winner, supporting_donors[winner])
             )
-            if confident:
-                used_method = "numeric_offset"
-                for chr_pair in candidates:
-                    offset = pair_offsets.get(chr_pair)
-                    projection_map[chr_pair] = (
-                        "ambiguous" if offset not in offsets
-                        else "primary" if offset == winner else "homeologous"
-                    )
-            else:
-                # Numeric names whose subgenomes are not N -> N + k*n (e.g. interleaved
-                # chr1/chr2 for donor chr1) say nothing about correspondence: anchor
-                # density decides, as for names without numbers.
+            if offset_ok:
+                final_primary, final_homeologous = _validate_layered_projections(
+                    "numeric_offset", winner_offset_pairs, other_offset_pairs
+                )
+                confident = bool(final_primary)
+                if confident:
+                    used_method = "numeric_offset"
+                    for chr_pair in candidates:
+                        if chr_pair in final_primary:
+                            projection_map[chr_pair] = "primary"
+                        elif chr_pair in final_homeologous:
+                            projection_map[chr_pair] = "homeologous"
+                        else:
+                            projection_map[chr_pair] = "ambiguous"
+            if used_method is None:
                 logger.info(
                     "Numeric chromosome offsets are not supported by the anchors; "
                     "projection uses anchor density instead"
@@ -548,39 +891,33 @@ def infer_projection_color_map(
                 runner_score += max(alternatives, default=0.0)
             scores = {"matching": top_score, "alternatives": runner_score}
             used_method = "one_to_one"
-            confident = _log_and_check(
+            matching_ok = _log_and_check(
                 used_method, scores, "matching", {pair[0] for pair in selected}
             )
-            # Homeologous pairs, consistent with the numeric-offset path where
-            # every target chromosome belongs to exactly one donor: a target
-            # chromosome not used by the matching is homeologous to the donor
-            # with the highest all-anchor coverage score (red and blue anchors;
-            # duplication anchors are what connect a donor to its other
-            # subgenome), if that score is at least min_score_ratio times the
-            # runner-up donor's. Every other supported pair, e.g. a donor with
-            # a non-homeologous translocation partner or a second donor on a
-            # matched target, is "ambiguous" and is not scanned.
             homeologous = set()
-            if confident:
+            if matching_ok:
                 matched_targets = {pair[1] for pair in selected}
                 by_target = defaultdict(list)
                 for (chr_a, chr_b), data in candidates.items():
                     if chr_b in matched_targets:
                         continue
-                    chromosome_scale = (
-                        max(gene_count_a[chr_a], 1) * max(gene_count_b[chr_b], 1)
-                    ) ** 0.5
-                    by_target[chr_b].append((data["support"] / chromosome_scale, chr_a))
+                    by_target[chr_b].append((data["all_score"], chr_a))
                 for chr_b, donor_scores in by_target.items():
                     donor_scores.sort(reverse=True)
                     best_score, best_donor = donor_scores[0]
                     runner = donor_scores[1][0] if len(donor_scores) > 1 else 0.0
                     if runner == 0 or best_score >= min_score_ratio * runner:
                         homeologous.add((best_donor, chr_b))
+                final_primary, final_homeologous = _validate_layered_projections(
+                    used_method, selected, homeologous
+                )
+                confident = bool(final_primary)
+            else:
+                final_primary, final_homeologous = set(), set()
             for chr_pair in candidates:
-                if confident and chr_pair in selected:
+                if chr_pair in final_primary:
                     projection_map[chr_pair] = "primary"
-                elif confident and chr_pair in homeologous:
+                elif chr_pair in final_homeologous:
                     projection_map[chr_pair] = "homeologous"
                 else:
                     projection_map[chr_pair] = "ambiguous"
@@ -627,101 +964,80 @@ def DrawCircle(ax, loc, radius, color, alpha):
     circle = mpatches.Circle(
         loc, radius, edgecolor="none", facecolor=color, alpha=alpha
     )
-    ax.add_patch(circle)
+    return ax.add_patch(circle)
+
+
+_DEFAULT_DRAW_CIRCLE = DrawCircle
+
+
+class _DotStyle(NamedTuple):
+    zorder: float
+    diameter_scale: float
+    alpha: float
+
+
+# Grid lines use 2, text uses 3 and candidate-zone outlines use 4.
+DOT_STYLES = {
+    "blue": _DotStyle(2.6, 1.5, 0.65),
+    "red": _DotStyle(2.7, 1.0, 0.85),
+}
+_BACKGROUND_STYLES = {
+    "gray": _DotStyle(2.1, 1.0, 0.6),
+    "green": _DotStyle(2.2, 1.0, 0.6),
+    "purple": _DotStyle(2.3, 1.0, 0.6),
+    "blue": DOT_STYLES["blue"]._replace(zorder=2.4, alpha=0.12),
+    "red": DOT_STYLES["red"]._replace(zorder=2.5, alpha=0.18),
+}
+
+
+def dot_legend_handle(color, label):
+    style = DOT_STYLES[color]
+    return Line2D([], [], ls="", marker="o", markersize=6 * style.diameter_scale,
+                  markeredgewidth=0, color=color, alpha=style.alpha, label=label)
 
 
 def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=None, mode="auto",
-             chrs_per_subgenome=10, homolog_pairs=None, projection_map=None):
-    gl_start1, gl_start2 = 0.95, 0.05
-    color_map = {
-        "NONE": ("gray", 0.6),
-        "red": ("red", 0.6),
-        "green": ("green", 0.6),
-        "purple": ("purple", 0.6),
-        "blue": ("blue", 0.6),
-    }
-    all_colors = ["NONE", "red", "green", "purple", "blue"]
+             chrs_per_subgenome=10, homolog_pairs=None, projection_map=None,
+             blue_size_scale: float = 1.5):
+    """Draw faint context first, then 1.5x blue underneath 1.0x red, independent of projection direction."""
     homolog_pair_set = set(homolog_pairs or [])
     projection_map = projection_map or {}
+    confident_a = {a for a, _ in homolog_pair_set}
+    confident_b = {b for _, b in homolog_pair_set}
+    batches = defaultdict(list)
+    for pair, color in dict_gd.items():
+        gene1, gene2 = pair.split(":", 1)
+        if gene1 not in loc1 or gene2 not in loc2:
+            continue
+        if color == "NONE":
+            color = "gray"
+        if color not in _BACKGROUND_STYLES:
+            continue
+        cell = (".", ".")
+        if dict_gff1 and dict_gff2:
+            cell = (dict_gff1.get(gene1, (".",))[0], dict_gff2.get(gene2, (".",))[0])
+        # Keep an ambiguous cell visible if neither chromosome projects elsewhere.
+        foreground = cell in homolog_pair_set or (
+            projection_map.get(cell) == "ambiguous"
+            and cell[0] not in confident_a and cell[1] not in confident_b
+        )
+        style = DOT_STYLES[color] if foreground and color in DOT_STYLES else _BACKGROUND_STYLES[color]
+        batches[style, color].append((0.05 + loc2[gene2], 0.95 - loc1[gene1]))
 
-    # Determine per-chromosome-pair draw order: the projection signal is drawn last.
-    # Primary donor-like projections are emphasized in red; homeologous
-    # projections are emphasized in blue.
-    def _draw_order_for_chr_pair(chr_a, chr_b):
-        projection = projection_map.get((chr_a, chr_b))
-        if projection == "primary":
-            bg, sig = "blue", "red"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if projection == "homeologous":
-            bg, sig = "red", "blue"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if (chr_a, chr_b) in homolog_pair_set:
-            bg, sig = "blue", "red"
-            return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-        if mode == "inter":
-            # All pairs cross-subgenome (different species): blue bg, red signal
-            bg, sig = "blue", "red"
-        elif mode == "intra":
-            # Polyploid: use chrs_per_subgenome to classify same/cross subgenome
-            sub_a = get_chromosome_subgenome(chr_a, chrs_per_subgenome)
-            sub_b = get_chromosome_subgenome(chr_b, chrs_per_subgenome)
-            if sub_a and sub_b and sub_a == sub_b:
-                bg, sig = "red", "blue"   # same-subgenome
-            else:
-                bg, sig = "blue", "red"   # cross-subgenome or unknown
+    for (style, color), coords in sorted(batches.items()):
+        scale = blue_size_scale if color == "blue" else style.diameter_scale
+        radius = size * scale
+        if DrawCircle is _DEFAULT_DRAW_CIRCLE:
+            root.add_collection(EllipseCollection(
+                widths=2 * radius, heights=2 * radius, angles=0.0, units="xy",
+                offsets=coords, transOffset=root.transData, facecolors=color,
+                edgecolors="none", alpha=style.alpha, zorder=style.zorder,
+            ))
         else:
-            # auto: detect polyploid pattern (chr_b has chr 1..2N, N=chrs_per_subgenome)
-            chr_b_num = _normalize_chr_num(chr_b)
-            if chr_b_num is not None and 1 <= chr_b_num <= 2 * chrs_per_subgenome:
-                sub_a = get_chromosome_subgenome(chr_a, chrs_per_subgenome)
-                sub_b = get_chromosome_subgenome(chr_b, chrs_per_subgenome)
-                if sub_a and sub_b and sub_a == sub_b:
-                    bg, sig = "red", "blue"
-                else:
-                    bg, sig = "blue", "red"
-            else:
-                bg, sig = "blue", "red"   # inter-like default
-        return [c for c in all_colors if c not in (bg, sig)] + [bg, sig]
-
-    # Group pairs by (chr_a, chr_b) for per-chr-pair rendering
-    if dict_gff1 and dict_gff2:
-        chr_pair_groups = defaultdict(lambda: defaultdict(list))
-        for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":")
-            if gene1 not in loc1 or gene2 not in loc2:
-                continue
-            chr_a = dict_gff1.get(gene1, ["."])[0]
-            chr_b = dict_gff2.get(gene2, ["."])[0]
-            chr_pair_groups[(chr_a, chr_b)][color].append((gene1, gene2))
-    else:
-        chr_pair_groups = {("." , "."): defaultdict(list)}
-        for pair, color in dict_gd.items():
-            gene1, gene2 = pair.split(":")
-            if gene1 in loc1 and gene2 in loc2:
-                chr_pair_groups[(".", ".")][color].append((gene1, gene2))
-
-    for (chr_a, chr_b), groups in chr_pair_groups.items():
-        draw_order = _draw_order_for_chr_pair(chr_a, chr_b)
-        is_homolog_pair = (chr_a, chr_b) in homolog_pair_set
-        is_ambiguous = projection_map.get((chr_a, chr_b)) == "ambiguous"
-        bg_color, sig_color = draw_order[-2], draw_order[-1]
-        for pass_color in draw_order:
-            if pass_color not in groups:
-                continue
-            c, a = color_map[pass_color]
-            if pass_color in ("red", "blue"):
-                if is_ambiguous:
-                    a = 0.12
-                elif is_homolog_pair and pass_color == sig_color:
-                    a = 0.85
-                elif is_homolog_pair and pass_color == bg_color:
-                    a = 0.65
-                elif not is_homolog_pair:
-                    a = 0.16
-            for gene1, gene2 in groups[pass_color]:
-                x = gl_start1 - loc1[gene1]
-                y = gl_start2 + loc2[gene2]
-                DrawCircle(root, [y, x], size, c, a)
+            for x, y in coords:
+                circle = DrawCircle(root, [x, y], radius, color, style.alpha)
+                if circle is not None:
+                    circle.set_zorder(style.zorder)
 
 
 # ======================================================
@@ -807,11 +1123,16 @@ def write_unified_output(
 
     # Sort by species_a chromosome → chromosome start (genomic order)
     # Use natural sort for chromosome names (chr1 < chr2 < chr10, not chr1 < chr10 < chr2)
+    chr_key_cache: Dict[str, list] = {}
+
     def _natural_sort_key(chr_name: str):
         """Natural sort key: extract numeric parts for proper ordering."""
-        import re
-        parts = re.split(r'(\d+)', chr_name)
-        return [int(p) if p.isdigit() else p for p in parts]
+        cached = chr_key_cache.get(chr_name)
+        if cached is None:
+            parts = re.split(r'(\d+)', chr_name)
+            cached = [int(p) if p.isdigit() else p for p in parts]
+            chr_key_cache[chr_name] = cached
+        return cached
 
     def _sort_key(line: str):
         parts = line.strip().split("\t")
@@ -844,8 +1165,11 @@ def write_unified_output(
     header = (
         f"# HaploFinder unified output\n"
         f"# species_a={spe1}  species_b={spe2}  total_pairs={total_pairs}\n"
+        f"# Raw_pair_color: gene-tree classification (red=speciation/ortholog, blue=duplication/paralog); used directly for dotplot rendering.\n"
+        f"# Pair_color: chromosome-level projection interpretation (red on confident primary, blue on confident homeologous, Raw_pair_color on ambiguous/unprojected pairs).\n"
+        f"# Projection_type: primary, homeologous, ambiguous, or . (unprojected).\n"
         f"# Homeologous: corresponding homologs between different subgenomes in a polyploid.\n"
-        f"# Homeologous_exchange_direction: <from>_to_<to>, subgenomes named by their parent: {spe1} = the {spe1}-derived subgenome, {other} = the other one{'' if other_parent else ' (no --parental_sps naming it)'}; {other}_to_{spe1} on a primary, {spe1}_to_{other} on a homeologous projection; only for signal-colour pairs inside a Gene_conversion_zone; . means not inferred (single pairs and chromosome pairs without a projection are never given a direction). Unrelated to the A/B letters of {spe2}_subgenome (parental names sorted as text).\n"
+        f"# Homeologous_exchange_direction: <from>_to_<to>, subgenomes named by their parent: {spe1} = the {spe1}-derived subgenome, {other} = the other one{'' if other_parent else ' (no --parental_sps naming it)'}; {other}_to_{spe1} on a primary, {spe1}_to_{other} on a homeologous projection; only for signal-colour pairs inside a Gene_conversion_zone of a confident projection; . means not inferred (single pairs and ambiguous/unprojected chromosome pairs are never given a direction or zone). Unrelated to the A/B letters of {spe2}_subgenome (parental names sorted as text).\n"
         f"# Gene_conversion_signal_run: length of the zone's run of consecutive signal-colored pairs in a collinear chain, in genes (min of distinct species_a and species_b genes).\n"
         f"# Columns:\n"
         + "\t".join(header_cols) + "\n"
@@ -878,12 +1202,11 @@ def write_unified_output(
 
             source = pair_source_dict.get((gene_a, gene_b, raw_color), "?")
             display_source = source_map.get(source, source)
-            zone_info = zone_lookup.get((gene_a, gene_b), (".", ".", "."))
+            if projection in ("primary", "homeologous"):
+                zone_info = zone_lookup.get((gene_a, gene_b), (".", ".", "."))
+            else:
+                zone_info = (".", ".", ".")
             zid, zcp, zbr = zone_info
-            # Direction is segment-level evidence (Chalhoub et al. 2014; Bertioli et
-            # al. 2019): only signal-colour pairs inside a candidate exchange zone of a
-            # confidently projected chromosome pair get one. A single pair against the
-            # background, or a pair without a projection, gets ".".
             he_direction = "."
             if zid != ".":
                 if projection == "primary" and raw_color == "blue":
@@ -1001,6 +1324,10 @@ def generate_dotplot(
     plot_lens_2 = read_lens(lens2, target_chr2, "--species_b_lens", "--visual_chr_b") if target_chr2 else lens_2
     check_orders_within_lens(gff_1, lens_1, "--species_a_gff", "--species_a_lens")
     check_orders_within_lens(gff_2, lens_2, "--species_b_gff", "--species_b_lens")
+    if target_chr1 and plot_lens_1:
+        check_orders_within_lens(gff_1, plot_lens_1, "--species_a_gff", "--visual_chr_a")
+    if target_chr2 and plot_lens_2:
+        check_orders_within_lens(gff_2, plot_lens_2, "--species_b_gff", "--visual_chr_b")
     if bool(target_chr1) != bool(target_chr2):
         logger.info(
             "Only %s was given: the dotplot shows the listed %s chromosomes against all %s chromosomes.",
@@ -1042,9 +1369,8 @@ def generate_dotplot(
             len(homolog_pairs),
         )
 
-    # Projection colors describe chromosome-level identity and are used for
-    # the dotplot. Local conversion-like interruptions must instead be scanned
-    # from the raw gene-tree colors, restricted to confident projections.
+    # The scan and dotplot use raw gene-tree colors. Only the scan excludes
+    # families without the required parents.
     scan_pair_colors = raw_pair_colors
     if unscanned_pairs:
         scan_pair_colors = {
@@ -1100,7 +1426,9 @@ def generate_dotplot(
         )
 
     # ── Display only from here on ──
-    plot_pair_colors = interpreted_pair_colors
+    # Always draw raw gene-tree colors so local discordance and gene conversion
+    # remain visible instead of being masked by chromosome-wide recoloring.
+    plot_pair_colors = raw_pair_colors
     if chr_a_filter and chr_b_filter:
         # Zoom mode: draw a single chromosome pair
         lens_map1 = dict(lens_1)
@@ -1109,7 +1437,7 @@ def generate_dotplot(
             plot_lens_1 = [[chr_a_filter, lens_map1[chr_a_filter]]]
             plot_lens_2 = [[chr_b_filter, lens_map2[chr_b_filter]]]
         plot_pair_colors = {
-            k: v for k, v in interpreted_pair_colors.items()
+            k: v for k, v in raw_pair_colors.items()
             if dict_gff1.get(k.split(":")[0], [None])[0] == chr_a_filter
             and dict_gff2.get(k.split(":")[1], [None])[0] == chr_b_filter
         }
@@ -1145,6 +1473,7 @@ def generate_dotplot(
         )
 
     # ── Highlight conversion zones with rectangles (zoom mode) ──
+    has_zoom_zones = False
     if chr_a_filter and chr_b_filter and zone_records:
         # Collect zone spans grouped by zone_id
         from collections import defaultdict as _dd
@@ -1172,18 +1501,57 @@ def generate_dotplot(
                 rect = mpatches.Rectangle(
                     (xmin, ymin), xmax - xmin, ymax - ymin,
                     linewidth=1.5, edgecolor="orange", facecolor="none",
-                    linestyle="--", alpha=0.8,
+                    linestyle="--", alpha=0.8, zorder=4,
                 )
                 root.add_patch(rect)
+                has_zoom_zones = True
 
-    root.set_xlim(0, 1)
-    root.set_ylim(0, 1)
+    root.set_xlim(-0.07, 1.01)
+    root.set_ylim(-0.04, 1.08)
     root.set_axis_off()
+    fig = plt.gcf()
+    plotted_a = {r[0] for r in plot_lens_1}
+    plotted_b = {r[0] for r in plot_lens_2}
+    has_confident_proj = any(
+        ca in plotted_a and cb in plotted_b and proj in ("primary", "homeologous")
+        for (ca, cb), proj in projection_map.items()
+    )
+    if has_confident_proj:
+        red_label = "Speciation / Ortholog (raw; primary expected)"
+        blue_label = "Duplication / Paralog (raw; homeologous expected)"
+    else:
+        red_label = "Speciation / Ortholog (raw gene-tree color)"
+        blue_label = "Duplication / Paralog (raw gene-tree color)"
+    legend_handles = [
+        dot_legend_handle("red", red_label),
+        dot_legend_handle("blue", blue_label),
+    ]
+    if has_zoom_zones:
+        legend_handles.append(
+            mpatches.Patch(
+                edgecolor="orange", facecolor="none", linestyle="--", linewidth=1.5,
+                label="Candidate exchange zone",
+            )
+        )
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.52, 0.0),
+        ncol=len(legend_handles),
+        frameon=False,
+        prop={"family": _preferred_sans_font(), "size": 10},
+    )
     out_prefix = os.path.join(output_dir, os.path.basename(file_name))
     from phylotracer.figure_io import save_matplotlib_figure
 
-    save_matplotlib_figure(plt.gcf(), out_prefix + "_dotplot", dpi=500)
-    plt.close()  # Free memory after saving
+    save_matplotlib_figure(
+        fig,
+        out_prefix + "_dotplot",
+        dpi=500,
+        bbox_inches="tight",
+        pad_inches=0.15,
+    )
+    plt.close(fig)  # Free memory after saving
     logger.info("%s dotplot finished in %.1fs", file_name, time.time() - t1)
 
 
@@ -1244,14 +1612,21 @@ def get_ortholog_pairs_by_species(t, sp1: str, sp2: str) -> List[Tuple[str, str]
             sp_count[leaf.split("_")[0]].append(leaf)
         return sp_count
 
-    child1, child2 = t.get_children()
-    dic1 = get_sps_info(child1)
-    dic2 = get_sps_info(child2)
-
-    pairs = (
-        generate_combinations(dic1.get(sp1, []), dic2.get(sp2, []))
-        + generate_combinations(dic2.get(sp1, []), dic1.get(sp2, []))
-    )
+    children = t.get_children()
+    if len(children) < 2:
+        return []
+    child_infos = [get_sps_info(c) for c in children]
+    pairs: List[Tuple[str, str]] = []
+    for i, dic_i in enumerate(child_infos):
+        sp1_genes = dic_i.get(sp1, [])
+        if not sp1_genes:
+            continue
+        for j, dic_j in enumerate(child_infos):
+            if i == j:
+                continue
+            sp2_genes = dic_j.get(sp2, [])
+            if sp2_genes:
+                pairs.extend(generate_combinations(sp1_genes, sp2_genes))
     return pairs
 
 
@@ -1297,6 +1672,103 @@ def _ancestor_finder(tree):
     return common_ancestor
 
 
+def _build_tree_species_cache(Phylo_t, sp1: str, sp2: str) -> Optional[dict]:
+    """Single-pass postorder + BFS event cache matching ete3.get_descendant_evol_events().
+
+    Returns None if the tree is non-binary or contains duplicate leaf names so callers
+    can fall back to the legacy ete3 path with identical behavior.
+    """
+    root_children = Phylo_t.children
+    if len(root_children) != 2:
+        return None
+
+    ete_sp: Dict[object, set] = {}
+    prefix_sp: Dict[object, set] = {}
+    sp1_leaves: Dict[object, List[str]] = {}
+    sp2_leaves: Dict[object, List[str]] = {}
+    leaf_count: Dict[object, int] = {}
+    seen_leaf_names = set()
+
+    for node in Phylo_t.traverse("postorder"):
+        children = node.children
+        if not children:
+            name = node.name
+            if name in seen_leaf_names:
+                return None
+            seen_leaf_names.add(name)
+            ete_sp[node] = {node.species}
+            pref = name.split("_")[0]
+            prefix_sp[node] = {pref}
+            sp1_leaves[node] = [name] if pref == sp1 else []
+            sp2_leaves[node] = [name] if pref == sp2 else []
+            leaf_count[node] = 1
+        elif len(children) == 2:
+            c0, c1 = children
+            ete_sp[node] = ete_sp[c0] | ete_sp[c1]
+            prefix_sp[node] = prefix_sp[c0] | prefix_sp[c1]
+            sp1_leaves[node] = sp1_leaves[c0] + sp1_leaves[c1]
+            sp2_leaves[node] = sp2_leaves[c0] + sp2_leaves[c1]
+            leaf_count[node] = leaf_count[c0] + leaf_count[c1]
+        else:
+            return None
+
+    # Exact BFS order of ete3.phylo.spoverlap.get_evol_events_from_root
+    events_bfs = []
+    for node in Phylo_t.traverse("levelorder"):
+        children = node.children
+        if len(children) == 2:
+            c0, c1 = children
+            is_dup = not ete_sp[c0].isdisjoint(ete_sp[c1])
+            events_bfs.append((node, is_dup))
+
+    return {
+        "ete_sp": ete_sp,
+        "prefix_sp": prefix_sp,
+        "sp1_leaves": sp1_leaves,
+        "sp2_leaves": sp2_leaves,
+        "leaf_count": leaf_count,
+        "events_bfs": events_bfs,
+    }
+
+
+def _speciation_lca_sides(
+    species_tree,
+    sp1: str,
+    sp2: str,
+    other_parents: Optional[set] = None,
+) -> Optional[Tuple[set, set]]:
+    """Return ``(sp1_side, sp2_side)`` species sets for the species-tree LCA of ``(sp1, sp2)``.
+
+    When ``other_parents`` is provided (e.g. from ``--parental_sps`` excluding
+    ``sp1`` and ``sp2``), those other parental species are removed from
+    ``sp2_side`` so that a hybrid gene clustering solely with the other parent
+    is not misclassified as an ortholog of ``sp1`` at the ``(sp1, sp2)`` LCA.
+    """
+    if species_tree is None:
+        return None
+    leaf_names = set(species_tree.get_leaf_names())
+    if sp1 not in leaf_names or sp2 not in leaf_names:
+        return None
+    lca = species_tree.get_common_ancestor(sp1, sp2)
+    children = lca.get_children()
+    if len(children) < 2:
+        return None
+    sp1_side = None
+    sp2_side = None
+    for child in children:
+        c_leaves = set(child.get_leaf_names())
+        if sp1 in c_leaves:
+            sp1_side = c_leaves
+        if sp2 in c_leaves:
+            sp2_side = c_leaves
+    if sp1_side is None or sp2_side is None or sp1_side is sp2_side:
+        return None
+    if other_parents:
+        excl = set(other_parents) - {sp1, sp2}
+        sp2_side = sp2_side - excl
+    return sp1_side, sp2_side
+
+
 def collect_speciation_pairs(
     Phylo_t,
     sp1: str,
@@ -1305,6 +1777,9 @@ def collect_speciation_pairs(
     processed_lines: list,
     written_results: set,
     pair_support: float = 50,
+    _tree_cache: Optional[dict] = None,
+    _scale: Optional[float] = None,
+    allowed_sides: Optional[Tuple[set, set]] = None,
 ) -> None:
     """Collect speciation-based ortholog pairs from phylogenetic tree.
 
@@ -1322,8 +1797,46 @@ def collect_speciation_pairs(
         Set to track already written pairs
     pair_support : float
         Minimum support value for pair nodes
+    allowed_sides : tuple of (set, set), optional
+        Species sets ``(sp1_side, sp2_side)`` from the species-tree LCA of
+        ``(sp1, sp2)``. When provided, a speciation node's child containing
+        ``sp1`` must have all its species within ``sp1_side`` and the child
+        containing ``sp2`` must have all its species within ``sp2_side``,
+        allowing close-relative multi-species LCAs while rejecting outgroups
+        and cross-parent topologies.
     """
-    scale = infer_support_scale(Phylo_t)
+    scale = infer_support_scale(Phylo_t) if _scale is None else _scale
+    sp1_side, sp2_side = allowed_sides if allowed_sides is not None else (None, None)
+    cache = _tree_cache if _tree_cache is not None else _build_tree_species_cache(Phylo_t, sp1, sp2)
+    if cache is not None:
+        prefix_sp = cache["prefix_sp"]
+        sp1_leaves = cache["sp1_leaves"]
+        sp2_leaves = cache["sp2_leaves"]
+        for spec_node, is_dup in cache["events_bfs"]:
+            if is_dup:
+                continue
+            c0, c1 = spec_node.children
+            pairs = []
+            if sp1_leaves[c0] and sp2_leaves[c1]:
+                if allowed_sides is None or (prefix_sp[c0] <= sp1_side and prefix_sp[c1] <= sp2_side):
+                    pairs.extend(generate_combinations(sp1_leaves[c0], sp2_leaves[c1]))
+            if sp1_leaves[c1] and sp2_leaves[c0]:
+                if allowed_sides is None or (prefix_sp[c1] <= sp1_side and prefix_sp[c0] <= sp2_side):
+                    pairs.extend(generate_combinations(sp1_leaves[c1], sp2_leaves[c0]))
+            if not pairs:
+                continue
+            # For every cross-child pair of spec_node, its LCA is spec_node itself.
+            if not _supported(spec_node, pair_support, scale):
+                continue
+            for gene1, gene2 in pairs:
+                token = f"S:{gene1}-{gene2}"
+                if token not in written_results:
+                    gene_a = new_named_gene2gene_dic[gene1]
+                    gene_b = new_named_gene2gene_dic[gene2]
+                    processed_lines.append(f"{gene_a}\t{gene_b}\tred\n")
+                    written_results.add(token)
+        return
+
     events = Phylo_t.get_descendant_evol_events()
     common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
@@ -1331,10 +1844,33 @@ def collect_speciation_pairs(
             continue
         event_nodes = set(event.in_seqs) | set(event.out_seqs)
         spec_node = common_ancestor(event_nodes)
-        sp_set = get_species_set(spec_node)
-        if len(sp_set) != 2 or sp1 not in sp_set or sp2 not in sp_set:
+        children = spec_node.get_children()
+        if len(children) < 2:
             continue
-        for gene1, gene2 in get_ortholog_pairs_by_species(spec_node, sp1, sp2):
+        child_sp_sets = [get_species_set(c) for c in children]
+        child_leaves = []
+        for c in children:
+            sp_map: Dict[str, List[str]] = defaultdict(list)
+            for leaf in c.get_leaf_names():
+                sp_map[leaf.split("_")[0]].append(leaf)
+            child_leaves.append(sp_map)
+        cand_pairs: List[Tuple[str, str]] = []
+        for i, sp_i in enumerate(child_sp_sets):
+            g1_list = child_leaves[i].get(sp1, [])
+            if not g1_list:
+                continue
+            if allowed_sides is not None and not (sp_i <= sp1_side):
+                continue
+            for j, sp_j in enumerate(child_sp_sets):
+                if i == j:
+                    continue
+                g2_list = child_leaves[j].get(sp2, [])
+                if not g2_list:
+                    continue
+                if allowed_sides is not None and not (sp_j <= sp2_side):
+                    continue
+                cand_pairs.extend(generate_combinations(g1_list, g2_list))
+        for gene1, gene2 in cand_pairs:
             pair_node = common_ancestor([gene1, gene2])
             if _supported(pair_node, pair_support, scale):
                 gene_a = new_named_gene2gene_dic[gene1]
@@ -1352,7 +1888,9 @@ def collect_duplication_nodes_legacy(
     Phylo_t,
     sp1: str,
     sp2: str,
-    support_value: float = 50
+    support_value: float = 50,
+    _tree_cache: Optional[dict] = None,
+    _scale: Optional[float] = None,
 ) -> list:
     """Collect duplication nodes from phylogenetic tree.
 
@@ -1371,7 +1909,26 @@ def collect_duplication_nodes_legacy(
         List of duplication nodes meeting criteria
     """
     dup_node_list = []
-    scale = infer_support_scale(Phylo_t)
+    scale = infer_support_scale(Phylo_t) if _scale is None else _scale
+    cache = _tree_cache if _tree_cache is not None else _build_tree_species_cache(Phylo_t, sp1, sp2)
+    if cache is not None:
+        prefix_sp = cache["prefix_sp"]
+        for dup_node, is_dup in cache["events_bfs"]:
+            if not is_dup:
+                continue
+            if not _supported(dup_node, support_value, scale):
+                continue
+            child1, child2 = dup_node.children
+            if not (
+                _supported(child1, support_value, scale)
+                and _supported(child2, support_value, scale)
+            ):
+                continue
+            sp_set = prefix_sp[dup_node]
+            if sp1 in sp_set and sp2 in sp_set:
+                dup_node_list.append(dup_node)
+        return dup_node_list
+
     events = Phylo_t.get_descendant_evol_events()
     common_ancestor = _ancestor_finder(Phylo_t)
     for event in events:
@@ -1405,14 +1962,22 @@ def find_independent_dup_nodes(dup_node_list: list) -> list:
     versions kept only the nodes with the minimum leaf count of the whole tree,
     dropping larger independent duplications.)
     """
+    if not dup_node_list:
+        return []
+    prepared = []
+    for node in dup_node_list:
+        leaf_names = node.get_leaf_names()
+        prepared.append((len(leaf_names), sorted(leaf_names), set(leaf_names), node))
+    prepared.sort(key=lambda item: (item[0], item[1]))
     kept = []
-    for node in sorted(dup_node_list, key=lambda x: (len(x), sorted(x.get_leaf_names()))):
-        if len(get_species_set(node)) == 1:
+    kept_leaves = set()
+    for _, _, leaves, node in prepared:
+        if len({ln.split("_")[0] for ln in leaves}) == 1:
             continue
-        leaves = set(node.get_leaf_names())
-        if any(leaves & set(k.get_leaf_names()) for k in kept):
+        if not leaves.isdisjoint(kept_leaves):
             continue
         kept.append(node)
+        kept_leaves.update(leaves)
     return kept
 
 
@@ -1620,34 +2185,28 @@ def find_gene_conversion(
         (``--min_conv_pairs``).
     """
     # dict_gd holds each pair under both "a:b" and "b:a" (read_haplofinder_pairs);
-    # count every gene pair once.
+    # count every gene pair once and group by chromosome pair in one pass.
     seen_pairs = set()
     n_blue = 0
-    for pair_key, color in dict_gd.items():
-        if color not in ("red", "blue"):
-            continue
-        key = frozenset(pair_key.split(":", 1))
-        if key in seen_pairs:
-            continue
-        seen_pairs.add(key)
-        n_blue += color == "blue"
-    total_global = len(seen_pairs)
-    bg_blue_rate = n_blue / total_global if total_global > 0 else 0.0
-    logger.info(
-        "Genome-wide blue rate: %.3f  (total pairs=%d)", bg_blue_rate, total_global
-    )
-
-    # Pre-build chromosome lookup for faster filtering
     chr_pairs_lookup: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = defaultdict(list)
     for pair_key, color in dict_gd.items():
         if color not in ("red", "blue"):
             continue
         gene_a, gene_b = pair_key.split(":", 1)
+        canon = (gene_a, gene_b) if gene_a <= gene_b else (gene_b, gene_a)
+        if canon not in seen_pairs:
+            seen_pairs.add(canon)
+            if color == "blue":
+                n_blue += 1
         gff_a = dict_gff1.get(gene_a)
         gff_b = dict_gff2.get(gene_b)
         if gff_a and gff_b:
-            chr_a, chr_b = gff_a[0], gff_b[0]
-            chr_pairs_lookup[(chr_a, chr_b)].append((gene_a, gene_b, color))
+            chr_pairs_lookup[(gff_a[0], gff_b[0])].append((gene_a, gene_b, color))
+    total_global = len(seen_pairs)
+    bg_blue_rate = n_blue / total_global if total_global > 0 else 0.0
+    logger.info(
+        "Genome-wide blue rate: %.3f  (total pairs=%d)", bg_blue_rate, total_global
+    )
 
     block_list = []
     for chr_a, chr_b in homolog_pairs:
@@ -2021,6 +2580,7 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
     renamed_sptree = rename_input_tre(
         read_phylo_tree(input_sps_tree), taxa2voucher_dic
     )
+    sp_lookup = SpeciesTreeLookup(renamed_sptree)
     # --- subgenome assignment setup ---
     do_subgenome = bool(parental_sps and hyb_sps)
     arh_subgenome_dict: dict = {}
@@ -2030,6 +2590,13 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         subgenome_label = {tag: chr(ord("A") + i)
                            for i, tag in enumerate(sorted(parental_renamed))}
     parental_tags = {taxa2voucher_dic[s] for s in parental_sps} if parental_sps else set()
+    speciation_allowed_sides = _speciation_lca_sides(
+        renamed_sptree,
+        rename_sp1,
+        rename_sp2,
+        other_parents=parental_tags if parental_tags else None,
+    )
+    target_pair_tags = {rename_sp1, rename_sp2}
     processed_lines: list = []
     pair_source_dict: dict = {}
     written_results: set = set()
@@ -2048,73 +2615,91 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
         Phylo_t0.sort_descendants()
         Phylo_t1 = rename_input_tre(Phylo_t0, gene2new_named_gene_dic)
 
-        sps_tol = get_species_set(Phylo_t1)
+        all_leaves = Phylo_t1.get_leaves()
+        sps_tol = {leaf.name.split("_")[0] for leaf in all_leaves}
         if len(sps_tol) == 1:
             skipped_trees += 1
             continue
-        if len(sps_tol) == 2 and not {rename_sp1, rename_sp2}.issubset(sps_tol):
+        if len(sps_tol) == 2 and not target_pair_tags.issubset(sps_tol):
             skipped_trees += 1
             continue
 
-        annotate_gene_tree(Phylo_t1, renamed_sptree)
-        dup_node_list = collect_duplication_nodes_legacy(
-            Phylo_t1, rename_sp1, rename_sp2, support_value=support
-        )
-        # Filter nested duplication nodes to avoid duplicate classification
-        dup_node_list = find_independent_dup_nodes(dup_node_list)
-        collect_speciation_pairs(
-            Phylo_t1, rename_sp1, rename_sp2,
-            new_named_gene2gene_dic, processed_lines, written_results, pair_support,
-        )
-        # Mark speciation pairs with source "S"
-        for i, line in enumerate(processed_lines):
-            parts = line.strip().split("\t")
-            if len(parts) == 3:
-                key = (parts[0], parts[1], parts[2])
-                if key not in pair_source_dict:
-                    pair_source_dict[key] = "S"
-            elif len(parts) == 4 and parts[3] == ".":
-                # already has placeholder from speciation, mark source
-                key = (parts[0], parts[1], parts[2])
-                if key not in pair_source_dict:
-                    pair_source_dict[key] = "S"
-
-        for dup_node in dup_node_list:
-            n_leaves = len(dup_node.get_leaf_names())
-            if n_leaves < 3:
-                continue  # degenerate node; skip silently
-
-            gd_clade1, gd_clade2 = dup_node.get_children()
-            sp_set1 = get_species_set(gd_clade1)
-            sp_set2 = get_species_set(gd_clade2)
-
-            # Both clades must contain at least one of the two target species
-            if not (
-                (rename_sp1 in sp_set1 or rename_sp2 in sp_set1)
-                and (rename_sp1 in sp_set2 or rename_sp2 in sp_set2)
-            ):
-                logger.debug(
-                    "Tree %s dup node (n=%d): species not split across clades, skipping",
-                    tre_ID, n_leaves,
-                )
-                continue
-
-            gene_pairs = get_ortholog_pairs_by_species(
-                dup_node, rename_sp1, rename_sp2
+        if target_pair_tags.issubset(sps_tol):
+            annotate_gene_tree(Phylo_t1, renamed_sptree, lookup=sp_lookup)
+            tree_cache = _build_tree_species_cache(Phylo_t1, rename_sp1, rename_sp2)
+            tree_scale = infer_support_scale(Phylo_t1)
+            dup_node_list = collect_duplication_nodes_legacy(
+                Phylo_t1, rename_sp1, rename_sp2, support_value=support,
+                _tree_cache=tree_cache, _scale=tree_scale,
             )
-            # get_ortholog_pairs_by_species pairs genes across the two GD
-            # children only, so every duplication pair is a cross-copy (blue)
-            # pair; a same-copy (red) duplication pair cannot occur here.
-            for gene1, gene2 in gene_pairs:
-                gene_a = new_named_gene2gene_dic[gene1]
-                gene_b = new_named_gene2gene_dic[gene2]
-                token = f"D:{gene1}-{gene2}"
-                if token not in written_results:
-                    processed_lines.append(f"{gene_a}\t{gene_b}\tblue\t.\n")
-                    pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
-                    written_results.add(token)
+            # Filter nested duplication nodes to avoid duplicate classification
+            dup_node_list = find_independent_dup_nodes(dup_node_list)
+            collect_speciation_pairs(
+                Phylo_t1, rename_sp1, rename_sp2,
+                new_named_gene2gene_dic, processed_lines, written_results, pair_support,
+                _tree_cache=tree_cache, _scale=tree_scale,
+                allowed_sides=speciation_allowed_sides,
+            )
+            # Mark speciation pairs added by this tree with source "S"
+            for line in processed_lines[n_lines_before:]:
+                parts = line.strip().split("\t")
+                if len(parts) == 3 or (len(parts) == 4 and parts[3] == "."):
+                    key = (parts[0], parts[1], parts[2])
+                    if key not in pair_source_dict:
+                        pair_source_dict[key] = "S"
 
-        tree_tags = {g.split("_")[0] for g in Phylo_t1.get_leaf_names()}
+            for dup_node in dup_node_list:
+                n_leaves = (
+                    tree_cache["leaf_count"][dup_node]
+                    if tree_cache is not None
+                    else len(dup_node.get_leaf_names())
+                )
+                if n_leaves < 3:
+                    continue  # degenerate node; skip silently
+
+                gd_clade1, gd_clade2 = dup_node.children
+                if tree_cache is not None:
+                    sp_set1 = tree_cache["prefix_sp"][gd_clade1]
+                    sp_set2 = tree_cache["prefix_sp"][gd_clade2]
+                else:
+                    sp_set1 = get_species_set(gd_clade1)
+                    sp_set2 = get_species_set(gd_clade2)
+
+                # Both clades must contain at least one of the two target species
+                if not (
+                    (rename_sp1 in sp_set1 or rename_sp2 in sp_set1)
+                    and (rename_sp1 in sp_set2 or rename_sp2 in sp_set2)
+                ):
+                    logger.debug(
+                        "Tree %s dup node (n=%d): species not split across clades, skipping",
+                        tre_ID, n_leaves,
+                    )
+                    continue
+
+                if tree_cache is not None:
+                    sp1_l = tree_cache["sp1_leaves"]
+                    sp2_l = tree_cache["sp2_leaves"]
+                    gene_pairs = (
+                        generate_combinations(sp1_l[gd_clade1], sp2_l[gd_clade2])
+                        + generate_combinations(sp1_l[gd_clade2], sp2_l[gd_clade1])
+                    )
+                else:
+                    gene_pairs = get_ortholog_pairs_by_species(
+                        dup_node, rename_sp1, rename_sp2
+                    )
+                # get_ortholog_pairs_by_species pairs genes across the two GD
+                # children only, so every duplication pair is a cross-copy (blue)
+                # pair; a same-copy (red) duplication pair cannot occur here.
+                for gene1, gene2 in gene_pairs:
+                    gene_a = new_named_gene2gene_dic[gene1]
+                    gene_b = new_named_gene2gene_dic[gene2]
+                    token = f"D:{gene1}-{gene2}"
+                    if token not in written_results:
+                        processed_lines.append(f"{gene_a}\t{gene_b}\tblue\t.\n")
+                        pair_source_dict[(gene_a, gene_b, "blue")] = "D_cross"
+                        written_results.add(token)
+
+        tree_tags = sps_tol
         if not parental_tags.issubset(tree_tags) and len(processed_lines) > n_lines_before:
             # a parent is missing: the pairs are written and drawn, not scanned
             n_trees_without_parent += 1
@@ -2124,7 +2709,18 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
 
         # --- inline subgenome assignment (S-node sister-clade logic) ---
         if do_subgenome and parental_renamed.issubset(tree_tags):
-            for leaf in Phylo_t1.get_leaves():
+            unique_leaf_names = len({lf.name for lf in all_leaves}) == len(all_leaves)
+            sp_counts: Dict[object, Counter] = {}
+            if unique_leaf_names:
+                for n in Phylo_t1.traverse("postorder"):
+                    if not n.children:
+                        sp_counts[n] = Counter((n.name.split("_")[0],))
+                    else:
+                        cnt = Counter()
+                        for ch in n.children:
+                            cnt.update(sp_counts[ch])
+                        sp_counts[n] = cnt
+            for leaf in all_leaves:
                 leaf_name = leaf.name
                 if not leaf_name.startswith(hyb_renamed):
                     continue
@@ -2143,17 +2739,29 @@ def process_gd_result(gf, imap, input_sps_tree, sp1, sp2, support, pair_support,
                 best_parent = None
                 while node is not None:
                     if getattr(node, "pt_inserted", False):
-                        node = node.up; continue
-                    child_leaves = set(child.get_leaf_names())
-                    lineage_tags = {ln.split("_")[0] for ln in child_leaves}
-                    other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
+                        node = node.up
+                        continue
+                    if unique_leaf_names:
+                        c_cnt = sp_counts[child]
+                        n_cnt = sp_counts[node]
+                        lineage_tags = c_cnt.keys()
+                        other_tags = {sp for sp, total in n_cnt.items() if total > c_cnt.get(sp, 0)}
+                    else:
+                        child_leaves = set(child.get_leaf_names())
+                        lineage_tags = {ln.split("_")[0] for ln in child_leaves}
+                        other_tags = {ln.split("_")[0] for ln in node.get_leaf_names() if ln not in child_leaves}
                     if lineage_tags & other_tags:      # duplication for this lineage
-                        child = node; node = node.up; continue
+                        child = node
+                        node = node.up
+                        continue
                     sister_tags = other_tags & parental_renamed
                     if len(sister_tags) == 1:
-                        best_parent = next(iter(sister_tags)); break
-                    if len(sister_tags) > 1: break
-                    child = node; node = node.up
+                        best_parent = next(iter(sister_tags))
+                        break
+                    if len(sister_tags) > 1:
+                        break
+                    child = node
+                    node = node.up
                 if best_parent is not None:
                     label = subgenome_label[best_parent]
                     og = new_named_gene2gene_dic[leaf_name]

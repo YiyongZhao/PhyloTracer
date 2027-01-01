@@ -16,6 +16,7 @@ Clone the ``main`` branch for the latest target-first ``Hybrid_Tracer`` and PNG/
    git clone --depth 1 --branch main https://github.com/YiyongZhao/PhyloTracer.git
    cd PhyloTracer
    git rev-parse HEAD
+
 Extract the complete archive and open a terminal in its root directory.
 You should see ``pyproject.toml`` and ``example_data/``. The examples
 share files across folders, so keep the directory structure intact.

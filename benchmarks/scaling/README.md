@@ -15,7 +15,8 @@ python benchmarks/scaling/plot_scaling.py scaling-run/results.tsv scaling-run/sc
 ```
 
 Each row of `results.tsv` describes one command, input size, thread count
-and completion status. Check failures and timeouts before interpreting
-`scaling_time.png` or `scaling_memory.png`. Wall time and peak resident
-memory describe the current machine and workload. Retain the command,
+and completion status. Check failures and timeouts before interpreting the plots.
+The example writes `scaling_time.png` and `scaling_time.svg` for wall time,
+plus `scaling_memory.png` and `scaling_memory.svg` for peak resident memory.
+Both measures describe the current machine and workload. Retain the command,
 commit, environment, processor model and concurrent system load with the results.

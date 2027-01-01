@@ -1,4 +1,0 @@
-arm	outgroup	n_families	n_resample_units	total_sites	unique_original_positions	shared_original_positions	O_eq_P1_and_H_eq_P2	O_eq_H_and_P1_eq_P2	O_eq_P2_and_P1_eq_H	informative_22_sites	informative_site_fraction	Delta	Delta_CI_low	Delta_CI_high	pattern_status	site_pattern_distortion_warning
-eligible_2copy	O	5	5	2400	1200	1200	200	50	200	450	0.187500	-0.333333	-0.333333	-0.333333	normal_ordering	False
-external_sisters	O	5	5	2400	1200	1200	200	50	200	450	0.187500	-0.333333	-0.333333	-0.333333	normal_ordering	False
-T1_only_diagnostic	O	5	5	2400	1200	1200	200	50	200	450	0.187500	-0.333333	-0.333333	-0.333333	normal_ordering	False

@@ -6,7 +6,9 @@ produces before/after visualizations, and writes pruned trees for downstream
 orthology-aware analyses.
 """
 
+import multiprocessing
 import os
+import tempfile
 from typing import Dict, Optional, TextIO
 
 try:
@@ -15,13 +17,9 @@ except ImportError:
     NodeStyle = None
     TextFace = None
     TreeStyle = None
-try:
-    from pypdf import PdfReader, PdfWriter
-except ImportError:
-    PdfReader = None
-    PdfWriter = None
 from tqdm import tqdm
 
+from phylotracer import _figure_compat
 from phylotracer.input_checks import (
     extend_skipped_trees,
     record_skipped_tree,
@@ -190,9 +188,9 @@ def style_tree(
     return tree
 
 
-def generate_tree_pdf(tree_id: str, tree: object, suffix: str) -> None:
+def generate_tree_figure(tree_id: str, tree: object, suffix: str, *, output_stem: Optional[str] = None) -> None:
     """
-    Render a tree into a single-page PDF file.
+    Render a tree into single-panel PNG and SVG files.
 
     Parameters
     ----------
@@ -201,7 +199,10 @@ def generate_tree_pdf(tree_id: str, tree: object, suffix: str) -> None:
     tree : object
         ETE tree object to be rendered.
     suffix : str
-        Suffix appended to the output filename for disambiguation.
+        Suffix appended to the title and default output filename for disambiguation.
+    output_stem : str, optional
+        Explicit literal stem path (without stripping suffix extensions) for
+        isolated intermediate rendering.
 
     Returns
     -------
@@ -216,16 +217,31 @@ def generate_tree_pdf(tree_id: str, tree: object, suffix: str) -> None:
     ts = TreeStyle()
     ts.show_leaf_name = False
     ts.title.add_face(TextFace(f"{tree_id}_{suffix}", fsize=10), column=0)
-    render_ete_tree(tree, f"{tree_id}_{suffix}", tree_style=ts)
+    target = output_stem if output_stem is not None else f"{tree_id}_{suffix}"
+    render_ete_tree(tree, target, tree_style=ts, strip_extension=False)
 
 
-def merge_pdfs(left_pdf: str, right_pdf: str, output_pdf: str) -> None:
+def merge_tree_figures(
+    left_figure: str,
+    right_figure: str,
+    output_figure: str,
+    *,
+    strip_extension: bool = True,
+) -> None:
     """
     Merge two single-panel tree figures (PNG and SVG) into a horizontal layout.
     """
     from phylotracer.figure_io import merge_side_by_side_png_svg
 
-    merge_side_by_side_png_svg(left_pdf, right_pdf, output_pdf)
+    merge_side_by_side_png_svg(
+        left_figure,
+        right_figure,
+        output_figure,
+        strip_extension=strip_extension,
+    )
+
+
+globals().update(_figure_compat.long_branch_aliases(generate_tree_figure))
 
 
 # ======================================================
@@ -381,7 +397,7 @@ def prune_main_LB(
     lb_mode : str, optional
         Decision mode for combining RRBR and SRBR (or|and).
     visual : bool, optional
-        Whether to generate before/after tree visualization PDFs.
+        Whether to generate before/after tree visualization figures (PNG and SVG).
     threads : int, optional
         Number of worker processes; the output files are byte-identical for
         any value.
@@ -408,11 +424,11 @@ def prune_main_LB(
     delete_gene_dir = os.path.join(module_root, "delete_gene")
     if visual:
         # Keep visualization directory name consistent with OrthoFilter_Mono.
-        pdf_dir = os.path.join(module_root, "visual")
+        visual_dir = os.path.join(module_root, "visual")
     else:
-        pdf_dir = None
+        visual_dir = None
 
-    for d in (pruned_dir, delete_gene_dir, pdf_dir):
+    for d in (pruned_dir, delete_gene_dir, visual_dir):
         if d is not None:
             os.makedirs(d, exist_ok=False)
 
@@ -428,7 +444,7 @@ def prune_main_LB(
         "visual": visual,
         "pruned_dir": pruned_dir,
         "delete_gene_dir": delete_gene_dir,
-        "pdf_dir": pdf_dir,
+        "visual_dir": visual_dir,
     }
     pbar = tqdm(total=len(tree_dict), desc="Processing trees", unit="tree")
     results = map_ordered(
@@ -437,6 +453,7 @@ def prune_main_LB(
         threads=threads,
         initializer=set_worker_context,
         initargs=(__name__, context),
+        mp_context=multiprocessing.get_context("spawn") if visual else None,
     )
     for tree_id, rows in results:
         extend_skipped_trees(rows)
@@ -446,7 +463,7 @@ def prune_main_LB(
 
 
 def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
-    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PDF."""
+    """Filter one tree; writes its pruned tree, delete-gene table and (``visual``) PNG/SVG figures."""
     if source_has_no_branch_lengths(tree_path):
         # ete3 would read every branch as length 1, so RRBR/SRBR would
         # measure node depth, not branch length
@@ -476,34 +493,40 @@ def prune_one_tree_LB(tree_id: str, tree_path: str, context: dict) -> None:
         )
 
         if visual:
-            styled = style_tree(tree, context["color_map"], renamed2gene)
-            generate_tree_pdf(tree_id, styled, "before")
+            visual_dir = _figure_compat.visual_directory(context)
+            with tempfile.TemporaryDirectory(prefix=".orthofilter_lb_vis_", dir=visual_dir) as vis_tmp:
+                before_stem = os.path.join(vis_tmp, "before")
+                after_stem = os.path.join(vis_tmp, "after")
+                styled = style_tree(tree, context["color_map"], renamed2gene)
+                generate_tree_figure(tree_id, styled, "before", output_stem=before_stem)
 
-        pruned_tree = remove_long_branches(
-            tree,
-            context["rrbr_cutoff"],
-            context["srbr_cutoff"],
-            context["lb_mode"],
-            delete_gene,
-            tree_id,
-            renamed2gene,
-        )
+                pruned_tree = remove_long_branches(
+                    tree,
+                    context["rrbr_cutoff"],
+                    context["srbr_cutoff"],
+                    context["lb_mode"],
+                    delete_gene,
+                    tree_id,
+                    renamed2gene,
+                )
 
-    if visual:
-        generate_tree_pdf(tree_id, pruned_tree, "after")
-        merge_pdfs(
-            f"{tree_id}_before",
-            f"{tree_id}_after",
-            os.path.join(context["pdf_dir"], tree_id),
-        )
-        for _tmp_fig in (
-            f"{tree_id}_before.png",
-            f"{tree_id}_before.svg",
-            f"{tree_id}_after.png",
-            f"{tree_id}_after.svg",
-        ):
-            if os.path.exists(_tmp_fig):
-                os.remove(_tmp_fig)
+                generate_tree_figure(tree_id, pruned_tree, "after", output_stem=after_stem)
+                merge_tree_figures(
+                    before_stem,
+                    after_stem,
+                    os.path.join(visual_dir, tree_id),
+                    strip_extension=False,
+                )
+        else:
+            pruned_tree = remove_long_branches(
+                tree,
+                context["rrbr_cutoff"],
+                context["srbr_cutoff"],
+                context["lb_mode"],
+                delete_gene,
+                tree_id,
+                renamed2gene,
+            )
 
     restored_tree = rename_input_tre(pruned_tree, renamed2gene)
     tree_str = serialize_tree_by_input_branch_length_style(
@@ -524,10 +547,6 @@ def _lb_tree_task(item):
         cleanup=(
             os.path.join(context["delete_gene_dir"], f"{tree_id}.delete_gene.tsv"),
             os.path.join(context["pruned_dir"], f"{tree_id}.nwk"),
-            f"{tree_id}_before.png",
-            f"{tree_id}_before.svg",
-            f"{tree_id}_after.png",
-            f"{tree_id}_after.svg",
         ),
     )
     return tree_id, rows

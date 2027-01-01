@@ -1,4 +1,0 @@
-arm	outgroup	n_families	n_resample_units	n_boot	seed	Delta_observed	Delta_CI_low	Delta_CI_high	Delta_positive_frac
-eligible_2copy	O	5	5	500	1	-0.333333	-0.333333	-0.333333	0.0000
-external_sisters	O	5	5	500	1	-0.333333	-0.333333	-0.333333	0.0000
-T1_only_diagnostic	O	5	5	500	1	-0.333333	-0.333333	-0.333333	0.0000

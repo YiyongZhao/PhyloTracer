@@ -47,27 +47,13 @@ def copy_example(tmp_path, folder, *names):
     return tmp_path
 
 
-def pdf_has_label(text, label):
+def figure_has_label(text, label):
     """Qt may insert spaces between glyphs. Keep words on the same line and counts intact."""
     words = [r" *".join(map(re.escape, word)) for word in label.split()]
     pattern = r"(?<!\w)" + r"[ \t]+".join(words) + r"(?!\w)"
     if label[-1].isdigit():
         pattern += r"(?![ \t]*\d)"
     return bool(re.search(pattern, text))
-
-
-def pdf_text(path):
-    """Assert that ``path`` is a non-empty, parseable PDF; return the text of all pages."""
-    from pypdf import PdfReader
-
-    path = str(path)
-    assert os.path.isfile(path), path
-    assert os.path.getsize(path) > 0, path
-    with open(path, "rb") as handle:
-        assert handle.read(5) == b"%PDF-", path
-    reader = PdfReader(path)
-    assert len(reader.pages) >= 1, path
-    return "\n".join(page.extract_text() or "" for page in reader.pages)
 
 
 def png_shape(path):
@@ -132,26 +118,6 @@ def write_imap(tmp_path, genes, name="imap"):
 
 
 # ---------------------------------------------------------------- figure content (SVG)
-
-def svg_also(monkeypatch):
-    """Make every ete3 ``render`` to ``*.pdf`` or ``*.png`` also write the same drawing to ``*.svg``.
-
-    The SVG lets a test read what was drawn: each face is a group with a
-    translation, texts carry their own colour, rectangles and pie wedges carry
-    the group's fill colour.
-    """
-    import ete3
-
-    original = ete3.TreeNode.render
-
-    def render(self, file_name, *args, **kwargs):
-        result = original(self, file_name, *args, **kwargs)
-        if str(file_name).lower().endswith((".pdf", ".png")):
-            original(self, str(file_name)[:-4] + ".svg", *args, **kwargs)
-        return result
-
-    monkeypatch.setattr(ete3.TreeNode, "render", render)
-
 
 def svg_items(path):
     """Drawn items of an ete3/Qt SVG as dictionaries.

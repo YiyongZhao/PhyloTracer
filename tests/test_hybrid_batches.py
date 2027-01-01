@@ -43,7 +43,7 @@ def test_grouped_results_are_invariant(tmp_path):
                 p.write_text(t.write(format=9))
         if variant=='sptree_child_order':(work/'sp').write_text('(O,(C,(B,A)));')
         assert run(work,'out','--split_groups','5')==0
-        out=work/'out/hyde'
+        out=work/'out/diagnostics'
         members=[r for r in _rows(out/'stage2_family_assignments.tsv') if r['arm']=='eligible_2copy']
         assert sorted(Counter(r['batch'] for r in members).values())==[2,2,2,2,3]
         observed=members,_rows(out/'hyde_stage2_results.tsv'),_rows(out/'stage2_batch_summary.tsv')

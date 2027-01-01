@@ -66,9 +66,11 @@ def test_node_options_that_select_nothing_are_input_errors(inputs, tmp_path, mon
 
 def test_nodes_without_matrix_columns_are_named_in_the_summary(inputs, tmp_path, monkeypatch, caplog):
     out = tmp_path / "out"
-    assert _hybrid(monkeypatch, inputs, out,"--mrca_node","arh,ard") == 0
-    assert '证据不足' in (out/'hybrid_summary.txt').read_text()
-    assert not (out/'hyde').exists()
+    assert _hybrid(monkeypatch, inputs, out, "--mrca_node", "arh,ard") == 0
+    summary_txt = (out / "hybrid_summary.txt").read_text(encoding="utf-8")
+    assert "Insufficient evidence" in summary_txt
+    assert not any("\u4e00" <= ch <= "\u9fff" for ch in summary_txt)
+    assert not (out / "hyde").exists()
 
 
 def test_requiring_more_species_never_keeps_more_columns():

@@ -59,8 +59,9 @@ def annotate_loss_flags(rows, duplication, accepted):
         for row in group:
             row["event_checks"][key] = (status, ",".join(notes) or "none")
 
-    # Preserve the chain: a later 1 -> 0 cannot be interpreted on its own
-    # when the corresponding ancestral 2 -> 1 is disputed.
+    # Legacy 1 -> 0 chain check: formal gd_loss_events.tsv exports only 2_1 and
+    # 2_0 losses, while direct callers or legacy inputs carrying 1_0 keys still
+    # retain upstream-conflict annotation without ever mapping 1_0 to 2_2.
     for key, group in members.items():
         if key[1] != "1_0":
             continue

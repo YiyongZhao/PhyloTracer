@@ -138,7 +138,9 @@ Row order and node labels
   Rotating children can reverse the local copy labels or exchange AXBB and
   AABX. For GD_Detector and GD_Loss_Tracker, match family
   and ``event_key`` across runs and use the descendant species sets to
-  check orientation. See :doc:`run_behaviour` for module-specific ordering.
+  check orientation. For Hybrid_Tracer, never merge runs by raw ``S#``
+  labels; match internal clades via ``numed_sptree.nwk`` and ``clade_key``
+  in ``lineage_ids.json``. See :doc:`run_behaviour` for module-specific ordering.
 
 Hybridization (Hybrid_Tracer)
 -----------------------------
@@ -146,9 +148,11 @@ Hybridization (Hybrid_Tracer)
 A sister clade identifies sampled relatives. Extinction, incomplete sampling,
 incomplete lineage sorting, introgression, shared ancient genome duplication
 with differential loss, tandem duplication and gene-tree error can produce
-similar observations. A zero call does not rule out ancestral hybridization.
-Monophyletic multi-species targets require both copies in every target species
-within a voting unit. This can exclude families with differential loss.
+similar observations. A zero call (``NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY``)
+does not prove autopolyploidy and does not rule out allopolyploidy with
+unsampled or extinct parents. Monophyletic multi-species targets require both
+copies in every target species within a voting unit. This can exclude families
+with differential loss.
 
 Counts and fractions are exploratory thresholds. Family votes can be linked.
 HyDe reuses outgroup and parental bases across the two copies. Even the

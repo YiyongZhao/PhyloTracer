@@ -438,7 +438,7 @@ def tips_mark(
     new_named_gene2gene_dic : dict
         Mapping from renamed gene identifiers to original gene identifiers.
     dir_path : object
-        Output directory for rendered PDFs.
+        Output directory for rendered PNG and SVG figures.
     gene_color_dict : dict, optional
         Color dictionary for gene families.
     df : object, optional
@@ -446,8 +446,8 @@ def tips_mark(
 
     Returns
     -------
-    object
-        Rendered tree output from ``Tree.render``.
+    tuple of str
+        Paths to the rendered PNG and SVG, in that order.
 
     Assumptions
     -----------
@@ -833,6 +833,7 @@ def tips_mark(
         w=210,
         units="mm",
         tree_style=ts,
+        strip_extension=False,
     )
 
 
@@ -1300,8 +1301,8 @@ def view_main(
     visual : bool, optional
         Whether to display duplication events.
     threads : int, optional
-        Number of worker processes (started with "spawn"); every tree is
-        drawn into its own file, so the files do not depend on this value.
+        Number of worker processes (started with "spawn"). Each rendered tree
+        has its own PNG and SVG regardless of the worker count.
 
     Returns
     -------
@@ -1350,7 +1351,7 @@ def view_main(
         "dir_path": dir_path,
         "logging": _logging_setup(),
     }
-    # Every tree is drawn into its own PDF. Worker processes are started with
+    # Every tree is drawn into its own PNG and SVG. Worker processes are started with
     # "spawn", not "fork": the drawing library (Qt) cannot be used in a forked
     # copy of a process that has drawn already (the species-tree family map).
     pbar = tqdm(total=len(tre_dic), desc="Processing trees", unit="tree")

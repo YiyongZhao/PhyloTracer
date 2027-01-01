@@ -1,11 +1,14 @@
-B | 有两个现存杂交亲本为A和C的异源多倍化事件（拓扑候选）
+B | Allopolyploidy candidate with two extant parental lineages (A and C) within sampled taxa
+Polyploid_type | ALLOPOLYPLOIDY_TWO_EXTANT_PARENTS | recurrent_distinct_sister_pair
+Sampling_scope | within_sampled_taxa_only | Formal_origin_model | pending_confirmation
 Exploratory topology only. ILS, shared ancient WGD with differential loss and tandem duplication can mimic these calls.
-Parent counts apply only to sampled relatives. Ploidy and historical origin require independent evidence.
-THRESHOLD_SENSITIVE | Candidate count or identity changes in threshold_sensitivity.tsv.
+Candidate call applies within sampled taxa only. No extant parent detected != autopolyploidy; ploidy and historical origin require independent evidence.
+THRESHOLD_SENSITIVE | Candidate count or identity changes in diagnostics/threshold_sensitivity.tsv.
 HyDe reuses parental and outgroup sites. Swapped directions test other hybrids.
 MRCA S1 | A, B, C
 Voting families 5 | direct copies 0 | external 5 | recurrent_distinct_sister_pair
-HyDe EXPLORATORY_REPLICATED_TARGET_H_SIGNAL
+HyDe EXPLORATORY_REPLICATED_TARGET_H_SIGNAL | primary_direction=significant
+Sensitivity diagnostics | see diagnostics/ (threshold_sensitivity.tsv, direction swap, batch summary, outgroup sensitivity)
 eligible_2copy | 5 families | target valid
   Target replication | 5/5 nominal groups | adjusted P=0.00361075
   A x C -> B | valid | Z=7.4991 P_tail=3.2419e-14 log_p_tail=-31.06 gamma=0.5

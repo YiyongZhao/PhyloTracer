@@ -109,8 +109,8 @@ Run record
 ----------
 
 Every run that passes the input checks writes ``run_info.json`` into its output
-directory (``<PDF>.run_info.json`` when ``GD_Visualizer`` or ``GD_Loss_Visualizer`` is run
-with the deprecated ``--output PDF``):
+directory (``<PATH>.run_info.json`` when ``GD_Visualizer`` or ``GD_Loss_Visualizer`` is run
+with the deprecated ``--output PATH``, which writes ``<stem>.png`` and ``<stem>.svg``):
 PhyloTracer version, source fingerprint, Git revision when recorded at build time or available locally, the
 full command line, working and output directory, start and end time, status and
 exit code, number of listed and skipped trees (also per category), Python version, platform,
@@ -129,14 +129,20 @@ Several processes
 ``--threads N`` (default 1). Each gene tree is processed
 independently and results are collected in a fixed order, so all output files are
 byte-identical for any ``N``.
-``Tree_Visualizer --threads N`` draws trees in parallel, one file per tree. Hybrid_Tracer uses concurrent readers for gene trees.
+``Tree_Visualizer --threads N`` draws trees in parallel and writes one PNG and one SVG per
+rendered tree. Hybrid_Tracer uses concurrent readers for gene trees.
 
 Output directory
 ----------------
 
 Each command writes into its own folder in the current directory (for example
 ``gd_detector/``; the names are given in :doc:`analyze`). ``--output_dir DIR`` writes
-all files directly into ``DIR`` instead.
+all files directly into ``DIR`` instead. Each analysis figure has a PNG and an SVG with the
+same stem. Existing figure files and dangling links at either destination are protected.
+For the two GD visualizers, ``--output plot`` writes ``plot.png``, ``plot.svg`` and
+``plot.run_info.json``. A recognized image extension is removed from the figure stem only.
+For example, ``--output plot.png`` keeps ``plot.png.run_info.json`` as the run record.
+Family identifiers are always preserved in full, including any suffix.
 
 Row order
 ---------
@@ -158,7 +164,7 @@ list. Check sides before comparing splits. The lineage_1 field orders
 species lineages independently of gene copies. Stable GD types use this
 species orientation. Changed membership can change the key.
 
-Hybrid_Tracer records one representative vote per observable family.
-Match ``og_id`` and ``unit_id`` in ``per_unit_topologies.tsv``. Each HyDe arm
+Hybrid_Tracer records one representative vote per observable family in ``topo_summary.tsv`` and ``sister_pair_matrix.tsv`` (units with 0 or 1 target gene are recorded in ``per_unit_topologies.tsv`` with ``family_vote=False`` and excluded from voting and ``topo_summary.tsv`` denominators).
+Match ``og_id`` and ``unit_id`` in ``per_unit_topologies.tsv``. Because ``S#`` internal clade IDs in ``numed_sptree.nwk`` can change across runs or different species trees, never merge ``Hybrid_Tracer`` outputs by raw ``S#`` labels; align internal clades across runs using ``numed_sptree.nwk`` and ``clade_key`` in ``lineage_ids.json``. Each HyDe arm
 keeps linked families together. The partition is specific to each arm.
-Check ``hyde/stage2_family_assignments.tsv`` to reproduce the grouping.
+Check ``diagnostics/stage2_family_assignments.tsv`` to reproduce the grouping.

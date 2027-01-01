@@ -7,10 +7,13 @@ annotated tree and heatmap figures for admixture-oriented interpretation.
 
 import logging
 import os
+import tempfile
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -21,8 +24,8 @@ except ImportError:
     NodeStyle = None
     TextFace = None
     TreeStyle = None
-from matplotlib import colors
 from matplotlib.colors import ListedColormap
+from matplotlib.patches import Rectangle
 from PIL import Image, ImageDraw, ImageFont
 
 from phylotracer import (
@@ -33,6 +36,29 @@ from phylotracer.input_checks import InputError
 # ======================================================
 # Section 1: HyDe Output Parsing
 # ======================================================
+
+
+def resolve_hyde_out_path(filename):
+    """Resolve new and legacy HyDe filtered output filenames compatibly."""
+    if os.path.exists(filename):
+        return filename
+    base = os.path.basename(filename)
+    parent = os.path.dirname(filename)
+    fallbacks = {
+        "hyde_filtered_out.txt": "hyde_out.filtered.txt",
+        "hyde_out.filtered.txt": "hyde_filtered_out.txt",
+    }
+    alt_name = fallbacks.get(base)
+    if alt_name:
+        alt_path = os.path.join(parent, alt_name) if parent else alt_name
+        if os.path.exists(alt_path):
+            logger.warning(
+                "Hybrid_Visualizer: %s not found; reading compatible file %s instead.",
+                filename,
+                alt_path,
+            )
+            return alt_path
+    return filename
 
 
 def parse_hyde_out(filename):
@@ -53,6 +79,7 @@ def parse_hyde_out(filename):
     -----------
     HyDe outputs are tab-delimited with a header beginning with 'P1'.
     """
+    filename = resolve_hyde_out_path(filename)
     lst = []
     header_map = None
     n_numeric = 0
@@ -60,7 +87,7 @@ def parse_hyde_out(filename):
     if os.path.basename(filename) == "hyde_out.txt":
         logger.warning(
             "%s holds all HyDe tests without the significance filter; use "
-            "hyde_filtered_out.txt from Hybrid_Tracer to draw retained signals only.", filename)
+            "hyde_out.filtered.txt from Hybrid_Tracer to draw retained signals only.", filename)
     with open(filename, "r", encoding="utf-8-sig") as f:
         for line_no, i in enumerate(f, start=1):
             i1 = i.strip().split("\t")
@@ -81,15 +108,24 @@ def parse_hyde_out(filename):
                     continue
             if i1[0] in {"P1", "Outgroup"}:
                 header_map = {name: idx for idx, name in enumerate(i1)}
+                required = {"P1", "Hybrid", "P2", "Pvalue", "Gamma"}
+                if not required <= header_map.keys():
+                    raise InputError(f"--hyde_out missing HyDe fields: {sorted(required - header_map.keys())}")
                 continue
 
-            if header_map and "Outgroup" in header_map:
+            if header_map and "P1" in header_map:
+                p_col = "P_tail" if "arm" in header_map else "Pvalue"
+                need_cols = ("P1", "Hybrid", "P2", p_col, "Gamma")
+                max_idx = max(header_map[col] for col in need_cols)
+                if len(i1) <= max_idx:
+                    raise InputError(f"--hyde_out truncated HyDe row at line {line_no}")
                 p1 = i1[header_map["P1"]]
                 hybrid = i1[header_map["Hybrid"]]
                 p2 = i1[header_map["P2"]]
-                pvalue = i1[header_map["P_tail" if "arm" in header_map else "Pvalue"]]
+                pvalue = i1[header_map[p_col]]
                 gamma = i1[header_map["Gamma"]]
-                zscore = i1[header_map["Zscore"]] if "Zscore" in header_map else "nan"
+                z_idx = header_map.get("Zscore")
+                zscore = i1[z_idx] if (z_idx is not None and z_idx < len(i1)) else "nan"
             else:
                 p1, hybrid, p2 = i1[0], i1[1], i1[2]
                 zscore, pvalue, gamma = i1[3], i1[4], i1[5]
@@ -345,6 +381,7 @@ def generate_tree_leaf(t, hybrid_sps, filename):
     t.convert_to_ultrametric()
 
     t.render(file_name=filename + "_img_faces.png", h=3200, tree_style=ts)
+    t.render(file_name=filename + "_img_faces.svg", h=3200, tree_style=ts)
 
 
 def generate_tree_node(t, node, filename):
@@ -426,6 +463,7 @@ def generate_tree_node(t, node, filename):
     t.convert_to_ultrametric()
 
     t.render(file_name=filename + "_img_faces.png", h=3200, tree_style=ts)
+    t.render(file_name=filename + "_img_faces.svg", h=3200, tree_style=ts)
 
 
 # ======================================================
@@ -478,14 +516,66 @@ def from_summary_get_hyb_to_date(summary_dic, a_hyb_to_three_tup_list, leafs):
 # ======================================================
 
 
+def _draw_vector_colorbar(fig, cmap, *, label=None, n_steps: int = 100):
+    """Draw a pure-vector vertical colorbar in [0, 1] without rasterized imshow."""
+    # Extend the panel to the right. Keep the square matrix aligned with both trees.
+    ax = fig.axes[0]
+    width, height = fig.get_size_inches()
+    fig.set_size_inches(width * 1.14, height)
+    ax.set_position([0.001, 0.001, 0.998 / 1.14, 0.998])
+    cax = fig.add_axes([1.025 / 1.14, 0.2, 0.035 / 1.14, 0.7])
+    step = 1.0 / n_steps
+    for idx in range(n_steps):
+        y0 = idx * step
+        val = (idx + 0.5) * step
+        height = min(step + 1e-4, 1.0 - y0)
+        cax.add_patch(
+            Rectangle(
+                (0.0, y0),
+                1.0,
+                height,
+                facecolor=cmap(val),
+                edgecolor="none",
+                linewidth=0.0,
+            )
+        )
+    cax.set_xlim(0.0, 1.0)
+    cax.set_ylim(0.0, 1.0)
+    cax.set_xticks([])
+    cax.yaxis.tick_right()
+    cax.yaxis.set_label_position("right")
+    cax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    cax.tick_params(labelsize=40)
+    if label:
+        cax.set_ylabel(label, fontsize=20, labelpad=2)
+    return cax
+
+
+def _save_heatmap_figure(fig, filename, *, dpi=200, bbox_inches=None):
+    """Save a heatmap or placeholder figure as both PNG and editable vector SVG."""
+    for axis in fig.axes:
+        for coll in axis.collections:
+            coll.set_rasterized(False)
+    png_kwargs = {"dpi": dpi, "format": "png"}
+    svg_kwargs = {"format": "svg", "metadata": {"Date": None}}
+    if bbox_inches is not None:
+        png_kwargs["bbox_inches"] = bbox_inches
+        svg_kwargs["bbox_inches"] = bbox_inches
+    plt.savefig(filename + "_hotmap.png", **png_kwargs)
+    with mpl.rc_context({"svg.fonttype": "none", "svg.hashsalt": "phylotracer"}):
+        plt.savefig(filename + "_hotmap.svg", **svg_kwargs)
+
+
 def save_placeholder_heatmap(filename, message):
-    """Save a placeholder heatmap when no valid HyDe summaries are available."""
+    """Save a placeholder heatmap (PNG and vector SVG) when no valid HyDe summaries are available."""
     fig = plt.figure(figsize=(8, 8))
-    ax = fig.add_subplot(111)
-    ax.axis("off")
-    ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=18, wrap=True)
-    plt.savefig(filename + "_hotmap.png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
+    try:
+        ax = fig.add_subplot(111)
+        ax.axis("off")
+        ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=18, wrap=True)
+        _save_heatmap_figure(fig, filename, dpi=200, bbox_inches="tight")
+    finally:
+        plt.close(fig)
 
 
 def pool_node_records(summary_dic, hyb_dic, node_species, leafs):
@@ -618,72 +708,66 @@ def create_hot_map_node(summary_dic, hyb_dic, node, t, filename):
     gamma_annot = gamma_result_df.map(lambda x: f"{x:.3f}" if not np.isnan(x) else "")
 
     fig = plt.figure(figsize=(30, 30))
+    try:
+        border_width = 0.001
+        ax_size = [0 + border_width, 0 + border_width, 1 - 2 * border_width, 1 - 2 * border_width]
+        ax = fig.add_axes(ax_size)
 
-    border_width = 0.001
-    ax_size = [0 + border_width, 0 + border_width, 1 - 2 * border_width, 1 - 2 * border_width]
-    ax = fig.add_axes(ax_size)
+        newcmp = hyde_visual_cmap()
 
-    newcmp = hyde_visual_cmap()
+        sns.heatmap(
+            tup_result_df,
+            annot=tup_annot,
+            fmt="",
+            cmap="Greys",
+            mask=nan_mask,
+            ax=ax,
+            annot_kws={"color": "#FFFFFF", "size": 60, "va": "top"},
+            xticklabels=False,
+            yticklabels=False,
+            cbar=False,
+            linewidths=1.5,
+            linecolor="black",
+            square=True,
+        )
 
-    sns.heatmap(
-        tup_result_df,
-        annot=tup_annot,
-        fmt="",
-        cmap="Greys",
-        mask=nan_mask,
-        ax=ax,
-        annot_kws={"color": "#FFFFFF", "size": 60, "va": "top"},
-        xticklabels=False,
-        yticklabels=False,
-        cbar=False,
-        linewidths=1.5,
-        linecolor="black",
-        square=True,
-    )
+        sns.heatmap(
+            gamma_result_df,
+            annot=gamma_annot,
+            fmt="",
+            cmap="Greys",
+            mask=nan_mask,
+            ax=ax,
+            annot_kws={"color": "#F5EF70", "size": 60, "va": "bottom"},
+            xticklabels=False,
+            yticklabels=False,
+            cbar=False,
+            linewidths=1.5,
+            linecolor="black",
+            square=True,
+        )
 
-    sns.heatmap(
-        gamma_result_df,
-        annot=gamma_annot,
-        fmt="",
-        cmap="Greys",
-        mask=nan_mask,
-        ax=ax,
-        annot_kws={"color": "#F5EF70", "size": 60, "va": "bottom"},
-        xticklabels=False,
-        yticklabels=False,
-        cbar=False,
-        linewidths=1.5,
-        linecolor="black",
-        square=True,
-    )
+        sns.heatmap(
+            gamma_result_df,
+            annot=False,
+            cmap=newcmp,
+            mask=nan_mask,
+            ax=ax,
+            xticklabels=False,
+            yticklabels=False,
+            cbar=False,
+            cbar_kws={"shrink": 0.6},
+            vmin=0,
+            vmax=1,
+            linewidths=1.5,
+            linecolor="black",
+            square=True,
+        )
 
-    newcmp = hyde_visual_cmap()
-
-    sns.heatmap(
-        gamma_result_df,
-        annot=False,
-        cmap=newcmp,
-        mask=nan_mask,
-        ax=ax,
-        xticklabels=False,
-        yticklabels=False,
-        cbar=False,
-        cbar_kws={"shrink": 0.6},
-        vmin=0,
-        vmax=1,
-        linewidths=1.5,
-        linecolor="black",
-        square=True,
-    )
-
-    gamma_masked = np.ma.masked_invalid(gamma_result_df.values)
-    m = ax.imshow(gamma_masked, norm=colors.Normalize(vmin=0, vmax=1), cmap=newcmp)
-    position = fig.add_axes([0.9, 0.2, 0.05, 0.7])
-    cbar = plt.colorbar(m, cax=position)
-    cbar.ax.tick_params(labelsize=40)
-    plt.savefig(filename + "_hotmap.png", dpi=200)
-    plt.cla()
-    plt.close("all")
+        _draw_vector_colorbar(fig, newcmp)
+        _save_heatmap_figure(fig, filename, dpi=200)
+    finally:
+        plt.close(fig)
 
 
 def create_hot_map_leaf(summary_dic, a_hyb_to_three_tup_list, t, filename):
@@ -728,12 +812,6 @@ def create_hot_map_leaf(summary_dic, a_hyb_to_three_tup_list, t, filename):
         gamma_df.at[p1, p2] = round(gamma, 3)
         pvalue_df.at[p1, p2] = pvalue
 
-    fig = plt.figure(figsize=(30, 30))
-
-    border_width = 0.001
-    ax_size = [0 + border_width, 0 + border_width, 1 - 2 * border_width, 1 - 2 * border_width]
-    ax = fig.add_axes(ax_size)
-
     processed_pairs = set()
     for p1 in sp:
         for p2 in sp:
@@ -766,79 +844,84 @@ def create_hot_map_leaf(summary_dic, a_hyb_to_three_tup_list, t, filename):
         save_placeholder_heatmap(filename, f"No valid HyDe summaries for hybrid {hybrid_name}")
         return
 
-    newcmp = hyde_visual_cmap()
+    fig = plt.figure(figsize=(30, 30))
+    try:
+        border_width = 0.001
+        ax_size = [0 + border_width, 0 + border_width, 1 - 2 * border_width, 1 - 2 * border_width]
+        ax = fig.add_axes(ax_size)
 
-    sns.heatmap(
-        gamma_df,
-        annot=False,
-        cmap=newcmp,
-        mask=nan_mask,
-        ax=ax,
-        xticklabels=False,
-        yticklabels=False,
-        cbar=False,
-        cbar_kws={"shrink": 0.6},
-        vmin=0,
-        vmax=1,
-        linewidths=1.5,
-        linecolor="black",
-        square=True,
-    )
+        newcmp = hyde_visual_cmap()
 
-    # Keep the original white/yellow text semantics, but separate the two
-    # labels vertically so they stay readable in small cells.
-    count_font_size = max(10, int(300 / max(len(sp), 1)))
-    gamma_font_size = max(9, int(270 / max(len(sp), 1)))
-    for row_idx, p1 in enumerate(sp):
-        for col_idx, p2 in enumerate(sp):
-            if nan_mask.loc[p1, p2]:
-                continue
-            count_val = tup_df.loc[p1, p2]
-            gamma_val = gamma_df.loc[p1, p2]
-            if np.isnan(count_val) or np.isnan(gamma_val):
-                continue
-            ax.text(
-                col_idx + 0.50,
-                row_idx + 0.30,
-                f"{int(count_val)}",
-                ha="center",
-                va="center",
-                fontsize=count_font_size,
-                fontweight="bold",
-                color="#FFFFFF",
-            )
-            ax.text(
-                col_idx + 0.50,
-                row_idx + 0.74,
-                f"{gamma_val:.3f}",
-                ha="center",
-                va="center",
-                fontsize=gamma_font_size,
-                fontweight="bold",
-                color="#F5EF70",
-            )
+        sns.heatmap(
+            gamma_df,
+            annot=False,
+            cmap=newcmp,
+            mask=nan_mask,
+            ax=ax,
+            xticklabels=False,
+            yticklabels=False,
+            cbar=False,
+            cbar_kws={"shrink": 0.6},
+            vmin=0,
+            vmax=1,
+            linewidths=1.5,
+            linecolor="black",
+            square=True,
+        )
 
-    norm = colors.Normalize(vmin=0, vmax=1)
-    m = plt.cm.ScalarMappable(norm=norm, cmap=newcmp)
-    m.set_array([])
-    position = fig.add_axes([0.9, 0.2, 0.05, 0.7])
-    cbar = plt.colorbar(m, cax=position)
-    cbar.ax.tick_params(labelsize=40)
-    cbar.set_label("Heatmap of y Values", fontsize=20, labelpad=2)
+        # Keep the original white/yellow text semantics, but separate the two
+        # labels vertically so they stay readable in small cells.
+        count_font_size = max(10, int(300 / max(len(sp), 1)))
+        gamma_font_size = max(9, int(270 / max(len(sp), 1)))
+        for row_idx, p1 in enumerate(sp):
+            for col_idx, p2 in enumerate(sp):
+                if nan_mask.loc[p1, p2]:
+                    continue
+                count_val = tup_df.loc[p1, p2]
+                gamma_val = gamma_df.loc[p1, p2]
+                if np.isnan(count_val) or np.isnan(gamma_val):
+                    continue
+                ax.text(
+                    col_idx + 0.50,
+                    row_idx + 0.30,
+                    f"{int(count_val)}",
+                    ha="center",
+                    va="center",
+                    fontsize=count_font_size,
+                    fontweight="bold",
+                    color="#FFFFFF",
+                )
+                ax.text(
+                    col_idx + 0.50,
+                    row_idx + 0.74,
+                    f"{gamma_val:.3f}",
+                    ha="center",
+                    va="center",
+                    fontsize=gamma_font_size,
+                    fontweight="bold",
+                    color="#F5EF70",
+                )
 
-    plt.savefig(filename + "_hotmap.png", dpi=300)
-    plt.cla()
-    plt.close("all")
+        _draw_vector_colorbar(fig, newcmp, label="Mean gamma")
+        _save_heatmap_figure(fig, filename, dpi=300)
+    finally:
+        plt.close(fig)
 
 
-def combine_fig(prefix, mode="leaf"):
+def combine_fig(prefix, mode="leaf", *, output_prefix=None, strip_extension=True):
     """
-    Combine tree and heatmap images into a single figure.
+    Combine tree and heatmap panels into a matching PNG and truly editable vector SVG.
 
     Parameters
     ----------
     prefix : str
-        Output file prefix including directory and basename.
+        Intermediate file prefix (expects ``_img_faces.{png,svg}`` and ``_hotmap.{png,svg}``).
+    mode : str, optional
+        ``"leaf"`` or ``"node"``.
+    output_prefix : str or None, optional
+        Target output stem; defaults to ``prefix``.
+    strip_extension : bool, optional
+        Whether to strip a trailing figure extension from ``output_prefix``.
 
     Returns
     -------
@@ -846,11 +929,20 @@ def combine_fig(prefix, mode="leaf"):
 
     Assumptions
     -----------
-    Required image files exist and can be loaded by PIL.
+    Intermediate PNG and SVG panel files exist for both the tree and heatmap.
     """
-    treepic = Image.open(f"{prefix}_img_faces.png")
-    treepic_size = treepic.size
+    from phylotracer.figure_io import SVG_NS, _load_svg_panel, write_figure_pair
 
+    tree_png_path = f"{prefix}_img_faces.png"
+    tree_svg_path = f"{prefix}_img_faces.svg"
+    hot_png_path = f"{prefix}_hotmap.png"
+    hot_svg_path = f"{prefix}_hotmap.svg"
+
+    with Image.open(tree_png_path) as treepic_raw, Image.open(hot_png_path) as hotpic_raw:
+        treepic = treepic_raw.convert("RGB")
+        hotpic = hotpic_raw.convert("RGB")
+
+    treepic_size = treepic.size
     treepic_rotate = treepic.rotate(90, expand=1)
     rotate_size = treepic_rotate.size
 
@@ -864,57 +956,24 @@ def combine_fig(prefix, mode="leaf"):
     )
     combine_fig_size = max(min_width, min_height)
 
-    combine = Image.new("RGB", (combine_fig_size, combine_fig_size), "#FFFFFF")
-
-    combine.paste(treepic, (40, 40))
-
     rotate_x = min(treepic_size[0] + 20, combine_fig_size - rotate_size[0] - 20)
     rotate_y = min(treepic_size[1] + 20, combine_fig_size - rotate_size[1] - 20)
-    combine.paste(treepic_rotate, (rotate_x, rotate_y))
 
-    hotpic = Image.open(f"{prefix}_hotmap.png")
-    hotpic.thumbnail((treepic_size[1], treepic_size[1]))
-    hotmap_x = min(treepic_size[0] + 20, combine_fig_size - hotpic.size[0] - 20)
+    hotpic.thumbnail((round(treepic_size[1] * 1.14), treepic_size[1]))
+    hotmap_w, hotmap_h = hotpic.size
+    hotmap_x = treepic_size[0] + 20
+    canvas_width = max(combine_fig_size, hotmap_x + hotmap_w + 20)
     hotmap_y = 40
-    combine.paste(hotpic, (hotmap_x, hotmap_y))
-
-    draw = ImageDraw.Draw(combine)
 
     base_font_size = max(16, int(combine_fig_size / 50))
     title_font_size = max(18, int(combine_fig_size / 45))
     legend_font_size = max(14, int(combine_fig_size / 55))
 
-    _font_paths = [
-        "/System/Library/Fonts/Arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-    ]
-    _loaded_font = None
-    for _fp in _font_paths:
-        try:
-            _loaded_font = _fp
-            ImageFont.truetype(_fp, base_font_size)
-            break
-        except (IOError, OSError):
-            _loaded_font = None
-
-    if _loaded_font:
-        font_title = ImageFont.truetype(_loaded_font, title_font_size)
-        font_legend = ImageFont.truetype(_loaded_font, legend_font_size)
-    else:
-        font_title = ImageFont.load_default()
-        font_legend = ImageFont.load_default()
-
-    max_width = combine_fig_size
-    max_height = combine_fig_size
-
     y_text = "gamma (HyDe)"
-    y_text_x = max(10, min(50, max_width - 200))
+    y_text_x = max(10, min(50, combine_fig_size - 200))
     y_text_y = 15
-    draw.text((y_text_x, y_text_y), y_text, fill="black", font=font_title)
 
-    oney_text = "1-y (complement)"
+    oney_text = "1 - gamma (complement)"
     legend_spacing = max(18, int(legend_font_size * 1.3))
     legend_lines = [
         "Red: focal hybrid" if mode == "leaf" else "Red: focal clade",
@@ -926,25 +985,188 @@ def combine_fig(prefix, mode="leaf"):
 
     legend_box_height = int((len(legend_lines) + 1) * legend_spacing + 24)
     legend_x = 24
-    legend_y = max_height - legend_box_height - 24
+    legend_y = combine_fig_size - legend_box_height - 24
 
-    draw.text((legend_x + 14, legend_y + 10), oney_text, fill="black", font=font_title)
-
-    line_y = legend_y + 10 + legend_spacing * 1.4
-    for line in legend_lines:
-        color = "black"
+    def _legend_color(line: str) -> str:
         if line.startswith("Red:"):
-            color = "red"
-        elif line.startswith("Blue:"):
-            color = "blue"
-        elif line.startswith("Yellow:"):
-            color = "yellow"
-        draw.text((legend_x + 14, line_y), line, fill=color, font=font_legend)
-        line_y += legend_spacing
+            return "red"
+        if line.startswith("Blue:"):
+            return "blue"
+        if line.startswith("Yellow:"):
+            return "#8a6900"
+        return "black"
 
-    from phylotracer.figure_io import save_pil_png_and_svg
+    def _write_png(tmp_png: str) -> None:
+        combine = Image.new("RGB", (canvas_width, combine_fig_size), "#FFFFFF")
+        combine.paste(treepic, (40, 40))
+        combine.paste(treepic_rotate, (rotate_x, rotate_y))
+        combine.paste(hotpic, (hotmap_x, hotmap_y))
 
-    save_pil_png_and_svg(combine, prefix)
+        draw = ImageDraw.Draw(combine)
+        _font_paths = [
+            "/System/Library/Fonts/Arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+        ]
+        _loaded_font = None
+        for _fp in _font_paths:
+            try:
+                _loaded_font = _fp
+                ImageFont.truetype(_fp, base_font_size)
+                break
+            except (IOError, OSError):
+                _loaded_font = None
+
+        if _loaded_font:
+            font_title = ImageFont.truetype(_loaded_font, title_font_size)
+            font_legend = ImageFont.truetype(_loaded_font, legend_font_size)
+        else:
+            font_title = ImageFont.load_default()
+            font_legend = ImageFont.load_default()
+
+        draw.text((y_text_x, y_text_y), y_text, fill="black", font=font_title)
+        draw.text((legend_x + 14, legend_y + 10), oney_text, fill="black", font=font_title)
+
+        line_y = legend_y + 10 + legend_spacing * 1.4
+        for line in legend_lines:
+            draw.text((legend_x + 14, line_y), line, fill=_legend_color(line), font=font_legend)
+            line_y += legend_spacing
+
+        combine.save(tmp_png, format="PNG")
+
+    def _write_svg(tmp_svg: str) -> None:
+        tree_left_root, tl_x, tl_y, tl_w, tl_h = _load_svg_panel(tree_svg_path, "tree_left_")
+        tree_bot_root, tb_x, tb_y, tb_w, tb_h = _load_svg_panel(tree_svg_path, "tree_bottom_")
+        hot_root, hx, hy, hw, hh = _load_svg_panel(hot_svg_path, "hotmap_")
+
+        svg_root = ET.Element(
+            f"{{{SVG_NS}}}svg",
+            {
+                "width": f"{canvas_width}",
+                "height": f"{combine_fig_size}",
+                "viewBox": f"0 0 {canvas_width} {combine_fig_size}",
+            },
+        )
+        ET.SubElement(
+            svg_root,
+            f"{{{SVG_NS}}}rect",
+            {
+                "id": "background",
+                "x": "0",
+                "y": "0",
+                "width": f"{canvas_width}",
+                "height": f"{combine_fig_size}",
+                "fill": "#FFFFFF",
+            },
+        )
+
+        # Left tree panel at (40, 40) matching treepic_size (tw, th).
+        sx_l = treepic_size[0] / max(1e-6, tl_w)
+        sy_l = treepic_size[1] / max(1e-6, tl_h)
+        g_left = ET.SubElement(
+            svg_root,
+            f"{{{SVG_NS}}}g",
+            {
+                "id": "tree_left",
+                "transform": f"translate(40,40) scale({sx_l:.6f},{sy_l:.6f}) translate({-tl_x:.4f},{-tl_y:.4f})",
+            },
+        )
+        for child in list(tree_left_root):
+            g_left.append(child)
+
+        # Bottom rotated tree panel (90 deg CCW to match PIL rotate(90, expand=1)).
+        sx_b = treepic_size[0] / max(1e-6, tb_w)
+        sy_b = treepic_size[1] / max(1e-6, tb_h)
+        g_bottom = ET.SubElement(
+            svg_root,
+            f"{{{SVG_NS}}}g",
+            {
+                "id": "tree_bottom",
+                "transform": (
+                    f"translate({rotate_x},{rotate_y + treepic_size[0]}) "
+                    f"rotate(-90) scale({sx_b:.6f},{sy_b:.6f}) translate({-tb_x:.4f},{-tb_y:.4f})"
+                ),
+            },
+        )
+        for child in list(tree_bot_root):
+            g_bottom.append(child)
+
+        # Heatmap or placeholder panel at (hotmap_x, hotmap_y) matching (hotmap_w, hotmap_h).
+        sx_h = hotmap_w / max(1e-6, hw)
+        sy_h = hotmap_h / max(1e-6, hh)
+        g_hot = ET.SubElement(
+            svg_root,
+            f"{{{SVG_NS}}}g",
+            {
+                "id": "heatmap",
+                "transform": (
+                    f"translate({hotmap_x},{hotmap_y}) "
+                    f"scale({sx_h:.6f},{sy_h:.6f}) translate({-hx:.4f},{-hy:.4f})"
+                ),
+            },
+        )
+        for child in list(hot_root):
+            g_hot.append(child)
+
+        # Use explicit alphabetic baselines. Qt SVG ignores dominant-baseline.
+        g_ann = ET.SubElement(
+            svg_root,
+            f"{{{SVG_NS}}}g",
+            {
+                "id": "annotations",
+                "font-family": "Arial, DejaVu Sans, Liberation Sans, sans-serif",
+            },
+        )
+        t_top = ET.SubElement(
+            g_ann,
+            f"{{{SVG_NS}}}text",
+            {
+                "x": f"{y_text_x}",
+                "y": f"{y_text_y + title_font_size * 0.92:.2f}",
+                "font-size": f"{title_font_size}",
+                "fill": "black",
+            },
+        )
+        t_top.text = y_text
+
+        g_leg = ET.SubElement(g_ann, f"{{{SVG_NS}}}g", {"id": "legend"})
+        t_leg = ET.SubElement(
+            g_leg,
+            f"{{{SVG_NS}}}text",
+            {
+                "x": f"{legend_x + 14}",
+                "y": f"{legend_y + 10 + title_font_size * 0.92:.2f}",
+                "font-size": f"{title_font_size}",
+                "fill": "black",
+            },
+        )
+        t_leg.text = oney_text
+
+        line_y = legend_y + 10 + legend_spacing * 1.4
+        for line in legend_lines:
+            t_item = ET.SubElement(
+                g_leg,
+                f"{{{SVG_NS}}}text",
+                {
+                    "x": f"{legend_x + 14}",
+                    "y": f"{line_y + legend_font_size * 0.92:.2f}",
+                    "font-size": f"{legend_font_size}",
+                    "fill": _legend_color(line),
+                },
+            )
+            t_item.text = line
+            line_y += legend_spacing
+
+        ET.ElementTree(svg_root).write(tmp_svg, encoding="utf-8", xml_declaration=True)
+
+    target_prefix = output_prefix if output_prefix is not None else prefix
+    write_figure_pair(
+        target_prefix,
+        _write_png,
+        _write_svg,
+        strip_extension=strip_extension,
+    )
 
 
 # ======================================================
@@ -975,20 +1197,23 @@ def hyde_visual_leaf_main(out_file_name, sptree, output_dir=None):
     """
     if output_dir is None:
         output_dir = os.getcwd()
+    os.makedirs(output_dir, exist_ok=True)
     out1 = parse_hyde_out(out_file_name)
     check_rows_to_draw(out1, sptree, out_file_name, "leaf")
     warn_rows_not_in_tree(out1, sptree, out_file_name)
     result1 = calculate_three_tup(out1)
     hybrid_dic1 = get_hybrid_dic(result1)
+    from phylotracer.input_checks import check_figure_ids
+    check_figure_ids(hybrid_dic1, output_dir)
     for k, v in hybrid_dic1.items():
         logger.info("%s is processing", k)
-        prefix = os.path.join(output_dir, k)
-        t1 = sptree.copy()
-        generate_tree_leaf(t1, k, prefix)
-        create_hot_map_leaf(result1, v, t1, prefix)
-        combine_fig(prefix, mode="leaf")
-        if os.path.exists(f"{prefix}_hotmap.png"): os.remove(f"{prefix}_hotmap.png")  # guard
-        if os.path.exists(f"{prefix}_img_faces.png"): os.remove(f"{prefix}_img_faces.png")  # guard
+        out_prefix = os.path.join(output_dir, k)
+        with tempfile.TemporaryDirectory(prefix=".hybrid_vis_", dir=output_dir) as tmp_dir:
+            work_prefix = os.path.join(tmp_dir, k)
+            t1 = sptree.copy()
+            generate_tree_leaf(t1, k, work_prefix)
+            create_hot_map_leaf(result1, v, t1, work_prefix)
+            combine_fig(work_prefix, mode="leaf", output_prefix=out_prefix, strip_extension=False)
 
 
 def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
@@ -1014,6 +1239,7 @@ def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
     """
     if output_dir is None:
         output_dir = os.getcwd()
+    os.makedirs(output_dir, exist_ok=True)
     out1 = parse_hyde_out(out_file_name)
     check_rows_to_draw(out1, sptree, out_file_name, "node")
     warn_rows_not_in_tree(out1, sptree, out_file_name)
@@ -1026,15 +1252,14 @@ def hyde_visual_node_main(out_file_name, sptree, output_dir=None):
     for node in nodes:
         if node.is_root():
             continue
-        else:
-            logger.info("%s is processing", node.name)
-            prefix = os.path.join(output_dir, node.name)
+        logger.info("%s is processing", node.name)
+        out_prefix = os.path.join(output_dir, node.name)
+        with tempfile.TemporaryDirectory(prefix=".hybrid_vis_", dir=output_dir) as tmp_dir:
+            work_prefix = os.path.join(tmp_dir, node.name)
             t1 = sptree.copy()
-            generate_tree_node(t1, node, prefix)
-            create_hot_map_node(result1, hybrid_dic1, node, t1, prefix)
-            combine_fig(prefix, mode="node")
-            if os.path.exists(f"{prefix}_hotmap.png"): os.remove(f"{prefix}_hotmap.png")  # guard
-            if os.path.exists(f"{prefix}_img_faces.png"): os.remove(f"{prefix}_img_faces.png")  # guard
+            generate_tree_node(t1, node, work_prefix)
+            create_hot_map_node(result1, hybrid_dic1, node, t1, work_prefix)
+            combine_fig(work_prefix, mode="node", output_prefix=out_prefix, strip_extension=False)
 
 
 # ======================================================
@@ -1065,7 +1290,7 @@ def plot_integrated(rows, tests, focal):
     folder = Path("figures")
     folder.mkdir(exist_ok=True)
     ink, muted, accent = "#18354A", "#627886", "#AF4825"
-    with plt.rc_context({"svg.fonttype": "none", "pdf.fonttype": 42, "font.size": 9,
+    with plt.rc_context({"svg.fonttype": "none", "font.size": 9,
                          "text.color": ink, "axes.edgecolor": muted, "axes.labelcolor": ink,
                          "xtick.color": muted, "ytick.color": ink, "text.parse_math": False}):
         for i, (trio, entries) in enumerate(sorted(by_trio.items()), 1):

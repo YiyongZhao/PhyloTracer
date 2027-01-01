@@ -1,2 +1,4 @@
-sister_a	sister_b	count
-A	C	5
+row_kind	sister_a	sister_b	count	lineage	observable_ogs	supporting_ogs	support_fraction	selected	members	single_ogs	t1_count	t4_count	other_both_p1_count	other_both_p2_count	other_complex_count	other_topo_count	paired_representative_ogs	unpaired_representative_ogs	total_representative_ogs
+pair	A	C	5	NA	NA	NA	NA	NA	NA	NA	5	0	0	0	0	0	5	0	5
+candidate	NA	NA	NA	A	5	5	1.0	True	A	0	NA	NA	NA	NA	NA	NA	5	0	5
+candidate	NA	NA	NA	C	5	5	1.0	True	C	0	NA	NA	NA	NA	NA	NA	5	0	5

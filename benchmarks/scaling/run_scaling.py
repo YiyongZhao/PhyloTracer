@@ -178,11 +178,11 @@ def command_groups(d, o, sp_a, sp_b):
                                  "--threads", "1", "--output_dir", f"{o}/gd"]),
             ("GD_Visualizer", "", ["--input_sps_tree", f"{o}/gd/numed_sptree.nwk", "--gd_result",
                                    f"{o}/gd/gd_result_relaxed.txt", "--input_imap", imap,
-                                   "--output", f"{o}/gd_vis.pdf"]),
+                                   "--output_dir", f"{o}/gd_vis"]),
             ("GD_Loss_Tracker", "", ["--input_GF_list", gf, "--input_imap", imap, "--input_sps_tree", sp,
                                      "--output_dir", f"{o}/loss"]),
             ("GD_Loss_Visualizer", "", ["--gd_loss_result", f"{o}/loss/gd_loss.csv", "--input_sps_tree",
-                                        f"{o}/loss/numed_sptree.nwk", "--output", f"{o}/loss_vis.pdf"]),
+                                        f"{o}/loss/numed_sptree.nwk", "--output_dir", f"{o}/loss_vis"]),
         ],
         "hybrid": [
             ("Hybrid_Tracer", "", ["--input_GF_list", gf, "--input_Seq_GF_list", f"{d}/aln.txt",

@@ -107,11 +107,11 @@ def test_prescreen_all_topologies_and_filters(tmp_path: Path):
     assert "unrooted" in skip_txt and "unrooted_gene_tree" in skip_txt
     assert (tmp_path / "out1/numed_sptree.nwk").exists()
     assert (tmp_path / "out1/run_info.json").exists()
-    # Self-explanatory concrete Newick and biological meaning columns present in topo_summary.tsv
+    # Self-explanatory concrete biological meaning and status columns present in topo_summary.tsv
     summary_rows = list(csv.DictReader((tmp_path / "out1/topo_summary.tsv").open(), delimiter="\t"))
     t1_row = next(r for r in summary_rows if r["topology"] == "T1")
-    assert t1_row["template"] == "((P1,H1),(P2,H2))"
-    assert "two_parent_allopolyploid" in t1_row["biological_interpretation"]
+    assert t1_row["status"] == "classified"
+    assert "two_parent_allopolyploid" in t1_row["biological_meaning"]
 
 
 def test_prescreen_two_clades_mode_and_determinism(tmp_path: Path):
@@ -134,8 +134,8 @@ def test_prescreen_two_clades_mode_and_determinism(tmp_path: Path):
     c1_info = json.loads((tmp_path / "out_c1/hybrid_decision.json").read_text())
     assert s_info["usable_families"] == 0 and s_info["topology_counts"]["T4"] == 1
     assert c1_info["usable_families"] == 1 and c1_info["topology_counts"]["T1"] == 1 and c1_info["topology_counts"]["T4"] == 1
-    assert (tmp_path / "out_c1/parent_candidates.tsv").exists()
-    for fn in ("topo_summary.tsv", "sister_pair_matrix.tsv", "per_unit_topologies.tsv", "hybrid_summary.txt", "parent_candidates.tsv"):
+    assert (tmp_path / "out_c1/diagnostics/parent_candidates.tsv").exists()
+    for fn in ("topo_summary.tsv", "sister_pair_matrix.tsv", "per_unit_topologies.tsv", "hybrid_summary.txt", "diagnostics/parent_candidates.tsv"):
         assert (tmp_path / "out_c1" / fn).read_bytes() == (tmp_path / "out_c2" / fn).read_bytes()
 
 
@@ -180,8 +180,8 @@ def test_prescreen_stage2_hyde_detects_true_allopolyploid_signal(tmp_path: Path)
     info = json.loads((tmp_path / "out_hyde/hybrid_decision.json").read_text())
     assert info["call"] == "two"
     assert info["hyde_attempted"] is True
-    assert (tmp_path / "out_hyde/hyde/hyde_stage2_results.tsv").exists()
-    assert (tmp_path / "out_hyde/hyde/hyde_stage2_site_patterns.tsv").exists()
+    assert (tmp_path / "out_hyde/diagnostics/hyde_stage2_results.tsv").exists()
+    assert (tmp_path / "out_hyde/diagnostics/hyde_stage2_site_patterns.tsv").exists()
 
     # Check Stage-2 pooled HyDe detects P1 x P2 -> H strongly with Gamma ~ 0.5
     pooled_t1 = info["stage2_hyde"]["T1_only_diagnostic"]["pooled"]

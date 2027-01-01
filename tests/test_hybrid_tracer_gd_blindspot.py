@@ -53,7 +53,7 @@ def _hybrid_tracer_gds(case, **kw):
     (HYBRID_CLADE, dict(deepvar=5)),
 ])
 def test_hybrid_tracer_detection_options_reach_find_dup_node(case, kw):
-    assert _hybrid_tracer_gds(case) == 0
+    assert _hybrid_tracer_gds(case, dup_species_num=2, deepvar=1) == 0
     assert _hybrid_tracer_gds(case, **kw) == 1
 
 
@@ -119,8 +119,25 @@ def test_hyde_main_passes_detection_options(monkeypatch):
     with pytest.raises(Stop) as stop:
         ht.hyde_main({}, {}, PhyloTree("((A,B),C);"), {}, {}, gd_support=70, subclade_support=20,
                      dup_species_num=1, dup_species_proportion=0.25, deepvar=3)
-    assert stop.value.args[0] == dict(gd_support=70, subclade_support=20, dup_species_num=1,
-                                      dup_species_proportion=0.25, deepvar=3, audit={}, audit_target=None)
+    assert stop.value.args[0] == dict(
+        gd_support=70,
+        subclade_support=20,
+        dup_species_num=1,
+        dup_species_proportion=0.25,
+        deepvar=3,
+        audit={},
+        audit_target=None,
+        stages=dict.fromkeys(
+            (
+                "excluded_nonbranching",
+                "excluded_untyped",
+                "excluded_node_count",
+                "excluded_node_asymmetry",
+                "retained",
+            ),
+            0,
+        ),
+    )
 
 
 def test_allopolyploid_gd_gives_no_matrix_column_with_both_parents():

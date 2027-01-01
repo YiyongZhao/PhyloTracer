@@ -9,13 +9,7 @@ from __future__ import annotations
 import logging
 import math
 import os
-import shutil
 import tempfile
-try:
-    import matplotlib as mpl
-    mpl.rcParams["pdf.fonttype"] = 42
-except Exception:
-    mpl = None
 
 logger = logging.getLogger(__name__)
 
@@ -26,17 +20,6 @@ except ImportError:
     NodeStyle = None
     TextFace = None
     TreeStyle = None
-try:
-    import fitz  # PyMuPDF
-except ImportError:
-    fitz = None
-try:
-    from pypdf import PdfReader, PdfWriter
-    from pypdf import Transformation
-except ImportError:
-    PdfReader = None
-    PdfWriter = None
-    Transformation = None
 
 from phylotracer import (
     get_species_set,
@@ -292,7 +275,7 @@ def topology_rank(item: tuple) -> tuple:
 
     More trees first; ties: more species first, then the topology string (the
     order of :func:`canonical_tree_order`). The txt tables (Topology_ID) and the
-    PDF panels (Topology i) use this one key, so their numbers agree and do not
+    figure panels (Topology i) use this one key, so their numbers agree and do not
     depend on the order of the input gene-tree list.
     """
     topology = item[0]
@@ -441,8 +424,8 @@ def visualize_top_trees(
 
     Assumptions
     -----------
-    Tree rendering is available, and PDF merge backend (PyMuPDF or pypdf)
-    is installed.
+    Tree rendering (PyQt5/ete3) is available; panels are merged into PNG and
+    SVG via :mod:`phylotracer.figure_io`.
     """
     def _layout_fixed_leaf_font(node):
         if node.is_leaf():
@@ -485,56 +468,54 @@ def visualize_top_trees(
 
     # The same order as the Topology_ID column of the txt tables.
     sorted_trees = sorted(tree_count_dict.items(), key=topology_rank)[:top_n]
-    temp_dir = tempfile.mkdtemp(prefix="temp_trees_")
-    tree_panels = []
-    for i, (tree_str, tree_group) in enumerate(sorted_trees):
-        tree0 = read_tree(tree_str)
-        tree = rename_input_tre(tree0, voucher2taxa_dic)
-        tree.ladderize()
-        tree.resolve_polytomy(recursive=True)
-        tree.sort_descendants("support")
+    with tempfile.TemporaryDirectory(prefix="temp_trees_") as temp_dir:
+        tree_panels = []
+        for i, (tree_str, tree_group) in enumerate(sorted_trees):
+            tree0 = read_tree(tree_str)
+            tree = rename_input_tre(tree0, voucher2taxa_dic)
+            tree.ladderize()
+            tree.resolve_polytomy(recursive=True)
+            tree.sort_descendants("support")
 
-        nstyle = NodeStyle()
-        nstyle["vt_line_width"] = 1
-        nstyle["hz_line_width"] = 1
-        nstyle["vt_line_type"] = 0
-        nstyle["hz_line_type"] = 0
-        nstyle["size"] = 0
-        nstyle["shape"] = "circle"
-        nstyle["fgcolor"] = "black"
-        for node in tree.traverse():
-            node.set_style(nstyle)
+            nstyle = NodeStyle()
+            nstyle["vt_line_width"] = 1
+            nstyle["hz_line_width"] = 1
+            nstyle["vt_line_type"] = 0
+            nstyle["hz_line_type"] = 0
+            nstyle["size"] = 0
+            nstyle["shape"] = "circle"
+            nstyle["fgcolor"] = "black"
+            for node in tree.traverse():
+                node.set_style(nstyle)
 
-        ts = TreeStyle()
-        ts.show_leaf_name = False
-        ts.layout_fn = _layout_fixed_leaf_font
-        ts.title.add_face(TextFace(f"Topology {i} Gene trees: {len(tree_group)}", fsize=8), column=1)
-        ts.show_scale = False
-        # Keep branch-length geometry so ultrametric tip alignment is visible.
-        ts.force_topology = False
-        ts.draw_guiding_lines = True
-        ts.guiding_lines_type = 2
-        ts.guiding_lines_color = "#666666"
-        ts.branch_vertical_margin = 8
-        ts.margin_left = 24
-        ts.margin_right = 24
-        ts.margin_top = 20
-        ts.margin_bottom = 20
+            ts = TreeStyle()
+            ts.show_leaf_name = False
+            ts.layout_fn = _layout_fixed_leaf_font
+            ts.title.add_face(TextFace(f"Topology {i} Gene trees: {len(tree_group)}", fsize=8), column=1)
+            ts.show_scale = False
+            # Keep branch-length geometry so ultrametric tip alignment is visible.
+            ts.force_topology = False
+            ts.draw_guiding_lines = True
+            ts.guiding_lines_type = 2
+            ts.guiding_lines_color = "#666666"
+            ts.branch_vertical_margin = 8
+            ts.margin_left = 24
+            ts.margin_right = 24
+            ts.margin_top = 20
+            ts.margin_bottom = 20
 
-        panel_stem = os.path.join(temp_dir, f"tree_{i + 1}")
-        tree.convert_to_ultrametric(tree_length=1)
-        render_ete_tree(tree, panel_stem, w=900, tree_style=ts)
-        tree_panels.append(panel_stem)
+            panel_stem = os.path.join(temp_dir, f"tree_{i + 1}")
+            tree.convert_to_ultrametric(tree_length=1)
+            render_ete_tree(tree, panel_stem, w=900, tree_style=ts)
+            tree_panels.append(panel_stem)
 
-    if tree_panels:
-        page_items, page_w, page_h = _build_a4_grid_layout(len(tree_panels))
-        page_boxes = [
-            (item["idx"], item["x0"], item["y0"], item["x1"] - item["x0"], item["y1"] - item["y0"])
-            for item in page_items
-        ]
-        merge_grid_png_svg(tree_panels, output_path, [page_boxes], page_w, page_h)
-
-    shutil.rmtree(temp_dir, ignore_errors=True)
+        if tree_panels:
+            page_items, page_w, page_h = _build_a4_grid_layout(len(tree_panels))
+            page_boxes = [
+                (item["idx"], item["x0"], item["y0"], item["x1"] - item["x0"], item["y1"] - item["y0"])
+                for item in page_items
+            ]
+            merge_grid_png_svg(tree_panels, output_path, [page_boxes], page_w, page_h)
 
 
 # ======================================================

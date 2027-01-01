@@ -40,11 +40,28 @@ from phylotracer.GD_Detector import drop_species_specific_duplications
 # Constants
 # ======================================================
 
-LOSS_TYPE_2_2 = "2_2"  # Terminal presence in both GD child lineages
-LOSS_TYPE_2_1 = "2_1"  # Path 2->1; terminal presence in one GD child
-LOSS_TYPE_2_0 = "2_0"  # Path 2->0; terminal absence from both GD children
-LOSS_TYPE_1_0 = "1_0"  # Path 1->0 only; not a terminal classification
+LOSS_TYPE_2_2 = "2_2"  # Dual-copy retention (2->2) on a directed edge; terminal presence in both GD child lineages
+LOSS_TYPE_2_1 = "2_1"  # Single-copy loss (2->1) on a directed edge; terminal presence in one GD child
+LOSS_TYPE_2_0 = "2_0"  # Dual-copy loss (2->0) on a directed edge; terminal absence from both GD children
+LOSS_TYPE_1_0 = "1_0"  # Legacy path 1->0 transition only; never exported in formal summary/events or mapped to 2_2
 LOSS_TYPE_NA = "NA"
+
+EDGE_STATE_2_2 = LOSS_TYPE_2_2
+EDGE_STATE_2_1 = LOSS_TYPE_2_1
+EDGE_STATE_2_0 = LOSS_TYPE_2_0
+EDGE_STATE_UNKNOWN = "unknown"
+EDGE_STATE_FILTERED = "filtered"
+FORMAL_LOSS_TYPES = (LOSS_TYPE_2_1, LOSS_TYPE_2_0)
+DUAL_COPY_EDGE_STATES = (EDGE_STATE_2_2, EDGE_STATE_2_1, EDGE_STATE_2_0)
+NODE_SUMMARY_COLUMNS = [
+    "Node",
+    "Mode",
+    "GD event count",
+    "Node loss count",
+    "P2_2",
+    "P2_1",
+    "P2_0",
+]
 
 # Which GD child lineage a transition removes: "A" = first child, "B" = second
 # child, "AB" = both at once (2_0). Used only to keep parsimony clade covers from
@@ -742,6 +759,26 @@ def get_path_str_with_count_num_lst(
             min_support_species=parsimony_min_support_species,
         )
 
+        species_edge_states, unknown_display_nodes = compute_gd_directed_edge_states(
+            max_clade2sp,
+            left_species,
+            right_species,
+            family_species_set,
+            voucher2taxa_dic,
+            include_unobserved_species=include_unobserved_species,
+            parsimony_min_support_species=parsimony_min_support_species,
+        )
+        if unknown_display_nodes:
+            for row in pending_rows:
+                row["effective_transition_keys"] = [
+                    item for item in row.get("effective_transition_keys", [])
+                    if item[0] not in unknown_display_nodes
+                ]
+                row["effective_copy_keys"] = [
+                    item for item in row.get("effective_copy_keys", [])
+                    if item[0] not in unknown_display_nodes
+                ]
+
         if ils_check:
             from phylotracer.gd_loss_flags import annotate_loss_flags
 
@@ -751,6 +788,7 @@ def get_path_str_with_count_num_lst(
             effective_keys = row.get("effective_transition_keys", [])
             row["effective_transition_keys_for_export"] = effective_keys
             row["effective_copy_keys_for_export"] = row.pop("effective_copy_keys", [])
+            row["directed_edge_states"] = species_edge_states.get(row["species_voucher"], [])
             path_count_types, path_count_2_0, path_count_2_1, path_count_1_0, path_count_node_events = build_transition_summary(
                 effective_keys
             )
@@ -969,6 +1007,8 @@ def get_path_str_num_dic(
             if gd_leaves_taxa not in allowed_gd_species_sets:
                 continue
 
+        if target_species_list:
+            rec["target_species_filtered"] = True
         filtered_records.append(rec)
 
     for path_str, gd_id, gd_node_name, tre_id in all_path_info_list:
@@ -1219,14 +1259,16 @@ def write_gd_loss_csv(records, output_file="gd_loss.csv", numed_sptree_path="num
 
 def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_count_mode="parsimony",
                              ils_check=False):
-    """Write one row per copy-resolved loss event.
+    """Write one row per copy-resolved dual-copy loss event (``2_1`` or ``2_0``).
 
     An event is ``Tree ID + GD ID + Loss node + Loss type + Lost copy`` taken
     from the copy-aware clade assignments (the same assignments behind
-    ``gd_loss_node_summary.tsv``), including terminal-species events. ``A`` and
-    ``B`` are the two GD child lineages listed in ``gd_loss.csv`` as
-    ``GD subclade A genes`` / ``GD subclade B genes``; the labels are local to
-    one GD and must not be compared across GD events.
+    ``gd_loss_node_summary.tsv``), including terminal-species events. Only
+    ``2_1`` and ``2_0`` losses are exported; ``1_0`` transitions and ``2_2``
+    retentions are never written here. ``A`` and ``B`` are the two GD child
+    lineages listed in ``gd_loss.csv`` as ``GD subclade A genes`` /
+    ``GD subclade B genes``; the labels are local to one GD and must not be
+    compared across GD events.
     """
     _check_count_mode(node_count_mode)
     columns = [
@@ -1246,7 +1288,10 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
         species = str(rec.get("species_display", LOSS_TYPE_NA))
         unobserved = str(rec.get("loss_confidence", "")).startswith("unobserved_in_family")
         for node_name, loss_type, lost_copy in rec.get("effective_copy_keys_for_export", []) or []:
-            key = (tre_id, gd_id, gd_node, burst, str(node_name), str(loss_type), str(lost_copy))
+            norm_type = str(loss_type).replace("-", "_")
+            if norm_type not in FORMAL_LOSS_TYPES:
+                continue
+            key = (tre_id, gd_id, gd_node, burst, str(node_name), norm_type, str(lost_copy))
             ev = events.setdefault(key, {"species": [], "absent": [], "genes": []})
             if checked:
                 ev["check"] = rec["event_checks"][node_name, loss_type, lost_copy]
@@ -1254,7 +1299,7 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
                 ev["species"].append(species)
                 if unobserved:
                     ev["absent"].append(species)
-                if loss_type == LOSS_TYPE_2_1 and lost_copy in (LOST_COPY_A, LOST_COPY_B):
+                if norm_type == LOSS_TYPE_2_1 and lost_copy in (LOST_COPY_A, LOST_COPY_B):
                     gene_field = rec.get("gene2" if lost_copy == LOST_COPY_A else "gene1", LOSS_TYPE_NA)
                     if gene_field and gene_field != LOSS_TYPE_NA:
                         ev["genes"].extend(g for g in str(gene_field).split(",") if g)
@@ -1298,22 +1343,145 @@ def write_gd_loss_events_tsv(records, output_file="gd_loss_events.tsv", node_cou
     logger.info("Copy-resolved loss event TSV generated: %s", output_file)
 
 
-def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.tsv", node_count_mode="parsimony"):
-    """Count one shared transition per gene tree, GD, node and type."""
-    _check_count_mode(node_count_mode)
-    if not records:
-        pd.DataFrame(
-            columns=[
-                "Node", "Mode", "GD event count", "Node loss count",
-                "P2_0", "P2_1", "P1_0",
-            ]
-        ).to_csv(output_file, sep="\t", index=False)
-        logger.info("Node summary TSV generated: %s", output_file)
-        return
+def compute_gd_directed_edge_states(
+    mapped_clade,
+    left_species: set,
+    right_species: set,
+    family_species_set: set,
+    voucher2taxa_dic: dict,
+    include_unobserved_species: bool = True,
+    parsimony_min_support_species: int = 2,
+):
+    """Compute direct dual-copy outcomes on every directed edge under ``mapped_clade``.
+
+    For each node ``u`` under ``mapped_clade``, its copy state is ``2`` if both
+    GD child lineages are present among ``u``'s descendants. When
+    ``include_unobserved_species`` is False and ``u`` lacks at least one copy
+    while containing species absent from ``family_species_set``, ``u``'s state
+    is unknown (never counted as a loss and never forged into ``2_2``).
+
+    Returns
+    -------
+    tuple
+        ``(species_edge_states, unknown_display_nodes)`` where
+        ``species_edge_states[species_voucher]`` is a list of
+        ``(parent_display, child_display, state, reason)`` tuples along the
+        path from ``mapped_clade`` to ``species_voucher``.
+    """
+    node_state = {}
+    node_leaf_counts = {}
+    unknown_display_nodes = set()
+
+    for node in mapped_clade.traverse("preorder"):
+        leaves = set(node.get_leaf_names())
+        node_leaf_counts[node] = len(leaves)
+        has_a = bool(leaves & left_species)
+        has_b = bool(leaves & right_species)
+        unobs = set() if include_unobserved_species else (leaves - family_species_set)
+        if has_a and has_b:
+            node_state[node] = 2
+        elif unobs:
+            node_state[node] = None
+            unknown_display_nodes.add(voucher2taxa_dic.get(node.name, node.name))
+        else:
+            node_state[node] = int(has_a) + int(has_b)
+
+    edge_outcome_by_child = {}
+    for parent in mapped_clade.traverse("preorder"):
+        p_state = node_state[parent]
+        p_display = voucher2taxa_dic.get(parent.name, parent.name)
+        for child in parent.get_children():
+            c_state = node_state[child]
+            c_display = voucher2taxa_dic.get(child.name, child.name)
+            if p_state == 2:
+                if c_state is None:
+                    edge_outcome_by_child[child] = (p_display, c_display, EDGE_STATE_UNKNOWN, "unobserved_species")
+                elif c_state == 2:
+                    edge_outcome_by_child[child] = (p_display, c_display, EDGE_STATE_2_2, None)
+                else:
+                    if (not child.is_leaf()) and node_leaf_counts[child] < parsimony_min_support_species:
+                        edge_outcome_by_child[child] = (
+                            p_display,
+                            c_display,
+                            EDGE_STATE_FILTERED,
+                            "filtered_by_parsimony_min_support_species",
+                        )
+                    else:
+                        state = EDGE_STATE_2_1 if c_state == 1 else EDGE_STATE_2_0
+                        edge_outcome_by_child[child] = (p_display, c_display, state, None)
+            elif p_state is None:
+                edge_outcome_by_child[child] = (p_display, c_display, EDGE_STATE_UNKNOWN, "unobserved_species")
+
+    species_edge_states = {}
+    for leaf in mapped_clade.iter_leaves():
+        chain = []
+        curr = leaf
+        while curr is not None and curr != mapped_clade:
+            if curr in edge_outcome_by_child:
+                chain.append(edge_outcome_by_child[curr])
+            curr = curr.up
+        chain.reverse()
+        species_edge_states[leaf.name] = chain
+
+    return species_edge_states, unknown_display_nodes
+
+
+def _load_species_tree_for_summary(sptree=None, numed_sptree_path="numed_sptree.nwk"):
+    """Load an ETE species tree for edge-direction and conservation checks."""
+    if sptree is not None:
+        return sptree
+    if numed_sptree_path and os.path.exists(numed_sptree_path):
+        try:
+            return PhyloTree(numed_sptree_path, format=1)
+        except Exception as exc:
+            logger.warning("Failed to parse %s for edge conservation check: %s", numed_sptree_path, exc)
+    return None
+
+
+def summarize_directed_edge_states(
+    records,
+    sptree=None,
+    numed_sptree_path="numed_sptree.nwk",
+):
+    """Aggregate directed-edge dual-copy outcomes and check edge conservation.
+
+    Each unique ``(tree_id, gd_id)`` contributes at most once to each directed
+    species-tree edge ``parent -> child`` on which it enters ``parent`` in the
+    2-copy state. ``P2_2``, ``P2_1``, and ``P2_0`` are directly observed;
+    unknown or filtered events are never forged into ``P2_2`` by subtraction.
+
+    Returns
+    -------
+    tuple
+        ``(summary_rows, conservation_report)`` where ``summary_rows`` has the
+        exact 7-column schema ``NODE_SUMMARY_COLUMNS`` and
+        ``conservation_report`` is a dict with keys ``edges``, ``all_conserved``,
+        ``undeterminable_edges``, and ``violations``.
+    """
+    tree = _load_species_tree_for_summary(sptree=sptree, numed_sptree_path=numed_sptree_path)
+    root_name = None
+    parent_of = {}
+    all_tree_edges = []
+    descendants_of = {}
+    if tree is not None:
+        root_name = str(tree.name) if tree.name else None
+        for node in tree.traverse("preorder"):
+            node_name = str(node.name)
+            descendants_of[node_name] = {str(d.name) for d in node.traverse()}
+            for child in node.get_children():
+                child_name = str(child.name)
+                parent_of[child_name] = node_name
+                all_tree_edges.append((node_name, child_name))
 
     gd_birth_sets = defaultdict(set)
-    node_loss_counts = defaultdict(lambda: {LOSS_TYPE_2_0: 0, LOSS_TYPE_2_1: 0, LOSS_TYPE_1_0: 0})
-    seen_parsimony_events = set()
+    node_edge_counts = defaultdict(lambda: {EDGE_STATE_2_2: 0, EDGE_STATE_2_1: 0, EDGE_STATE_2_0: 0})
+    seen_event_edges = {}
+    edge_reasons = defaultdict(set)
+    global_reasons = set()
+    observed_edges = set()
+
+    if tree is None:
+        global_reasons.add("missing_species_tree")
 
     for rec in records:
         tree_id = str(rec.get("tre_id", LOSS_TYPE_NA))
@@ -1322,45 +1490,206 @@ def write_gd_loss_node_summary_tsv(records, output_file="gd_loss_node_summary.ts
         birth_node = str(rec.get("gd_level_name", LOSS_TYPE_NA))
         if birth_node and birth_node != LOSS_TYPE_NA:
             gd_birth_sets[birth_node].add(event_key)
+        if rec.get("target_species_filtered"):
+            global_reasons.add("filtered_by_target_species")
 
-        events = rec.get("effective_transition_keys_for_export", []) or []
-        for node_name, transition_type in events:
-            transition_type = str(transition_type).replace("-", "_")
-            if transition_type not in {LOSS_TYPE_2_0, LOSS_TYPE_2_1, LOSS_TYPE_1_0}:
-                continue
-            logical_event = (tree_id, gd_id, node_name, transition_type)
-            if logical_event in seen_parsimony_events:
-                continue
-            seen_parsimony_events.add(logical_event)
-            node_loss_counts[node_name][transition_type] += 1
+        raw_edges = rec.get("directed_edge_states")
+        if raw_edges is not None:
+            edge_entries = list(raw_edges)
+        else:
+            loss_path = rec.get("loss_path")
+            parsed = parse_loss_path(loss_path) if loss_path and loss_path != LOSS_TYPE_NA else []
+            if len(parsed) >= 2:
+                edge_entries = []
+                if birth_node and birth_node != LOSS_TYPE_NA and parsed[0][0] != birth_node:
+                    global_reasons.add("birth_node_mismatch")
+                is_missing_row = (
+                    str(rec.get("loss_confidence", "")) == "unobserved_in_family"
+                    or str(rec.get("major_loss_class", "")) == "missing_data"
+                    or str(rec.get("loss_type", "")) == LOSS_TYPE_NA
+                )
+                for idx in range(1, len(parsed)):
+                    p_name, prev_copy = parsed[idx - 1]
+                    c_name, curr_copy = parsed[idx]
+                    if prev_copy != 2:
+                        continue
+                    if curr_copy == 2:
+                        edge_entries.append((p_name, c_name, EDGE_STATE_2_2, None))
+                    elif is_missing_row:
+                        edge_entries.append((p_name, c_name, EDGE_STATE_UNKNOWN, "unobserved_species"))
+                    elif curr_copy == 1:
+                        edge_entries.append((p_name, c_name, EDGE_STATE_2_1, None))
+                    elif curr_copy == 0:
+                        edge_entries.append((p_name, c_name, EDGE_STATE_2_0, None))
+            else:
+                # Minimal synthetic records without directed_edge_states or loss_path:
+                # count formal 2_1/2_0 transitions only; never forge P2_2.
+                edge_entries = []
+                global_reasons.add("missing_loss_path_and_species_tree")
+                for node_name, transition_type in rec.get("effective_transition_keys_for_export", []) or []:
+                    norm_type = str(transition_type).replace("-", "_")
+                    if norm_type not in FORMAL_LOSS_TYPES:
+                        continue
+                    parent_name = parent_of.get(str(node_name), LOSS_TYPE_NA)
+                    edge_entries.append((parent_name, str(node_name), norm_type, None))
 
-    # Species (terminal) rows first in name order, then internal nodes from the
-    # highest S number down. The name is part of the key: species rows share
-    # one sort value, and without it their order followed PYTHONHASHSEED.
+        for parent_name, child_name, state, reason in edge_entries:
+            parent_name = str(parent_name)
+            child_name = str(child_name)
+            state = str(state).replace("-", "_")
+            edge_pair = (parent_name, child_name)
+
+            if root_name is not None and child_name == root_name:
+                edge_reasons[edge_pair].add("root_has_no_incoming_edge")
+                logger.warning(
+                    "Ignoring incoming edge on root %s for event (%s, %s).",
+                    root_name, tree_id, gd_id,
+                )
+                continue
+
+            if tree is not None and parent_name != LOSS_TYPE_NA:
+                if parent_of.get(child_name) != parent_name:
+                    edge_reasons[edge_pair].add("invalid_edge_direction")
+                    logger.warning(
+                        "Ignoring invalid edge direction %s -> %s for event (%s, %s).",
+                        parent_name, child_name, tree_id, gd_id,
+                    )
+                    continue
+                if birth_node in descendants_of:
+                    clade = descendants_of[birth_node]
+                    if parent_name not in clade or child_name not in clade or child_name == birth_node:
+                        edge_reasons[edge_pair].add("edge_outside_birth_clade")
+                        logger.warning(
+                            "Ignoring edge %s -> %s outside birth node %s for event (%s, %s).",
+                            parent_name, child_name, birth_node, tree_id, gd_id,
+                        )
+                        continue
+
+            observed_edges.add(edge_pair)
+            dedup_key = (tree_id, gd_id, parent_name, child_name)
+            if dedup_key in seen_event_edges:
+                prev_state, _ = seen_event_edges[dedup_key]
+                if prev_state != state:
+                    edge_reasons[edge_pair].add("conflicting_edge_states")
+                    logger.warning(
+                        "Conflicting edge states on %s -> %s for event (%s, %s): %s vs %s.",
+                        parent_name, child_name, tree_id, gd_id, prev_state, state,
+                    )
+                continue
+
+            seen_event_edges[dedup_key] = (state, reason)
+            if state in DUAL_COPY_EDGE_STATES:
+                node_edge_counts[child_name][state] += 1
+            else:
+                edge_reasons[edge_pair].add(reason or f"undeterminable_{state}")
+
     all_nodes = sorted(
-        set(gd_birth_sets.keys()) | set(node_loss_counts.keys()),
+        set(gd_birth_sets.keys()) | set(node_edge_counts.keys()),
         key=lambda name: (-node_sort_key(name), str(name)),
     )
 
     rows = []
     for node in all_nodes:
-        c20 = node_loss_counts[node][LOSS_TYPE_2_0]
-        c21 = node_loss_counts[node][LOSS_TYPE_2_1]
-        c10 = node_loss_counts[node][LOSS_TYPE_1_0]
+        c22 = node_edge_counts[node][EDGE_STATE_2_2]
+        c21 = node_edge_counts[node][EDGE_STATE_2_1]
+        c20 = node_edge_counts[node][EDGE_STATE_2_0]
         rows.append(
             {
                 "Node": node,
                 "Mode": "parsimony",
                 "GD event count": len(gd_birth_sets.get(node, set())),
-                "Node loss count": c20 + c21 + c10,
-                "P2_0": c20,
+                "Node loss count": c21 + c20,
+                "P2_2": c22,
                 "P2_1": c21,
-                "P1_0": c10,
+                "P2_0": c20,
             }
         )
 
-    pd.DataFrame(rows).to_csv(output_file, sep="\t", index=False)
+    # Edge conservation check:
+    # P2_2(child) + P2_1(child) + P2_0(child) == P2_2(parent) + GD event count(parent)
+    edges_to_check = all_tree_edges if tree is not None else sorted(
+        e for e in observed_edges if e[0] != LOSS_TYPE_NA
+    )
+    edge_checks = []
+    undeterminable_edges = []
+    violations = []
+    for parent_name, child_name in edges_to_check:
+        child_counts = node_edge_counts.get(
+            child_name, {EDGE_STATE_2_2: 0, EDGE_STATE_2_1: 0, EDGE_STATE_2_0: 0}
+        )
+        parent_counts = node_edge_counts.get(
+            parent_name, {EDGE_STATE_2_2: 0, EDGE_STATE_2_1: 0, EDGE_STATE_2_0: 0}
+        )
+        lhs = child_counts[EDGE_STATE_2_2] + child_counts[EDGE_STATE_2_1] + child_counts[EDGE_STATE_2_0]
+        rhs = parent_counts[EDGE_STATE_2_2] + len(gd_birth_sets.get(parent_name, set()))
+        reasons = sorted(edge_reasons.get((parent_name, child_name), set()) | global_reasons)
+        determinable = not reasons
+        conserved = lhs == rhs
+        entry = {
+            "parent": parent_name,
+            "child": child_name,
+            "lhs": lhs,
+            "rhs": rhs,
+            "determinable": determinable,
+            "conserved": conserved,
+            "reasons": reasons,
+        }
+        edge_checks.append(entry)
+        if not determinable:
+            undeterminable_edges.append(entry)
+            if not conserved:
+                logger.info(
+                    "Edge conservation undeterminable on %s -> %s (child=%d, parent=%d): %s",
+                    parent_name, child_name, lhs, rhs, ",".join(reasons),
+                )
+        elif not conserved:
+            violations.append(entry)
+            logger.warning(
+                "Edge conservation mismatch on %s -> %s: "
+                "P2_2+P2_1+P2_0(child)=%d != P2_2+GD(parent)=%d",
+                parent_name, child_name, lhs, rhs,
+            )
+
+    conservation_report = {
+        "edges": edge_checks,
+        "all_conserved": (not violations) and (not undeterminable_edges or all(e["conserved"] for e in edge_checks)),
+        "determinable_all_conserved": not violations,
+        "undeterminable_edges": undeterminable_edges,
+        "violations": violations,
+        "global_reasons": sorted(global_reasons),
+    }
+    return rows, conservation_report
+
+
+def write_gd_loss_node_summary_tsv(
+    records,
+    output_file="gd_loss_node_summary.tsv",
+    node_count_mode="parsimony",
+    sptree=None,
+    numed_sptree_path="numed_sptree.nwk",
+):
+    """Write per-edge dual-copy state summary (P2_2, P2_1, P2_0) and check conservation."""
+    _check_count_mode(node_count_mode)
+    if not records:
+        pd.DataFrame(columns=NODE_SUMMARY_COLUMNS).to_csv(output_file, sep="\t", index=False)
+        logger.info("Node summary TSV generated: %s", output_file)
+        return {
+            "edges": [],
+            "all_conserved": True,
+            "determinable_all_conserved": True,
+            "undeterminable_edges": [],
+            "violations": [],
+            "global_reasons": [],
+        }
+
+    rows, conservation_report = summarize_directed_edge_states(
+        records,
+        sptree=sptree,
+        numed_sptree_path=numed_sptree_path,
+    )
+    pd.DataFrame(rows, columns=NODE_SUMMARY_COLUMNS).to_csv(output_file, sep="\t", index=False)
     logger.info("Node summary TSV generated: %s", output_file)
+    return conservation_report
 
 
 

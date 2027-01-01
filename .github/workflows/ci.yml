@@ -70,11 +70,8 @@ jobs:
           python --version
           PhyloTracer --version
           python -m pip list
-      - name: Check PDF and YAML test dependencies
+      - name: Check YAML and Qt test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y poppler-utils
-          command -v pdftoppm
           python -c "import yaml, PyQt5"
       - name: Run the test suite
         run: python -m pytest tests -q -ra -n 3 --dist worksteal --junitxml=tests.xml --cov=phylotracer --cov-report=term --cov-report=xml:coverage.xml
@@ -113,7 +110,7 @@ jobs:
         run: python -m pip install .
       - name: Run all example steps
         run: PHYLOTRACER_EXAMPLE_OUT="$RUNNER_TEMP/example_run" bash example_data/run_all_examples.sh
-      - name: Compare the text outputs with the reference outputs
+      - name: Compare reference tables and validate PNG/SVG figures
         run: python example_data/compare_example_outputs.py "$RUNNER_TEMP/example_run"
       - name: Upload the logs of the example run
         if: failure()
@@ -163,7 +160,38 @@ jobs:
           env -u QT_QPA_PLATFORM -u DISPLAY -u WAYLAND_DISPLAY "$v/PhyloTracer" Tree_Visualizer \
             --input_GF_list "$ex/GF_ID2path.visual20.imap" --input_imap "$ex/gene2sps.imap" \
             --input_sps_tree "$ex/sptree.nwk" --output_dir render
-          find render -name "*.pdf" -size +500c | grep -q .
+          "$v/python" - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from PIL import Image
+
+          pngs, svgs = set(), set()
+          for base, _, files in os.walk("render"):
+              for name in files:
+                  full = os.path.join(base, name)
+                  rel = os.path.relpath(full, "render")
+                  low = name.lower()
+                  if low.endswith(".pdf"):
+                      raise SystemExit(f"Unexpected figure format in {rel}. Expected PNG and SVG.")
+                  elif name.endswith(".png"):
+                      assert os.path.getsize(full) > 500, f"small PNG: {rel}"
+                      with open(full, "rb") as fh:
+                          assert fh.read(8) == b"\x89PNG\r\n\x1a\n", f"bad PNG signature: {rel}"
+                      with Image.open(full) as img:
+                          assert img.format == "PNG" and img.width > 0 and img.height > 0, rel
+                          img.load()
+                      pngs.add(rel[:-4])
+                  elif name.endswith(".svg"):
+                      assert os.path.getsize(full) > 500, f"small SVG: {rel}"
+                      root = ET.parse(full).getroot()
+                      assert root.tag == "{http://www.w3.org/2000/svg}svg", f"invalid SVG: {rel}"
+                      tags = {e.tag.rsplit("}", 1)[-1] for e in root.iter()}
+                      assert "text" in tags and "image" not in tags, f"non-vector tree: {rel}"
+                      svgs.add(rel[:-4])
+                  elif low.endswith((".png", ".svg")):
+                      raise SystemExit(f"Unexpected figure extension case: {rel}")
+          assert len(pngs) == 20 and pngs == svgs, f"Mismatched or missing PNG/SVG pairs: png={len(pngs)} svg={len(svgs)}"
+          PY
           cd "$GITHUB_WORKSPACE"
           "$v/python" -m pip install -e ".[dev]"
           "$v/PhyloTracer" --version
@@ -198,7 +226,7 @@ jobs:
           path: ${{ runner.temp }}/manual
 
   macos:
-    name: macOS PDF and SVG rendering
+    name: macOS PNG and SVG rendering
     runs-on: macos-latest
     # A login shell can put Homebrew's Python ahead of setup-python on macOS.
     defaults:
@@ -213,7 +241,7 @@ jobs:
         run: |
           "$pythonLocation/bin/python3" -c 'import sys; print(sys.executable, sys.version); assert sys.version_info[:2] == (3, 12)'
           "$pythonLocation/bin/python3" -m pip install ".[dev,viz]"
-      - name: Exercise PDF and SVG rendering
+      - name: Exercise PNG and SVG rendering
         run: |
           "$pythonLocation/bin/python3" -c "from PyQt5 import QtWidgets"
           "$pythonLocation/bin/python3" -m pytest -q -ra tests/test_release_viz_output_dir.py tests/test_hybrid_workflow.py::test_grouped_cli_direct_hyde_and_determinism

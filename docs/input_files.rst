@@ -30,7 +30,7 @@ the directory of the list file. Family IDs must be unique. Example:
    OG0000629_253   ../30sp_100_strict/trees_raw/OG0000629_253.treefile
 
 Only ``Hybrid_Tracer --hyde`` requires an alignment list (``--input_Seq_GF_list``) of the same form,
-``family_ID<TAB>alignment_path``, with matching family IDs. Use unique whitespace-free FASTA IDs and equal-length DNA sequences. Missing family alignments are recorded in ``hyde/alignment_qc.tsv``.
+``family_ID<TAB>alignment_path``, with matching family IDs. Use unique whitespace-free FASTA IDs and equal-length DNA sequences. Missing family alignments are recorded in ``diagnostics/alignment_qc.tsv``.
 
 Gene-to-species map (``--input_imap``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -2,13 +2,14 @@
 """Draw wall time and peak memory against tree size from results.tsv of run_scaling.py.
 
 Usage: python benchmarks/scaling/plot_scaling.py results.tsv OUT_PREFIX
-writes OUT_PREFIX_time.png and OUT_PREFIX_memory.png: one panel per command, x = tips per
+writes OUT_PREFIX_time.png/.svg and OUT_PREFIX_memory.png/.svg: one panel per command, x = tips per
 tree, one line per number of trees (solid: 1 thread, dashed: 8 threads). Runs that failed
 or hit the time limit are drawn as open circles at their limit and listed in results.tsv.
 """
 
 import csv
 import math
+import os
 import sys
 from collections import defaultdict
 
@@ -17,6 +18,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
+
+_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+
+from phylotracer.figure_io import save_matplotlib_figure  # noqa: E402
 
 # ordinal blue ramp (light -> dark) for 10, 50, 100, 200 trees
 TREE_COLOURS = {10: "#84b9f3", 50: "#338ced", 100: "#1b64be", 200: "#0e3d7e"}
@@ -36,11 +43,13 @@ def panels(rows):
     return sorted(order)
 
 
-def draw(rows, column, ylabel, out_png):
+def draw(rows, column, ylabel, out_stem):
     names = panels(rows)
-    ncol = 5
+    if not names:
+        raise ValueError("No benchmark rows to plot")
+    ncol = min(5, len(names))
     nrow = -(-len(names) // ncol)
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.6 * nrow), squeeze=False)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(max(12, 3.2 * ncol), 2.6 * nrow + 0.45), squeeze=False)
     series = defaultdict(list)
     for r in rows:
         key = r["command"] + ("" if r["variant"] == "-" else f" ({r['variant']})")
@@ -88,16 +97,18 @@ def draw(rows, column, ylabel, out_png):
                 plt.Line2D([], [], color="#555555", marker="o", markerfacecolor="none", linestyle="none",
                            label="time limit / failed")]
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=8)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
-    fig.savefig(out_png, dpi=150)
-    plt.close(fig)
+    fig.tight_layout(rect=(0, 0.4 / fig.get_figheight(), 1, 1))
+    try:
+        save_matplotlib_figure(fig, out_stem, dpi=150)
+    finally:
+        plt.close(fig)
 
 
 def main():
     rows = load(sys.argv[1])
     prefix = sys.argv[2]
-    draw(rows, "wall_s", "wall time (s)", f"{prefix}_time.png")
-    draw(rows, "max_rss_mb", "peak RSS (MB)", f"{prefix}_memory.png")
+    draw(rows, "wall_s", "wall time (s)", f"{prefix}_time")
+    draw(rows, "max_rss_mb", "peak RSS (MB)", f"{prefix}_memory")
 
 
 if __name__ == "__main__":

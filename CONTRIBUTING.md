@@ -12,7 +12,7 @@ Remove private paths, unpublished identifiers and local account names from logs 
 ## Proposing a change
 1. Fork the repository and create a branch from `main`.
 2. Install the development environment: `pip install -e ".[dev,viz]"`.
-   Use Python 3.12. Install Poppler to provide `pdftoppm` for rendering tests. On a headless host set `QT_QPA_PLATFORM=offscreen` and `MPLBACKEND=Agg`.
+   Use Python 3.12. On a headless host set `QT_QPA_PLATFORM=offscreen` and `MPLBACKEND=Agg`.
 3. Add or update tests in `tests/` for every behaviour you change.
 4. Run `pytest`, `ruff check .` and `bash example_data/run_all_examples.sh`; bundled example outputs must not change unless the
    change is intended, and then the pull request must say which outputs change and why.

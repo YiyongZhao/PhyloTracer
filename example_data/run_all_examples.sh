@@ -6,8 +6,8 @@ set -u
 #   bash example_data/run_all_examples.sh
 # Outputs go to example_data/_example_runs/<time stamp>/, or to the directory
 # named in PHYLOTRACER_EXAMPLE_OUT (it must not exist yet). The last line
-# printed is "OUTPUT_DIR: <directory>". Compare the text outputs with the
-# bundled reference outputs with:
+# printed is "OUTPUT_DIR: <directory>". Check the reference tables and
+# validate the expected PNG and SVG pairs with the following command.
 #   python example_data/compare_example_outputs.py <directory>
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -190,7 +190,7 @@ run_cmd m15_hyde 1 Hybrid_Tracer --hyde \
   --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/sp.nwk" \
   --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/imap.txt" \
   --mrca_node A,C --target_species B --outgroup_species O \
-  --min_classified 5 --min_pair 5 --split_groups 5 --threads 2 --visualize
+  --min_classified 5 --min_pair 5 --split_groups 5 --threads 2
 
 run_cmd m16 1 Hybrid_Visualizer \
   --hyde_out "${SCRIPT_DIR}/16_Hybrid_Visualizer/hyde_out.txt" \

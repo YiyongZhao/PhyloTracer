@@ -510,6 +510,34 @@ def read_gene_lengths(path: str, option: str = "--input_gene_length") -> dict[st
     return lengths
 
 
+def check_figure_ids(names, directory) -> None:
+    """Reject unsafe or colliding file names before any rendering starts."""
+    import tempfile
+    import unicodedata
+
+    seen = {}
+    for name in names:
+        if not name or name in (".", "..") or any(c in name for c in ("/", "\\", "\x00")):
+            raise InputError(f"Unsafe figure ID {name!r}")
+        key = unicodedata.normalize("NFC", name).casefold()
+        other = seen.get(key)
+        if other is None:
+            seen[key] = name
+            continue
+        if other != name:
+            # Only probe ambiguous pairs, on the actual output filesystem.
+            parent = os.path.abspath(directory or ".")
+            while not os.path.isdir(parent):
+                parent = os.path.dirname(parent)
+            with tempfile.TemporaryDirectory(dir=parent) as tmp:
+                with open(os.path.join(tmp, other + ".png"), "xb"):
+                    pass
+                if os.path.lexists(os.path.join(tmp, name + ".png")):
+                    raise InputError(f"Figure IDs {other!r} and {name!r} have colliding output names")
+        else:
+            raise InputError(f"Duplicate figure ID {name!r}")
+
+
 def check_unique_ids(entries, path: str, option: str, what: str) -> None:
     """Each key may be listed once; the error names both lines."""
     first_line = {}
@@ -1097,6 +1125,11 @@ def preflight(args) -> PreflightReport:
             if family in (".", "..") or any(c in family for c in ("/", "\\", "\x00")):
                 raise InputError(f"{gf_list_user}, line {line}: unsafe family ID {family!r}")
         check_unique_ids(entries, gf_list_user, "--input_GF_list", "family ID")
+        if command == "Tree_Visualizer" or (command in ("OrthoFilter_LB", "OrthoFilter_Mono") and getattr(args, "visual", False)):
+            names = [family for _, family, _ in entries]
+            if command == "Tree_Visualizer" and getattr(args, "gene_categories", None) and species_tree_path:
+                names.append("genefamily_map2_sptree")
+            check_figure_ids(names, getattr(args, "output_dir", None))
         report.n_trees_listed = len(entries)
         skip_unmapped = bool(getattr(args, "skip_trees_with_unmapped_genes", False))
         rooted_metric = None

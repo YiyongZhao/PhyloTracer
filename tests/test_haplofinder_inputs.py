@@ -6,7 +6,7 @@ import shutil
 import pytest
 
 from _cli_comparison_helpers import build_case, run_cli, text_outputs
-from test_figure_and_annotation_inputs import needs_pdftoppm, rendered
+from test_figure_and_annotation_inputs import outputs_equal, rendered
 
 ARGS = ["HaploFinder", "--input_GF_list", "{gf}", "--input_imap", "{f:gene2sps.imap}", "--input_sps_tree",
         "{f:sptree.nwk}", "--species_a", "ard", "--species_b", "arh", "--species_a_gff", "{f:ard.gff}",
@@ -107,7 +107,6 @@ def _clean(root):
     return _CLEAN
 
 
-@needs_pdftoppm
 @pytest.mark.parametrize("case", [pytest.param(c, marks=[pytest.mark.xfail(strict=True, reason=KNOWN[c])]
                                                 if c in KNOWN else []) for c in CASES])
 def test_haplofinder_genome_inputs_are_not_silent(case, tmp_path_factory):
@@ -127,7 +126,7 @@ def test_haplofinder_genome_inputs_are_not_silent(case, tmp_path_factory):
         outcome = "error"
     elif _warnings(proc.stderr) > _warnings(clean["stderr"]):
         outcome = "warned"
-    elif {**text_outputs(os.path.join(work, "out")), **rendered(os.path.join(work, "out"))} == clean["out"]:
+    elif outputs_equal({**text_outputs(os.path.join(work, "out")), **rendered(os.path.join(work, "out"))}, clean["out"]):
         outcome = "same"
     else:
         outcome = "silent_change"

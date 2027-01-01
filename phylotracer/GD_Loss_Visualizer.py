@@ -1,33 +1,62 @@
 """
 Gene duplication loss visualization for the PhyloTracer pipeline.
 
-This module summarizes duplication losses from tabular outputs and renders
-annotated species trees with loss statistics and legends.
+This module summarizes duplication retention and loss states (``P2_2``,
+``P2_1``, ``P2_0``) from tracker tabular outputs and renders annotated
+species trees with per-node pie charts, counts, and legends in PNG and SVG.
 """
 
 from __future__ import annotations
 
+import csv
 import logging
 import os
 from collections import defaultdict
-import csv
+
 logger = logging.getLogger(__name__)
 
-from phylotracer import parse_loss_path, is_internal_node
+from phylotracer import is_internal_node, parse_loss_path
 
 try:
-    from ete3 import NodeStyle, TextFace, TreeStyle
+    from ete3 import CircleFace, NodeStyle, PieChartFace, TextFace, TreeStyle
 except ImportError:
+    CircleFace = None
     NodeStyle = None
+    PieChartFace = None
     TextFace = None
     TreeStyle = None
 
 
-VALID_VISUALIZER_MODES = {"parsimony", "accumulate"}
+VALID_VISUALIZER_MODES = {"parsimony"}
+
+STATE_ORDER = ("2_2", "2_1", "2_0")
+STATE_LABELS = {
+    "2_2": "P2_2",
+    "2_1": "P2_1",
+    "2_0": "P2_0",
+}
+STATE_LEGEND_TEXT = {
+    "2_2": "P2_2 (2→2 retained)",
+    "2_1": "P2_1 (2→1)",
+    "2_0": "P2_0 (2→0)",
+}
+STATE_COLORS = {
+    "2_2": "#2e8b57",
+    "2_1": "#f28e2b",
+    "2_0": "#d62728",
+}
+
+
+def _empty_state_slot() -> dict:
+    return {"2_2": 0, "2_1": 0, "2_0": 0, "total": 0, "state_total": 0}
 
 
 def normalize_visualizer_mode(mode, default="parsimony"):
-    """Normalize one visualizer mode name."""
+    """Normalize one visualizer mode name.
+
+    Formal output always uses ``parsimony`` semantics. Legacy ``accumulate``
+    metadata is not rendered as a separate mode.
+    """
     text = str(mode or "").strip().lower()
     if text in VALID_VISUALIZER_MODES:
         return text
@@ -104,7 +133,7 @@ def parse_node_loss_events(node_events_str: str):
 
 def _read_summary_rows(filepath: str):
     delimiter = "," if str(filepath).lower().endswith(".csv") else "\t"
-    with open(filepath, 'r', newline='', encoding='utf-8-sig') as handle:
+    with open(filepath, "r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.reader(handle, delimiter=delimiter)
         header = next(reader, [])
         header_idx = {name: idx for idx, name in enumerate(header)}
@@ -142,118 +171,144 @@ def find_loss_events_file(loss_result_file: str):
 
 
 def load_loss_events_counts(events_file: str, requested_mode: str | None = None):
-    """Rebuild node-loss counts from ``gd_loss_events.tsv``.
+    """Rebuild node-loss counts (``2_1`` and ``2_0``) from ``gd_loss_events.tsv``.
 
-    The events table holds the same effective assignments as
-    ``gd_loss_node_summary.tsv``, terminal branches included. Parsimony counts
-    one loss per ``Tree ID + GD ID + Loss node + Loss type``; accumulate counts
-    every affected species (``N affected species``). Returns
-    ``(counts, resolved_mode, used)`` like :func:`load_node_summary_counts`.
+    The events table holds copy-resolved loss events (terminal branches
+    included), deduplicated by ``Tree ID + GD ID + Loss node + Loss type``.
+    Retention counts (``2_2``) are not present in the events table and remain 0.
+    Legacy ``1_0`` entries or ``accumulate`` rows trigger an explicit warning
+    and ``1_0`` is never mapped onto ``2_2``.
+
+    Returns
+    -------
+    tuple
+        ``(counts, resolved_mode, used)`` where ``resolved_mode`` is always
+        ``"parsimony"``.
     """
-    requested_mode = normalize_visualizer_mode(requested_mode, default=None)
     with open(events_file, "r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fieldnames = set(reader.fieldnames or [])
         rows = list(reader)
     needed = {"Tree ID", "GD ID", "Count mode", "Loss node", "Loss type", "N affected species"}
     if not needed <= fieldnames or not rows:
-        return {}, requested_mode or "parsimony", False
-    modes = []
-    for row in rows:
-        mode_text = normalize_visualizer_mode(row.get("Count mode"), default=None)
-        if mode_text and mode_text not in modes:
-            modes.append(mode_text)
-    resolved_mode = requested_mode if requested_mode in modes else (modes[0] if modes else "parsimony")
+        return {}, "parsimony", False
+
+    saw_legacy_1_0 = False
+    saw_legacy_accumulate = False
     counts = {}
     seen = set()
     for row in rows:
-        if normalize_visualizer_mode(row.get("Count mode"), default=resolved_mode) != resolved_mode:
-            continue
+        raw_mode = str(row.get("Count mode", "")).strip().lower()
+        if raw_mode == "accumulate":
+            saw_legacy_accumulate = True
         node_name = str(row.get("Loss node", "")).strip()
         loss_type = str(row.get("Loss type", "")).strip().replace("-", "_")
-        if not node_name or loss_type not in {"2_0", "2_1", "1_0"}:
+        if not node_name:
             continue
-        if resolved_mode == "parsimony":
-            key = (row.get("Tree ID"), row.get("GD ID"), node_name, loss_type)
-            if key in seen:
-                continue
-            seen.add(key)
-            increment = 1
-        else:
-            increment = int(row.get("N affected species") or 0)
-        slot = counts.setdefault(node_name, {"2_0": 0, "2_1": 0, "1_0": 0, "total": 0})
-        slot[loss_type] += increment
-        slot["total"] += increment
-    return counts, resolved_mode, bool(counts)
+        if loss_type == "1_0":
+            saw_legacy_1_0 = True
+            continue
+        if loss_type not in {"2_1", "2_0"}:
+            continue
+        key = (row.get("Tree ID"), row.get("GD ID"), node_name, loss_type)
+        if key in seen:
+            continue
+        seen.add(key)
+        slot = counts.setdefault(node_name, _empty_state_slot())
+        slot[loss_type] += 1
+        slot["total"] += 1
+        slot["state_total"] += 1
+
+    if saw_legacy_1_0 or saw_legacy_accumulate:
+        details = []
+        if saw_legacy_1_0:
+            details.append("contains legacy 1_0 events (ignored; never mapped to P2_2)")
+        if saw_legacy_accumulate:
+            details.append("contains legacy accumulate Count mode (rendered with parsimony semantics)")
+        logger.warning(
+            "GD_Loss_Visualizer: legacy gd_loss_events.tsv format detected in %s (%s).",
+            events_file,
+            "; ".join(details),
+        )
+
+    return counts, "parsimony", bool(counts)
 
 
 def load_node_summary_counts(node_summary_file: str, requested_mode: str | None = None):
-    """Load node-loss counts from ``gd_loss_node_summary.tsv``.
+    """Load node state counts (``P2_2``, ``P2_1``, ``P2_0``) from ``gd_loss_node_summary.tsv``.
+
+    New-format tables have header ``Node, Mode, GD event count, Node loss count,
+    P2_2, P2_1, P2_0``. Legacy tables containing ``P1_0`` or ``C2_0/C2_1/C1_0``
+    are accepted in compatibility mode with an explicit warning: ``P1_0`` /
+    ``C1_0`` are ignored and never mapped to ``P2_2``, and ``P2_2`` is set to 0.
 
     Returns
     -------
     tuple
-        ``(counts, resolved_mode, used)`` where ``counts`` maps nodes to
-        ``2_0/2_1/1_0/total`` counts.
+        ``(counts, resolved_mode, used)`` where ``counts`` maps each node name
+        to ``{"2_2", "2_1", "2_0", "total", "state_total"}``.
     """
-    requested_mode = normalize_visualizer_mode(requested_mode, default=None)
     with open(node_summary_file, "r", newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fieldnames = list(reader.fieldnames or [])
         rows = list(reader)
 
     if not fieldnames:
-        return {}, requested_mode or "parsimony", False
+        return {}, "parsimony", False
 
-    explicit_modes = []
-    for row in rows:
-        mode_text = normalize_visualizer_mode(row.get("Mode"), default=None)
-        if mode_text and mode_text not in explicit_modes:
-            explicit_modes.append(mode_text)
+    field_set = set(fieldnames)
+    is_new_format = {"P2_2", "P2_1", "P2_0"} <= field_set
+    is_legacy_parsimony = (not is_new_format) and ({"P2_0", "P2_1", "P1_0"} <= field_set)
+    is_legacy_accumulate = (not is_new_format) and ({"C2_0", "C2_1", "C1_0"} <= field_set)
 
-    if explicit_modes:
-        if requested_mode in explicit_modes:
-            resolved_mode = requested_mode
-        else:
-            resolved_mode = explicit_modes[0]
-            if requested_mode and requested_mode != resolved_mode:
-                logger.info(
-                    "Visualizer mode %s overridden by node summary mode %s from %s",
-                    requested_mode,
-                    resolved_mode,
-                    node_summary_file,
-                )
-    elif {"C2_0", "C2_1", "C1_0"} <= set(fieldnames):
-        resolved_mode = "accumulate"
-    elif {"P2_0", "P2_1", "P1_0"} <= set(fieldnames):
-        resolved_mode = "parsimony"
-    else:
-        resolved_mode = requested_mode or "parsimony"
+    if not (is_new_format or is_legacy_parsimony or is_legacy_accumulate):
+        return {}, "parsimony", False
 
-    prefix = "C" if resolved_mode == "accumulate" else "P"
-    c20_key = f"{prefix}2_0"
-    c21_key = f"{prefix}2_1"
-    c10_key = f"{prefix}1_0"
+    if is_legacy_parsimony:
+        logger.warning(
+            "GD_Loss_Visualizer: legacy gd_loss_node_summary.tsv format detected in %s "
+            "(columns P2_0/P2_1/P1_0 without P2_2). P1_0 is ignored and NOT mapped to P2_2; "
+            "P2_2 is set to 0.",
+            node_summary_file,
+        )
+    elif is_legacy_accumulate:
+        logger.warning(
+            "GD_Loss_Visualizer: legacy accumulate gd_loss_node_summary.tsv format detected in %s "
+            "(columns C2_0/C2_1/C1_0). C1_0 and accumulate mode display are ignored (C1_0 is NOT "
+            "mapped to P2_2); P2_2 is set to 0.",
+            node_summary_file,
+        )
 
     counts = {}
     for row in rows:
-        row_mode = normalize_visualizer_mode(row.get("Mode"), default=resolved_mode)
-        if row_mode != resolved_mode:
+        raw_mode = str(row.get("Mode", "")).strip().lower()
+        if is_new_format and raw_mode and raw_mode != "parsimony":
             continue
         node_name = str(row.get("Node", "")).strip()
         if not node_name:
             continue
-        c20 = int(row.get(c20_key, 0) or 0)
-        c21 = int(row.get(c21_key, 0) or 0)
-        c10 = int(row.get(c10_key, 0) or 0)
-        total = int(row.get("Node loss count", c20 + c21 + c10) or 0)
+        if is_new_format:
+            c22 = int(row.get("P2_2", 0) or 0)
+            c21 = int(row.get("P2_1", 0) or 0)
+            c20 = int(row.get("P2_0", 0) or 0)
+        elif is_legacy_parsimony:
+            c22 = 0
+            c21 = int(row.get("P2_1", 0) or 0)
+            c20 = int(row.get("P2_0", 0) or 0)
+        else:
+            c22 = 0
+            c21 = int(row.get("C2_1", 0) or 0)
+            c20 = int(row.get("C2_0", 0) or 0)
+        loss_total = c21 + c20
+        state_total = c22 + c21 + c20
         counts[node_name] = {
-            "2_0": c20,
+            "2_2": c22,
             "2_1": c21,
-            "1_0": c10,
-            "total": total,
+            "2_0": c20,
+            "total": loss_total,
+            "state_total": state_total,
         }
-    return counts, resolved_mode, bool(counts)
+    return counts, "parsimony", bool(counts)
 
 
 def tree_has_numbered_internal_nodes(sptree) -> bool:
@@ -297,24 +352,8 @@ def load_visualizer_species_tree(loss_result_file: str, species_tree_file: str):
 
 
 def infer_visualizer_mode(filepath: str) -> str:
-    """Infer how node-loss counts should be described in the figure.
-
-    GD_Loss_Visualizer renders GD_Loss_Tracker output directly and does not
-    ask the user to restate the counting mode. In practice, the tracker
-    uses parsimony. Legacy mode metadata is read only from sibling tables.
-    A directory name cannot establish the counting method.
-    """
-    node_summary_file = find_node_summary_file(filepath)
-    if node_summary_file:
-        _, resolved_mode, used = load_node_summary_counts(node_summary_file, requested_mode=None)
-        if used:
-            return resolved_mode
-    events_file = find_loss_events_file(filepath)
-    if events_file:
-        _, resolved_mode, used = load_loss_events_counts(events_file, requested_mode=None)
-        if used:
-            return resolved_mode
-    return 'parsimony'
+    """Return the active visualizer mode (always ``parsimony``)."""
+    return "parsimony"
 
 
 def get_event_stats(filepath: str):
@@ -323,7 +362,7 @@ def get_event_stats(filepath: str):
     best_event_type_by_level = defaultdict(dict)
     priority = {"2_2": 0, "2_1": 1, "2_0": 2}
 
-    logger.info('Reading file: %s...', filepath)
+    logger.info("Reading file: %s...", filepath)
     for cols, idx in _read_summary_rows(filepath):
         if len(cols) < 4:
             continue
@@ -337,7 +376,7 @@ def get_event_stats(filepath: str):
         level_node = cols[level_i]
         event_key = f"{tree_id}|{gd_id}"
         gd_birth_sets[level_node].add(event_key)
-        loss_type_i = _find_col(idx, 'Species final loss type')
+        loss_type_i = _find_col(idx, "Species final loss type")
         if loss_type_i is None or loss_type_i >= len(cols):
             continue
         event_type = cols[loss_type_i].strip().replace("-", "_")
@@ -350,7 +389,7 @@ def get_event_stats(filepath: str):
     gd_births = {node: len(keys) for node, keys in gd_birth_sets.items()}
     event_loss_data = {}
     for node, event_map in best_event_type_by_level.items():
-        counts = {'2_0': 0, '2_1': 0, '2_2': 0}
+        counts = {"2_0": 0, "2_1": 0, "2_2": 0}
         for event_type in event_map.values():
             counts[event_type] += 1
         event_loss_data[node] = counts
@@ -358,54 +397,73 @@ def get_event_stats(filepath: str):
 
 
 def get_cumulative_counts_from_paths(filepath: str):
-    """Aggregate cumulative path-level losses from ``loss_path``."""
-    counts = defaultdict(lambda: {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
+    """Aggregate path-level 2_1/2_0 losses from ``loss_path`` (legacy fallback)."""
+    counts = defaultdict(_empty_state_slot)
+    saw_legacy_1_0 = False
     for cols, idx in _read_summary_rows(filepath):
-        path_i = _find_col(idx, 'GD loss path', 'GD Loss Path', 'Loss path', 'Loss Path', 'loss_path')
+        path_i = _find_col(idx, "GD loss path", "GD Loss Path", "Loss path", "Loss Path", "loss_path")
         if path_i is None or path_i >= len(cols):
             continue
         for node_name, loss_type in identify_loss_detail(cols[path_i].strip()):
+            if loss_type == "1_0":
+                saw_legacy_1_0 = True
+                continue
+            if loss_type not in {"2_1", "2_0"}:
+                continue
             counts[node_name][loss_type] += 1
-            counts[node_name]['total'] += 1
+            counts[node_name]["total"] += 1
+            counts[node_name]["state_total"] += 1
+    if saw_legacy_1_0:
+        logger.warning(
+            "GD_Loss_Visualizer: legacy 1_0 path transitions in %s were ignored (never mapped to P2_2).",
+            filepath,
+        )
     return dict(counts)
 
 
-def get_node_event_counts(filepath: str, mode: str = 'parsimony'):
-    """Aggregate node-level loss events directly from tracker output.
+def get_node_event_counts(filepath: str, mode: str = "parsimony"):
+    """Aggregate node-level 2_1/2_0 loss events directly from ``gd_loss.csv``.
 
-    For parsimony-style summaries, tracker output may broadcast the same shared
-    node event onto every descendant species row so the table stays readable.
-    Visualization should collapse those back to one logical event per
-    ``Tree ID`` + ``GD ID`` + ``node`` + ``type``. Accumulate summaries must not
-    be collapsed because each row represents one counted species path.
+    Deduplicates shared internal-node events per ``Tree ID + GD ID + node + type``.
+    Legacy ``1_0`` entries are ignored (never mapped to ``2_2``) with a warning.
     """
-    mode = str(mode or 'parsimony').lower()
-    counts = defaultdict(lambda: {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
+    counts = defaultdict(_empty_state_slot)
     seen_event_keys = set()
     used = False
+    saw_legacy_1_0 = False
     for cols, idx in _read_summary_rows(filepath):
-        tree_i = _find_col(idx, 'Tree ID', 'tree_ID')
-        gd_i = _find_col(idx, 'GD ID', 'gd_ID')
-        summary_i = _find_col(idx, 'Node loss events')
-        if summary_i is None and mode == 'parsimony':
-            summary_i = _find_col(idx, 'GD loss pattern')
+        tree_i = _find_col(idx, "Tree ID", "tree_ID")
+        gd_i = _find_col(idx, "GD ID", "gd_ID")
+        summary_i = _find_col(idx, "Node loss events")
+        if summary_i is None:
+            summary_i = _find_col(idx, "GD loss pattern")
         if summary_i is not None and summary_i < len(cols):
             parsed = parse_path_count_summary(cols[summary_i].strip())
             events = parse_node_loss_events(parsed["node_events"])
         else:
             continue
-        if events:
-            used = True
         tree_id = cols[tree_i] if tree_i is not None and tree_i < len(cols) else None
         gd_id = cols[gd_i] if gd_i is not None and gd_i < len(cols) else None
         for node_name, loss_type in events:
-            if mode == 'parsimony' and tree_id is not None and gd_id is not None:
+            if loss_type == "1_0":
+                saw_legacy_1_0 = True
+                continue
+            if loss_type not in {"2_1", "2_0"}:
+                continue
+            used = True
+            if tree_id is not None and gd_id is not None:
                 event_key = (tree_id, gd_id, node_name, loss_type)
                 if event_key in seen_event_keys:
                     continue
                 seen_event_keys.add(event_key)
             counts[node_name][loss_type] += 1
-            counts[node_name]['total'] += 1
+            counts[node_name]["total"] += 1
+            counts[node_name]["state_total"] += 1
+    if saw_legacy_1_0:
+        logger.warning(
+            "GD_Loss_Visualizer: legacy 1_0 events in %s were ignored (never mapped to P2_2).",
+            filepath,
+        )
     return dict(counts), used
 
 
@@ -433,9 +491,9 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
     """Fallback parsimony-like compression from species final loss assignments."""
     event_rows = {}
     for cols, idx in _read_summary_rows(filepath):
-        loss_type_i = _find_col(idx, 'Species final loss type')
-        species_i = _find_col(idx, 'Species', 'species')
-        level_i = _find_col(idx, 'GD burst node', 'GD Burst Node', 'GD Event Node', 'level')
+        loss_type_i = _find_col(idx, "Species final loss type")
+        species_i = _find_col(idx, "Species", "species")
+        level_i = _find_col(idx, "GD burst node", "GD Burst Node", "GD Event Node", "level")
         if (
             loss_type_i is None
             or species_i is None
@@ -443,44 +501,46 @@ def get_fallback_parsimony_counts(filepath: str, sptree):
             or max(loss_type_i, species_i, level_i) >= len(cols)
         ):
             continue
-        tree_i = _find_col(idx, 'Tree ID', 'tree_ID')
-        gd_i = _find_col(idx, 'GD ID', 'gd_ID')
+        tree_i = _find_col(idx, "Tree ID", "tree_ID")
+        gd_i = _find_col(idx, "GD ID", "gd_ID")
         if tree_i is None or gd_i is None:
             continue
         event_key = (cols[tree_i], cols[gd_i])
         slot = event_rows.setdefault(event_key, {
-            'level': cols[level_i],
-            'loss_one_species': set(),
-            'loss_two_species': set(),
+            "level": cols[level_i],
+            "loss_one_species": set(),
+            "loss_two_species": set(),
         })
         loss_type = cols[loss_type_i].strip().replace("-", "_")
         species = cols[species_i]
-        if loss_type == '2_0':
-            slot['loss_two_species'].add(species)
-        elif loss_type == '2_1':
-            slot['loss_one_species'].add(species)
+        if loss_type == "2_0":
+            slot["loss_two_species"].add(species)
+        elif loss_type == "2_1":
+            slot["loss_one_species"].add(species)
 
-    parsimony_counts = defaultdict(lambda: {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
+    parsimony_counts = defaultdict(_empty_state_slot)
     missing_levels = {}
     for event in event_rows.values():
         try:
-            gd_node = sptree & event['level']
+            gd_node = sptree & event["level"]
         except Exception:
-            missing_levels[event['level']] = missing_levels.get(event['level'], 0) + 1
+            missing_levels[event["level"]] = missing_levels.get(event["level"], 0) + 1
             continue
-        loss_two_cover = _get_maximal_cover_nodes(gd_node, event['loss_two_species'])
+        loss_two_cover = _get_maximal_cover_nodes(gd_node, event["loss_two_species"])
         covered_by_two = set()
         for node_name in loss_two_cover:
-            parsimony_counts[node_name]['2_0'] += 1
-            parsimony_counts[node_name]['total'] += 1
+            parsimony_counts[node_name]["2_0"] += 1
+            parsimony_counts[node_name]["total"] += 1
+            parsimony_counts[node_name]["state_total"] += 1
             try:
                 covered_by_two.update((sptree & node_name).get_leaf_names())
             except Exception:
                 pass
-        residual_loss_one = set(event['loss_one_species']) - covered_by_two
+        residual_loss_one = set(event["loss_one_species"]) - covered_by_two
         for node_name in _get_maximal_cover_nodes(gd_node, residual_loss_one):
-            parsimony_counts[node_name]['2_1'] += 1
-            parsimony_counts[node_name]['total'] += 1
+            parsimony_counts[node_name]["2_1"] += 1
+            parsimony_counts[node_name]["total"] += 1
+            parsimony_counts[node_name]["state_total"] += 1
     if missing_levels:
         logger.warning(
             "GD_Loss_Visualizer: %d GD event(s) name a node that is not in the species tree and were not counted: %s",
@@ -496,7 +556,7 @@ def warn_species_not_in_tree(filepath: str, sptree) -> None:
     leaves = set(sptree.get_leaf_names())
     absent = defaultdict(int)
     for cols, idx in _read_summary_rows(filepath):
-        species_i = _find_col(idx, 'Species', 'species')
+        species_i = _find_col(idx, "Species", "species")
         if species_i is not None and species_i < len(cols) and cols[species_i] not in leaves:
             absent[cols[species_i]] += 1
     if absent:
@@ -512,35 +572,52 @@ def format_event_birth_summary(gd_birth_count: int) -> str:
     return f"B={gd_birth_count}"
 
 
-def format_node_loss_breakdown(node_stats: dict, loss_label: str) -> str:
-    """Format per-node loss-type breakdown for display on the tree."""
+def format_node_loss_breakdown(node_stats: dict, loss_label: str = "P") -> str:
+    """Format per-node ``P2_2 / P2_1 / P2_0`` breakdown for display on the tree."""
     return (
-        f"{loss_label}20/21/10="
-        f"{node_stats.get('2_0', 0)}/"
+        f"{loss_label}22/21/20="
+        f"{node_stats.get('2_2', 0)}/"
         f"{node_stats.get('2_1', 0)}/"
-        f"{node_stats.get('1_0', 0)}"
+        f"{node_stats.get('2_0', 0)}"
     )
+
+
+def build_state_pie_spec(node_stats: dict):
+    """Return ``(percentages, colors)`` for ``P2_2 / P2_1 / P2_0`` pie slices, or ``None`` if empty."""
+    values = [int(node_stats.get(state, 0) or 0) for state in STATE_ORDER]
+    total = sum(values)
+    if total <= 0:
+        return None
+    percentages = [round(v / total * 100.0, 1) for v in values]
+    diff = round(100.0 - sum(percentages), 1)
+    max_idx = max(range(len(values)), key=lambda i: values[i])
+    percentages[max_idx] = max(0.0, round(percentages[max_idx] + diff, 1))
+    colors = [STATE_COLORS[state] for state in STATE_ORDER]
+    return percentages, colors
 
 
 def visualizer_sptree(
     filepath,
     sptree,
-    output_file='gd_loss_pie_visualizer.PDF',
+    output_file="gd_loss_pie_visualizer",
 ):
-    """Render GD loss statistics on a species tree from one tracker summary.
+    """Render a PNG and an SVG of GD retention/loss states on a species tree.
 
-    The visualizer consumes one GD_Loss_Tracker result at a time. Node-loss counts
-    are taken directly from that summary. By default the summary is interpreted
-    with parsimony semantics; accumulate-style wording is only used when the
-    input summary or event table explicitly identifies legacy path counts.
+    ``output_file`` supplies the stem or a path with a recognized figure
+    extension. Both ``<stem>.png`` and ``<stem>.svg`` are written.
+
+    Node state counts (``P2_2``, ``P2_1``, ``P2_0``) are read with priority:
+    1. ``gd_loss_node_summary.tsv`` next to ``filepath`` (preferred).
+    2. ``gd_loss_events.tsv`` next to ``filepath`` (rebuilds ``2_1/2_0``;
+       ``P2_2`` stays 0 with a warning).
+    3. ``gd_loss.csv`` compatibility fallback (logs a warning).
     """
     try:
-        from ete3 import TreeStyle, NodeStyle, TextFace
+        from ete3 import CircleFace, NodeStyle, PieChartFace, TextFace, TreeStyle
     except ImportError:
-        logger.error('ete3 is required for visualization. Install with: pip install ete3')
+        logger.error("ete3 is required for visualization. Install with: pip install ete3")
         return
 
-    visualizer_mode = infer_visualizer_mode(filepath)
     gd_births, event_loss_data = get_event_stats(filepath)
     warn_species_not_in_tree(filepath, sptree)
 
@@ -548,134 +625,119 @@ def visualizer_sptree(
     node_loss_counts = {}
     node_summary_file = find_node_summary_file(filepath)
     if node_summary_file:
-        node_loss_counts, visualizer_mode, used_node_summary = load_node_summary_counts(
-            node_summary_file,
-            requested_mode=visualizer_mode,
-        )
+        node_loss_counts, _, used_node_summary = load_node_summary_counts(node_summary_file)
         if used_node_summary:
             node_loss_source = node_summary_file
     else:
         used_node_summary = False
 
     if not used_node_summary:
-        # same Tracker run, terminal branches included
         events_file = find_loss_events_file(filepath)
         if events_file:
-            node_loss_counts, visualizer_mode, used_node_summary = load_loss_events_counts(
-                events_file,
-                requested_mode=visualizer_mode,
-            )
+            node_loss_counts, _, used_node_summary = load_loss_events_counts(events_file)
             if used_node_summary:
                 node_loss_source = f"{events_file} [loss events]"
-
-    if not used_node_summary:
-        node_loss_counts, has_node_events = get_node_event_counts(filepath, visualizer_mode)
-        if has_node_events:
-            node_loss_source = filepath
-            if visualizer_mode == 'parsimony':
-                # 'GD loss pattern' lists internal nodes only, so losses on
-                # terminal branches cannot be recovered from gd_loss.csv alone.
                 logger.warning(
-                    "No gd_loss_node_summary.tsv or gd_loss_events.tsv next to %s: parsimony node-loss "
-                    "counts are taken from 'GD loss pattern', which lists internal "
-                    "nodes only; losses on terminal branches are not shown. Keep the "
-                    "node summary or the events table from the same GD_Loss_Tracker run "
-                    "next to the CSV.",
+                    "GD_Loss_Visualizer: no gd_loss_node_summary.tsv next to %s; "
+                    "rebuilt 2_1/2_0 loss counts from gd_loss_events.tsv (P2_2 retention counts "
+                    "are not available in the events table and are shown as 0).",
                     filepath,
                 )
-    else:
-        has_node_events = True
+
+    if not used_node_summary:
+        node_loss_counts, has_node_events = get_node_event_counts(filepath, "parsimony")
+        if has_node_events:
+            node_loss_source = filepath
+            logger.warning(
+                "No gd_loss_node_summary.tsv or gd_loss_events.tsv next to %s: parsimony node-loss "
+                "counts are taken from 'GD loss pattern', which lists internal nodes only; "
+                "losses on terminal branches and P2_2 retention counts are not shown. Keep the "
+                "node summary or the events table from the same GD_Loss_Tracker run next to the CSV.",
+                filepath,
+            )
 
     if not node_loss_counts:
-        if visualizer_mode == 'accumulate':
-            node_loss_counts = get_cumulative_counts_from_paths(filepath)
-            node_loss_source = f"{filepath} [GD loss path fallback]"
-        else:
-            node_loss_counts = get_fallback_parsimony_counts(filepath, sptree)
-            node_loss_source = f"{filepath} [species-loss fallback]"
+        node_loss_counts = get_fallback_parsimony_counts(filepath, sptree)
+        node_loss_source = f"{filepath} [species-loss fallback]"
+        if not used_node_summary:
+            logger.warning(
+                "GD_Loss_Visualizer: using species-loss fallback from %s because neither "
+                "gd_loss_node_summary.tsv nor gd_loss_events.tsv was usable (P2_2 set to 0).",
+                filepath,
+            )
 
-    if visualizer_mode == 'accumulate':
-        loss_label = 'C'
-        loss_desc = 'accumulate node-loss count from GD_Loss_Tracker'
-        face_color = 'darkorange'
-    else:
-        loss_label = 'P'
-        loss_desc = 'parsimony node-loss count from GD_Loss_Tracker (shared MRCA losses counted once)'
-        face_color = 'darkgreen'
-    logger.info('Node-loss source: %s', node_loss_source)
-    logger.info('Visualizer mode: %s', visualizer_mode)
+    loss_label = "P"
+    face_color = "darkgreen"
+    logger.info("Node-loss source: %s", node_loss_source)
+    logger.info("Visualizer mode: parsimony")
 
     sptree.ladderize()
-    sptree.sort_descendants('support')
+    sptree.sort_descendants("support")
 
-    if visualizer_mode == 'accumulate':
-        logger.info(
-            '\n%-15s | %-8s | %-10s | %-8s | %-8s | %-8s',
-            'Node', 'GDcount', 'NodeLoss', 'C2_0', 'C2_1', 'C1_0'
-        )
-        logger.info('-' * 76)
-    else:
-        logger.info(
-            '\n%-15s | %-8s | %-8s | %-8s | %-10s | %-10s',
-            'Node', 'GDcount', 'E2_0', 'E2_1', 'NodeLoss', 'Label'
-        )
-        logger.info('-' * 72)
+    logger.info(
+        "\n%-15s | %-8s | %-8s | %-8s | %-8s | %-10s",
+        "Node", "GDcount", "P2_2", "P2_1", "P2_0", "NodeLoss",
+    )
+    logger.info("-" * 72)
 
     for node in sptree.traverse():
         nstyle = NodeStyle()
-        nstyle['size'] = 0
-        nstyle['hz_line_width'] = 1
-        nstyle['vt_line_width'] = 1
-        nstyle['hz_line_type'] = 0
-        nstyle['vt_line_type'] = 0
-        nstyle['hz_line_color'] = 'black'
-        nstyle['vt_line_color'] = 'black'
+        nstyle["size"] = 0
+        nstyle["hz_line_width"] = 1
+        nstyle["vt_line_width"] = 1
+        nstyle["hz_line_type"] = 0
+        nstyle["vt_line_type"] = 0
+        nstyle["hz_line_color"] = "black"
+        nstyle["vt_line_color"] = "black"
         node.set_style(nstyle)
         node_name = node.name
         is_numbered_internal = (not node.is_leaf()) and is_internal_node(str(node_name or ""))
 
         if node_name in gd_births or node_name in event_loss_data or node_name in node_loss_counts:
-            if visualizer_mode == 'accumulate' and not is_numbered_internal:
-                continue
-            event_stats = event_loss_data.get(node_name, {'2_0': 0, '2_1': 0, '2_2': 0})
-            node_stats = node_loss_counts.get(node_name, {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
+            node_stats = node_loss_counts.get(node_name, _empty_state_slot())
             gd_birth_count = gd_births.get(node_name, 0)
-            node_total = node_stats.get('total', 0)
+            c22 = int(node_stats.get("2_2", 0) or 0)
+            c21 = int(node_stats.get("2_1", 0) or 0)
+            c20 = int(node_stats.get("2_0", 0) or 0)
+            node_loss_total = c21 + c20
+            state_total = c22 + c21 + c20
+
             if is_numbered_internal and gd_birth_count > 0:
                 node.add_face(
-                    TextFace(f"{node_name} {format_event_birth_summary(gd_birth_count)}", fsize=6, fgcolor='blue'),
+                    TextFace(f"{node_name} {format_event_birth_summary(gd_birth_count)}", fsize=6, fgcolor="blue"),
                     column=0,
-                    position='branch-top',
+                    position="branch-top",
                 )
 
-            if node_total > 0 and not node.is_leaf():
-                node.add_face(TextFace(f"{loss_label}={node_total}", fsize=6, fgcolor=face_color), column=0, position='branch-bottom')
+            if state_total > 0 and not node.is_leaf():
+                pie_spec = build_state_pie_spec(node_stats)
+                if pie_spec is not None:
+                    percentages, colors = pie_spec
+                    node.add_face(
+                        PieChartFace(percentages, width=8, height=8, colors=colors),
+                        column=1,
+                        position="branch-bottom",
+                    )
+                node.add_face(
+                    TextFace(f"{loss_label}={node_loss_total}", fsize=6, fgcolor=face_color),
+                    column=0,
+                    position="branch-bottom",
+                )
                 node.add_face(
                     TextFace(format_node_loss_breakdown(node_stats, loss_label), fsize=6, fgcolor=face_color),
                     column=0,
-                    position='branch-bottom',
+                    position="branch-bottom",
                 )
 
-            if visualizer_mode == 'accumulate':
-                if gd_birth_count > 0 or node_total > 0:
-                    logger.info(
-                        '%-15s | %-8d | %-10d | %-8d | %-8d | %-8d',
-                        node_name,
-                        gd_birth_count,
-                        node_total,
-                        node_stats.get('2_0', 0),
-                        node_stats.get('2_1', 0),
-                        node_stats.get('1_0', 0),
-                    )
-            elif node_total > 0 or gd_birth_count > 0:
+            if state_total > 0 or gd_birth_count > 0:
                 logger.info(
-                    '%-15s | %-8d | %-8d | %-8d | %-10d | %-10s',
+                    "%-15s | %-8d | %-8d | %-8d | %-8d | %-10d",
                     node_name,
                     gd_birth_count,
-                    event_stats.get('2_0', 0),
-                    event_stats.get('2_1', 0),
-                    node_total,
-                    loss_label,
+                    c22,
+                    c21,
+                    c20,
+                    node_loss_total,
                 )
 
     ts = TreeStyle()
@@ -685,18 +747,32 @@ def visualizer_sptree(
     ts.show_branch_length = False
     ts.show_border = False
     ts.extra_branch_line_type = 0
-    ts.extra_branch_line_color = 'black'
+    ts.extra_branch_line_color = "black"
     ts.complete_branch_lines_when_necessary = True
     ts.draw_guiding_lines = True
     ts.guiding_lines_type = 0
-    ts.guiding_lines_color = 'black'
+    ts.guiding_lines_color = "black"
     ts.branch_vertical_margin = 3
     ts.margin_right = 20
     ts.legend_position = 1
-    ts.title.add_face(TextFace('Legend:', bold=True, fsize=10), column=0)
-    ts.title.add_face(TextFace('  Sxx=node identifier; B=GD burst count', fsize=6, fgcolor='blue'), column=0)
-    ts.title.add_face(TextFace(f'  {loss_label}: {loss_desc}', fsize=6, fgcolor=face_color), column=0)
-    ts.title.add_face(TextFace(f'  {loss_label}20/21/10: node-loss breakdown by 2_0, 2_1, and 1_0 counts', fsize=6, fgcolor=face_color), column=0)
+
+    ts.title.add_face(TextFace("GD Loss States: ", bold=True, fsize=7), column=0)
+    title_col = 1
+    for state in STATE_ORDER:
+        ts.title.add_face(CircleFace(4, STATE_COLORS[state]), column=title_col)
+        ts.title.add_face(TextFace(f" {STATE_LEGEND_TEXT[state]}  ", fsize=6, fgcolor="black"), column=title_col + 1)
+        title_col += 2
+
+    ts.legend.add_face(TextFace("Legend:", bold=True, fsize=8), column=0)
+    ts.legend.add_face(TextFace("  Sxx=node identifier; B=GD burst count", fsize=6, fgcolor="blue"), column=0)
+    ts.legend.add_face(
+        TextFace("  P: parsimony node loss count (P2_1 + P2_0)", fsize=6, fgcolor=face_color),
+        column=0,
+    )
+    ts.legend.add_face(
+        TextFace("  P22/21/20: node state breakdown (P2_2 / P2_1 / P2_0)", fsize=6, fgcolor=face_color),
+        column=0,
+    )
 
     try:
         sptree.convert_to_ultrametric()
@@ -704,33 +780,45 @@ def visualizer_sptree(
         pass
 
     for leaf in sptree.iter_leaves():
-        leaf.img_style['hz_line_width'] = 1
-        leaf.img_style['vt_line_width'] = 1
-        leaf.img_style['hz_line_type'] = 0
-        leaf.img_style['vt_line_type'] = 0
-        leaf.img_style['hz_line_color'] = 'black'
-        leaf.img_style['vt_line_color'] = 'black'
-        leaf_stats = node_loss_counts.get(leaf.name, {'2_0': 0, '2_1': 0, '1_0': 0, 'total': 0})
-        leaf_total = leaf_stats.get('total', 0)
-        if leaf_total > 0:
-            total_face = TextFace(f"{loss_label}={leaf_total}", fsize=6, fgcolor=face_color)
-            leaf.add_face(total_face, column=0, position='branch-bottom')
+        leaf.img_style["hz_line_width"] = 1
+        leaf.img_style["vt_line_width"] = 1
+        leaf.img_style["hz_line_type"] = 0
+        leaf.img_style["vt_line_type"] = 0
+        leaf.img_style["hz_line_color"] = "black"
+        leaf.img_style["vt_line_color"] = "black"
+        leaf_stats = node_loss_counts.get(leaf.name, _empty_state_slot())
+        c22 = int(leaf_stats.get("2_2", 0) or 0)
+        c21 = int(leaf_stats.get("2_1", 0) or 0)
+        c20 = int(leaf_stats.get("2_0", 0) or 0)
+        leaf_loss_total = c21 + c20
+        leaf_state_total = c22 + c21 + c20
+        if leaf_state_total > 0:
+            pie_spec = build_state_pie_spec(leaf_stats)
+            if pie_spec is not None:
+                percentages, colors = pie_spec
+                leaf.add_face(
+                    PieChartFace(percentages, width=8, height=8, colors=colors),
+                    column=1,
+                    position="branch-bottom",
+                )
+            total_face = TextFace(f"{loss_label}={leaf_loss_total}", fsize=6, fgcolor=face_color)
+            leaf.add_face(total_face, column=0, position="branch-bottom")
 
             breakdown_face = TextFace(
                 format_node_loss_breakdown(leaf_stats, loss_label),
                 fsize=6,
                 fgcolor=face_color,
             )
-            leaf.add_face(breakdown_face, column=0, position='branch-bottom')
+            leaf.add_face(breakdown_face, column=0, position="branch-bottom")
 
-        name_face = TextFace(leaf.name, fsize=7, fgcolor='black')
+        name_face = TextFace(leaf.name, fsize=7, fgcolor="black")
         name_face.margin_left = 3
-        leaf.add_face(name_face, column=2, position='aligned')
+        leaf.add_face(name_face, column=2, position="aligned")
 
     from phylotracer.figure_io import render_ete_tree
 
-    png_path, svg_path = render_ete_tree(sptree, output_file, w=260, units='mm', tree_style=ts)
-    logger.info('Visualization saved to %s and %s', png_path, svg_path)
+    png_path, svg_path = render_ete_tree(sptree, output_file, w=260, units="mm", tree_style=ts)
+    logger.info("Visualization saved to %s and %s", png_path, svg_path)
 
 
 if __name__ == "__main__":

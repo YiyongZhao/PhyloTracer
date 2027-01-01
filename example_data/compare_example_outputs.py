@@ -12,12 +12,15 @@ Compare two runs with each other (same relative paths)::
 
     python example_data/compare_example_outputs.py RUN_DIR --other-run RUN_DIR_2
 
-Only text outputs are compared (``.nwk .txt .tsv .csv``), byte for byte.
-Figures (PDF/PNG), logs, ``run_info.json`` (it holds times and paths) and
-``skipped_trees.tsv`` are ignored. A file that differs only in the last digits
-of floating-point numbers (relative difference up to 1e-9; this happens between
-versions of numerical libraries) is reported and accepted. The exit code is 0
-when no file differs otherwise and no expected file is missing, 1 if not.
+Text outputs (``.nwk .txt .tsv .csv``) are compared after normalizing CRLF to LF.
+Logs, ``run_info.json`` (it holds times and paths) and ``skipped_trees.tsv``
+are ignored. Plotting steps are validated to produce non-empty, well-formed
+paired ``.png`` and ``.svg`` figures with matching stems. The comparison also
+rejects retired figure formats. A file that differs only in the
+last digits of floating-point numbers (relative difference up to 1e-9; this
+happens between versions of numerical libraries) is reported and accepted. The
+exit code is 0 when no file differs otherwise, all expected figures pass
+validation, and no expected file is missing, 1 if not.
 """
 from __future__ import annotations
 
@@ -26,7 +29,9 @@ import csv
 import gzip
 import math
 import os
+import struct
 import sys
+import xml.etree.ElementTree as ET
 
 TEXT_EXTENSIONS = (".nwk", ".txt", ".tsv", ".csv")
 IGNORED_NAMES = {"stdout.log", "stderr.log", "run_info.json", "skipped_trees.tsv"}
@@ -34,6 +39,25 @@ IGNORED_SUFFIXES = (".run_info.json", ".skipped_trees.tsv")
 IGNORED_DIRS = {"mplcache"}
 
 FLOAT_RELATIVE_TOLERANCE = 1e-9
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+# Steps in run_all_examples.sh that render figures, mapped to expected relative
+# figure stems (without extension). An empty tuple requires at least one paired
+# PNG/SVG figure in that step's directory.
+FIGURE_STEPS = {
+    "m08": ("merge_absolutely_top10", "merge_relative_top10"),
+    "m09": ("genefamily_map2_sptree",),
+    "m11_relaxed": ("gd_visualizer",),
+    "m11_strict": ("gd_visualizer",),
+    "m13_parsimony": ("gd_loss_visualizer",),
+    "m15_hyde": (
+        "figures/prescreen_topologies",
+        "figures/sister_pair_counts",
+        "figures/stage2_site_patterns",
+    ),
+    "m16": ("ard", "ari"),
+    "m17": ("haplofinder_pairs_dotplot",),
+}
 
 # run tag -> reference directory (relative to example_data/). A tag may map
 # single files instead of a directory: {"file in run": "file in example_data"}.
@@ -130,7 +154,7 @@ def compare_files(path_a: str, path_b: str) -> str:
                 result.append(b"\t".join(cells))
             return b"\n".join(result)
         a, b = portable(a), portable(b)
-    if a == b:
+    if a == b or a.replace(b"\r\n", b"\n") == b.replace(b"\r\n", b"\n"):
         return "same"
     if any(os.path.basename(path).removesuffix(".gz") == "hyde_gene_matrices_unified.csv"
            for path in (path_a, path_b)):
@@ -158,9 +182,115 @@ def compare_pairs(pairs, label, report):
     )
 
 
+def _validate_png_file(path: str) -> str | None:
+    """Return an error reason if ``path`` is not a non-empty valid PNG, else None."""
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        return "empty or missing PNG"
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(24)
+    except OSError as exc:
+        return f"unreadable PNG ({exc})"
+    if len(head) < 24 or head[:8] != PNG_SIGNATURE or head[12:16] != b"IHDR":
+        return "invalid PNG format"
+    width, height = struct.unpack(">II", head[16:24])
+    if width <= 0 or height <= 0:
+        return "invalid PNG dimensions"
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(path) as img:
+            if img.format != "PNG" or img.width <= 0 or img.height <= 0:
+                return "invalid PNG format"
+            img.load()
+    except Exception as exc:
+        return f"corrupt PNG ({exc})"
+    return None
+
+
+def _validate_svg_file(path: str) -> str | None:
+    """Return an error reason if ``path`` is not a non-empty valid SVG, else None."""
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        return "empty or missing SVG"
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except OSError as exc:
+        return f"unreadable SVG ({exc})"
+    if data.startswith(b"%PDF-") or data.startswith(PNG_SIGNATURE):
+        return "wrong format in SVG file"
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as exc:
+        return f"invalid SVG XML ({exc})"
+    tag = root.tag
+    if not (tag == "svg" or tag.endswith("}svg")):
+        return f"invalid SVG root element ({tag})"
+    tags = {e.tag.rsplit("}", 1)[-1] for e in root.iter()}
+    if "image" in tags:
+        return "embedded raster in analysis SVG"
+    if not tags.intersection({"path", "rect", "circle", "polyline", "polygon", "line", "text", "ellipse"}):
+        return "empty SVG document"
+    return None
+
+
+def validate_step_figures(tag: str, tag_dir: str, report: dict, expected_stems=None) -> set[str]:
+    """Validate figure outputs under ``tag_dir`` and record any violations in ``report``.
+
+    Require matching lowercase ``.png`` and ``.svg`` files with valid content.
+    Check the full set of expected stems when supplied.
+    """
+    png_stems: set[str] = set()
+    svg_stems: set[str] = set()
+    for base, dirs, files in os.walk(tag_dir):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
+        for name in sorted(files):
+            full = os.path.join(base, name)
+            rel = os.path.relpath(full, tag_dir).replace(os.sep, "/")
+            low = name.lower()
+            if low.endswith(".pdf"):
+                report["missing"].append((tag, rel, "unexpected figure format (expected PNG and SVG)"))
+                continue
+            if name.endswith(".png"):
+                png_stems.add(rel[:-4])
+                err = _validate_png_file(full)
+                if err:
+                    report["missing"].append((tag, rel, err))
+            elif name.endswith(".svg"):
+                svg_stems.add(rel[:-4])
+                err = _validate_svg_file(full)
+                if err:
+                    report["missing"].append((tag, rel, err))
+            elif low.endswith((".png", ".svg")):
+                report["missing"].append((tag, rel, "invalid figure extension case"))
+
+    for stem in sorted(png_stems - svg_stems):
+        report["missing"].append((tag, f"{stem}.svg", "missing matching SVG for PNG"))
+    for stem in sorted(svg_stems - png_stems):
+        report["missing"].append((tag, f"{stem}.png", "missing matching PNG for SVG"))
+
+    paired = png_stems & svg_stems
+    if expected_stems is not None:
+        if not paired:
+            report["missing"].append((tag, "<figures>", "no paired PNG/SVG figures produced"))
+        if tag == "m09":
+            imap = os.path.join(os.path.dirname(__file__), "09_Tree_Visualizer", "GF_ID2path.visual20.imap")
+            with open(imap, encoding="utf-8") as handle:
+                expected_stems = (*expected_stems, *(line.split()[0] for line in handle if line.strip()))
+        for stem in expected_stems:
+            if stem not in png_stems:
+                report["missing"].append((tag, f"{stem}.png", "empty or missing plot"))
+            if stem not in svg_stems:
+                report["missing"].append((tag, f"{stem}.svg", "empty or missing plot"))
+    return paired
+
+
 def compare_with_reference(run_dir: str, example_dir: str) -> dict:
     report = {"lines": [], "different": [], "missing": [], "notes": []}
     used_reference = {}
+    checked_figure_tags = set()
     for tag, target in REFERENCE_MAP.items():
         tag_dir = os.path.join(run_dir, tag)
         if not os.path.isdir(tag_dir):
@@ -182,11 +312,6 @@ def compare_with_reference(run_dir: str, example_dir: str) -> dict:
             ref_files = set(list_text_files(ref_dir)) if os.path.isdir(ref_dir) else set()
             if tag == "m15_hyde":
                 ref_files.add("hybrid_summary.txt")
-                for plot in ("prescreen_topologies", "sister_pair_counts", "stage2_site_patterns"):
-                    for ext in ("pdf", "svg"):
-                        path = os.path.join(tag_dir, "figures", f"{plot}.{ext}")
-                        if not os.path.isfile(path) or os.path.getsize(path) < 500:
-                            report["missing"].append((tag, os.path.basename(path), "empty or missing plot"))
             used_reference.setdefault(target, [ref_files, set()])
             for rel in list_text_files(tag_dir):
                 if rel in ref_files:
@@ -199,7 +324,18 @@ def compare_with_reference(run_dir: str, example_dir: str) -> dict:
                     used_reference[target][1].add(rel)
                 else:
                     report["missing"].append((tag, rel, "no reference file"))
+        validate_step_figures(tag, tag_dir, report, expected_stems=FIGURE_STEPS.get(tag))
+        checked_figure_tags.add(tag)
         compare_pairs(pairs, tag, report)
+    for tag, expected_stems in FIGURE_STEPS.items():
+        if tag in checked_figure_tags:
+            continue
+        tag_dir = os.path.join(run_dir, tag)
+        if not os.path.isdir(tag_dir):
+            report["missing"].append((tag, "<run directory>", "not produced by the run"))
+            continue
+        paired = validate_step_figures(tag, tag_dir, report, expected_stems=expected_stems)
+        report["lines"].append(f"[{tag}] figures={len(paired)} paired PNG/SVG")
     for target, (ref_files, seen) in used_reference.items():
         for rel in sorted(ref_files - seen):
             report["missing"].append((target, rel, "reference file not produced by the run"))
@@ -221,6 +357,13 @@ def compare_two_runs(run_dir: str, other_dir: str) -> dict:
             report["missing"].append((tag, rel, "only in the first run"))
         for rel in sorted(b_files - a_files):
             report["missing"].append((tag, rel, "only in the second run"))
+        expected = FIGURE_STEPS.get(tag)
+        a_figs = validate_step_figures(tag, a_dir, report, expected_stems=expected) if os.path.isdir(a_dir) else set()
+        b_figs = validate_step_figures(tag, b_dir, report, expected_stems=expected) if os.path.isdir(b_dir) else set()
+        for stem in sorted(a_figs - b_figs):
+            report["missing"].append((tag, f"{stem}.png/.svg", "only in the first run"))
+        for stem in sorted(b_figs - a_figs):
+            report["missing"].append((tag, f"{stem}.png/.svg", "only in the second run"))
         pairs = [(rel, os.path.join(a_dir, rel), os.path.join(b_dir, rel)) for rel in sorted(a_files & b_files)]
         compare_pairs(pairs, tag, report)
     return report

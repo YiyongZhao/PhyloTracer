@@ -96,8 +96,9 @@ def test_table_projection_and_exchange_zone(sim, monkeypatch):
     assert _haplo(monkeypatch, d, "out") == 0
     rows = _table(d / "out" / "haplofinder_output.tsv")
     by_pair = {(r["ARD_gene"], r["ARH_gene"]): r for r in rows}
-    # one row per ARD-ARH pair of the trees: 20 + 20 on chr01, 18 + 16 on chr02 (auto, lossA, lossB, noparB)
-    assert len(rows) == 74
+    # one row per ARD-ARH pair of the trees: 20 + 20 on chr01, 18 + 17 on chr02
+    # (auto excluded; lossA now emits its multi-species LCA ortholog when --parental_sps is omitted)
+    assert len(rows) == 75
     projection = {(r["ARD_chr"], r["ARH_chr"]): r["Projection_type"] for r in rows}
     assert projection == {("chr01", "chr01"): "primary", ("chr01", "chr03"): "homeologous",
                           ("chr02", "chr02"): "primary", ("chr02", "chr04"): "homeologous"}
@@ -137,8 +138,14 @@ def test_dotplot_draws_one_dot_per_pair_at_its_genes_in_its_pair_colour(sim, mon
         cb, ob = _order(r["ARH_gene"])
         x = 0.05 + (20 * cb + ob) * STEP_B
         y = 0.95 - (20 * ca + oa) * STEP_A
-        # the projection colour is the signal colour of a confident pair: drawn opaque
-        expected.append((round(x, 9), round(y, 9), r["Pair_color"], 0.85))
+        # Red is the top layer and blue is the background layer. Off-diagonal
+        # cells are intentionally fainter, while retaining the raw color.
+        confident = r["Projection_type"] in {"primary", "homeologous"}
+        if r["Raw_pair_color"] == "red":
+            alpha = 0.85 if confident else 0.18
+        else:
+            alpha = 0.65 if confident else 0.12
+        expected.append((round(x, 9), round(y, 9), r["Raw_pair_color"], alpha))
     assert sorted(dots) == sorted(expected)
     # axis labels: the chromosomes of both lens files and the two species
     assert sorted(texts) == sorted(["chr01", "chr02", "ARD", "chr01", "chr02", "chr03", "chr04", "ARH"])
@@ -308,6 +315,7 @@ def test_zoom_mode_rectangle_encloses_the_zone_dots(sim, monkeypatch):
             for ax in self.axes:
                 for patch in ax.patches:
                     if isinstance(patch, hf.mpatches.Rectangle):
+                        assert patch.get_zorder() > max(c.get_zorder() for c in ax.collections)
                         x, y = patch.get_xy()
                         rects.append((x, y, x + patch.get_width(), y + patch.get_height()))
         return original_save(self, name, *args, **kwargs)

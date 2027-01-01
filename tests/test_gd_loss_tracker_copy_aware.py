@@ -187,7 +187,8 @@ def test_cli_different_copies_lost_are_two_terminal_losses(tmp_path):
     tree = "(((A_1:1,B_1:1)100:1,C_1:1)100:1,((A_2:1,B_2:1)100:1,D_2:1)100:1)100;"
     summary, csv = _run_loss_tracker(tmp_path, tree)
     assert _losses(summary, "P2_1") == {"C": 1, "D": 1}
-    assert "S1" not in set(summary["Node"])
+    s1 = summary[summary["Node"] == "S1"].iloc[0]
+    assert (s1["P2_2"], s1["P2_1"], s1["P2_0"], s1["Node loss count"]) == (1, 0, 0, 0)
     # "GD loss pattern" lists internal S-nodes only; both losses are terminal now
     assert csv["GD loss pattern"].isna().all()
 
@@ -239,9 +240,10 @@ def _check_copy_consistency(csv, events, summary, mode):
         if e["Loss type"] == "2_1":
             assert retained_seen, e.to_dict()
             assert e["Retained copy genes"] not in ("NA", ""), e.to_dict()
-    # 3. events reproduce the node summary exactly
+    # 3. events reproduce the node summary exactly (formal 2_0 and 2_1 losses only)
     prefix = "P" if mode == "parsimony" else "C"
-    for t in ("2_0", "2_1", "1_0"):
+    assert set(events["Loss type"]).issubset({"2_0", "2_1"})
+    for t in ("2_0", "2_1"):
         ev = events[events["Loss type"] == t]
         if mode == "parsimony":
             got = ev.groupby("Loss node").size().to_dict()
