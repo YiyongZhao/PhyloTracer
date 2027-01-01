@@ -85,7 +85,7 @@ def read(path):
 def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
     import phyde
     seqs = fixture_files(tmp_path, 5)
-    assert run(tmp_path, "one", "--visualize", "--split_groups", "5") == 0
+    assert run(tmp_path, "one", "--split_groups", "5") == 0
     assert run(tmp_path, "two", "--threads", "2", "--split_groups", "5") == 0
     path = tmp_path/"one"
     for f in ("hybrid_results.tsv", "diagnostics/stage2_family_assignments.tsv", "diagnostics/hyde_stage2_results.tsv"):
@@ -93,7 +93,7 @@ def test_grouped_cli_direct_hyde_and_determinism(tmp_path):
     for ext in ("png", "svg"):
         for kind in ("prescreen_topologies", "stage2_site_patterns", "sister_pair_counts"):
             assert (path/"figures"/f"{kind}.{ext}").stat().st_size > 500
-    assert not (tmp_path/"two"/"figures").exists()
+            assert (tmp_path/"two"/"figures"/f"{kind}.{ext}").stat().st_size > 500
     assert run(tmp_path,"one") == 2
     rows = read(path/"diagnostics/hyde_stage2_results.tsv")
     raw = [r for r in rows if r["arm"]=="eligible_2copy" and r["scope"]!="pooled"]

@@ -406,7 +406,7 @@ def test_p1_site_pattern_delta_and_bootstrap():
 
 
 # ----------------------------------------------------------------------
-# P2-01 & P2-02: --prescreen_only without --input_Seq_GF_list + --prescreen_plot
+# P2-01 & P2-02: --prescreen_only without --input_Seq_GF_list + default figures/ output
 # ----------------------------------------------------------------------
 
 def test_p2_prescreen_only_without_seq_list_and_plots(tmp_path: Path):
@@ -422,7 +422,7 @@ def test_p2_prescreen_only_without_seq_list_and_plots(tmp_path: Path):
     # Default discovery succeeds WITHOUT --input_Seq_GF_list and generates plots
     p = _run_cli(
         tmp_path,
-        "Hybrid_Tracer", "--min_classified", "1", "--min_pair", "1", "--visualize",
+        "Hybrid_Tracer", "--min_classified", "1", "--min_pair", "1",
         "--input_GF_list", str(d / "gf.txt"),
         "--input_sps_tree", str(d / "sp.nwk"),
         "--input_imap", str(d / "imap.txt"),
@@ -485,7 +485,7 @@ def test_p1_stage2_gene_blocks_compare_outgroups_and_all_missing(tmp_path: Path)
 
     p = _run_cli(
         tmp_path,
-        "Hybrid_Tracer", "--hyde", "--visualize",
+        "Hybrid_Tracer", "--hyde",
         "--input_GF_list", str(d / "gf.txt"),
         "--input_Seq_GF_list", str(d / "aln.txt"),
         "--input_sps_tree", str(d / "sp.nwk"),

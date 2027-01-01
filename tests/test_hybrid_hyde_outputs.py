@@ -260,8 +260,8 @@ def test_write_hyde_public_tables_writes_primary_filtered_empty_header_and_zero_
     assert not flt_bad.exists()
 
 
-def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_visualize_and_compat(tmp_path, monkeypatch):
-    """End-to-end CLI verification for hyde_out.txt, hyde_out.filtered.txt, diagnostics/, --keep_diagnostics, and --visualize."""
+def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_and_compat(tmp_path, monkeypatch):
+    """End-to-end CLI verification for hyde_out.txt, hyde_out.filtered.txt, diagnostics/, --keep_diagnostics, and default figures/."""
     ds = _write_synthetic_hyde_dataset(tmp_path / "in_hyde")
 
     def fake_phyde_hit(o, p1, h, p2, o_name, p1_name, h_name, p2_name, min_sites=100):
@@ -293,7 +293,7 @@ def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_visualize_and_com
 
     monkeypatch.setattr(hp, "_run_phyde_arrays", fake_phyde_hit)
 
-    # 1. Default run (no --keep_diagnostics, no --visualize)
+    # 1. Default run (no --keep_diagnostics; figures/ written automatically)
     out_default = tmp_path / "out_default"
     rc = _run_cli([
         "Hybrid_Tracer",
@@ -355,7 +355,8 @@ def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_visualize_and_com
         assert (diag / diag_name).exists()
         assert not (out_default / diag_name).exists()
     assert not (out_default / "hyde").exists()
-    assert not (out_default / "figures").exists()
+    assert (out_default / "figures" / "prescreen_topologies.png").exists()
+    assert (out_default / "figures" / "stage2_site_patterns.svg").exists()
 
     # Infrastructure & decision/results metadata fields
     assert (out_default / "run_info.json").exists()
@@ -376,7 +377,7 @@ def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_visualize_and_com
     assert resolve_hyde_out_path(str(out_default / "hyde_filtered_out.txt")) == str(out_default / "hyde_out.filtered.txt")
     assert len(parse_hyde_out(str(out_default / "hyde_filtered_out.txt"))) == 1
 
-    # 2. --keep_diagnostics + --visualize preserves legacy paths AND writes PNG+SVG in figures/
+    # 2. --keep_diagnostics preserves legacy paths AND writes PNG+SVG in figures/ by default
     out_keep = tmp_path / "out_keep_viz"
     rc_keep = _run_cli([
         "Hybrid_Tracer",
@@ -393,7 +394,6 @@ def test_e2e_hyde_outputs_default_diagnostics_keep_diagnostics_visualize_and_com
         "--min_classified", "5",
         "--min_pair", "5",
         "--keep_diagnostics",
-        "--visualize",
         "--output_dir", str(out_keep),
     ])
     assert rc_keep == 0

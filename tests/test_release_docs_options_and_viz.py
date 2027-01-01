@@ -83,7 +83,7 @@ def test_tree_drawing_commands_are_known():
     ("TreeTopology_Summarizer", "--output_dir"), ("Tree_Visualizer", "--output_dir"),
     ("Tree_Visualizer", "--threads"),
     ("GD_Visualizer", "--output_dir"), ("GD_Loss_Visualizer", "--output_dir"),
-    ("Hybrid_Tracer", "--visualize"), ("Hybrid_Visualizer", "--output_dir"),
+    ("Hybrid_Tracer", "--output_dir"), ("Hybrid_Visualizer", "--output_dir"),
     ("HaploFinder", "--output_dir"),
 ])
 def test_figure_option_names_both_output_formats(command, option):

@@ -441,12 +441,10 @@ hybrid.add_argument('--gene_blocks', help='Gene ID to linkage block for grouping
 hybrid.add_argument('--threads', type=bounded_int(1), default=1, help='Concurrent tree readers (default 1)')
 hybrid.add_argument('--seed', type=bounded_int(0), default=1, help='Batch and bootstrap seed (default 1)')
 hybrid.add_argument('--n_boot', type=bounded_int(1), default=500, help='Block bootstrap samples (default 500)')
-hybrid.add_argument('--visualize', action='store_true', help='Write evidence plots as PNG and SVG pairs in figures/ (default: off)')
 hybrid.add_argument('--keep_diagnostics', action='store_true', default=False, help='Also write legacy diagnostic tables in the output root and hyde/ in addition to diagnostics/ (default: off; diagnostics stay in diagnostics/)')
 hybrid.add_argument('--prescreen', action='store_true', help=argparse.SUPPRESS)
 hybrid.add_argument('--prescreen_only', action='store_true', help=argparse.SUPPRESS)
-hybrid.add_argument('--prescreen_plot', dest='visualize', action='store_true', help=argparse.SUPPRESS)
-hybrid.add_argument('--output_dir', metavar='DIR', help='New or empty output directory')
+hybrid.add_argument('--output_dir', metavar='DIR', help='New or empty output directory; evidence plots are written automatically as PNG and SVG pairs in figures/.')
 
 # Hybrid_Visualizer
 Hybrid_Visualizer_parser = subparsers.add_parser('Hybrid_Visualizer', help='Visualize HyDe admixture summaries on the species tree', formatter_class=CustomHelpFormatter, epilog='Example:\n  PhyloTracer Hybrid_Visualizer --hyde_out hyde_out.filtered.txt --input_sps_tree sptree.nwk')

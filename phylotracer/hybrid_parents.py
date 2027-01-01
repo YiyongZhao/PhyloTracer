@@ -990,8 +990,7 @@ def run(args, tree, families):
             text.append(msg)
     Path("hybrid_summary.txt").write_text("\n".join(text) + "\n", encoding="utf-8")
     log.info("HyDe %s", summary["hyde_status"])
-    if args.visualize:
-        from phylotracer.hybrid_prescreen_viz import plot_prescreen_summary
+    from phylotracer.hybrid_prescreen_viz import plot_prescreen_summary
 
-        plot_prescreen_summary(Path("."), summary)
+    plot_prescreen_summary(Path("."), summary)
     return summary

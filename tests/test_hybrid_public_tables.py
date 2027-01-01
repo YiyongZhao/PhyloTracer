@@ -646,7 +646,6 @@ def test_invalid_species_id_raises_input_error_with_zero_partial_files(tmp_path,
         split_groups=1,
         n_boot=100,
         keep_diagnostics=False,
-        visualize=False,
     )
 
     with pytest.raises(InputError):
@@ -1155,7 +1154,6 @@ def test_zero_and_one_target_gene_units_recorded_and_strictly_isolated(tmp_path)
                 "--target_species", "B",
                 "--min_classified", "5",
                 "--min_pair", "5",
-                "--visualize",
                 "--output_dir", str(out),
             ]
         ) == 0

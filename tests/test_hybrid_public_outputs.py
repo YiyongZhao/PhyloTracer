@@ -333,7 +333,8 @@ def test_public_outputs_schema_real_ids_count_backcalc_and_default_diagnostics(t
     assert not (out_dir / "hyde").exists()
     assert not (out_dir / "hyde_out.txt").exists()
     assert not (out_dir / "hyde_out.filtered.txt").exists()
-    assert not (out_dir / "figures").exists()
+    assert (out_dir / "figures" / "prescreen_topologies.png").exists()
+    assert (out_dir / "figures" / "sister_pair_counts.svg").exists()
 
     # 7. --keep_diagnostics mirrors legacy diagnostic files without altering public main tables
     out_keep = tmp_path / "out_keep"
@@ -659,7 +660,7 @@ def test_hyde_outputs_filtering_empty_table_diagnostics_and_visualizer_compat(tm
     assert float(hit["Zscore"]) > 0 and 0 < float(hit["Gamma"]) < 1 and float(hit["Pvalue"]) < 0.05
     for col in ("Outgroup", "P1", "Hybrid", "P2"):
         assert hit[col] in valid_ids
-    assert not (out_hit / "figures").exists()
+    assert (out_hit / "figures" / "stage2_site_patterns.png").exists()
 
     # All HyDe diagnostics live in diagnostics/, NOT scattered in main dir or hyde/
     diag = out_hit / "diagnostics"
@@ -866,8 +867,8 @@ def test_prescreen_viz_handles_candidate_status_and_empty_sister_pair_matrix(tmp
         assert not (case_dir / "figures" / "stage2_site_patterns.png").exists()
 
 
-def test_visualize_flag_gates_prescreen_figures_and_writes_editable_svg(tmp_path, monkeypatch):
-    """prescreen_topologies, sister_pair_counts, and stage2_site_patterns are written only under --visualize."""
+def test_prescreen_figures_written_by_default_as_editable_svg(tmp_path, monkeypatch):
+    """prescreen_topologies, sister_pair_counts, and stage2_site_patterns are written automatically."""
     sp_nwk = "(O,(A,(B,C)));"
     tree_specs = []
     imap_rows = []
@@ -891,24 +892,7 @@ def test_visualize_flag_gates_prescreen_figures_and_writes_editable_svg(tmp_path
         fasta_by_og=fasta_by_og,
     )
 
-    # Without --visualize: no figures/ directory
-    out_noviz = tmp_path / "out_noviz"
-    assert _run_cli(
-        [
-            "Hybrid_Tracer",
-            "--input_GF_list", str(ds["gf"]),
-            "--input_imap", str(ds["imap"]),
-            "--input_sps_tree", str(ds["sptree"]),
-            "--mrca_node", "A,C",
-            "--target_species", "B",
-            "--min_classified", "5",
-            "--min_pair", "5",
-            "--output_dir", str(out_noviz),
-        ]
-    ) == 0
-    assert not (out_noviz / "figures").exists()
-
-    # With --visualize (topology only): prescreen_topologies + sister_pair_counts PNG/SVG, no stage2_site_patterns
+    # Topology only: prescreen_topologies + sister_pair_counts PNG/SVG written automatically, no stage2_site_patterns
     out_viz = tmp_path / "out_viz"
     assert _run_cli(
         [
@@ -920,7 +904,6 @@ def test_visualize_flag_gates_prescreen_figures_and_writes_editable_svg(tmp_path
             "--target_species", "B",
             "--min_classified", "5",
             "--min_pair", "5",
-            "--visualize",
             "--output_dir", str(out_viz),
         ]
     ) == 0
@@ -935,7 +918,7 @@ def test_visualize_flag_gates_prescreen_figures_and_writes_editable_svg(tmp_path
         validate_png_file(fig_viz / f"{stem}.png")
         _assert_editable_svg(fig_viz / f"{stem}.svg")
 
-    # With --visualize --hyde: all three prescreen figures written as PNG+SVG
+    # With --hyde: all three prescreen figures written automatically as PNG+SVG
     def fake_phyde(o, p1, h, p2, o_name, p1_name, h_name, p2_name, min_sites=100):
         ns = int(o.size)
         return [
@@ -963,7 +946,6 @@ def test_visualize_flag_gates_prescreen_figures_and_writes_editable_svg(tmp_path
             "--outgroup_species", "O",
             "--min_classified", "5",
             "--min_pair", "5",
-            "--visualize",
             "--output_dir", str(out_viz_hyde),
         ]
     ) == 0

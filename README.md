@@ -922,7 +922,7 @@ ex=example_data/15_Hybrid_Tracer/synthetic
 PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.txt" \
   --input_sps_tree "$ex/sp.nwk" --mrca_node A,C --target_species B --hyde \
   --input_Seq_GF_list "$ex/seq.txt" --outgroup_species O --split_groups 5 \
-  --min_classified 5 --min_pair 5 --visualize --output_dir demo/15-hyde
+  --min_classified 5 --min_pair 5 --output_dir demo/15-hyde
 ```
 **Required inputs**
 
@@ -952,9 +952,8 @@ PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.tx
 - `--threads` · Concurrent tree readers. Family order stays fixed. Default `1`.
 - `--seed` · Seed for partition ties and resampling. Default `1`.
 - `--n_boot` · Family or block bootstrap draws for the 2-by-2 site pattern contrast. Default `500`.
-- `--visualize` · Write each evidence plot as PNG and SVG in `figures/`. Default `off`.
 - `--keep_diagnostics` · Also write legacy diagnostic tables in the output root and `hyde/` in addition to `diagnostics/`. Default `off` (diagnostics stay in `diagnostics/`).
-- `--output_dir` · New or empty destination. When omitted the command uses hybrid_tracer/.
+- `--output_dir` · New or empty destination. Evidence plots are written automatically as PNG and SVG pairs in `figures/`. When omitted the command uses hybrid_tracer/.
 
 The shared `--skip_trees_with_unmapped_genes` option excludes and records families with missing mappings.
 
@@ -972,7 +971,7 @@ Group HyDe results by candidate hybrid species and place the parental pairs in s
 
 In node mode, each non-root internal node gets a figure. Each eligible record contributes once within its clade. A species with ten records therefore contributes ten times as much as one with a single record. An empty cell has no usable estimate. Do not replace it by zero when comparing panels.
 
-For a Stage-2 table the visualizer selects valid pooled rows from `eligible_2copy`. Each displayed label must occur in the supplied tree. Use `--visualize` within Hybrid_Tracer for composite lineage labels. The standalone example below uses a bundled table.
+For a Stage-2 table the visualizer selects valid pooled rows from `eligible_2copy`. Each displayed label must occur in the supplied tree. Inspect the automatically generated plots in `figures/` from Hybrid_Tracer for composite lineage labels. The standalone example below uses a bundled table.
 
 ```bash
 PhyloTracer Hybrid_Visualizer \

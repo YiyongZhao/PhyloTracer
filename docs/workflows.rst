@@ -161,9 +161,9 @@ The five peanut families illustrate insufficient evidence at default thresholds.
    PhyloTracer Hybrid_Tracer --input_GF_list "$ex/gf.txt" --input_imap "$ex/imap.txt" \
      --input_sps_tree "$ex/sp.nwk" --mrca_node A,C --target_species B --hyde \
      --input_Seq_GF_list "$ex/seq.txt" --outgroup_species O --split_groups 5 \
-     --min_classified 5 --min_pair 5 --visualize --output_dir demo/15-hyde
+     --min_classified 5 --min_pair 5 --output_dir demo/15-hyde
 
-The ``--visualize`` option writes PNG and SVG pairs in ``demo/15-hyde/figures/``.
+Hybrid_Tracer automatically writes PNG and SVG evidence plots in ``demo/15-hyde/figures/``.
 Read ``hybrid_summary.txt``, ``hybrid_results.tsv`` and ``Polyploid_type.txt`` first, then inspect ``topo_summary.tsv``, ``sister_pair_matrix.tsv``, ``per_unit_topologies.tsv`` and ``gd.gene_pairs.txt`` (keep ``numed_sptree.nwk`` and ``lineage_ids.json`` together for cross-run clade matching). A zero call (``NO_EXTANT_PARENT_ALLO_OR_AUTOPOLYPLOIDY``) means no extant sampled candidate parent and cannot distinguish autopolyploidy from allopolyploidy with unsampled/extinct parents. The two-parent case can enter HyDe, writing native 22-column ``hyde_out.txt`` and ``hyde_out.filtered.txt`` at the root while placing detailed Stage-2 and sensitivity tables in ``diagnostics/``. Use the target direction in the primary pooled arm and inspect family counts and warnings before interpreting it.
 
 Project gene relationships onto chromosomes

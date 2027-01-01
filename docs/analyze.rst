@@ -1320,16 +1320,14 @@ to recover individual gene IDs and linkage blocks.
    * - ``--n_boot``
      - 500
      - Family or block bootstrap draws for the 2-by-2 site pattern contrast.
-   * - ``--visualize``
-     - off
-     - Write PNG and SVG plots in figures/.
    * - ``--keep_diagnostics``
      - off
      - Also write legacy diagnostic tables in the output root and ``hyde/`` in addition to
        ``diagnostics/``. By default, diagnostic tables stay in ``diagnostics/``.
    * - ``--output_dir``
      - none
-     - New or empty destination. When omitted the command uses hybrid_tracer/.
+     - New or empty destination. Evidence plots are written automatically as PNG and SVG pairs in
+       ``figures/``. When omitted the command uses hybrid_tracer/.
 
 Use ``--skip_trees_with_unmapped_genes`` to record and exclude families with missing mappings.
 

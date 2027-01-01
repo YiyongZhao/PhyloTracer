@@ -190,7 +190,7 @@ run_cmd m15_hyde 1 Hybrid_Tracer --hyde \
   --input_sps_tree "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/sp.nwk" \
   --input_imap "${SCRIPT_DIR}/15_Hybrid_Tracer/synthetic/imap.txt" \
   --mrca_node A,C --target_species B --outgroup_species O \
-  --min_classified 5 --min_pair 5 --split_groups 5 --threads 2 --visualize
+  --min_classified 5 --min_pair 5 --split_groups 5 --threads 2
 
 run_cmd m16 1 Hybrid_Visualizer \
   --hyde_out "${SCRIPT_DIR}/16_Hybrid_Visualizer/hyde_out.txt" \
