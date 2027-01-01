@@ -530,6 +530,93 @@ def interpret(stage, groups):
     return "EXPLORATORY_REPLICATED_TARGET_H_SIGNAL" if adjusted[0] < 0.05 else "POOLED_SIGNAL_NOT_REPLICATED"
 
 
+def detect_shared_wgd_candidate(voters, groups, target, sptree, result, min_pair: int = 20):
+    """Detect when both target copies predominantly sister the same single external lineage.
+
+    This pattern is expected when the single target species shares a whole-genome duplication
+    (WGD) with a closely related polyploid (e.g., tetraploid TTUR and hexaploid TAES sharing
+    an AABB event). Returns an advisory dict suggesting testing their shared MRCA as a joint
+    target clade, or ``None`` when no dominant same-lineage sister signal is present.
+    Never modifies the primary parent call or thresholds.
+    """
+    if len(target) != 1 or not voters:
+        return None
+    target_sp = next(iter(target))
+    same_counts = Counter(
+        r["hits"][0]
+        for r in voters
+        if r.get("relation") == "same_lineage" and r.get("hits") and r["hits"][0] in groups
+    )
+    if not same_counts:
+        return None
+
+    partner_lineage, same_n = min(same_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    usable_n = len(voters)
+    external_n = sum(1 for r in voters if r.get("relation") in ("pair", "same_lineage", "single"))
+    top_pair_n = max((int(p.get("families", 0)) for p in (result.get("pairs") or ())), default=0)
+
+    same_frac = same_n / usable_n if usable_n else 0.0
+    ext_frac = same_n / external_n if external_n else 0.0
+    min_floor = max(int(min_pair), 10)
+    dominant = (
+        same_n >= min_floor
+        and (
+            same_frac >= 0.50
+            or (ext_frac >= 0.50 and same_n >= max(2 * top_pair_n, min_floor))
+        )
+    )
+    if not dominant:
+        return None
+
+    partner_members = sorted(groups[partner_lineage])
+    combined = sorted(set(target) | set(partner_members))
+    mrca_node_name = None
+    monophyletic = False
+    if sptree is not None and len(combined) >= 2:
+        try:
+            mrca = sptree.get_common_ancestor(*combined)
+            mrca_node_name = mrca.name or None
+            monophyletic = set(mrca.get_leaf_names()) == set(combined)
+        except Exception:
+            mrca_node_name = None
+            monophyletic = False
+
+    suggested_target = ",".join(combined) if monophyletic else None
+    pct = 100.0 * same_frac
+    if monophyletic and suggested_target:
+        mrca_label = mrca_node_name or "shared MRCA"
+        message = (
+            f"SHARED_WGD_CANDIDATE | {same_n}/{usable_n} ({pct:.1f}%) voting families place both copies of "
+            f"{target_sp} as direct sisters to {partner_lineage}. This pattern is consistent with a shared WGD "
+            f"with {partner_lineage}; consider re-running at their shared MRCA ({mrca_label}) as a joint target "
+            f"clade (--target_species {suggested_target} --copy_mode two_clades) to trace parental lineages."
+        )
+    else:
+        message = (
+            f"SHARED_WGD_CANDIDATE | {same_n}/{usable_n} ({pct:.1f}%) voting families place both copies of "
+            f"{target_sp} as direct sisters to {partner_lineage}. This pattern is consistent with a shared WGD "
+            f"or close paralogy with {partner_lineage}; inspect gene trees and consider clade-level or pruned-taxon "
+            f"parental tracing."
+        )
+    return {
+        "detected": True,
+        "target_species": target_sp,
+        "partner_lineage": partner_lineage,
+        "partner_members": partner_members,
+        "same_lineage_families": same_n,
+        "usable_families": usable_n,
+        "external_families": external_n,
+        "same_lineage_fraction": same_frac,
+        "external_same_lineage_fraction": ext_frac,
+        "top_distinct_pair_families": top_pair_n,
+        "mrca_node": mrca_node_name,
+        "monophyletic_in_species_tree": monophyletic,
+        "suggested_target_species": suggested_target,
+        "suggested_copy_mode": "two_clades" if monophyletic else None,
+        "message": message,
+    }
+
+
 def describe(result):
     parents = result["parents"]
     call = result["call"]
@@ -743,6 +830,9 @@ def run(args, tree, families):
 
     polyploid_type, polyploid_reasons = determine_polyploid_type(result, params)
     hypothesis_comparison = build_hypothesis_comparison(result, params)
+    shared_wgd_advisory = detect_shared_wgd_candidate(
+        voters, groups, target, tree, result, min_pair=args.min_pair
+    )
     summary = dict(
         algorithm_version=hp.ALGORITHM_VERSION,
         target_id=h,
@@ -762,6 +852,7 @@ def run(args, tree, families):
         **result,
         polyploid_type=polyploid_type,
         polyploid_reasons=polyploid_reasons,
+        shared_wgd_advisory=shared_wgd_advisory,
         sampling_scope=SAMPLING_SCOPE_WITHIN_SAMPLED,
         formal_origin_model=FORMAL_ORIGIN_MODEL_PENDING,
         formal_origin_model_note=FORMAL_ORIGIN_MODEL_NOTE,
@@ -816,6 +907,9 @@ def run(args, tree, families):
         summary["cautions"].append("THRESHOLD_SENSITIVE | Candidate count or identity changes in diagnostics/threshold_sensitivity.tsv.")
     if stats["unlabelled_votes"]:
         summary["cautions"].append(f"UNKNOWN_SUPPORT | {stats['unlabelled_votes']} votes have no measured node supports.")
+    if shared_wgd_advisory is not None:
+        summary["cautions"].append(shared_wgd_advisory["message"])
+        log.warning("%s", shared_wgd_advisory["message"])
     summary["hyde_evidence"] = build_hyde_evidence(summary)
 
     hybrid_result_row = [{**summary, "target": h, "parents": ",".join(parents)}]

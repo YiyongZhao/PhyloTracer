@@ -1141,3 +1141,74 @@ def test_hybrid_visualizer_public_contract_leaf_node_placeholder_empty_and_legac
     ) == 0
     assert sorted(p.name for p in out_fallback.glob("*.png")) == ["D.png"]
     assert sorted(p.name for p in out_fallback.glob("*.svg")) == ["D.svg"]
+
+
+def test_shared_wgd_advisory_detects_dominant_same_sister_and_suggests_mrca(tmp_path):
+    """When both target copies predominantly sister the same species (shared WGD), emit advisory with MRCA."""
+    sp_nwk = "(O,(A,(C,(TTUR,TAES))));"
+    tree_specs = []
+    imap_rows = []
+    # 12 families where both TTUR copies are direct sisters to TAES (shared WGD pattern)
+    for i in range(1, 13):
+        og = f"OG{i:02d}"
+        tree_specs.append(
+            (og, f"(O_{i},((A_{i},(TTUR1_{i},TAES1_{i})95)92,(C_{i},(TTUR2_{i},TAES2_{i})94)91)96)99;")
+        )
+        imap_rows.extend([
+            (f"O_{i}", "O"), (f"A_{i}", "A"), (f"C_{i}", "C"),
+            (f"TTUR1_{i}", "TTUR"), (f"TTUR2_{i}", "TTUR"),
+            (f"TAES1_{i}", "TAES"), (f"TAES2_{i}", "TAES"),
+        ])
+    ds = _write_synthetic_dataset(
+        tmp_path / "in_shared_wgd",
+        sp_newick=sp_nwk,
+        tree_specs=tree_specs,
+        imap_rows=imap_rows,
+    )
+    out_dir = tmp_path / "out_shared_wgd"
+    assert _run_cli([
+        "Hybrid_Tracer",
+        "--input_GF_list", str(ds["gf"]),
+        "--input_imap", str(ds["imap"]),
+        "--input_sps_tree", str(ds["sptree"]),
+        "--mrca_node", "A,TTUR",
+        "--target_species", "TTUR",
+        "--min_classified", "5",
+        "--min_pair", "5",
+        "--output_dir", str(out_dir),
+    ]) == 0
+
+    decision = json.loads((out_dir / "hybrid_decision.json").read_text(encoding="utf-8"))
+    adv = decision["shared_wgd_advisory"]
+    assert adv is not None
+    assert adv["detected"] is True
+    assert adv["target_species"] == "TTUR"
+    assert adv["partner_lineage"] == "TAES"
+    assert adv["same_lineage_families"] == 12
+    assert adv["usable_families"] == 12
+    assert adv["monophyletic_in_species_tree"] is True
+    assert adv["suggested_target_species"] == "TAES,TTUR"
+    assert adv["suggested_copy_mode"] == "two_clades"
+    assert adv["mrca_node"] is not None
+    summary_txt = (out_dir / "hybrid_summary.txt").read_text(encoding="utf-8")
+    assert "SHARED_WGD_CANDIDATE" in summary_txt
+    assert "--target_species TAES,TTUR --copy_mode two_clades" in summary_txt
+
+    # Re-running at the suggested joint clade (TTUR + TAES) must NOT emit the single-species shared-WGD advisory
+    out_joint = tmp_path / "out_joint_clade"
+    assert _run_cli([
+        "Hybrid_Tracer",
+        "--input_GF_list", str(ds["gf"]),
+        "--input_imap", str(ds["imap"]),
+        "--input_sps_tree", str(ds["sptree"]),
+        "--mrca_node", "A,TTUR",
+        "--target_species", "TAES,TTUR",
+        "--copy_mode", "two_clades",
+        "--min_classified", "5",
+        "--min_pair", "5",
+        "--output_dir", str(out_joint),
+    ]) == 0
+    joint_decision = json.loads((out_joint / "hybrid_decision.json").read_text(encoding="utf-8"))
+    assert joint_decision["shared_wgd_advisory"] is None
+    assert joint_decision["call"] == "two"
+    assert sorted(joint_decision["parents"]) == ["A", "C"]
