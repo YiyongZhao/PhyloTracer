@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
 from matplotlib.collections import EllipseCollection
 from matplotlib.figure import Figure
 
@@ -264,7 +265,7 @@ def test_single_ref_polyploid_dotplot_pure_vector_and_no_image_tag(tmp_path, mon
     assert any(isinstance(c, EllipseCollection) for c in captured["collections"])
     assert len(captured["legends"]) == 1
     red, blue = captured["legends"][0].get_lines()
-    assert red.get_markersize() == blue.get_markersize() == 6
+    assert (red.get_markersize(), blue.get_markersize()) == pytest.approx((6.0, 9.0))
     assert (blue.get_alpha(), red.get_alpha()) == (0.65, 0.85)
 
 
@@ -332,7 +333,7 @@ def test_panel_plot_pure_vector_no_image_and_anchored_ticks(tmp_path, monkeypatc
     for blue, red in captured["dots"]:
         assert blue.get_facecolors()[0, 2] == 1 and red.get_facecolors()[0, 0] == 1
         assert blue.get_zorder() < red.get_zorder()
-        assert red.get_sizes()[0] == blue.get_sizes()[0]
+        assert blue.get_sizes()[0] == pytest.approx(red.get_sizes()[0] * (1.5 ** 2))
         assert (blue.get_alpha(), red.get_alpha()) == (0.65, 0.85)
     assert len(captured["legends"]) == 1
     assert captured["xticklabels"]
