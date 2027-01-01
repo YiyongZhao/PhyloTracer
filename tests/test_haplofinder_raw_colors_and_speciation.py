@@ -338,8 +338,8 @@ def test_local_ambiguous_alpha_and_ellipse_vs_drawcircle_parity(monkeypatch):
 
 @pytest.mark.parametrize("projection", ["primary", "homeologous", "ambiguous"])
 @pytest.mark.parametrize("fallback", [False, True])
-def test_fixed_red_over_blue_layer_and_equal_size(monkeypatch, projection, fallback):
-    """Equal-sized dots keep red above blue regardless of projection."""
+def test_fixed_red_over_blue_layer_and_blue_1_5x_size(monkeypatch, projection, fallback):
+    """Blue dots are 1.5x red radius/diameter and drawn underneath red regardless of projection."""
     gff1 = {
         "a": ["Chr1", "10", "20", "+", "1"],
         "b": ["Chr1", "30", "40", "+", "2"],
@@ -365,7 +365,7 @@ def test_fixed_red_over_blue_layer_and_equal_size(monkeypatch, projection, fallb
     if fallback:
         blue, blue2, red = ax.patches
         assert blue.get_zorder() == blue2.get_zorder()
-        assert (blue.radius, red.radius) == pytest.approx((0.01, 0.01))
+        assert (blue.radius, red.radius) == pytest.approx((0.015, 0.01))
     else:
         blue, red = ax.collections
         assert len(blue.get_offsets()) == 2 and len(red.get_offsets()) == 1
@@ -375,8 +375,8 @@ def test_fixed_red_over_blue_layer_and_equal_size(monkeypatch, projection, fallb
         red_widths = getattr(red, "get_widths", lambda: red._widths)()
         blue_heights = getattr(blue, "get_heights", lambda: blue._heights)()
         red_heights = getattr(red, "get_heights", lambda: red._heights)()
-        assert blue_widths[0] == pytest.approx(red_widths[0])
-        assert blue_heights[0] == pytest.approx(red_heights[0])
+        assert blue_widths[0] == pytest.approx(red_widths[0] * 1.5)
+        assert blue_heights[0] == pytest.approx(red_heights[0] * 1.5)
     assert blue.get_zorder() < red.get_zorder() < 3
     assert (red.get_alpha(), blue.get_alpha()) == (0.85, 0.65)
     # Check the actual overlapping pixel, including when blue outnumbers red.

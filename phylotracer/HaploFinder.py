@@ -978,7 +978,7 @@ class _DotStyle(NamedTuple):
 
 # Grid lines use 2, text uses 3 and candidate-zone outlines use 4.
 DOT_STYLES = {
-    "blue": _DotStyle(2.6, 1.0, 0.65),
+    "blue": _DotStyle(2.6, 1.5, 0.65),
     "red": _DotStyle(2.7, 1.0, 0.85),
 }
 _BACKGROUND_STYLES = {
@@ -997,8 +997,9 @@ def dot_legend_handle(color, label):
 
 
 def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=None, mode="auto",
-             chrs_per_subgenome=10, homolog_pairs=None, projection_map=None):
-    """Draw faint context first, then blue and red, independent of projection direction."""
+             chrs_per_subgenome=10, homolog_pairs=None, projection_map=None,
+             blue_size_scale: float = 1.5):
+    """Draw faint context first, then 1.5x blue underneath 1.0x red, independent of projection direction."""
     homolog_pair_set = set(homolog_pairs or [])
     projection_map = projection_map or {}
     confident_a = {a for a, _ in homolog_pair_set}
@@ -1024,7 +1025,8 @@ def plot_dot(root, loc1, loc2, dict_gd, size=0.001, dict_gff1=None, dict_gff2=No
         batches[style, color].append((0.05 + loc2[gene2], 0.95 - loc1[gene1]))
 
     for (style, color), coords in sorted(batches.items()):
-        radius = size * style.diameter_scale
+        scale = blue_size_scale if color == "blue" else style.diameter_scale
+        radius = size * scale
         if DrawCircle is _DEFAULT_DRAW_CIRCLE:
             root.add_collection(EllipseCollection(
                 widths=2 * radius, heights=2 * radius, angles=0.0, units="xy",
